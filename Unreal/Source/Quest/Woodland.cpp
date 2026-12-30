@@ -11,19 +11,21 @@ constexpr double Circle = 2. * UE_DOUBLE_PI;
 // Interleave unequal hooks. The broken edge must survive at a few pixels.
 void RidgeFir(Mesh &M, V P, V Rise, double Key, double Width, Finish Dye)
 {
+    const bool Alpine = Dye.Kind == Grain::Needles;
+    const int Crown = Alpine ? 21 : 12;
     for (int S : {-1, 1})
-        M.Patch(3, 14, [&](int I, int J) -> Mesh::PatchSample {
+        M.Patch(3, Crown + 2, [&](int I, int J) -> Mesh::PatchSample {
             const int Tier = J / 3;
-            const double U = Tier * .22;
+            const double U = Tier * (Alpine ? .13 : .22);
             const double Wave = sin(Key + Tier * 2.32 + S * 1.61);
-            const double T = J == 0 ? -.024 : J == 12 ? .91
-                             : U + (J % 3 == 2 ? .14 : J % 3 == 1 ? .062 : .0) + .042 * Wave;
+            const double T = J == 0 ? -.024 : J == Crown ? .91
+                             : U + (J % 3 == 2 ? .14 : J % 3 == 1 ? .062 : .0) * (Alpine ? .61 : 1.) + (Alpine ? .022 : .042) * Wave;
             const V Axis = P + Rise * T;
             const V Reach = Right * (S * Width * (1. - .88 * U));
             const V Hook = Reach * (J % 3 == 1 ? 1.03 + .23 * Wave : J % 3 ? .36 : .22);
             const V Edge = Axis + Hook - Up * (Width * .14 * (1. - U));
             const V Q = I == 1 ? Axis - V(.24, 0., 0.) * Width : I == (S > 0 ? 0 : 2) ? Edge : Axis - Reach * .12;
-            return {J == 13 ? P + Rise * 1.06 : Q,
+            return {J == Crown + 1 ? P + Rise * 1.06 : Q,
                     V(-1., S * .28, .21).GetSafeNormal(),
                     Dye.Shade(.73 + S * .13 + .35 * T + .11 * Wave)};
         });
@@ -36,7 +38,8 @@ void Spray(Mesh &M, V Joint, V Out, double Reach, double Drop, double Key, Finis
     const V Side = Up ^ Out;
     const Finish Pool = Blend(Dye, Finish(0x112f38, .94, 0., .12), .44).Shade(.68);
     const Finish Light = Blend(Dye, Finish(0x98aa54, .92, 0., .18), .22);
-    const Finish Cap = Snow ? Finish(0xd0e5ee, .96, 0., .16) : Light;
+    const Finish Frost(0xd0e5ee, .96, 0., .16);
+    const Finish Cap = !Snow ? Light : Dye.Kind == Grain::Needles ? Frost.As(Grain::Snow) : Frost;
     const int Rows = Fine ? 6 : 4;
     M.Patch(5, Rows, [&](int I, int J) -> Mesh::PatchSample {
         const int K = I % 4;

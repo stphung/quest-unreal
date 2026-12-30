@@ -83,8 +83,9 @@ struct Scene
             const double Hollow = .5 - .5 * cos(R * 6.1 + .92 * sin(R * 4.7));
             const double Gully = FMath::Square(.5 + .5 * sin(12. * R + .71 * sin(9. * R)));
             const double Ice = S.Summit - IceLine + Range * (.17 * sin(R * 5.7) + Pick(-.07, .07));
-            const double Lip = .066 + .294 * Hollow + .279 * Gully;
-            S.Cap = FMath::Clamp(Ice * .64, 0., Lip * Range + 4.);
+            const double Lip = .043 + .242 * Hollow + .32 * Gully;
+            const double Scour = .8 + .18 * sin(23. * R) + .11 * cos(41. * R);
+            S.Cap = FMath::Clamp(Ice * .64, 0., Lip * Range + 4.) * Scour;
             Snow = Snow || S.Cap > 1.;
         }
         auto At = [&](int I) -> const Spur & { return RangeData[FMath::Clamp(I, 0, N - 1)]; };
@@ -117,10 +118,17 @@ struct Scene
             const double Sweep = .084 * sin(.19 * I + .66 * J + Phase) + .056 * cos(.37 * I - J) +
                                  .031 * sin(.78 * I + 1.31 * J);
             Finish Dye = Mix(High, Low, FMath::Clamp(.21 * J + .1 - .13 * S.Fold, .0, .99));
+            if (Snow)
+                Dye.RepeatScale = .24f;
             if (Cap)
             {
                 const double Lit = .69 + .56 * Flank + .081 * cos(.77 * I + .51 * J);
-                Dye = Mix(Dye, Finish(0xe0f4ff, .92, 0, .29), Lit * FMath::SmoothStep(.0, 5., S.Cap));
+                const double Cover = FMath::SmoothStep(.0, 5., S.Cap);
+                Dye = Mix(Dye, Finish(Grain::Snow, 0xe0f4ff, -1, 0., .29), Lit * Cover);
+                // Assign only the upper strip. Patch splits the two materials
+                // where the snow thins out, keeping the shared silhouette.
+                if (Cover > .5)
+                    Dye = Dye.As(Grain::Snow);
             }
             else if (Snow && J == 1)
             {
@@ -131,9 +139,17 @@ struct Scene
             }
             return {S.Band[J], Normal, Dye.Shade(1. + (.63 * Flank + Sweep) * (J > 2 ? .43 : 1.))};
         };
+        const int First = Vista.FirstVertex();
         if (Snow)
             Vista.Patch(N, 2, [&](int I, int J) { return Paint(I, J, true); });
         Vista.Patch(N, Snow ? 4 : 5, [&](int I, int J) { return Paint(I, J + int(Snow), false); });
+        // Carry the bedding planes across the snow line. The chalk and
+        // scree follow the fold in the cliff instead of a vertical grid.
+        if (Snow)
+            Vista.Pattern(First, [&](int, V P) {
+                const double Fold = sin(.021 * P.Y + Phase) + .41 * cos(.047 * P.Y + .013 * P.X);
+                return V(P.X, P.Y + .39 * P.Z + 15. * Fold, P.Z - .23 * P.Y + 32. * Fold);
+            });
     }
 
     // Weathered material below the fighting line. Flatter near the centre,
@@ -301,7 +317,8 @@ struct Scene
                 Rock = Mix(Rock, VeinColor, .074 + High * Deposits + .14 * Fog);
                 Rock = Rock.Shade(Light * (J == 4 || J == 7 ? .83 : 1.));
             }
-            Rock.Roughness = Ice ? .86f : .938f;
+            if (Base.Kind != Grain::Ice)
+                Rock.Roughness = Ice ? .86f : .938f;
             Rock.Metal *= .13f;
             return {Ring[J][I], Normal, Rock};
         });
@@ -403,7 +420,7 @@ struct Scene
                            -7. - F * (44. + Tear) + 5 * sin(C * 7.)) * S;
         };
         const Finish Canvas = Cloth.Woven(Grain::Canvas, 1, Tattered ? .6f : .1f).Shade(1.23);
-        if (Zone == 37)
+        if (Zone == 37 || Zone == 3)
         {
             auto Flag = [&](double T, double U) { return Fabric(10. * T, 18. * U); };
             Drape(Flag, 40, 26, 75. * S, 63. * S, Canvas);
@@ -419,22 +436,31 @@ struct Scene
         // missing stitches on flags still standing after a long siege.
         const Finish Gold = Finish(0xd99f48, .84, .12, .18).Woven(Grain::Braid);
         auto Stitch = [&](double X, double Y) { return Fabric(X, Y) + Front * S * 1.67; };
-        for (int I = 0; I < 10; ++I)
+        if (Zone == 3)
         {
-            if (Tattered && I == 7)
-                continue;
-            Ground.Quad(Stitch(I, 1.), Stitch(I + 1, 1.), Stitch(I + 1, 1.93), Stitch(I, 1.93), Gold, Front);
+            for (double Y : {4., 7.2})
+                for (int Side : {-1, 1})
+                    Stroke(Ground, [&](double T) { return Stitch(5. + Side * T * 3., Y + T * 4.); }, Gold, 1.4 * S, 18);
         }
-        for (int Side : {-1, 1})
-            for (int J = 0; J < 3; ++J)
+        else
+        {
+            for (int I = 0; I < 10; ++I)
             {
-                const double X = 5. + Side * J, Y = 4. + 1.33 * J;
-                Ground.Quad(Stitch(X, Y), Stitch(X + Side, Y + 1.33), Stitch(X + Side, Y + 2.62),
-                            Stitch(X, Y + 1.29), Gold, Front);
-                if (J < 2)
-                    Ground.Quad(Stitch(X, Y + 3.2), Stitch(X + Side, Y + 4.53), Stitch(X + Side, Y + 5.54),
-                                Stitch(X, Y + 4.21), Gold.Shade(.87), Front);
+                if (Tattered && I == 7)
+                    continue;
+                Ground.Quad(Stitch(I, 1.), Stitch(I + 1, 1.), Stitch(I + 1, 1.93), Stitch(I, 1.93), Gold, Front);
             }
+            for (int Side : {-1, 1})
+                for (int J = 0; J < 3; ++J)
+                {
+                    const double X = 5. + Side * J, Y = 4. + 1.33 * J;
+                    Ground.Quad(Stitch(X, Y), Stitch(X + Side, Y + 1.33), Stitch(X + Side, Y + 2.62),
+                                Stitch(X, Y + 1.29), Gold, Front);
+                    if (J < 2)
+                        Ground.Quad(Stitch(X, Y + 3.2), Stitch(X + Side, Y + 4.53), Stitch(X + Side, Y + 5.54),
+                                    Stitch(X, Y + 4.21), Gold.Shade(.87), Front);
+                }
+        }
         Ground.Stem(P - Up * 4., P + Up * (13. * S), 9. * S, 6. * S, Foot, 13);
         Ground.Stem(P + Up * (11. * S), P + Up * (15. * S), 7. * S, 7. * S, Trim, 13);
         Ground.Stem(Tip, Tip + Right * 89 * S, 3.8, 2.8, Trim, 12);

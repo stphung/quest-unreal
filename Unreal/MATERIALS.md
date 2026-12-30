@@ -35,6 +35,12 @@ Unreal Data Validation follows the shared finish function through both `M_Meadow
 
 Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep the discovery sequence on its approved finishes. The built dock uses a separate section of the same component for `M_Sea`. Its vertex colour holds foam, underwater light, shadow and thinness. Its UVs carry the wave displacement at miniature scale. The gray plan keeps still water on `M_Vision`. Compare the two states and check the camera in motion on Smooth. The automated checks cannot judge the look of the water or whether a silhouette reads well.
 
+### Check Mountain Pass and Frozen Tundra
+
+Run `Quest.Environment.WinterSurfaces` in `make check-engine`. It checks the ground and vista in all seven parts of zones 3 and 6. The ridge cap takes Snow only where snow collects. Its exposed flank stays Rock. Keep Ice on the frozen lake and glacier faces. Use `survey` to check both sections on the live `M_Verge` instances. The sun, sky wash and clouds retain their painted lighting.
+
+Check the rock pattern at gameplay distance, especially on the far range. Inspect the flag stitching, ice edges and snowbanks in motion. Keep the roots of the grass fixed while the tips move. The automated check reads wind weights and material assignments. Use the grayscale review to judge whether snow and ice still look different.
+
 ### Select a surface
 
 Use `Finish(Grain::Steel, 0x7191ac)` for a named finish. Optional roughness, metal fraction and emission override its defaults. `Shade` preserves the material. `As` changes the substrate of an existing dye while retaining emission. Plain `Finish(RGB, ...)` keeps older film sources working.
