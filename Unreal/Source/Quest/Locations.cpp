@@ -748,7 +748,7 @@ void Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub,
     FRandomStream Rng(591 * Z + Sub);
     if (Z == 1 && Sub == 1 && !Dungeon)
     {
-        Landscape(Ground, Vista, Dust);
+        Landscape(Ground, Vista);
         Mist.Glow({1180, 328, 380}, {0, 437, 0}, {0, 0, 350}, Finish(0xffcd69, 1, 0, .34));
         Mist.Glow({1180, 328, 380}, {0, 171, 0}, {0, 0, 144}, Finish(0xffed9a, 1, 0, .56));
         // Narrow sunbeams descend from the break next to the keep.

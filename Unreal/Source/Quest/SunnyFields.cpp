@@ -606,11 +606,11 @@ void TrailFlowers(Mesh &M)
 
 }
 
-void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen)
+void Landscape(Mesh &Ground, Mesh &Vista)
 {
     // Each layer gets its own repeatable stream. Moving a stone will never
     // change the skyline, the location of a flower, or a gameplay roll.
-    FRandomStream SkySeed(103), Woods(312), Road(472), Bank(845), Flora(77), Motes(113);
+    FRandomStream SkySeed(103), Woods(312), Road(472), Bank(845), Flora(77);
     Horizon(Vista, SkySeed);
     Ground.Hills(Terrain);
     FieldRoad(Vista, Road);
@@ -703,13 +703,5 @@ void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen)
             Terra::Leaf(Ground, B, V(0., S * 7., 22.), 2.6, 1., 0xbe9245);
             Ground.Breeze(First, P.Z, B.Z - P.Z + 16., 6.7);
         }
-    for (int I = 0; I < 91; ++I)
-    {
-        V P(Motes.FRandRange(-182., 664.), Motes.FRandRange(-740., 740.), Motes.FRandRange(31., 371.));
-        if (FMath::Abs(P.Y) < 210. && P.Z < 251.)
-            continue;
-        const double R = Motes.FRandRange(.31, 1.48);
-        Pollen.Quad(P - Right * R, P + Up * R, P + Right * R, P - Up * R, Finish(0xffcc77, 1, 0, 2.36), Front);
-    }
 }
 } // namespace Meadow

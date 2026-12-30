@@ -922,7 +922,7 @@ inline const V RodSocket(-32, -80, 113);
 inline const FQuat DockAngle = FRotator(0., 0., 112.).Quaternion();
 V Rod(Mesh &M, double Load = 0, double Crank = 0);
 void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach, double Trail);
-void Landscape(Mesh &Ground, Mesh &Vista, Mesh &Pollen);
+void Landscape(Mesh &Ground, Mesh &Vista);
 struct Piece
 {
     FString Model, Rarity;
