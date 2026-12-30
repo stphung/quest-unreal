@@ -1,48 +1,42 @@
 ---
 name: quest-bootstrap
-description: Set up or diagnose a development machine, clone or worktree for Quest (Rust), Quest Unreal, or both. Use for first builds, missing tools, and verifying a fresh environment on Ubuntu, macOS or Windows.
+description: Install missing dependencies, build and verify Quest Unreal and its editor tools, or set up the standalone Rust game alongside it.
 ---
 
 # Bootstrap Quest development
 
-Work in Bash or Git Bash. Resolve the guide links relative to this skill directory. Read each checkout's own `AGENTS.md` before changing it. Start with the requested project. A general setup for both uses two independent checkouts.
+Use Bash or Git Bash. Read each checkout’s own `AGENTS.md`. Start with the requested project. Use two independent checkouts when setting up both.
 
-## Locate the right sources
+## Locate the sources
 
-Run `git rev-parse --show-toplevel`, `git status -sb` and `git worktree list` in each existing repository. Identify Quest by its root `Cargo.toml` and Quest Unreal by `Unreal/Quest.uproject`. Preserve the user's branch and changes. Look for sibling checkouts beside the main worktree as well as the current directory. When cloning, run only the missing command from a parent directory with a free destination.
+Run `git rev-parse --show-toplevel`, `git status -sb` and `git worktree list`. Check beside the main checkout for siblings. Clone only missing repositories into unused paths.
 
 ```bash
-git clone --depth 1 https://github.com/stphung/quest.git quest
 git clone --depth 1 https://github.com/stphung/quest-unreal.git quest-unreal
+git clone --depth 1 https://github.com/stphung/quest.git quest
 ```
 
-- `quest` owns the Rust game, rules and terminal UI. Use a feature worktree for changes there.
-- `quest-unreal` owns the presentation, bridge and editor tools. Its `QuestCore` submodule supplies a reviewed revision of Quest. Keep standalone Rust development and its hooks outside that submodule. A newer upstream revision can require bridge and save review.
-
-Check Git, Make, Python 3, rustup, Cargo, a C++ toolchain, Node.js and npm where needed. Use each repository's toolchain settings from its own root. Check Git author and GitHub access only where commits or publishing are intended. Never print credentials.
-
-## Prepare the Rust game
-
-From the **standalone Quest root**, read the development section of `README.md` and the setup target in `Makefile`. Check for a custom `core.hooksPath` before replacing it. Run the following in order.
-
-```bash
-make setup
-git config --get core.hooksPath
-openspec --version
-cargo check --all-targets
-```
-
-Setup configures `scripts/hooks` and can install the pinned OpenSpec CLI via npm. It can finish even if that install fails. Compare the version with `OPENSPEC_VERSION` and use `openspec/README.md` for recovery. On a Unix machine without a writable npm prefix, use `npm_config_prefix="$HOME/.local" make setup` with `$HOME/.local/bin` on `PATH`.
-
-Use `cargo build` when an executable is needed. Follow the affected specs and targeted tests in Quest's guide, then `make check` before a push. Check its list of skips. `make check-full` installs missing check tools under `target/check-tools`. For gameplay tests use an isolated `QUEST_DIR` and Quest's fixture instructions. Leave the user's `~/.quest` alone.
+- **Quest** contains the root `Cargo.toml`. Follow its [standalone bootstrap](https://github.com/stphung/quest/blob/main/.agents/skills/quest-bootstrap/SKILL.md) from that checkout. For older revisions use the development section of its README and Makefile. Keep Rust development and hooks out of Unreal’s pinned submodule.
+- **Quest Unreal** contains `Unreal/Quest.uproject`. From its root, run `git submodule status -- QuestCore`. If initialized, check `git -C QuestCore status -sb` and compare HEAD to `git rev-parse :QuestCore`. Investigate drift or edits before switching revisions. Preserve work and saves.
 
 ## Prepare Quest Unreal
 
-From the **Quest Unreal root**, inspect `git submodule status -- QuestCore`. If initialized, check `git -C QuestCore status -sb` and compare its HEAD with `git rev-parse :QuestCore`. Investigate a mismatch or edits before switching anything. Run `make setup` in every new worktree, including when QuestCore is present. It loads a missing pin, configures `.githooks` and checks the Windows line endings.
+1. Reuse installed tools. Install missing prerequisites for [Mac](../../../Unreal/BUILD.md#set-up-a-mac), [Windows](../../../Unreal/BUILD.md#set-up-a-windows-pc) or [Ubuntu](../../../Unreal/BUILD.md#set-up-ubuntu). Start with Git, Make, Python 3.9+, a C++ toolchain and [rustup](https://rustup.rs/). Use Node.js where the platform lacks a JavaScript runtime.
+2. Run the commands below in every new worktree. Check for custom hooks first. Setup initializes a missing pin, configures hooks, repairs Windows line endings and runs diagnostics. Fix each required gap and rerun `make doctor`. Without Make, use `python3 -B Unreal/Tools/verify.py setup` or `doctor` (`py -3` on Windows).
 
-1. Follow `make doctor` and [the build guide](../../../Unreal/BUILD.md) for missing tools. Without Make use `python3 -B Unreal/Tools/verify.py setup` or `doctor` (`py -3` on Windows). Install the toolchain pinned in `rust-toolchain.toml` with `rustup toolchain install`. Run `make check` alone. This verifies the bridge and project inputs without needing Unreal or Blender.
-2. For editor work, reuse an existing engine and Blender first. See [Ubuntu](../../../Unreal/BUILD.md#set-up-ubuntu) or [Windows](../../../Unreal/BUILD.md#set-up-a-windows-pc). On a Mac check `xcodebuild -showComponent MetalToolchain` and install it with `xcodebuild -downloadComponent MetalToolchain` if missing. Set `UE_ROOT` to the folder containing `Engine` and `BLENDER` to the executable when discovery fails. Request the matching Epic download only if needed. Keep signed URLs out of logs.
-3. Close the editor before building. Run `./Unreal/play.sh --build`, then `python3 -B Unreal/Tools/check_project.py --built`, then `make check-engine`. Missing generated art on a fresh worktree is expected. Check `Unreal/Saved/SourceBuild` for progress, `Unreal/Saved/Checks` for errors and the platform's editor screenshots under `Unreal/Saved/Screenshots`. Use [offscreen playtests](../../../Unreal/PLAYTEST.md) with disposable saves. Leave `QUEST_PERSONAL_SAVE` to the launcher and preserve `Unreal/Saved/QuestProfiles`.
-4. Before bridge or pin work, read [the seam guide](../../../Unreal/Bridge/AGENTS.md), run `python3 -B Unreal/Tools/upstream.py trial` and report the result. Keep any proposed pin update in its own review.
+```bash
+rustup toolchain install
+make setup
+make doctor
+make check
+```
 
-Report the checkout paths and revisions, platform, tools detected, checks run, skips and exact blockers. Distinguish Rust checks, editor compilation and a live offscreen session. Setup alone does not authorize publishing, packaging or moving the pin.
+Run checks alone. Core checks need neither Unreal nor Blender. For bridge work follow the [upstream trial](../../../Unreal/Bridge/AGENTS.md). Keep pin updates separate.
+
+## Build and connect the editor
+
+1. Install Unreal Engine 5.9 and Blender 5.3.1 if absent. Set `UE_ROOT` to the directory containing `Engine` and `BLENDER` to the executable if discovery fails. Check the engine section of `make doctor` even when it exits successfully. Missing art is expected before the first build.
+2. With the editor closed, run the [build and disposable smoke test](../../../Unreal/BUILD.md#building-act-i-from-source), then `make check-engine`. Inspect `Unreal/Saved/Checks` and platform images under `Unreal/Saved/Screenshots`. Use [isolated playtests](../../../Unreal/PLAYTEST.md) and leave personal profiles and `QUEST_PERSONAL_SAVE` alone.
+3. [Launch on a free port](../../../Unreal/BUILD.md#run-more-than-one-editor). Follow [Unreal MCP setup](../../../Unreal/BUILD.md#use-unreal-mcp) to enable **Unreal MCP**, **All Toolsets**, **Auto Start Server** and **Enable Tool Search**. Configure Claude Code and Codex locally. After any restart reconnect, list toolsets and confirm `/Game/` resolves to this checkout before editing.
+
+Report checkout paths and revisions, platform, missing tools, checks, skips and blockers. Distinguish a build, live session and MCP verification. Check Git author and GitHub access only for publishing work. Never print credentials or signed URLs. Setup alone does not authorize releases, uploads or pin changes.
