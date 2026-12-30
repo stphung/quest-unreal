@@ -81,8 +81,8 @@ int main() {
         emit("RearFoot", Limbs.Ankle(false));
         emit("LeadFoot", Limbs.Ankle(true));
         const bool IsAspen = body == Figure::Aspen;
-        for (bool OnBack : {false, true}) for (bool armored : {false, true}) {
-            if (OnBack && armored) continue;
+        for (bool OnBack : {false, true}) for (bool alternate : {false, true}) {
+            const bool Great = OnBack && alternate, armored = !OnBack && alternate;
             const Outfit suit{{armored}};
             const Outfit *Appearance = &suit;
             const FVector Origin{}, Base{};
@@ -93,7 +93,7 @@ int main() {
         line = fragment("Meadow.cpp", rf"const {field}[^;]+;")
         code += line.replace("FVector::ZeroVector", "FVector{}") + "\n"
     code += """
-            emit(OnBack ? "BackHook" : armored ? "ArmoredHipHook" : "HipHook", HookPoint);
+            emit(Great ? "GreatswordHook" : OnBack ? "BackHook" : armored ? "ArmoredHipHook" : "HipHook", HookPoint);
         }
     }
 }

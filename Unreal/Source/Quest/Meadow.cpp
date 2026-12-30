@@ -1567,7 +1567,8 @@ void AMeadowHUD::Pose()
     const double Lag = Swinging * sin(Cycle - .31);
     const bool OnBack = Spear || Heavy;
     const double Latched = Motion(Holster, .67, .78);
-    const Cloth::Sling Strap(float(FMath::Abs(Limbs.SwordArm.X) / 29.), OnBack ? float(Latched) : 0.f);
+    const Cloth::Sling Strap(float(FMath::Abs(Limbs.SwordArm.X) / 29.), OnBack ? float(Latched) : 0.f,
+                             Great ? float(Limbs.SwordArm.Z) : 0.f);
     double LooseSlant, CarrySlant, FreeSlant;
     const double Swung = Swinging * FMath::Min(1., Walk * 1.1 + .1), Turns = Cycle / (2 * UE_DOUBLE_PI);
     // Keep the free swing clear of the high hip and the side vents.
@@ -1609,12 +1610,16 @@ void AMeadowHUD::Pose()
     const double EaseUp = AtBelt.Lift * Planted;
     const FVector Swept = Hanging(true, EmptyArm(true), Chest, FreeSlant, Clearance + OtherRoom)
                           + FVector::UpVector * (LiftHand + EaseUp) - Base;
-    // The stowed hilt and travel target share a point on the belt.
+    // Reach to the actual sling for the greatsword, above the belt targets.
     const FVector Hook = OnBack ? FVector(-30, -39, 131) : FVector(-42, -6, 114);
     const FVector Belt = Limbs.Hand(Hook, true) + (OnBack || !IsAspen ? FVector::ZeroVector :
                        HipArmor ? FVector(-3.8, .1, 4.) : FVector(-2., 5., 1.));
+    const FVector HookPoint =
+        OnBack ? Origin + Chest.RotateVector(FVector(Strap.Hook.X, Strap.Hook.Y, Strap.Hook.Z))
+               : Base + Belt;
+    const FVector Draw = Great ? HookPoint - Base : Belt;
     const double ArcOut = OnBack ? FMath::Square(sin(Holster * UE_DOUBLE_PI)) : 0.;
-    const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Belt, Motion(Holster, 0, OnBack ? .54 : .7)), Loose, Unarmed)
+    const FVector TravelHand = FMath::Lerp(FMath::Lerp(Carry, Draw, Motion(Holster, 0, OnBack ? .54 : .7)), Loose, Unarmed)
                               + FVector(-27, Spear ? -15. : -7., Spear ? -17. : 4.) * (ArcOut * Limbs.Reach);
     // The hands feel a shift of the weight last.
     K.Hilt += HandsLate;
@@ -1657,7 +1662,8 @@ void AMeadowHUD::Pose()
         // Set the flat of the blade against the cloak. A crossguard
         // stowed edge-on would run straight through it.
         const FVector Diagonal(Strap.Axis.X, Strap.Axis.Y, Strap.Axis.Z);
-        const FQuat Stowed = Chest * FQuat::FindBetweenNormals(FVector::UpVector, Diagonal.GetSafeNormal())
+        const FQuat Stowed = Great ? Chest * FRotationMatrix::MakeFromZX(Diagonal, FVector::RightVector).ToQuat()
+                           : Chest * FQuat::FindBetweenNormals(FVector::UpVector, Diagonal.GetSafeNormal())
                            * FQuat(FVector::UpVector, UE_DOUBLE_PI * .5)
                            * FQuat::FindBetweenNormals(Axis, FVector::UpVector);
         const FQuat Held = BladeRotation;
@@ -1666,7 +1672,11 @@ void AMeadowHUD::Pose()
         // straight blend between opposing directions snaps past vertical.
         const double Sling = FMath::Clamp((Holster - .024) / .865, 0., 1.);
         const FVector From = Held.RotateVector(Axis), To = Stowed.RotateVector(Axis);
-        const double Angle = FMath::Lerp(atan2(From.Y, From.Z), atan2(To.Y, To.Z), Sling);
+        // A downward blade can cross the +/- pi seam as the chest turns.
+        const double Start = atan2(From.Y, From.Z), End = atan2(To.Y, To.Z);
+        // Bring the point behind the legs before sweeping across the back.
+        const double Angle = Great ? Start + FMath::FindDeltaAngleRadians(Start, End) * FMath::SmoothStep(0., .7, Sling)
+                                   : FMath::Lerp(Start, End, Sling);
         // The long spear clears the shoulder on the camera side. Stowing
         // it while striding forward needs a wider arc to clear the visor.
         const double Cross = FMath::Lerp(From.X, To.X, Sling);
@@ -1774,9 +1784,6 @@ void AMeadowHUD::Pose()
                                          HoldsRight, FollowArm * Unarmed, 0., Fitted && FitArms, .9 * Relax);
     RightHand->Bend(SwordSide.ForearmInHand);
     RightHand->Update(RightGlove);
-    const FVector HookPoint =
-        OnBack ? Origin + Chest.RotateVector(FVector(Strap.Hook.X, Strap.Hook.Y, Strap.Hook.Z))
-               : Base + Belt;
     const FVector Slid = Acting ? BladeRotation.RotateVector(Meadow::LanceAxis.GetSafeNormal()) * Staged->Slide : FVector::ZeroVector;
     Sword->SetWorldLocationAndRotation(FMath::Lerp(Hand - Slid, HookPoint, Latched), BladeRotation);
     Sword->SetVisibility(!Acting || !Staged->Bare);
@@ -2464,6 +2471,12 @@ void AMeadowHUD::Review()
                 {
                     Centre = Body->GetComponentTransform().TransformPosition({0, 3, 159});
                     Range = Detail == TEXT("back") ? 390. : 227.;
+                    if (Detail == TEXT("back") && Appearance && Appearance->Weapon.Is(TEXT("Greatsword")))
+                    {
+                        const FTransform Local = Sword->GetComponentTransform().GetRelativeTransform(Body->GetComponentTransform());
+                        const FVector Tip = Local.TransformPosition(FVector::UpVector * Appearance->Weapon.BladeEnd());
+                        UE_LOG(LogTemp, Display, TEXT("Quest back blade %s %.2f %.2f"), *Shot, Local.GetLocation().Z, Tip.Z);
+                    }
                     FocusOffset = 24.;
                 }
                 else if (Detail == TEXT("plate"))

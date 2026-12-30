@@ -81,6 +81,8 @@ def runtime(body, observed):
     pivots = ("SwordArm", "GuardArm", "RearCalf", "LeadCalf", "RearFoot", "LeadFoot")
     expected = {key: HEROES[body][key] for key in pivots}
     expected["BackHook"] = STOWED[body]["BackHook"]
+    x, _, z = expected["SwordArm"]
+    expected["GreatswordHook"] = (x, expected["BackHook"][1], z)
     for key, offset in HIP_EASE[body].items():
         expected[key] = tuple(a + b for a, b in zip(STOWED[body]["HipTarget"], offset))
     compare(body, "runtime", expected, observed)

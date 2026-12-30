@@ -9,6 +9,7 @@ import tempfile
 
 import bridge
 from editor_log import has_presentation_error
+import frame_check
 import host
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +83,23 @@ def check(log, expected):
         print(name, log.stem, "contact", cue, "peak support error (cm)", peak, "ankle drift (cm)", round(drift, 3))
 
 
+def check_stowed(shots):
+    # Use the final weapon component in chest space, after the route transform.
+    backs = {"Back" + name: dict(shot, fitting="back", portraitDegrees=-90.)
+             for name, shot in shots.items() if name.endswith(("Plain", "Plate"))}
+    settings = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
+    lines = frame_check.run("BackBlade", backs, host.free_port(), settings, True)
+    seen = set()
+    for line in lines.splitlines():
+        if "Quest back blade " in line:
+            name, grip, tip = line.split("Quest back blade ", 1)[1].split()
+            if not 0 < float(tip) < float(grip):
+                raise ValueError(f"{name} stowed greatsword has grip at {grip} and tip at {tip} cm")
+            seen.add(name)
+    if seen != set(backs):
+        raise ValueError(f"Unexpected rear fittings {seen ^ set(backs)}")
+
+
 def main():
     for key in tuple(os.environ):
         if key.startswith("QUEST_"):
@@ -92,6 +110,7 @@ def main():
         shots = cases(json.loads(lib.quest_step(session)))
     finally:
         lib.quest_stop(session)
+    check_stowed(shots)
     folder = ROOT / "Saved/ArtReview"
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json", dir=folder, delete=False) as take:

@@ -126,8 +126,18 @@ struct Sling
     Vec Hook;
     Vec Axis = Unit({.46f, -.085f, .89f});
     float Weight;
-    explicit Sling(float Frame = 1, float Closed = 0)
-        : Hook{-16.f * Frame, -29.f - 27.f * Frame, 135.f}, Weight(Closed) {}
+    explicit Sling(float Frame = 1, float Closed = 0, float DrawHeight = 0)
+        : Hook{-16.f * Frame, -29.f - 27.f * Frame, 135.f}, Weight(Closed)
+    {
+        // The greatsword pivots at the grip. Seat it at the sword shoulder
+        // and measure along the blade so the guard still holds the cape in.
+        if (DrawHeight > 0)
+        {
+            Hook.X = -29.f * Frame;
+            Hook.Z = DrawHeight;
+            Axis = Unit({.46f, 0.f, -.89f});
+        }
+    }
 
     float Inside(Vec P) const
     {
