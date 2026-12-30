@@ -523,7 +523,8 @@ class GateTest(RuleTest):
 
     def run_gate(self, files, outcomes, root='/Game', twice=None, **scope):
         unreal, asked = self.unreal, []
-        unreal.ValidateAssetsSettings = lambda: SimpleNamespace(set_editor_property=Mock())
+        self.settings = {}
+        unreal.ValidateAssetsSettings = lambda: SimpleNamespace(set_editor_property=self.settings.__setitem__)
         unreal.DataValidationUsecase = constants('SCRIPT')
         registry = SimpleNamespace(search_all_assets=Mock(), scan_paths_synchronous=Mock(), get_assets_by_path=lambda *a, **k: [
             SimpleNamespace(package_name=name, first=first) for name in outcomes for first in ((True, False) if twice else (False,))])
@@ -559,6 +560,11 @@ class GateTest(RuleTest):
                          ['/Game/Figures/Aspen'])
         report = self.unreal.log.call_args.args[0]
         self.assertIn('validated 1 imported assets', report)
+
+    def test_validation_does_not_keep_every_model_in_memory(self):
+        # Unreal keeps what it loads unless told otherwise. A 15 GB computer ran out during an import.
+        self.run_gate(['Figures/Aspen.uasset'], {'/Game/Figures/Aspen': self.valid})
+        self.assertIs(self.settings.get('unload_assets_loaded_for_validation'), True)
 
     def test_failures_stop_the_build(self):
         broken = ('INVALID', ['Aspen lost a bone'], {})

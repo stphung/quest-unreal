@@ -120,7 +120,7 @@ The hero walks past a lantern to the pond, leaves the rod on its rest after the 
 
 ## Verify a change
 
-`make check` runs the [core checks](../README.md#what-a-green-check-means). `make check-engine` builds the release library and the editor that the live viewport tests use.
+`make check` runs the [core checks](../README.md#what-a-green-check-means). `make smoke` compiles the game and plays a throwaway hero offscreen. `make check-engine` runs that and every other engine check, and builds the release library and the editor that the live viewport tests use.
 
 ```sh
 make check

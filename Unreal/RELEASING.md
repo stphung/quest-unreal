@@ -35,13 +35,15 @@ Release builds, release workflows and uploads require an explicit user request. 
 Close the editor, commit your work, then run this on the platform you are building for.
 
 ```sh
-python3 -B Unreal/Tools/release.py build                     # Quest Playtest
-python3 -B Unreal/Tools/release.py build --edition release   # Quest
+make release                   # Quest Playtest
+make release EDITION=release   # Quest
 ```
+
+This runs `make smoke`, then packages the game with `python3 -B Unreal/Tools/release.py build`. Without Make, run `python3 -B Unreal/Tools/verify.py --strict --only smoke` and then that command, with `--edition release` for Quest.
 
 First run `make check-engine` on the same commit and record its `assets` line with the release. That is the only check that runs Unreal’s [asset validation](BUILD.md#asset-validation) over all the art. It never builds a release or uploads anything, and `release.py` does not repeat it.
 
-Add `--steam-app ID` for a build that goes to Steam. It gives each Steam player their own heroes and turns on Steam Cloud. Without it, the game never looks for Steam.
+Add `STEAM_APP=ID` for a build that goes to Steam, or `--steam-app ID` without Make. It gives each Steam player their own heroes and turns on Steam Cloud. Without it, the game never looks for Steam.
 
 Each run makes a new folder in `Unreal/Saved/Releases`, about 1 GB. Delete old ones by hand.
 

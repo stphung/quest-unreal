@@ -412,6 +412,8 @@ def validate(names, root='/Game'):
     subsystem = ue.get_editor_subsystem(ue.EditorValidatorSubsystem)
     settings = ue.ValidateAssetsSettings()
     for key, value in dict(collect_per_asset_details=True, show_if_no_failures=False,
+                           # Every checked model would stay in memory, and several editors import at once.
+                           unload_assets_loaded_for_validation=True,
                            validation_usecase=ue.DataValidationUsecase.SCRIPT).items():
         settings.set_editor_property(key, value)
     registry = ue.AssetRegistryHelpers.get_asset_registry()

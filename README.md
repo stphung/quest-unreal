@@ -41,6 +41,6 @@ Create a hero and select **Play**. If you already play Quest in the terminal, yo
 
 ## What a green check means
 
-[GitHub Actions](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) tests the Rust bridge, saves, and project scripts. To compile the Unreal C++ code and test the game in the editor, close the editor and run `python3 -B Unreal/Tools/verify.py engine`.
+[GitHub Actions](https://github.com/stphung/quest-unreal/actions/workflows/act-i.yml) tests the Rust bridge, saves, and project scripts. To compile the Unreal C++ code and test the game in the editor, close the editor and run `make smoke` for a quick test or `make check-engine` for every engine check. Neither runs on GitHub. A push that changes the C++, the bridge or the project settings needs `make smoke` to pass first.
 
 [Playtesting](Unreal/PLAYTEST.md) · [Release builds](Unreal/RELEASING.md) · [Updating QuestCore](Unreal/Bridge/AGENTS.md#move-the-questcore-pin)
