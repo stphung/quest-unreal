@@ -29,6 +29,7 @@ void AMeadowHUD::SpellEffects(bool Present)
     StopOther(PrismTrail, Bestiary::Casting::Prism);
     StopOther(WindTrail, Bestiary::Casting::Wind);
     StopOther(LightningTrail, Bestiary::Casting::Lightning);
+    StopOther(OriginTrail, Bestiary::Casting::Origin);
     if (Plumes)
         SamplePlumes(CinderPlumes, Bestiary::Joint(BeastRig, TEXT("Vortex")).GetLocation(),
                      Bestiary::Joint(BeastRig, TEXT("Smoke3Near")).GetLocation(),
@@ -103,30 +104,22 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
         SampleTrail(Trail, End, Mouth, FVector4(T, Flyer, Tail, Hot), AirWave || Static);
         return;
     }
+    if (Art == Kind::Origin)
+    {
+        // Send a bounded phase so long sessions retain the twist even when
+        // the float cast age is held. The straight strike stays on its path.
+        const double Phase = FMath::Fmod(Clock * 27., 2. * UE_DOUBLE_PI);
+        SampleTrail(OriginTrail, End, Mouth, FVector4(T, Flyer, Tail, Phase), true);
+        if (Flyer - Tail > MinSpellSpan)
+            Ray.Stem(FMath::Lerp(Mouth, End, Tail), Tip, 4 * Hot, 6 * Hot, Finish(0xffedaa, .7, 0, 4.3), 8);
+        return;
+    }
     const double Size = FMath::Max(.14, Hot);
     if (Flame)
         SampleTrail(CinderTrail, Mouth, End, FVector4(T, Flyer, Tail, Size));
     if (Flyer - Tail > MinSpellSpan)
     {
-        if (Art == Kind::Origin)
-        {
-            // The last strike winds all six colors back into a single thread.
-            constexpr uint32 Light[] = {0xff782c,0x60d9ff,0xc494ff,0xff8591,0x6bffcb,0xffdb56};
-            for(int J=0; J<6; ++J)
-            {
-                V Prev = FMath::Lerp(Mouth,End,Tail);
-                for(int I=1; I<=19; ++I)
-                {
-                    const double U=FMath::Lerp(Tail,Flyer,I/19.);
-                    const double A=U*8.4+Clock*27+J*UE_DOUBLE_PI/3.;
-                    const V B=FMath::Lerp(Mouth,End,U)+V(cos(A),0,sin(A))*(51*sin(U*UE_DOUBLE_PI));
-                    Ray.Stem(Prev,B,2.4,2.4,Finish(Light[J],.77,0,2.21),6);
-                    Prev=B;
-                }
-            }
-            Ray.Stem(FMath::Lerp(Mouth,End,Tail),Tip,4*Hot,6*Hot,Finish(0xffedaa,.7,0,4.3),8);
-        }
-        else if (Flame)
+        if (Flame)
         {
             // A rising cinder follows a ballistic arc. Niagara trails its
             // flames and sparks. The head keeps the exact combat arc.
@@ -188,11 +181,11 @@ static void SamplePlumes(UNiagaraComponent *FX, FVector Vortex, FVector NearRoot
 
 static void SampleTrail(UNiagaraComponent *FX, FVector Origin, FVector Other, FVector4 Cue, bool WarmOnCharge)
 {
-    // Age, flight, tail and size come from the head. A held frame can
-    // still move the casting hand, changing the span to the guard.
+    // The last channel holds size or twist phase. A held cast can still
+    // move the hand or change the phase without advancing flight.
     // As with fishing spray, start hidden so the first arcs have their paint.
     if (WarmOnCharge && Cue.Y <= MinSpellSpan)
-        Cue.W = 0.;
+        Cue.Y = Cue.W = 0.;
     else if (Cue.Y - Cue.Z <= MinSpellSpan)
     {
         if (FX->IsActive())
@@ -435,6 +428,51 @@ static bool CheckArcPlayback(UNiagaraComponent *FX, FVector Guard, FVector Mouth
            Check(Mouth, FVector4(.295, .5, 0, 1)) && Check(Mouth, FVector4(.39, 1, .23, .77)) &&
            Check(Mouth, Early) && Check(Mouth, FVector4(.55, 1, .997, .003)) && Clear() &&
            Charge() && Clear() && Check(Mouth, Early) && Clear();
+}
+
+static bool CheckOrigin(UNiagaraComponent *FX)
+{
+    const FVector Mouth(-3, 198, 161), Guard(-53, -82, 131);
+    auto Check = [&](FVector From, FVector4 Cue)
+    {
+        SampleTrail(FX, Guard, From, Cue, true);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        TArray<FQuat> Turns;
+        if (!ReadBurst(FX, Positions, Scale, Dye, &Turns) || Positions.Num() != 114 || Scale.Num() != 114 ||
+            Turns.Num() != 114 || Dye.Num() != 114 || !FX->GetComponentLocation().Equals(Guard))
+            return false;
+        for (int Strand = 0; Strand < 6; ++Strand)
+        {
+            FVector Start = FMath::Lerp(From, Guard, Cue.Z);
+            for (int Part = 1; Part <= 19; ++Part)
+            {
+                const int I = Strand * 19 + Part - 1;
+                const double U = FMath::Lerp(Cue.Z, Cue.Y, Part / 19.);
+                const double A = U * 8.4 + Cue.W + Strand * UE_DOUBLE_PI / 3.;
+                // ARM VectorVM approximates both the radius and rotation.
+                // Check the VM endpoints and independently bound the error
+                // from the painted curve, including the clipped tail.
+                const auto Angle = VectorSetFloat1(float(A));
+                const auto Arc = VectorSetFloat1(float(FMath::Min(U, 1. - U) * UE_DOUBLE_PI));
+                const FVector Radial(VectorGetComponent(VectorCos(Angle), 0), 0, VectorGetComponent(VectorSin(Angle), 0));
+                const FVector Core = FMath::Lerp(From, Guard, U);
+                const FVector End = Core + Radial * (51 * VectorGetComponent(VectorSin(Arc), 0));
+                const FVector Original = Core + FVector(cos(A), 0, sin(A)) * (51 * sin(U * UE_DOUBLE_PI));
+                const FVector P = Positions[I] + Guard;
+                const FVector Tip = P + Turns[I].GetAxisX() * Scale[I].X;
+                if (Dye[I] != Strand || !Turns[I].IsNormalized() || Scale[I].X <= 0 ||
+                    Scale[I].Y != 1. || Scale[I].Z != 1. || !P.Equals(Start, .025) ||
+                    !Tip.Equals(End, .025) || !Tip.Equals(Original, .08))
+                    return false;
+                Start = End;
+            }
+        }
+        return true;
+    };
+    // Advance only the twist, then cross its wrap. Zero phase is visible.
+    return Check(Mouth, FVector4(.39, 1, .23, 6.27)) && Check(Mouth, FVector4(.39, 1, .23, 0.)) &&
+           CheckArcPlayback(FX, Guard, Mouth, 114, Check);
 }
 
 static bool CheckLightning(UNiagaraComponent *FX)
@@ -731,8 +769,9 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Prism = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Prism.NS_Prism"));
     auto *Wind = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Wind.NS_Wind"));
     auto *Lightning = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Lightning.NS_Lightning"));
+    auto *Origin = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Origin.NS_Origin"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
-    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Spray)
+    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -745,6 +784,7 @@ bool AMeadowHUD::PrepareImpacts()
     Prism->WaitForCompilationComplete();
     Wind->WaitForCompilationComplete();
     Lightning->WaitForCompilationComplete();
+    Origin->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
 #endif
     auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
@@ -773,6 +813,7 @@ bool AMeadowHUD::PrepareImpacts()
     PrismTrail = Prepare(Prism, nullptr, 1000);
     WindTrail = Prepare(Wind, nullptr, 1000);
     LightningTrail = Prepare(Lightning, nullptr, 1000);
+    OriginTrail = Prepare(Origin, nullptr, 1000);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     Embers = Prepare(Defeat, nullptr, 300);
@@ -806,6 +847,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckLightning(LightningTrail))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara lightning smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckOrigin(OriginTrail))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Origin smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())

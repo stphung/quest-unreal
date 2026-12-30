@@ -142,6 +142,7 @@ class ContentTests(Folder):
                           "NS_Prism", *(f"SM_Prism{i}" for i in range(4)),
                           "NS_Wind", *(f"SM_Wind{i}" for i in range(6)),
                           "NS_Lightning", *(f"SM_Lightning{i}" for i in range(4)),
+                          "NS_Origin", *(f"SM_Origin{i}" for i in range(6)),
                           "NS_Spray", *(f"SM_Spray{i}" for i in range(12))]:
                 with self.subTest(machine=machine.name, asset=asset):
                     path = f"Quest/Content/Impacts/{asset}.uasset"
