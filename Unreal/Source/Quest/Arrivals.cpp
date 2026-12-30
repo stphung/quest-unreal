@@ -417,7 +417,8 @@ void AMeadowHUD::HoldNews()
     const auto Panel = Run.Object(TEXT("panel"));
     const bool Honor = Panel && Panel->TryGetObjectField(TEXT("decision"), Story) && (*Story)->GetStringField(TEXT("mode")).Equals(TEXT("AchievementUnlocked"));
     const double Until = L.Walked == Land.Number && L.At > L.Since ? L.At + L.Guide.Now(4.6) : L.Since + 5.;
-    L.Quiet = Land.Number && Honor && Clock < Until && GuardianHurry < L.Since && !Film && !FilmsClosed() && !QuestPreferences::ReducedMotion();
+    // The menu lies over all of this. Whatever is chosen there must get through.
+    L.Quiet = Land.Number && Honor && Clock < Until && GuardianHurry < L.Since && !GameMenu.IsOpen() && !Film && !FilmsClosed() && !QuestPreferences::ReducedMotion();
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
     if (!L.Quiet || !Keys)
         return;
@@ -582,7 +583,8 @@ void AMeadowHUD::DrawGuardian()
 {
     using namespace Arrival;
     using namespace Trials;
-    if (HiddenUI || Run.Object(TEXT("panel")).IsValid() || LastScene.Z != 0 || !OnLocation || Staged.IsSet() || AtDeep || AtRoster)
+    // A window that takes its size at the start is drawn before the first frame.
+    if (!Run.Frame || HiddenUI || Run.Object(TEXT("panel")).IsValid() || LastScene.Z != 0 || !OnLocation || Staged.IsSet() || AtDeep || AtRoster)
         return;
     static const View None = MakeShared<FJsonObject>();
     Memory Quiet;
