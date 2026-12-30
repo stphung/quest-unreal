@@ -15,6 +15,16 @@ namespace Terra = Meadow::Terra;
 inline constexpr double Turn = UE_DOUBLE_TWO_PI;
 inline const V Z(0, 0, 1), East(0, 1, 0), South(-1, 0, 0);
 
+// The same builders dress the signed-off discovery sequence and the playable map.
+struct Palette
+{
+    bool Village = false;
+    Finish Surface(Finish Dye, Grain Kind) const
+    {
+        return Village ? Dye.As(Kind) : Dye;
+    }
+};
+
 namespace Hue
 {
 inline const Finish Plaster(Grain::Stone, 0xe0c69a), Stone(Grain::Stone, 0x978c80), Bluestone(Grain::Stone, 0x747a88), Basalt(Grain::Stone, 0x3d3c52),
@@ -364,11 +374,11 @@ void Logs(Mesh &M, V P, V Along, double Long, int Wide, double Thick);
 void Tuft(Mesh &M, V P, double Size, Finish Dye, double Key);
 void Bush(Mesh &M, V P, V Size, Finish Dye, Finish Bloom, int Flowers, double Key);
 void Lantern(Mesh &M, V Hook, double Size, Finish Glass);
-void LampPost(Mesh &M, V Foot, V Arm, double Tall);
+void LampPost(Mesh &M, V Foot, V Arm, double Tall, Palette Colors = {});
 void Shield(Mesh &M, const Side &F, double Size, Finish Dye, Finish Sign);
 void Sword(Mesh &M, V Hilt, V Point, V Flat, double Size, Finish Blade);
 void Spear(Mesh &M, V Foot, V Tip, double Thick);
-void Flag(Mesh &M, V Foot, double Tall, Finish Dye, double Size = 1., double Heading = 0.);
+void Flag(Mesh &M, V Foot, double Tall, Finish Dye, double Size, bool Hemmed);
 enum class Crest : uint8 { None, Flame, Sword, Star, Moon, Crown };
 void Drape(Mesh &M, const Side &F, double Wide, double Tall, Finish Dye, Crest Sign);
 void Emblem(Mesh &M, const Side &F, double Size, Crest Sign, Finish Dye);
@@ -385,12 +395,12 @@ struct Pane
     bool Stained = false;
 };
 // A window stands proud of the wall. F is the middle of its sill.
-void Window(Mesh &M, const Side &F, Pane How, double Key);
-void Rose(Mesh &M, const Side &F, double Radius, Finish Trim, double Key);
+void Window(Mesh &M, const Side &F, Pane How, double Key, Palette Colors = {});
+void Rose(Mesh &M, const Side &F, double Radius, Finish Trim, double Key, Palette Colors = {});
 // An arched door of iron-bound boards inside a stone surround.
 void Door(Mesh &M, const Side &F, double Wide, double Tall, Finish Wood, Finish Stone, Finish Trim, double Key, bool Double = false);
 void Stairs(Mesh &M, const Side &F, double Wide, int Steps, double Rise, double Tread, Finish Stone, double Key);
-void Chimney(Mesh &M, V Foot, double Half, double Low, double High, Finish Stone, double Key, bool Lit = true);
+void Chimney(Mesh &M, V Foot, double Half, double Low, double High, Finish Stone, double Key, bool Lit = true, Palette Colors = {});
 
 struct Cottage
 {
@@ -424,5 +434,5 @@ struct Turret
 Drum Raise(Mesh &M, const Side &F, const Turret &How);
 
 // A canvas pavilion with a scalloped skirt, poles and stays.
-void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye, Finish Other, int Bays, double Open);
+void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye, Finish Other, int Bays, double Open, Palette Colors = {});
 } // namespace Hearth

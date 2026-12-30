@@ -11,7 +11,8 @@
 namespace Hearth
 {
 const V District(0, -45300, 0);
-const Finish Brass(0xe39134, .51, .49), Shale(0x41465a), Slate(0x62788c), Iron(0x222436, .66, .36), Stone(0x928b82);
+const Finish Brass(Grain::Bronze, 0xe39134), Shale(Grain::Rock, 0x41465a), Slate(Grain::Rock, 0x62788c),
+    Iron(Grain::Iron, 0x343646), Stone(Grain::Rock, 0x928b82);
 V Land(Trials::P Pin)
 {
     return V((450 - Pin.Y) / sin(FMath::DegreesToRadians(Angle)), Pin.X - 800, 0);
@@ -22,7 +23,7 @@ void Pine(Mesh &M, V O, double S, int Seed)
 {
     const double Lean = .084 * sin(3.81 * Seed);
     const V Axis = Z + East * Lean;
-    const Finish Dye = Terra::Blend(0x143633, 0x528359, .44 + .16 * cos(1.23 * Seed));
+    const Finish Dye = Terra::Blend(0x143633, 0x528359, .44 + .16 * cos(1.23 * Seed)).As(Grain::Needles);
     Terra::FirTree(M, O, Axis * S, Dye, Seed, Terra::FirDetail::Stand, .347, false, false);
 }
 
@@ -57,7 +58,7 @@ void Lane(Mesh &M, V A, V B, FRandomStream &R)
         const double Width = 18. + 1.11 * sin(.034 * Run.Y + J);
         const double Verge = FMath::SmoothStep(1.34, 3., FMath::Abs(I - 3.));
         const V P = At(T) + Across * ((I - 3) * Width / 3.) - Z * (Verge * 2.8);
-        return {P, Z, Terra::Blend(0x614236, 0x43553c, Verge)};
+        return {P, Z, Terra::Blend(0x614236, 0x43553c, Verge).As(Grain::Soil)};
     });
     for (int K = 0; K < Steps; ++K)
     {
@@ -67,7 +68,7 @@ void Lane(Mesh &M, V A, V B, FRandomStream &R)
             continue;
         const V U = (Q - L).GetSafeNormal(), W = (U ^ Z).GetSafeNormal();
         const double H = (Q - L).Size() * .479;
-        const Finish Stonework = Terra::Blend(0x756356, 0xb49670, R.FRandRange(.12, .86));
+        const Finish Stonework = Terra::Blend(0x756356, 0xb49670, R.FRandRange(.12, .86)).As(Grain::Stone);
         if (K % 3)
             Paver(M, Mid + W * R.FRandRange(-1.33, 1.33), U, W, H, R.FRandRange(8.6, 11.4), Stonework);
         else
@@ -78,8 +79,9 @@ void Lane(Mesh &M, V A, V B, FRandomStream &R)
 
 void Landscape(Mesh &M, const Trials::List &Rooms)
 {
+    const int32 First = M.FirstVertex();
     FRandomStream R(3864), Trail(1742), Brush(3276);
-    M.Block({0, 0, -28}, {766, 1060, 21}, Finish(0x112d33));
+    M.Block({0, 0, -28}, {766, 1060, 21}, Finish(Grain::Soil, 0x112d33));
     auto Nearest = [](V P) {
         double D = 1.e10;
         for (const auto &Node : Plot)
@@ -102,14 +104,27 @@ void Landscape(Mesh &M, const Trials::List &Rooms)
         Finish Grass = Terra::Blend(0x25463c, 0x77964b, Sun);
         Grass = Terra::Blend(0x605339, Grass, .43 + .57 * Clearing);
         Grass = Terra::Blend(Grass, 0x192f32, Edge * .86);
-        return {P, Z, Grass.Shade(.62 + .38 * FMath::SmoothStep(54., 83., Distance))};
+        const V Normal(Turf(X - .5, Y) - Turf(X + .5, Y), Turf(X, Y - .5) - Turf(X, Y + .5), 1.);
+        Grass = Grass.As(Grain::Grass);
+        Grass.RepeatScale = 2.4f;
+        return {P, Normal.GetSafeNormal(), Grass.Shade(.62 + .38 * FMath::SmoothStep(54., 83., Distance))};
     });
     TArray<TPair<V, V>> Roads;
     for (int I = 0; I < Rooms.Num() && I < Count; I++)
     {
         const auto View = Rooms[I]->AsObject();
         const V P = Land(Plot[I]);
-        M.Stem(P - Z * 6, P + Z * 2, 66, 57, Finish(0x504642), 36);
+        // Carry the terrace down to the slope. Individual footing stones
+        // sit just proud of the bank, with their low edges buried in turf.
+        M.Stem(P - Z * 6, P + Z * 2, 66, 57, Hue::Soil, 48, true);
+        const Drum Bank{Side(P - Z * 5.), 65., 57., 7.};
+        const double Span = Turn * Bank.Mean() / 32.;
+        for (int J = 0; J < 32; ++J)
+        {
+            const double Key = I * 32. + J, Start = (J + .37 * I) * Span;
+            const Finish Foot = Terra::Blend(Shale, Stone, .31 + Vary(Key, .16));
+            Block(M, Bank, Start + .17, Start + Span - .17, 0., 7. + Vary(Key, .34), 1.6, Foot, Key);
+        }
         for (auto &Link : View->GetArrayField(TEXT("parents")))
         {
             const int Previous = Link->AsNumber();
@@ -144,17 +159,24 @@ void Landscape(Mesh &M, const Trials::List &Rooms)
             }
             Foot.Z = Turf(Foot.X, Foot.Y) - 1.4;
             const V Cap = Foot + Z * (18. + Wobble * 2.3) + East * Wobble;
-            const Finish Bark(0x5c3d2d, .91, 0., .083), Cut(0x9f7646, .84, 0., .11);
-            M.Stem(Foot, Cap, 3.6, 2.87, Bark, 5);
-            M.Stem(Cap, Cap + Z * 2., 3.1, 1., Cut, 5);
+            const Finish Bark(Grain::Bark, 0x5c3d2d), Cut(Grain::Wood, 0x9f7646);
+            Pole(M, Foot, Cap, 3.6, 2.87, Bark, 12);
+            M.Stem(Cap, Cap + Z * .5, 2.9, 2.55, Cut, 12, true);
+            M.Stem(Cap - Z * 2.4, Cap - Z * .8, 3.27, 3.17, Iron, 12, true);
             if (HasPost)
                 for (double H : {7., 14.})
-                    M.Stem(Last + Z * H, Foot + Z * H, 1.83, 1.83, H < 10. ? Bark : Cut, 4);
+                {
+                    const V Lift = Z * H;
+                    Timber(M, Last + Lift, Foot + Lift, Side, 1.55, 1.9, H < 10. ? Hue::Oak : Cut, I + H);
+                    M.Oval(Foot + Lift + Side * 3.1, V(.76), Brass, 6, true);
+                }
             if (!I)
             {
-                M.Stem(Cap + Z, Cap + Z * 5., 4., 3., Iron, 6);
-                M.Stem(Cap + Z * 5., Cap + Z * 13., 3.7, 4.3, Finish(0xffad45, .82, 0., 1.13), 6);
-                M.Stem(Cap + Z * 13., Cap + Z * 18., 6., 1., Brass, 6);
+                const Finish Glass(Grain::Crystal, 0xffad45, -1, -1, 1.13);
+                Lathe(M, Cap, Z, {{3., 0., Iron}, {4.6, 2., Iron}, {4.6, 3., Brass}, {3.5, 3., Glass},
+                                  {3.9, 11., Glass}, {5.5, 11., Brass}, {5.5, 12., Iron}, {1., 16., Iron}, {0., 18., Brass}}, 12);
+                for (const V &N : {South, East, -South, -East})
+                    M.Stem(Cap + N * 3.6 + Z * 3., Cap + N * 4. + Z * 11., .47, .47, Iron, 6, true);
             }
             Terra::Outcrop(M, Foot + Side * 5., {6., 8., 4.}, Slate, .53);
             Last = Foot;
@@ -183,6 +205,24 @@ void Landscape(Mesh &M, const Trials::List &Rooms)
             Terra::Outcrop(M, O + V(-.48, 1.13, -.1) * W - Z * 3., V(.73, .68, .58) * W, Rock, .36);
         }
     }
+    // Seed clumps beside the worn part of each path. Follow the paving bend,
+    // keeping the tread and the terraces clear.
+    for (const auto &Track : Roads)
+    {
+        const V Run = Track.Value - Track.Key, Side = (Run ^ Z).GetSafeNormal();
+        for (int J = 0; J < Run.Size() / 4.; ++J)
+        {
+            const double T = Chance(J + Track.Key.Y), Sign = J % 2 ? 1. : -1.;
+            V P = Track.Key + Run * T + Side * (5. * sin(Turn * T) + Sign * (14. + 7. * Chance(J * 3.)));
+            if (Nearest(P) < 64.)
+                continue;
+            P.Z = Turf(P.X, P.Y);
+            if (J % 4)
+                Tuft(M, P, 3. + Chance(J) * 4., Tint(Finish(Grain::Grass, 0x87a04c), J, .3), J);
+            else
+                M.Oval(P, V(2.1, 2.7, 1.6) * (.65 + Chance(J)), Tint(Stone, J), 5, true);
+        }
+    }
     for (int I = 0; I < 457; ++I)
     {
         const double X = Brush.FRandRange(-487., 478.), Y = Brush.FRandRange(-818., 284.);
@@ -190,33 +230,96 @@ void Landscape(Mesh &M, const Trials::List &Rooms)
         if (Nearest(P) < 69. || Roadside(P, 22.))
             continue;
         const double H = Brush.FRandRange(5., 13.);
-        const Finish Moss = Terra::Blend(0x4f7738, 0x98ae43, Brush.FRandRange(.06, .93));
+        const Finish Moss = Terra::Blend(0x4f7738, 0x98ae43, Brush.FRandRange(.06, .93)).As(Grain::Leaf);
         const double Heading = I * 4.1;
         for (int K = 0; K < 6; ++K)
         {
             const double A = Heading + K * 2.4;
-            const V Out(cos(A), sin(A), 0.), Side = (Out ^ Z) * H * .19;
-            const V Rib = P + Out * (.36 * H) + Z * (.53 * H);
-            const V End = P + Out * (.78 * H) + Z * H * (.44 + .28 * cos(K * 3.49));
-            M.Tri(P, Rib - Side, End, Moss.Shade(.73), Z);
-            M.Tri(P, Rib + Side, End, Moss.Shade(1.21), Z);
+            const V Out(cos(A), sin(A), 0.);
+            const V Axis = Out * (.78 * H) + Z * H * (.44 + .28 * cos(K * 3.49));
+            Terra::Broadleaf(M, P, Axis, H * .14, H * .08, Moss);
         }
         if (I % 7 == 1)
         {
             // Pockets of meadow flowers, small enough to stay subordinate
             // to the room gems even at the edge of the dark wood.
-            const Finish Bloom(I % 3 == 0 ? 0xaf8cc6 : I % 3 == 1 ? 0xffbd50 : 0xe2cca6, .89, 0., .26);
+            const Finish Bloom(Grain::Leaf, I % 3 == 0 ? 0xaf8cc6 : I % 3 == 1 ? 0xffbd50 : 0xe2cca6, .89, 0., .26);
             for (int J = 0; J < 4; ++J)
             {
                 const double A = Heading + J * 2.41, Reach = J * 2.91;
                 const V Root = P + V(cos(A), sin(A), 0.) * Reach;
                 const V Head = Root + V(.7, cos(A), .72 * H + 2.3 * sin(A));
                 M.Tri(Root - East * 1.3, Root + East * 1.3, Head, Moss, South);
-                M.Oval(Head, {1.96, 2.17, 1.76}, Bloom.Shade(.79 + .13 * J), 5, true);
+                for (int K = 0; K < 5; ++K)
+                {
+                    const double Petal = A + K * Turn / 5.;
+                    Terra::Broadleaf(M, Head, V(cos(Petal), sin(Petal), .4) * 2.6, .87, .22, Bloom.Shade(.79 + .13 * J));
+                }
+                M.Oval(Head + Z * .58, {.86, .86, .69}, Finish(Grain::Leaf, 0xffbb36), 6, true);
             }
         }
     }
+    M.ScaleFinish(First, 1. / 7.5);
 }
+
+// The shared sea material reads foam, reflected light, shadow and translucency
+// from RGBA. Bake the shore and moorings once when the dock changes tier.
+void VillageDetails::AddWater(UProceduralMeshComponent *Part) const
+{
+    constexpr int Sides = 112, Rings = 36;
+    TArray<V> Points, Normals;
+    TArray<int32> Triangles;
+    TArray<FVector2D> Drift;
+    TArray<FColor> Dyes;
+    TArray<FProcMeshTangent> Tangents;
+    auto Point = [&](V P) {
+        const double R = P.Size2D();
+        const double Shore = FMath::SmoothStep(32., 49., R);
+        const V Local = P - Boat;
+        const double Hull = FMath::Sqrt(FMath::Square((Local | Keel) * .4) + FMath::Square(Local | (Keel ^ Z))) - 6.;
+        double Gap = FMath::Max(0., Hull);
+        for (const V &Pile : Piles)
+            Gap = FMath::Min(Gap, FMath::Max(0., V::Dist2D(Pile, P) - 1.65));
+        const double Wake = FMath::Exp(-.30 * Gap);
+        const double Ripple = Wake * cos(Gap * 2.2);
+        const double Edge = FMath::SmoothStep(45., 49., R);
+        const double Shade = FMath::Max(Wake, FMath::SmoothStep(0., 17., P.X) * (1. - FMath::SmoothStep(21., 48., FMath::Abs(P.Y - 13.))));
+        const double Caustic = .5 + .25 * sin(.39 * P.X + .46 * P.Y) + .25 * cos(.71 * P.X - .12 * P.Y);
+        const double Foam = (.52 * Edge + .62 * Wake) * (.65 + .35 * Caustic);
+        const double Light = (.22 + .22 * Shore + .31 * Ripple) * (.7 + .3 * Caustic) * (1. - .73 * Shade);
+        Dyes.Add(FLinearColor(Foam, Light, Shade, .36 + .28 * Shore + .18 * Ripple).GetClamped().ToFColor(false));
+        Points.Add(P + Z * (6.6 + .16 * Ripple + .05 * sin(P.X + .27 * P.Y)));
+        const double Slope = .08 * cos(P.X + .27 * P.Y);
+        Normals.Add((Z - V(Slope, Slope * .27, 0.) - P.GetSafeNormal2D() * (.08 * Edge)).GetSafeNormal());
+        Tangents.Emplace(1.f, 0.f, 0.f);
+        // Rest is world position minus drift. Restore the full-size ripple scale.
+        Drift.Emplace(-6.5 * P.X, -6.5 * P.Y);
+    };
+    Point(V::ZeroVector);
+    for (int J = 1; J <= Rings; ++J)
+        for (int I = 0; I < Sides; ++I)
+        {
+            const double A = Turn * I / Sides;
+            Point(V(cos(A), sin(A), 0.) * (49.5 * J / Rings));
+            const int Here = 1 + (J - 1) * Sides + I, Next = Here + 1 - (I + 1 == Sides ? Sides : 0);
+            if (J == 1)
+                Triangles.Append({0, Next, Here});
+            else
+                Triangles.Append({Here - Sides, Next, Here, Here - Sides, Next - Sides, Next});
+        }
+    Part->CreateMeshSection(1, Points, Triangles, Normals, Drift, {}, {}, {}, Dyes, Tangents, false);
+    auto *Sea = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Sea.M_Sea"));
+    if (!ensure(Sea))
+        return;
+    auto *Pond = Part->CreateDynamicMaterialInstance(1, Sea);
+    Pond->SetVectorParameterValue(TEXT("Deep"), FLinearColor(.012f, .083f, .13f));
+    Pond->SetVectorParameterValue(TEXT("Glass"), FLinearColor(.09f, .56f, .53f));
+    Pond->SetVectorParameterValue(TEXT("Below"), FLinearColor(.12f, .72f, .81f));
+    Pond->SetVectorParameterValue(TEXT("Sun"), FLinearColor(.78f, .14f, .6f));
+    Pond->SetVectorParameterValue(TEXT("Light"), FLinearColor(1.f, .87f, .72f));
+    Pond->SetScalarParameterValue(TEXT("Chop"), .32f);
+}
+
 #if !UE_BUILD_SHIPPING
 Doorstep &Caller()
 {
@@ -319,8 +422,11 @@ void AMeadowHUD::HavenScene()
         {
             Mesh HallGeometry(false);
             HomeVents[I].Reset();
-            Structure(HallGeometry, Room, &HomeVents[I]);
+            VillageDetails Map;
+            Structure(HallGeometry, Room, &HomeVents[I], &Map);
             HallGeometry.Apply(Part, HomeCoats[I]);
+            if (!Map.Piles.IsEmpty())
+                Map.AddWater(Part);
             if (AtHome && Tier > HomeTiers[I])
                 HomeTimes[I] = Clock;
             HomeTiers[I] = Tier;
@@ -332,6 +438,12 @@ void AMeadowHUD::HavenScene()
         const V RoomScale(Size, Size, Size * (.56 + .44 * T + .24 * sin(T * UE_DOUBLE_PI)));
         Part->SetWorldTransform(FTransform(FQuat::Identity, O, RoomScale));
         HomeCoats[I]->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
+        if (Tier > 0 && Part->GetNumSections() > 1)
+            if (auto *Pond = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(1)))
+            {
+                Pond->SetVectorParameterValue(TEXT("Origin"), FLinearColor(O.X, O.Y, O.Z));
+                Pond->SetScalarParameterValue(TEXT("BreezeSeconds"), Calm ? 0.f : Clock * .48f);
+            }
         const FTransform Here(FQuat::Identity, Land(Plot[I]), RoomScale);
         for (const Vent &From : HomeVents[I])
         {
@@ -360,3 +472,98 @@ void AMeadowHUD::HavenScene()
     Lens->SetFieldOfView(50.f);
 #endif
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestHavenSurfaces, "Quest.Environment.HavenSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Hearth;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    // The saved parent can pass Data Validation while a runtime builder still
+    // supplies plain paint or invalid positions. Read what the GPU will use.
+    auto Inspect = [&](const FString &Name, Mesh &Made) {
+        Made.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        TSet<Grain> Found;
+        if (!TestNotNull(Name, Section))
+            return Found;
+        int32 Invalid = 0, Mixed = 0, Metals = 0;
+        const auto &Vertices = Section->ProcVertexBuffer;
+        const auto &Faces = Section->ProcIndexBuffer;
+        for (const auto &P : Vertices)
+        {
+            const auto Kind = Grain(P.Color.A);
+            Found.Add(Kind);
+            Metals += (Meadow::Profile(Kind).Metal > .5f) != (P.UV0.Y > .5);
+            Invalid += Kind >= Grain::Count || !(P.UV1.Y < 0.) || P.Position.ContainsNaN() || P.Normal.ContainsNaN() ||
+                       P.UV0.ContainsNaN() || P.UV1.ContainsNaN() || P.UV2.ContainsNaN() || P.UV3.ContainsNaN();
+        }
+        for (int32 I = 0; I + 2 < Faces.Num(); I += 3)
+        {
+            const uint8 Kind = Vertices[Faces[I]].Color.A;
+            Mixed += Vertices[Faces[I + 1]].Color.A != Kind || Vertices[Faces[I + 2]].Color.A != Kind;
+        }
+        TestEqual(Name + TEXT(" vertices with missing finishes or non-finite geometry"), Invalid, 0);
+        TestEqual(Name + TEXT(" triangles crossing finish IDs"), Mixed, 0);
+        TestEqual(Name + TEXT(" vertices with the wrong metallic response"), Metals, 0);
+        return Found;
+    };
+
+    const TCHAR *Names[] = {TEXT("Hearthstone"), TEXT("Armory"), TEXT("TrainingYard"), TEXT("TrophyHall"),
+                            TEXT("Watchtower"), TEXT("AlchemyLab"), TEXT("WarRoom"), TEXT("Bedroom"),
+                            TEXT("Garden"), TEXT("Library"), TEXT("FishingDock"), TEXT("Workshop"),
+                            TEXT("Vault"), TEXT("StormForge")};
+    static_assert(UE_ARRAY_COUNT(Names) == Count);
+    Trials::List Rooms;
+    for (const TCHAR *Id : Names)
+    {
+        auto Room = MakeShared<FJsonObject>();
+        Room->SetStringField(TEXT("id"), Id);
+        Trials::List Parents;
+        if (Rooms.Num())
+            Parents.Add(MakeShared<FJsonValueNumber>(Rooms.Num() - 1));
+        Room->SetArrayField(TEXT("parents"), Parents);
+        Rooms.Add(MakeShared<FJsonValueObject>(Room));
+        const bool Dock = FString(Id) == TEXT("FishingDock");
+        const int MaxTier = Dock ? 4 : FString(Id) == TEXT("StormForge") ? 1 : 3;
+        for (int Tier = MaxTier; Tier >= 0; --Tier)
+        {
+            const FString Name = FString::Printf(TEXT("%s tier %d"), Id, Tier);
+            Room->SetNumberField(TEXT("tier"), Tier);
+            Mesh Made(false);
+            VillageDetails Map;
+            Structure(Made, Room, nullptr, &Map);
+            const auto Found = Inspect(Name, Made);
+            TestTrue(Name + TEXT(" masonry"), Found.Contains(Grain::Stone));
+            TestEqual(Name + TEXT(" live pond"), !Map.Piles.IsEmpty(), Dock && Tier > 0);
+            if (Dock)
+            {
+                TestTrue(Name + TEXT(" moorings, canvas and hardware"),
+                         Found.Contains(Grain::Cord) && Found.Contains(Grain::Canvas) && Found.Contains(Grain::Iron));
+                if (Tier > 0)
+                {
+                    Map.AddWater(Part);
+                    const auto *Water = Part->GetProcMeshSection(1);
+                    TestTrue(Name + TEXT(" shared water surface"), Water && Water->ProcIndexBuffer.Num() > 0 &&
+                             Part->GetMaterial(1) && Part->GetMaterial(1)->GetMaterial()->GetFName() == TEXT("M_Sea"));
+                }
+                else
+                    TestTrue(Name + TEXT(" still plan"), Found.Contains(Grain::Water) &&
+                             (!Part->GetProcMeshSection(1) || Part->GetProcMeshSection(1)->ProcIndexBuffer.IsEmpty()));
+            }
+            if (Found.Contains(Grain::WashedLinen))
+                TestTrue(Name + TEXT(" bound flag edges"), Found.Contains(Grain::Braid));
+        }
+    }
+    Mesh Base(false);
+    Landscape(Base, Rooms);
+    const auto Ground = Inspect(TEXT("Haven landscape"), Base);
+    for (Grain Kind : {Grain::Grass, Grain::Soil, Grain::Stone, Grain::Rock, Grain::Bark, Grain::Wood, Grain::Needles})
+        TestTrue(FString::Printf(TEXT("Ground finish %d"), int32(Kind)), Ground.Contains(Kind));
+    return true;
+}
+#endif

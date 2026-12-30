@@ -20,7 +20,14 @@ struct Vent
     FVector At;
     double Size;
 };
-void Structure(Meadow::Mesh &M, const Trials::View &Data, TArray<Vent> *Vents = nullptr);
+// Keep the signed-off discovery sequence on its original finishes.
+struct VillageDetails
+{
+    TArray<FVector> Piles;
+    FVector Boat = FVector::ZeroVector, Keel = FVector::ZeroVector;
+    void AddWater(UProceduralMeshComponent *Part) const;
+};
+void Structure(Meadow::Mesh &M, const Trials::View &Data, TArray<Vent> *Vents = nullptr, VillageDetails *Map = nullptr);
 // Smoke, steam and sparks that a room gives off at one moment, for a room that
 // stands at Place. Wide and Tall lie in the picture. Much fades it all.
 void Exhale(Meadow::Mesh &Smoke, Meadow::Mesh &Light, const Vent &From, const FTransform &Place, double Clock, FVector Wide, FVector Tall,

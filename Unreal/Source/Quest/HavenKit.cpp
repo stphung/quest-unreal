@@ -41,6 +41,7 @@ void Beam(Mesh &M, Course Path, int Steps, V Across, double A, double B, Finish 
         M.AlongTimber(First, Path(1.) - Path(0.));
     if (!Ends)
         return;
+    const Finish EndGrain = M.MetalEnds && Dye.Metal > .5f ? Dye : Terra::Blend(Dye, Hue::Pale, .5);
     for (int End : {0, 1})
     {
         V P, S, N, Along;
@@ -50,7 +51,7 @@ void Beam(Mesh &M, Course Path, int Steps, V Across, double A, double B, Finish 
         M.Patch(9, 3, [&](int I, int J) -> Mesh::PatchSample {
             const int K = End ? I % 8 : (8 - I) % 8;
             const double R = J == 0 ? 1. : J == 1 ? .58 : 0.;
-            return {P + (S * X[K] + N * Y[K]) * (R * Hewn) + Out * (J ? .12 : 0.), Out, Terra::Blend(Dye, Hue::Pale, .5).Shade(J == 0 ? .72 : J == 1 ? 1.1 : .66)};
+            return {P + (S * X[K] + N * Y[K]) * (R * Hewn) + Out * (J ? .12 : 0.), Out, EndGrain.Shade(J == 0 ? .72 : J == 1 ? 1.1 : .66)};
         });
     }
 }
@@ -98,7 +99,7 @@ void Lathe(Mesh &M, V Foot, V Axis, std::initializer_list<Ring> Rings, int Sides
 void Pole(Mesh &M, V From, V To, double Foot, double Head, Finish Dye, int Sides)
 {
     const double Tall = (To - From).Size();
-    const Finish Cut = Terra::Blend(Dye, Hue::Pale, .45);
+    const Finish Cut = M.MetalEnds && Dye.Metal > .5f ? Dye : Terra::Blend(Dye, Hue::Pale, .45);
     Lathe(M, From, To - From, {{Foot, 0., Dye.Shade(.72)}, {FMath::Lerp(Foot, Head, .5), Tall * .5, Dye}, {Head, Tall, Dye.Shade(1.1)}, {Head * .6, Tall + .15, Cut}, {0., Tall + .15, Cut.Shade(.8)}},
           Sides, .12);
 }
@@ -206,7 +207,7 @@ void Bush(Mesh &M, V P, V Size, Finish Dye, Finish Bloom, int Flowers, double Ke
         const V At = P + Z * (Size.Z * .6) + N * Size * 1.02;
         const double R = Size.GetMin() * .17;
         M.Oval(At, V(R), Tint(Bloom, Key + I, .14), 6, true);
-        M.Oval(At + N * (R * .8), V(R * .42), Finish(0xffd35a, .8, 0., .3), 5, true);
+        M.Oval(At + N * (R * .8), V(R * .42), Bloom.Kind == Grain::Leaf ? Finish(Grain::Leaf, 0xffd35a, -1, -1, .3) : Finish(0xffd35a, .8, 0., .3), 5, true);
     }
     M.Stir(First, Mesh::EStir::Leaves, [&](const V &Q) { return .05 * FMath::Max(0., Q.Z - P.Z); });
 }
@@ -226,14 +227,14 @@ void Lantern(Mesh &M, V Hook, double S, Finish Glass)
     }
     M.Stir(First, Mesh::EStir::Hanging, [&](const V &P) { return .11 * (Hook.Z - P.Z); });
 }
-void LampPost(Mesh &M, V Foot, V Arm, double Tall)
+void LampPost(Mesh &M, V Foot, V Arm, double Tall, Palette Colors)
 {
     const V Head = Foot + Z * Tall;
     Timber(M, Foot, Head, Arm, 1.5, 1.5, Hue::Oak, 3.);
     Timber(M, Head - Z * 3. - Arm * 2., Head - Z * 3. + Arm * 9., Arm ^ Z, 1., 1., Hue::Oak, 5.);
     Timber(M, Head - Z * 10., Head - Z * 3.6 + Arm * 6., Arm ^ Z, .7, .7, Hue::Oak, 6.);
     M.Stem(Foot - Z, Foot + Z * 2.4, 3.2, 2.2, Hue::Stone, 7);
-    Lantern(M, Head - Z * 4. + Arm * 7.4, 2.7, Finish(0xffb545, .7, 0., 1.35));
+    Lantern(M, Head - Z * 4. + Arm * 7.4, 2.7, Colors.Surface(Finish(0xffb545, .7, 0., 1.35), Grain::Crystal));
 }
 void Shield(Mesh &M, const Side &F, double S, Finish Dye, Finish Sign)
 {
@@ -346,12 +347,11 @@ void Drape(Mesh &M, const Side &F, double Wide, double Tall, Finish Dye, Crest S
         Emblem(M, F.At(0., -Tall * .43, 1.9), Wide * .3, Sign, Trim);
     M.Stir(First, Mesh::EStir::Drape, [&](const V &P) { return 2.6 * FMath::Max(0., (F.O - P) | F.Rise) / Tall; });
 }
-void Flag(Mesh &M, V Foot, double Tall, Finish Dye, double Size, double Heading)
+void Flag(Mesh &M, V Foot, double Tall, Finish Dye, double Size, bool Hemmed)
 {
     Dye = Dye.Woven(Grain::WashedLinen);
     const V Tip = Foot + Z * Tall;
-    const double A = FMath::DegreesToRadians(Heading);
-    const V Fly(sin(A), -cos(A), 0.), Face = Fly ^ Z;
+    const V Fly = -East, Face = Fly ^ Z;
     Pole(M, Foot, Tip, 1.3 * Size, .8 * Size, Hue::Oak, 7);
     Lathe(M, Tip, Z, {{.9 * Size, 0., Hue::Gold}, {1.9 * Size, 1.6 * Size, Hue::Gold.Shade(1.2)}, {.9 * Size, 3.2 * Size, Hue::Gold}, {0., 5.4 * Size, Hue::Gold.Shade(1.3)}}, 8);
     auto Wave = [&](double U, double T) {
@@ -361,14 +361,34 @@ void Flag(Mesh &M, V Foot, double Tall, Finish Dye, double Size, double Heading)
     };
     const int32 First = M.FirstVertex();
     for (int Hand : {-1, 1})
-        M.Patch(15, 7, [&](int I, int J) -> Mesh::PatchSample {
-            const double T = J / 6.;
-            const int Along = Hand > 0 ? 14 - I : I;
-            const double U = Along / 14. * (1. - .26 * sin(UE_DOUBLE_PI * T) * FMath::Max(0., Along - 11.) / 3.);
-            const V N = ((Wave(U, T + .05) - Wave(U, T - .05)) ^ (Wave(U + .05, T) - Wave(U - .05, T))).GetSafeNormal() * Hand;
-            const double Light = 1. + .08 * cos(6.4 * U + .8 * T);
-            return {Wave(U, T) + N * .12, N, (J == 0 || J == 6 ? Hue::Gold : Dye.Shade(1.25f)).Shade(Light)};
-        });
+    {
+        auto Strip = [&](double Top, double Bottom, int Rows, Finish Fabric) {
+            const int Steps = Hemmed ? 24 : 14;
+            M.Patch(Steps + 1, Rows + 1, [&](int I, int J) -> Mesh::PatchSample {
+                const double T = FMath::Lerp(Top, Bottom, J / double(Rows));
+                const int Along = Hand > 0 ? Steps - I : I;
+                const double S = Along / double(Steps);
+                // The old notch reversed the last cells at mid-height. Taper
+                // the whole panel there, keeping the weave and binding aligned.
+                const double Taper = Hemmed ? 1. : FMath::Max(0., Along - 11.) / 3.;
+                const double U = S * (1. - .26 * sin(UE_DOUBLE_PI * T) * Taper);
+                const V N = ((Wave(U, T + .05) - Wave(U, T - .05)) ^ (Wave(U + .05, T) - Wave(U - .05, T))).GetSafeNormal() * Hand;
+                const double Light = 1. + .08 * cos(6.4 * U + .8 * T);
+                const Finish Paint = !Hemmed && (J == 0 || J == Rows) ? Hue::Gold : Fabric;
+                return {Wave(U, T) + N * .12, N, Paint.Shade(Light)};
+            });
+        };
+        if (Hemmed)
+        {
+            // Duplicate both seams so no triangle mixes the two material IDs.
+            const Finish Braid = Hue::Gold.Woven(Grain::Braid);
+            Strip(0., .08, 1, Braid);
+            Strip(.08, .92, 8, Dye.Shade(1.25f));
+            Strip(.92, 1., 1, Braid);
+        }
+        else
+            Strip(0., 1., 6, Dye.Shade(1.25f));
+    }
     M.Stir(First, Mesh::EStir::Flag, [&](const V &P) { return .42 * FMath::Max(0., (P - Tip) | Fly); });
 }
 void Finial(Mesh &M, V P, double S, Finish Dye)
@@ -377,7 +397,7 @@ void Finial(Mesh &M, V P, double S, Finish Dye)
           9);
 }
 
-void Window(Mesh &M, const Side &F, Pane How, double Key)
+void Window(Mesh &M, const Side &F, Pane How, double Key, Palette Colors)
 {
     const double A = How.Wide * .5, B = How.Tall;
     auto Head = [&](double U) { return How.Arch ? B - A * .9 + A * .9 * FMath::Sqrt(FMath::Max(0., 1. - FMath::Square(U / A))) : B; };
@@ -395,7 +415,7 @@ void Window(Mesh &M, const Side &F, Pane How, double Key)
                 Finish Light = D < .5 ? Terra::Blend(Bright, Warm, D * 2.) : Terra::Blend(Warm, Dim, (D - .5) * 1.7);
                 if (How.Stained)
                     Light = Terra::Blend(Light, Jewels[(I * 2 + J * 3 + int(Chance(Key + I + J * 5.) * 2.)) % 4], .72);
-                return Light.Shade(1. + Vary(Key + I * 3.1 + J * 7.3, .13));
+                return Colors.Surface(Light, Grain::Crystal).Shade(1. + Vary(Key + I * 3.1 + J * 7.3, .13));
             };
             M.Patch(3, 3, [&](int C, int R) -> Mesh::PatchSample {
                 const double U = FMath::Lerp(Right, West, C * .5), W = FMath::Min(FMath::Lerp(Low, High, R * .5), Head(U) - .3);
@@ -468,19 +488,19 @@ void Window(Mesh &M, const Side &F, Pane How, double Key)
         for (int I = 0; I < 5; ++I)
         {
             const V P = F(FMath::Lerp(-A, A, I / 4.), -1.9 + Vary(Key + I, .4), 2.7);
-            Terra::Canopy(M, P, V(1.9, 1.9, 1.8), Tint(Hue::Leafage, Key + I, .2));
+            Terra::Canopy(M, P, V(1.9, 1.9, 1.8), Tint(Colors.Surface(Hue::Leafage, Grain::Leaf), Key + I, .2));
             const Finish Petal(I % 3 == 0 ? 0xf2b5d4 : I % 3 == 1 ? 0xf05a5a : 0xffe08a, .85, 0., .12);
             for (int K = 0; K < 3; ++K)
-                M.Oval(P + F.Out * (1.1 + .4 * K) + Z * (1.2 - .5 * K) + F.Over * Vary(Key + I * 3. + K, 1.6), V(.75), Petal, 5, true);
+                M.Oval(P + F.Out * (1.1 + .4 * K) + Z * (1.2 - .5 * K) + F.Over * Vary(Key + I * 3. + K, 1.6), V(.75), Colors.Surface(Petal, Grain::Leaf), 5, true);
         }
     }
 }
-void Rose(Mesh &M, const Side &F, double R, Finish Trim, double Key)
+void Rose(Mesh &M, const Side &F, double R, Finish Trim, double Key, Palette Colors)
 {
     const Finish Bright(0xffdc92, .7, 0., 1.35), Warm(0xff9c2c, .7, 0., 1.05);
     M.Patch(25, 3, [&](int I, int J) -> Mesh::PatchSample {
         const double A = -(I % 24) * Turn / 24., T = J == 0 ? 1. : J == 1 ? .5 : 0.;
-        return {F(cos(A) * R * T, sin(A) * R * T, .6), F.Out, Terra::Blend(Bright, Warm, T).Shade(1. - .3 * T)};
+        return {F(cos(A) * R * T, sin(A) * R * T, .6), F.Out, Colors.Surface(Terra::Blend(Bright, Warm, T), Grain::Crystal).Shade(1. - .3 * T)};
     });
     const Bow Arc{F, R};
     for (int I = 0; I < 12; ++I)
@@ -527,6 +547,22 @@ void Door(Mesh &M, const Side &F, double Wide, double Tall, Finish Wood, Finish 
             const double Out = J % 2 ? 4.4 : 3.2;
             Block(M, F, S > 0 ? A : -A - Out, S > 0 ? A + Out : -A, Foot * J / Rows + .15, Foot * (J + 1) / Rows - .15, 3.2, Tint(Stone, Key + J * 2. + S, .16), Key + J + S * 9.);
         }
+    if (Wood.Kind == Grain::Wood)
+    {
+        // A raised bronze bead inside the arch, with feet let into the jambs.
+        const V Centre = F(0., Foot, 3.4);
+        Beam(M, [&](double T) {
+            const double A0 = T * UE_DOUBLE_PI;
+            return Centre + (F.Over * cos(A0) + F.Rise * sin(A0)) * (A + .58);
+        }, 24, F.Out, .48, .49, Trim, Key, false);
+        for (int S : {-1, 1})
+        {
+            const double U = S * (A + .58);
+            Pole(M, F(U, .45, 3.4), F(U, Foot, 3.4), .6, .49, Trim, 10);
+            for (double Y : {1., Foot - .85})
+                Block(M, F, U - 1.35, U + 1.35, Y - .78, Y + .78, 4., Stone.Shade(1.22), Key + Y);
+        }
+    }
     const Bow Arc{F.At(0., Foot), A};
     const int Wedges = FMath::Max(7, 2 * FMath::RoundToInt(Wide * .32) + 1);
     for (int I = 0; I < Wedges; ++I)
@@ -549,7 +585,7 @@ void Stairs(Mesh &M, const Side &F, double Wide, int Steps, double Rise, double 
         }
     }
 }
-void Chimney(Mesh &M, V Foot, double Half, double Low, double High, Finish Stone, double Key, bool Lit)
+void Chimney(Mesh &M, V Foot, double Half, double Low, double High, Finish Stone, double Key, bool Lit, Palette Colors)
 {
     for (int I = 0; I < 4; ++I)
     {
@@ -563,7 +599,7 @@ void Chimney(Mesh &M, V Foot, double Half, double Low, double High, Finish Stone
         Block(M, Face, -Half - 1.6, Half + 1.6, High - .5, High + 3.2, 1.8, Stone.Shade(1.12), Key + I);
     }
     M.Block(Foot + Z * (High + 1.6), {Half + .6, Half + .6, 1.8}, Stone.Shade(.8));
-    M.Block(Foot + Z * (High + 3.5), {Half * .66, Half * .66, .3}, Lit ? Finish(0xff8a2c, .8, 0., .9) : Hue::Grout);
+    M.Block(Foot + Z * (High + 3.5), {Half * .66, Half * .66, .3}, Lit ? Colors.Surface(Finish(0xff8a2c, .8, 0., .9), Grain::Rock) : Hue::Grout);
     for (int S : {-1, 1})
         Lathe(M, Foot + V(0., S * Half * .42, High + 3.), Z, {{Half * .34, 0., Hue::Copper.Shade(.6)}, {Half * .3, 4.2, Hue::Copper}, {Half * .4, 4.4, Hue::Copper.Shade(1.2)}, {Half * .4, 5.4, Hue::Copper}, {Half * .24, 5.4, Hue::Grout}, {0., 4.6, Hue::Grout}}, 9);
 }
@@ -676,6 +712,29 @@ House Build(Mesh &M, const Side &F, const Cottage &How)
             Lay.Loose = .5;
         }
         Tiles(M, Deck, [&](double) { return TPair<double, double>(-Half, Half); }, [&](double) { return How.Thatch ? 3.1 : 6.6; }, Lay, How.Roof, Key + Hand * 41.);
+        if (How.Roof.Kind == Grain::Stone || How.Roof.Kind == Grain::Bark)
+        {
+            // Shadow line along the eaves and a row of pegged rafter tails.
+            Timber(M, Deck(-Half, .01, -1.5), Deck(Half, .01, -1.5), Z, 1.1, .8, Oak, Key);
+            for (int I = 0; I <= Rafters; ++I)
+            {
+                const double U = FMath::Lerp(-Half + 3., Half - 3., I / double(Rafters));
+                const V Seat = Deck(U, .015, -2.6);
+                M.Stem(Seat, Seat + F.Over * (1.48 * Hand), .71, .53, Hue::Copper, 9, true);
+            }
+            for (int E : {-1, 1})
+            {
+                const V Out = -F.Out * (Hand * E);
+                auto Edge = [&](double T) { return Deck(E * (Half + 2.), T, -.1); };
+                Beam(M, Edge, 16, Out, .35, .42, Hue::Pale, Key + E, false);
+                for (double T : {.09, .48, .88})
+                {
+                    const V At = Edge(T);
+                    Block(M, Side(At, Out), -1.24, 1.24, -1.48, 1.48, .52, Hue::Iron, Key + T);
+                    M.Stem(At + Out * .49, At + Out * .95, .73, .48, Hue::Copper, 10, true);
+                }
+            }
+        }
         // Boards along the edges of the roof, crossed at the top.
         for (int E : {-1, 1})
         {
@@ -764,7 +823,7 @@ Drum Raise(Mesh &M, const Side &F, const Turret &How)
     Finial(M, Tip + Z * 2., 1.25, How.Trim);
     return Wall;
 }
-void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye, Finish Other, int Bays, double Open)
+void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye, Finish Other, int Bays, double Open, Palette Colors)
 {
     const V Top = P + Z * Wall;
     const int Sides = Bays * 4;
@@ -776,12 +835,21 @@ void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye,
     };
     // Neighbouring dyes belong to one continuous bolt of canvas.
     auto Stripe = [&](int Cell) { return (Cell % 2 ? Dye : Other).Woven(Grain::Canvas); };
+    const int Width = Colors.Village ? 7 : 3, Rows = Colors.Village ? 14 : 8;
     for (int Bay = 0; Bay < Bays * 2; ++Bay)
-        M.Patch(4, 9, [&](int I, int J) -> Mesh::PatchSample {
-            const double A = Turn * (Bay + 1. - I / 3.) / (Bays * 2.), T = J / 8.;
+        M.Patch(Width + 1, Rows + 1, [&](int I, int J) -> Mesh::PatchSample {
+            const double A = Turn * (Bay + 1. - I / double(Width)) / (Bays * 2.), T = J / double(Rows);
             const V N = ((Canvas(A, T + .02) - Canvas(A, T - .02)) ^ (Canvas(A + .02, T) - Canvas(A - .02, T))).GetSafeNormal();
             return {Canvas(A, T), N, Stripe(Bay).Shade(.82 + .34 * T + .14 * Ridge(A) + .05 * Mottle(Canvas(A, T)))};
         });
+    if (Colors.Village)
+        for (int I = 0; I < Bays * 2; ++I)
+        {
+            const double A = Turn * I / (Bays * 2.);
+            const V N(-cos(A), sin(A), 0.);
+            Beam(M, [&](double T) { return Canvas(A, .03 + T * .9) + N * .14; }, 12, N ^ Z,
+                 .27, .19, Hue::Pale.Woven(Grain::Braid), I, false);
+        }
     for (int I = 0; I < Bays; ++I)
     {
         // Poles stand on the bay lines; stays run out to pegs.
@@ -805,11 +873,11 @@ void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye,
             const double U = 1. - C / 5., A = FMath::Lerp(A0, A1, U), T = R / 3.;
             const V N(-cos(A), sin(A), 0.);
             const double Hang = (1. - T) * (3.6 + 3.8 * sin(UE_DOUBLE_PI * U));
-            return {Canvas(A, 0.) + N * (.5 + .8 * (1. - T)) - Z * Hang, (N + Z * .15).GetSafeNormal(), R == 0 ? Hue::Gold : Stripe(I / 2 + 1).Shade(.75 + .3 * T)};
+            return {Canvas(A, 0.) + N * (.5 + .8 * (1. - T)) - Z * Hang, (N + Z * .15).GetSafeNormal(), R == 0 ? Colors.Surface(Hue::Gold, Grain::Canvas) : Stripe(I / 2 + 1).Shade(.75 + .3 * T)};
         });
     }
     // Side curtains, drawn back on both sides of the entrance.
-    const int Folds = 60;
+    const int Folds = Colors.Village ? 96 : 60;
     for (int I = 0; I < Folds; ++I)
     {
         const double A0 = -UE_DOUBLE_PI + Turn * I / Folds, A1 = A0 + Turn / Folds;
