@@ -108,7 +108,14 @@ python3 -B Unreal/Tools/playtest.py --account materials do library > library.tsv
 python3 -B Unreal/Tools/playtest.py --account materials stop
 ```
 
-`survey` covers the parts drawn in the last quarter second. `library` covers every imported model, whether or not a playtest meets it. Each row counts the faces that share a part, finish, dye and look, with their area in square centimetres. The dye is a palette color cut to one hex digit per channel. Send `survey` on its own, because other orders print to the same place. The look is `lit` above a glow of .3, `metal` above a metal fraction of .15 and `matt` otherwise. `INVALID` marks a number that [Grain.h](Source/Quest/Grain.h) does not have.
+Run each report on its own. Other orders print to the same place. After travel, check that the destination is visible before sampling. The zone ID can change before the scenery does.
+
+- `survey` reads the material on each visible mesh component drawn in the last quarter second. `binding` distinguishes an explicit slot override from the component default. `material` names the assigned material or instance and `parent` names its root. Check the actual game state for each variant. This report does not inspect individual Niagara particles.
+- `library` reads saved slots on the models in Figures, Legends, Deep and Impacts. An imported model can legitimately save WorldGridMaterial and pick up its real material in play. `decoder` names the layout used to read the exported attributes, inferred from the family for figures and Deep models. Niagara meshes use their saved material. Confirm runtime overrides separately.
+
+Each row groups faces by part, LOD, section, material slot, finish, dye and look. The report walks **all** available LODs on a component, including sections that may be occluded. Compare the same LOD across samples. Summing LODs would count alternate versions of the same model. Area is in square centimetres before animation. Dye and look sample the first vertex. Dye uses one hex digit per channel. Look is `lit` above .3 glow, `metal` above .15 metal and `matt` otherwise.
+
+`Missing` means no material and no decoder. `Other` means a material outside the shared finish graphs, such as a flame card. `Mixed` flags corners with different finishes or packed axes. `Invalid` flags a bad selector, including a named packed finish without UV3. The terminal marks unknown numeric IDs `INVALID`. `Unavailable` means the mesh or its buffers could not be read. `Empty` marks a section without faces and `Unused` a slot without a section in any LOD. A value of -1 means there is no corresponding index.
 
 `Painted` is not a fault by itself. Glow, water, distant scenery and small painted marks stay plain on purpose. Start with rows that are both `Painted` and `metal`, then judge them in the game. One scene shows only what it draws, so an empty survey says nothing about the others. The numbers are for finding candidates and are not a check that must pass.
 

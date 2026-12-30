@@ -34,8 +34,8 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   pace LABEL        write the frame rate of the last second or so to the log
   finish            wait for a skip to end
   targets           print everything on the screen that can be pressed
-  survey            print which finish each face on the screen carries, by part and color
-  library           print the same for every imported model
+  survey            show finish and material bindings by LOD and section on recently drawn parts
+  library           show saved materials and exported finishes on models and effect meshes
 
 The heroes live in Unreal/Saved/Playtests/<account>, never among personal ones.
 """
@@ -75,11 +75,13 @@ def written(path, deadline=float("inf")):
 def named(survey):
     """Put the names from Grain.h in place of the numbers that the meshes carry."""
     from fabrics import FINISH
-    names = {str(layer): name for name, (layer, *_) in FINISH.items()} | {"Painted": "Painted"}
+    names = {str(layer): name for name, (layer, *_) in FINISH.items()}
+    states = {"Painted", "Other", "Missing", "Invalid", "Mixed", "Empty", "Unused", "Unavailable"}
     head, *rows = (line.split("\t") for line in survey.splitlines())
     column = head.index("finish")
     for row in rows:
-        row[column] = names.get(row[column], "INVALID " + row[column])
+        if row[column] not in states:
+            row[column] = names.get(row[column], "INVALID " + row[column])
     return "\n".join("\t".join(row) for row in (head, *rows))
 
 
