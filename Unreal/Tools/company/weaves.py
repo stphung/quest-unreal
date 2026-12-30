@@ -37,10 +37,19 @@ def dress_mesh(data, worn, garments):
     """Change only the finish of the worn panels, after the colour and trim pass."""
     import numpy as np
     widths, layer, rough = np.zeros((3, len(data.vertices)), np.float32)
+    layer.fill(-1)
+    cloth = np.zeros(len(data.vertices), bool)
     start = 0
     for name, vertices, _, stuff, _, _ in worn:
         end = start + len(vertices)
         finish = garments.get(name_of(name))
+        if finish is not None:
+            require_fabric(finish, name)
+            if stuff.finish is not None:
+                raise ValueError(f'{name} already has a garment finish')
+            cloth[start:end] = True
+        else:
+            finish = stuff.finish
         if finish is not None:
             widths[start:end], layer[start:end] = finish.width, finish.selector
             rough[start:end] = finish.roughness - stuff.rough
@@ -57,12 +66,14 @@ def dress_mesh(data, worn, garments):
     first = np.empty(len(data.polygons), np.int32)
     data.polygons.foreach_get('loop_start', first)
     trim = np.minimum.reduceat(surface[:, 1], first) < .8
-    cloth = (layer[loops] > 0) & ~np.repeat(trim, np.diff(np.append(first, len(loops))))
-    v = loops[cloth]
-    surface[cloth, 0] = np.clip(surface[cloth, 0] + rough[v], .14, .97)
-    surface[cloth, 1] = 1.
-    light[cloth, 1] = 1. + widths[v]
-    local[cloth, 1] = 1. - layer[v]
-    check_selectors(data.name, 1. - light[:, 1], np.where(cloth, 1. - local[:, 1], 0.))
+    selector = layer[loops]
+    selector[cloth[loops] & np.repeat(trim, np.diff(np.append(first, len(loops))))] = -1
+    named = selector >= 0
+    v = loops[named]
+    surface[named, 0] = np.clip(surface[named, 0] + rough[v], .14, .97)
+    surface[named & cloth[loops], 1] = 1.
+    light[named, 1] = 1. + widths[v]
+    local[named, 1] = 1. - selector[named]
+    check_selectors(data.name, 1. - light[:, 1], np.where(named, 1. - local[:, 1], -1.), first=first)
     for label, values in (('Finish', surface), ('Light', light), ('LocalZ', local)):
         data.uv_layers[label].data.foreach_set('uv', values.ravel())

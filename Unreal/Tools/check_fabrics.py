@@ -1,4 +1,4 @@
-"""Regenerate a recruit's work apron and a camp panel through both Blender export paths."""
+"""Round-trip shared finishes through the recruit and Deep FBX exporters."""
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -23,8 +23,8 @@ from company.saboteur import Saboteur, SOOT
 from company.soldier import DYED, Person, Stuff
 from company.weaves import uniform
 from deepset import mason, props, studio
-from deepset.kit import Model
-from fabrics import Fabric, FINISH, check_selectors
+from deepset.kit import Clay, Model, Paint
+from fabrics import Fabric, Finish, FINISH, TEXTILES, check_selectors
 
 
 def read(path):
@@ -60,6 +60,91 @@ def samples(folder):
 
 
 class FabricExport(unittest.TestCase):
+    def test_all_packed_roles_and_directions(self):
+        studio.clean()
+        person, plates = Person('MercCatalogue'), Model('DeepCatalogue')
+        cuts = [Finish(name, axis=axis) for axis in 'zyx' for name in FINISH]
+        for i, cut in enumerate(cuts):
+            points = POINTS + ((i % 13) * 16, 0, (i // 13) * 16)
+            person.add(points, [(0, 1, 3, 2)], Stuff(0x7994ae, finish=cut), 'Root', name=f'plate{i}')
+            props.sheet(plates, points.reshape(2, 2, 3), dye=np.full((2, 2, 3), .6), finish=cut)
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            mesh = person.mesh(fast=True)
+            person.export(folder, mesh, person.rig(mesh, bpy.context.scene.collection))
+            # Each recruit patch has four corners. The plate has a back as well.
+            for path, corners in ((folder / 'MercCatalogue.fbx', 4), (studio.export(plates, folder), 8)):
+                surface, light, _, local, _ = read(path)
+                np.testing.assert_array_equal(1 - local[:, 1], np.repeat([c.selector for c in cuts], corners))
+                np.testing.assert_array_equal(1 - light[:, 1], np.repeat([-c.width for c in cuts], corners))
+                np.testing.assert_allclose(1 - surface[:, 1], np.repeat([c.metal for c in cuts], corners), atol=1e-6)
+
+    def test_missing_malformed_and_mixed_face_selectors_fail(self):
+        for repeat, selector in ((.3, 0), (-38., -1), (-18., len(FINISH)), (-10., 192),
+                                 (-38., .5), (np.nan, 0), (-38., np.inf)):
+            with self.subTest(repeat=repeat, selector=selector), self.assertRaises(ValueError):
+                check_selectors('Part', np.array([repeat]), np.array([selector]))
+        for spec, code in (([-38, -38, .3], [0, 0, -1]), ([-38, -38, -18], [0, 0, 1])):
+            with self.assertRaisesRegex(ValueError, 'one face'):
+                check_selectors('Plate', np.array(spec), np.array(code), first=np.array([0]))
+
+    def test_equipment_and_machinery_share_steel_without_changing_adjacent_finishes(self):
+        def export(folder):
+            studio.clean()
+            person = Person('Cuirass')
+            person.garments = {'lining': Fabric('MilledWool')}
+            person.zones['lining'] = DYED
+            for i, (part, finish) in enumerate((('plate', Finish('Steel')), ('strap', Finish('Leather', axis='y')),
+                                                ('rim', Finish('Gold', axis='x')), ('lining', None), ('enamel', None))):
+                person.add(POINTS + (i * 16, 0, 0), [(0, 1, 3, 2)], Stuff(0x7994ae, finish=finish), 'Root', name=part)
+            mesh = person.mesh(fast=True)
+            person.export(folder, mesh, person.rig(mesh, bpy.context.scene.collection))
+            axle = Model('Axle')
+            turned = mason.Stuff(0x496076, finish=Finish('Steel', scale=.75, wear=.2), glow=.12)
+            mason.lathe(axle, (0, 0, 0), [(7, 0, 0), (7, 16, 1)], turned, np.random.default_rng(7), order=.6)
+            return read(folder / 'Cuirass.fbx'), read(studio.export(axle, folder))
+
+        role, width, rough, metal = FINISH['Steel']
+        with TemporaryDirectory() as folder:
+            before = export(Path(folder))
+            with patch.dict(FINISH, Steel=(role, width + 8, rough + .15, metal)):
+                after = export(Path(folder))
+        for (surface, light, rest, local, dye), (changed, lit, points, uv, color) in zip(before, after):
+            steel = (light[:, 1] > 1) & (local[:, 1] == 1)
+            self.assertTrue(steel.any())
+            np.testing.assert_allclose(1 - surface[steel, 1], metal)
+            np.testing.assert_allclose(changed[steel, 0], surface[steel, 0] + .15, atol=1e-6)
+            np.testing.assert_allclose(lit[steel, 1] - 1, (light[steel, 1] - 1) * (width + 8) / width)
+            np.testing.assert_array_equal(changed[~steel], surface[~steel])
+            np.testing.assert_array_equal(lit[~steel], light[~steel])
+            np.testing.assert_array_equal(points, rest)
+            np.testing.assert_array_equal(uv, local)
+            np.testing.assert_array_equal(color, dye)
+        (surface, light, _, local, dye), (turned, glow, _, order, _) = before
+        np.testing.assert_array_equal(1 - local[:16, 1], np.repeat([0, 64 + 2, 128 + 1, 33], 4))
+        np.testing.assert_allclose(1 - surface[:16, 1], np.repeat([metal, 0, FINISH['Gold'][3], 0], 4), atol=1e-6)
+        self.assertTrue((light[16:, 1] < 1).all())
+        self.assertTrue(np.isclose(dye[:, 3], DYED).any())
+        np.testing.assert_allclose(turned[:, 0], rough - .02)
+        np.testing.assert_allclose(glow[:, 0], .12)
+        np.testing.assert_allclose(glow[:, 1], 1 + .75 * width)
+        np.testing.assert_allclose(order[:, 0], .6)
+        np.testing.assert_array_equal(order[:, 1], 1)
+
+    def test_deep_sheet_and_sculpture_keep_independent_finishes(self):
+        studio.clean()
+        model = Model('Fitting')
+        clay = Clay((-8, -8, -8), (8, 8, 8), 1.)
+        clay.add(lambda p: np.linalg.norm(p, axis=-1) - 5, clay.low, clay.low + clay.dims * clay.voxel, 0)
+        model.clay(clay, {0: Paint(0x221818, 0x332f44, 0x686055, finish=Finish('Stone'))})
+        props.sheet(model, POINTS.reshape(2, 2, 3), dye=np.full((2, 2, 3), .4), finish=Finish('Steel'))
+        with TemporaryDirectory() as folder:
+            surface, light, _, local, _ = read(studio.export(model, folder))
+        stone, steel = local[:, 1] == 1 - FINISH['Stone'][0], local[:, 1] == 1
+        self.assertTrue(stone.any() and steel.any() and (stone | steel).all())
+        np.testing.assert_allclose(light[:, 1], 1 + np.where(stone, FINISH['Stone'][1], FINISH['Steel'][1]))
+        np.testing.assert_allclose(1 - surface[:, 1], np.where(stone, 0., FINISH['Steel'][3]))
+
     def test_two_exports_share_a_profile_and_keep_their_dyes(self):
         with TemporaryDirectory() as work:
             role, old, rough, _ = FINISH['Canvas']
@@ -120,7 +205,6 @@ class FabricExport(unittest.TestCase):
         from company.arcanist import Arcanist
         from company.scout import Scout
         from company.vanguard import Vanguard
-        from fabrics import TEXTILES
 
         moth, scroll = Skin('NightMoth'), Skin('ScrollCensor')
         carapace.wasp(moth, moth=True)
@@ -180,7 +264,6 @@ class FabricExport(unittest.TestCase):
         from bestiary import shuttlework
         from bestiary.silk import DYES, loom_finishes
         from bestiary.skin import Skin, V
-        from fabrics import TEXTILES
 
         for dye, _, rim, light in DYES:
             for enamel in (False, True):
@@ -225,7 +308,7 @@ class FabricExport(unittest.TestCase):
             Textile('Wool', 0xabcdef)
         for repeat, selector in ((0., 35), (-18., 0), (-18., 31), (-18., Fabric('Canvas').selector + .25)):
             with self.assertRaises(ValueError):
-                check_selectors('Unfinished', np.array([repeat]), np.array([selector]))
+                check_selectors('Unfinished', np.array([repeat]), np.array([selector]), roles=TEXTILES)
 
 
 if __name__ == '__main__':

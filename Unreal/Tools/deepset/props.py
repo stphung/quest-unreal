@@ -3,7 +3,7 @@ import numpy as np
 
 from fabrics import Fabric, require_fabric
 
-from .kit import Clay, Paint, box, capsule, linear, noise
+from .kit import Clay, Paint, box, capsule, linear, noise, surface
 
 IRON = Paint(0x0f1020, 0x3b3e55, 0x9aa0b4, rough=.55, metal=.45, spec=.4, jitter=.05, edge=.6)
 BRONZE = Paint(0x2b1512, 0xa3632d, 0xf2c071, rough=.46, metal=.5, spec=.45, jitter=.04, edge=.6)
@@ -11,7 +11,7 @@ WOOD = Paint(0x1e1016, 0x744a33, 0xc9945c, rough=.86, jitter=.16, edge=.5)
 ROPE = Paint(0x2a1c1a, 0x94704a, 0xdcbf8a, rough=.95, jitter=.05, edge=.4)
 
 
-def sheet(model, at, *, dye, rough=.93, wear=1., glow=0., metal=0., order=0., thick=2.2, fabric=None):
+def sheet(model, at, *, dye, rough=.93, wear=1., glow=0., metal=0., order=0., thick=2.2, finish=None):
     """A cloth or plate from a grid of points (rows, columns, 3) with its colors."""
     rows, cols = at.shape[:2]
     p = at.reshape(-1, 3).astype(np.float32)
@@ -23,18 +23,16 @@ def sheet(model, at, *, dye, rough=.93, wear=1., glow=0., metal=0., order=0., th
     quads = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)
     if n[:, 0].mean() > 0:
         n, quads = -n, quads[:, ::-1]
-    spec, selector = float(np.interp(rough, [.38, .88], [.47, .12])), 0
-    if fabric is not None:
-        rough, spec, selector = fabric.roughness, -fabric.width, fabric.selector
+    rough, metal, spec, selector = surface(rough, metal, None, finish)
     dye = dye.reshape(-1, 3)
-    finish = dict(rough=rough, wear=wear, glow=glow, metal=metal, spec=spec, order=order, selector=selector)
-    model.join(np.zeros((0, 3)), quads, point=p + n * thick / 2, normal=n, dye=dye, **finish)
-    model.join(np.zeros((0, 3)), quads[:, ::-1], point=p - n * thick / 2, normal=-n, dye=dye * .6, **finish)
+    channels = dict(rough=rough, wear=wear, glow=glow, metal=metal, spec=spec, order=order, selector=selector)
+    model.join(np.zeros((0, 3)), quads, point=p + n * thick / 2, normal=n, dye=dye, **channels)
+    model.join(np.zeros((0, 3)), quads[:, ::-1], point=p - n * thick / 2, normal=-n, dye=dye * .6, **channels)
 
 
 def panel(model, at, *, fabric=Fabric('Canvas'), **style):
     """A two-sided textile. Sky, water, leaves and plate keep using sheet."""
-    sheet(model, at, fabric=require_fabric(fabric, model.name), **style)
+    sheet(model, at, finish=require_fabric(fabric, model.name), **style)
 
 
 def banner(model, at, wide, long, *, cloth=(0x14162e, 0x2c3563, 0x5b6ba0), trim=0xd99a48, sign='diamond', seed=0, order=0., torn=.0, sway=9.):

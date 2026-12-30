@@ -13,6 +13,7 @@ import bpy
 import numpy as np
 
 from . import noise
+from .kit import surface
 
 COOL = np.array([.15, .18, .31], np.float32)  # What a shadow mixes with. Never black.
 MAIN, BEVEL, CHIP, RING = range(4)
@@ -29,12 +30,11 @@ def to_linear(c):
 
 class Stuff:
     """A material as a painter mixes it: one base, one odd neighbour, one light."""
-    selector = 0
 
     def __init__(self, base, odd=None, *, rough=.86, metal=0., spec=None, wear=1., vary=(5, .035, .055), line=.24, top=.28, band=.10, warm=1., glow=0., often=.1,
-                 mottle=.05, tip=None, ember=0.):
-        self.base, self.odd, self.rough, self.metal, self.wear = base, odd, rough, metal, wear
-        self.spec = spec if spec is not None else float(np.interp(rough, [.38, .88], [.47, .12]))
+                 mottle=.05, tip=None, ember=0., finish=None):
+        self.base, self.odd, self.wear = base, odd, wear
+        self.rough, self.metal, self.spec, self.selector = surface(rough, metal, spec, finish)
         self.vary, self.line, self.top, self.band, self.warm, self.glow, self.often, self.mottle = vary, line, top, band, warm, glow, often, mottle
         self.tip, self.ember = tip, ember
 
@@ -65,8 +65,7 @@ class Textile(Stuff):
     """Keep the painter's two dyes, light and edge strokes on a named fabric."""
     def __init__(self, base, odd=None, *, fabric=Fabric('Canvas'), **style):
         finish = require_fabric(fabric, 'Deep textile')
-        super().__init__(base, odd, rough=finish.roughness, spec=-finish.width, **style)
-        self.selector = finish.selector
+        super().__init__(base, odd, finish=finish, **style)
 
 
 def turn(yaw=0., pitch=0., roll=0.):

@@ -22,10 +22,10 @@ def catalogue(header):
         if len(values) not in (3, 4):
             raise ValueError(f'Missing or malformed profile for {name}')
         width, rough, metal = values[:3]
-        if not width.is_integer() or width <= 0 or not (0 <= rough <= 1 and 0 <= metal <= 1):
+        if layer >= 64 or not width.is_integer() or width <= 0 or not (0 <= rough <= 1 and 0 <= metal <= 1):
             raise ValueError(f'Invalid profile for {name}')
         if len(values) == 4:
-            if metal or not 0 < values[3] <= 1 or layer >= 64:
+            if metal or not 0 < values[3] <= 1:
                 raise ValueError(f'Invalid fabric profile for {name}')
             textiles.add(name)
         table[name] = (layer, int(width), rough, metal)
@@ -36,18 +36,18 @@ FINISH, TEXTILES = catalogue((Path(__file__).resolve().parents[1] / 'Source/Ques
 
 
 @dataclass(frozen=True)
-class Fabric:
-    """A piece of a shared weave. The caller keeps the dye and emission."""
+class Finish:
+    """The shared surface under a local dye. Wear polishes the finish."""
     name: str
     scale: float = 1.
     wear: float = 0.
     axis: str = 'z'
 
     def __post_init__(self):
-        if self.name not in TEXTILES:
-            raise ValueError(f'Expected a fabric in Grain.h, got {self.name!r}')
+        if self.name not in FINISH:
+            raise ValueError(f'Unknown finish in Grain.h: {self.name!r}')
         if self.axis not in ('x', 'y', 'z') or not 0 <= self.wear <= 1 or not (math.isfinite(self.scale) and self.scale > 0):
-            raise ValueError(f'Invalid weave options for {self.name}')
+            raise ValueError(f'Invalid finish options for {self.name}')
 
     @property
     def layer(self):
@@ -62,9 +62,22 @@ class Fabric:
         return FINISH[self.name][2] - .10 * self.wear
 
     @property
+    def metal(self):
+        return FINISH[self.name][3]
+
+    @property
     def selector(self):
         # Exact in a half float. UV3.y is free on named Company and Deep faces.
         return self.layer + 64 * 'zyx'.index(self.axis)
+
+
+@dataclass(frozen=True)
+class Fabric(Finish):
+    """Garments must select a weave, even when other parts use the same dye."""
+    def __post_init__(self):
+        if self.name not in TEXTILES:
+            raise ValueError(f'Expected a fabric in Grain.h, got {self.name!r}')
+        super().__post_init__()
 
 
 TROUSERS = Fabric("MilledWool", scale=.86, wear=.2)
@@ -76,11 +89,15 @@ def require_fabric(value, surface):
     return value
 
 
-def check_selectors(surface, spec, selector):
-    """Validate both halves of the named finish before writing a Blender mesh."""
+def check_selectors(surface, spec, selector, *, first=None, roles=FINISH):
+    """Check authoring values before packing UV3.y. Only -1 denotes no selection.
+    Steel is layer zero. In Unreal the sign of UV1.y distinguishes it from paint.
+    """
     import numpy as np
-    if np.any((spec < 0) != (selector != 0)) or not np.isfinite(spec).all():
-        raise ValueError(f'{surface} has a missing fabric selector or repeat')
-    valid = {Fabric(name, axis=axis).selector for name in TEXTILES for axis in 'zyx'}
-    if set(np.unique(selector[selector != 0])) - valid:
-        raise ValueError(f'{surface} has an unknown fabric selector')
+    if spec.shape != selector.shape or not np.isfinite(spec).all() or np.any((spec < 0) != (selector != -1)):
+        raise ValueError(f'{surface} has a missing finish selector or repeat')
+    valid = {FINISH[name][0] + axis for name in roles for axis in (0, 64, 128)}
+    if set(np.unique(selector[spec < 0])) - valid:
+        raise ValueError(f'{surface} has an unknown finish selector')
+    if first is not None and np.any(np.minimum.reduceat(selector, first) != np.maximum.reduceat(selector, first)):
+        raise ValueError(f'{surface} mixes finishes on one face')
