@@ -1,6 +1,6 @@
 // Local to the moving focus. Quest supplies age, flight, clipped tail and
 // head size from the same sample as the head itself, including on a seek.
-float4 cue = User.CinderCue;
+float4 cue = User.SpellCue;
 int slot = ExecIndex();
 
 // Five sparks fall behind the head.
@@ -8,7 +8,7 @@ float spark = float(slot);
 float phase = frac(spark * .618 + cue.x * 3.);
 float along = lerp(cue.y, cue.z, phase);
 float lift = 31. * sin(3.14159265 * along) + phase * (24. + 18. * cos(spark * 4.2));
-float3 fall = User.CinderSpan * along + float3(0., 0., lift);
+float3 fall = User.SpellSpan * along + float3(0., 0., lift);
 float ember = (2.8 - 1.7 * phase) * cue.w;
 
 // Then two tongues of flame sweep back from the head along the chord of its
@@ -16,8 +16,8 @@ float ember = (2.8 - 1.7 * phase) * cue.w;
 bool second = slot == 6;
 float back = lerp(cue.y, cue.z, second ? .63 : 1.);
 float flight = sin(3.14159265 * cue.y);
-float3 tip = User.CinderSpan * cue.y + float3(0., 0., 31. * flight);
-float3 wake = User.CinderSpan * back + float3(0., 0., 31. * sin(3.14159265 * back)) - tip;
+float3 tip = User.SpellSpan * cue.y + float3(0., 0., 31. * flight);
+float3 wake = User.SpellSpan * back + float3(0., 0., 31. * sin(3.14159265 * back)) - tip;
 float3 across = float3(0., -wake.z, wake.y) / max(.0001, length(wake.yz));
 float3 rise = wake + float3(0., 0., (second ? -4. : 9.) * flight);
 float reach = max(.0001, length(rise)), level = max(.0001, length(rise.yz));
