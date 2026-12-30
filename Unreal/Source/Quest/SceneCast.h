@@ -26,6 +26,19 @@ class AQuestSceneHero : public AActor
     UPROPERTY(EditAnywhere, Interp, Category = "Hero") double Lean = 0.;
     UPROPERTY(EditAnywhere, Interp, Category = "Hero") double Gather = 0.;
     UPROPERTY(EditAnywhere, Interp, Category = "Hero") double Reach = 0.;
+    // One with the right knee on the ground.
+    UPROPERTY(EditAnywhere, Interp, Category = "Hero") double Kneel = 0.;
+    // What the body does in its place. The feet keep theirs.
+    UPROPERTY(EditAnywhere, Interp, Category = "Body") double Twist = 0.;
+    UPROPERTY(EditAnywhere, Interp, Category = "Body") double Bank = 0.;
+    UPROPERTY(EditAnywhere, Interp, Category = "Body") double Breath = 0.;
+    UPROPERTY(EditAnywhere, Interp, Category = "Body") double Shrug = 0.;
+    // The weight moved ahead, to the right and up.
+    UPROPERTY(EditAnywhere, Interp, Category = "Body") FVector Sway = FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, Interp, Category = "Face") double Tip = 0.;
+    UPROPERTY(EditAnywhere, Interp, Category = "Face") double Lids = 0.;
+    UPROPERTY(EditAnywhere, Interp, Category = "Face") double Glance = 0.;
+    UPROPERTY(EditAnywhere, Interp, Category = "Face") double Raise = 0.;
     // The place on the set that the left palm reaches for.
     UPROPERTY(EditAnywhere, Interp, Category = "Hero") FVector Palm = FVector::ZeroVector;
 };

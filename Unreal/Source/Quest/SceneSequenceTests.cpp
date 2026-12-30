@@ -64,7 +64,8 @@ void Prove(FAutomationTestBase &Test, UWorld *World, const Cinema::Billing &Bill
         const auto &Now = Seen.Add_GetRef(At(I / Rate));
         if (!Test.TestTrue(Named(TEXT("it always has a camera")), Now.Camera.View > 5. && Now.Camera.View < 120. && !Now.Camera.Eye.ContainsNaN()))
             break;
-        if (Now.Hero.Reach > .99)
+        // A scene that works out its hands in Dress has no palm here. Start the game with -QuestHands to see how far they miss.
+        if (Now.Hero.Reach > .99 && !Now.Hero.Palm.IsZero())
             Far = FMath::Max(Far, FVector::Dist2D(Now.Hero.Palm, Now.Hero.Feet));
         if (!I || Seen[I - 1].Cut != Now.Cut)
             continue;
@@ -76,6 +77,7 @@ void Prove(FAutomationTestBase &Test, UWorld *World, const Cinema::Billing &Bill
         if (Went < .001 && Now.Hero.Walk < .01)
             Broken = FMath::Max(Broken, FMath::Abs(Now.Hero.Steps - FMath::RoundToDouble(Now.Hero.Steps)));
     }
+    Test.TestEqual(Named(TEXT("the story begins with its first camera")), Seen[0].Cut, 1);
     UE_LOG(LogTemp, Display, TEXT("Quest sequence %s, stride %.0f: feet slide %.3f cm, stand %.4f of a step off, %.0f cm/s at most, palm %.0f cm away"),
            Bill.Moment, Stride, Slid, Broken, Fast, Far);
     Test.TestTrue(Named(TEXT("the boots go as far as the hero")), Slid < .2);
@@ -146,7 +148,7 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
     // Take a name out when its scene lands.
     static const TMap<FString, int> Planned = {
         {TEXT("Opening"), 342}, {TEXT("NewRegion"), 125}, {TEXT("ZoneBoss"), 125}, {TEXT("ShortReturn"), 125}, {TEXT("LongReturn"), 125},
-        {TEXT("Soulforge"), 125}, {TEXT("Stormglass"), 125}, {TEXT("FirstPrestige"), 119}, {TEXT("NextPrestige"), 119},
+        {TEXT("Soulforge"), 125}, {TEXT("Stormglass"), 125},
         {TEXT("ChronoSurge"), 127}, {TEXT("Leviathan"), 120}, {TEXT("Stormbreaker"), 120}, {TEXT("StormsEnd"), 120}, {TEXT("Deep"), 121},
         {TEXT("FirstLoss"), 126}, {TEXT("CorePayout"), 126}, {TEXT("FirstAscension"), 123}, {TEXT("AscensionII"), 123},
         {TEXT("AscensionIII"), 123}, {TEXT("AscensionIV"), 123}, {TEXT("AscensionV"), 123}, {TEXT("AscensionVI"), 123},

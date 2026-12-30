@@ -62,6 +62,7 @@ class FPreview final : public FGCObject
             auto Film = Bill->Make();
             if (!Root || !Film->Sequence() || Root->GetPathName() != Film->Sequence())
                 continue;
+            Film->Cast({});
             auto Marks = Reel::Open(Film->Sequence());
             if (!Marks || !Film->Cue(Marks->Marks, Marks->Way))
             {
