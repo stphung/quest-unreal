@@ -658,6 +658,7 @@ class SourceTests(unittest.TestCase):
             ("impact.ush", {"Materials"}),
             ("embers.ush", {"Materials"}),
             ("cinder.ush", {"Materials"}),
+            ("plumes.ush", {"Materials"}),
             ("spray.ush", {"Materials"}),
             ("BuildImpacts.cpp", {"Materials"}),
             ("named.ush", {"Materials"}),

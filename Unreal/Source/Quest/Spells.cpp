@@ -9,6 +9,7 @@
 
 static constexpr double MinSpellSpan = .002;
 static void SampleCinder(UNiagaraComponent *FX, FVector Mouth, FVector End, FVector4 Cue);
+static void SamplePlumes(UNiagaraComponent *FX, FVector Vortex, FVector NearRoot, FVector FarRoot, float Size);
 
 void AMeadowHUD::SpellEffects(bool Present)
 {
@@ -21,24 +22,17 @@ void AMeadowHUD::SpellEffects(bool Present)
     const bool Plumes = Cinder && BeastRig->GetBoneIndex(TEXT("Smoke3Near")) != INDEX_NONE;
     if ((!Casting || !Cinder) && CinderTrail->IsActive())
         CinderTrail->DeactivateImmediate();
-    if (!Casting && !Plumes)
+    if (Plumes)
+        SamplePlumes(CinderPlumes, Bestiary::Joint(BeastRig, TEXT("Vortex")).GetLocation(),
+                     Bestiary::Joint(BeastRig, TEXT("Smoke3Near")).GetLocation(),
+                     Bestiary::Joint(BeastRig, TEXT("Smoke3Far")).GetLocation(), LiveCue.Size);
+    else if (CinderPlumes->IsActive())
+        CinderPlumes->DeactivateImmediate();
+    if (!Casting)
         return;
     Mesh Ray(false);
-    if (Plumes)
-    {
-        const V Vortex = Bestiary::Joint(BeastRig, TEXT("Vortex")).GetLocation();
-        const double Scale = LiveCue.Size;
-        for (int S : {-1, 1})
-        {
-            const V Root = Bestiary::Joint(BeastRig, S < 0 ? TEXT("Smoke3Near") : TEXT("Smoke3Far")).GetLocation();
-            const V Back = (Root - Vortex).GetSafeNormal2D();
-            Ray.Burn(Root + Back * (8. * Scale), V(0, 19, 0) * Scale, (Back * 27. + V(0, 0, 51)) * Scale,
-                     Mesh::Fuel::Torch, S * 3.7, .83);
-        }
-    }
-    if (Casting)
-        CastSpell(Ray, BeastRig->GetBoneLocation(TEXT("Gem")));
-    Ray.Apply(Spell, Surface, WorldFire);
+    CastSpell(Ray, BeastRig->GetBoneLocation(TEXT("Gem")));
+    Ray.Apply(Spell, Surface);
     Spell->SetVisibility(true);
 }
 
@@ -222,6 +216,15 @@ static void AdvanceBurst(UNiagaraComponent *FX, bool Rewind)
     FX->MarkRenderDynamicDataDirty();
 }
 
+static void SamplePlumes(UNiagaraComponent *FX, FVector Vortex, FVector NearRoot, FVector FarRoot, float Size)
+{
+    FX->SetWorldLocation(Vortex);
+    FX->SetVariableVec3(TEXT("User.PlumeNear"), NearRoot - Vortex);
+    FX->SetVariableVec3(TEXT("User.PlumeFar"), FarRoot - Vortex);
+    FX->SetVariableFloat(TEXT("User.PlumeSize"), Size);
+    AdvanceBurst(FX, false);
+}
+
 static void SampleCinder(UNiagaraComponent *FX, FVector Mouth, FVector End, FVector4 Cue)
 {
     // Age, flight, tail and size come from the head. A held frame can
@@ -398,6 +401,49 @@ bool AMeadowHUD::CheckEmbers()
            Check(.59f, {-.903, 44.217, 257.079}, .04827) && Clear(true, Dispersal) && Start() && Clear(true, 0);
 }
 
+static bool CheckPlumes(UNiagaraComponent *FX, UMaterialInterface *Fire)
+{
+    auto Check = [&](FVector Vortex, FVector A, FVector B, float Size)
+    {
+        SamplePlumes(FX, Vortex, A, B, Size);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        TArray<FQuat> Turns;
+        if (!ReadBurst(FX, Positions, Scale, Dye, &Turns) || Positions.Num() != 2 || Scale.Num() != 2 ||
+            Turns.Num() != 2 || Dye.Num() != 2 || !FX->GetComponentLocation().Equals(Vortex))
+            return false;
+        for (int I = 0; I < 2; ++I)
+        {
+            // Check the original card in world space, including its skew.
+            const FVector Root = I ? B : A;
+            const FVector Back = (Root - Vortex).GetSafeNormal2D();
+            const FVector Rise = (Back * 27. + FVector(0, 0, 51)) * Size;
+            const FVector Wide = Turns[I].RotateVector(Scale[I] * FVector(0, 19, -19));
+            const double Half = FVector(27, 0, 51).Size() * .5;
+            const FVector Tall = Turns[I].RotateVector(Scale[I] * FVector(0, Half, Half));
+            if (Dye[I] != I || !Turns[I].IsNormalized() || !Wide.Equals(FVector(0, 19 * Size, 0), .01) ||
+                !(Tall * 2.).Equals(Rise, .01) ||
+                !(Vortex + Positions[I] - Tall * .92).Equals(Root + Back * (8. * Size), .01))
+                return false;
+        }
+        TArray<UMaterialInterface *> Used;
+        FX->GetUsedMaterials(Used);
+        return Used.Contains(Fire);
+    };
+    auto Start = [&]() { return Check({120, 160, 77}, {88, 127, 106}, {139, 194, 114}, .85f); };
+    if (!Start())
+        return false;
+    // Stay on the same caster beyond a cast, move both shoulders, seek back
+    // and return after a different enemy. Neither plume should double up.
+    FX->AdvanceSimulation(240, 1.f / 120);
+    if (!Check({120, 218, 86}, {150, 168, 122}, {124, 258, 97}, 1.3f) || !Start())
+        return false;
+    FX->DeactivateImmediate();
+    const bool Restarted = Start();
+    FX->DeactivateImmediate();
+    return Restarted && !FX->IsActive();
+}
+
 static bool CheckCinder(UNiagaraComponent *FX, UMaterialInterface *Fire)
 {
     const FVector Mouth(-3, 198, 161), End(-53, -82, 131);
@@ -532,8 +578,9 @@ bool AMeadowHUD::PrepareImpacts()
     auto *System = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
     auto *Defeat = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
     auto *Cinder = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
+    auto *Plumes = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Plumes.NS_Plumes"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
-    if (!System || !Defeat || !Cinder || !Spray)
+    if (!System || !Defeat || !Cinder || !Plumes || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -542,6 +589,7 @@ bool AMeadowHUD::PrepareImpacts()
     System->WaitForCompilationComplete();
     Defeat->WaitForCompilationComplete();
     Cinder->WaitForCompilationComplete();
+    Plumes->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
 #endif
     auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
@@ -565,6 +613,8 @@ bool AMeadowHUD::PrepareImpacts()
     CounterChips = Prepare(System, CounterSparks, 220);
     CinderTrail = Prepare(Cinder, nullptr, 1000);
     CinderTrail->SetVariableMaterial(TEXT("User.CinderFire"), WorldFire);
+    CinderPlumes = Prepare(Plumes, nullptr, 300);
+    CinderPlumes->SetVariableMaterial(TEXT("User.CinderFire"), WorldFire);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     Embers = Prepare(Defeat, nullptr, 300);
@@ -578,6 +628,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckCinder(CinderTrail, WorldFire))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara Cinder smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckPlumes(CinderPlumes, WorldFire))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Cinder plume smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())

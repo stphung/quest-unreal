@@ -141,6 +141,7 @@ class ContentTests(Folder):
             complete = manifest.read_text()
             for asset in ["NS_Impact", *(f"SM_Chip{i}" for i in range(6)),
                           "NS_Embers", "SM_Ember0", "SM_Ember1", "NS_Cinder", *(f"SM_Cinder{i}" for i in range(3)),
+                          "NS_Plumes", "SM_Plume0", "SM_Plume1",
                           "NS_Spray", *(f"SM_Spray{i}" for i in range(12))]:
                 with self.subTest(machine=machine.name, asset=asset):
                     path = f"Quest/Content/Impacts/{asset}.uasset"
