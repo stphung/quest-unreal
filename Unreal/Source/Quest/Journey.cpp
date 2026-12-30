@@ -1,6 +1,7 @@
 #include "Meadow.h"
 #include "Waypoints.h"
 #include "QuestShore.h"
+#include "Preferences.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
@@ -294,6 +295,8 @@ void AMeadowHUD::TravelPose()
         }
     }
     const FIntVector Here = OnLocation ? LastScene : FromScene;
+    // Follow the visible backdrop through the cut, including returns from fishing.
+    SamplePollen(Here, QuestPreferences::ReducedMotion(), Clock);
     if (LandscapeSurface)
         LandscapeSurface->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock + Gusts);
     const bool Sea = Here.Z == 0 && (Here.X == 8 || Here.X == 24);

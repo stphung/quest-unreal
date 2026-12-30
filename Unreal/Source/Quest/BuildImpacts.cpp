@@ -14,6 +14,8 @@
 #include "ViewModels/Stack/NiagaraParameterHandle.h"
 #include "NiagaraMeshRendererProperties.h"
 #include "NiagaraNodeCustomHlsl.h"
+#include "NiagaraNodeInput.h"
+#include "NiagaraDataInterfaceArrayFloat.h"
 #include "Materials/Material.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshAttributes.h"
@@ -39,7 +41,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -94,6 +96,9 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Bur
         for (const auto &F : {FIntVector(0, 1, 2), FIntVector(0, 1, 3), FIntVector(1, 2, 3), FIntVector(2, 0, 3)})
             Shape.Tri(Corner[F.X], Corner[F.Y], Corner[F.Z], Dye, Corner[F.X] + Corner[F.Y] + Corner[F.Z]);
     }
+    else if (Kind == Burst::Pollen)
+        Shape.Quad(-FVector::RightVector, FVector::UpVector, FVector::RightVector, -FVector::UpVector, Dye,
+                   -FVector::ForwardVector);
     else if (Kind == Burst::Spray && Index >= 9)
         Shape.Tri(FVector::ZeroVector, FVector::RightVector, FVector::UpVector, Dye);
     else if (Kind == Burst::Spray)
@@ -150,7 +155,7 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
 }
 // The stack editor's single-expression helper isn't exported. Author a
 // multi-output Niagara function so all four bindings share one evaluation.
-bool Flight(UNiagaraNodeOutput &Output, const FString &Code, bool Toned)
+bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *Samples, bool Toned)
 {
     TArray<FNiagaraVariable> Attributes = {{Ty::GetPositionDef(), TEXT("Particles.Position")},
                                                  {Ty::GetVec3Def(), TEXT("Particles.Scale")},
@@ -169,6 +174,8 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, bool Toned)
     FGraphNodeCreator<UNiagaraNodeCustomHlsl> Creator(*Output.GetGraph());
     auto *Node = Creator.CreateNode();
     Node->Signature.Inputs.Emplace(Ty::GetParameterMapDef(), TEXT("Map"));
+    if (Samples)
+        Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
     const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye"), TEXT("Tone")};
     for (int I = 0; I < Pins.Num(); ++I)
         Node->Signature.Outputs.Emplace(Attributes[I].GetType(), Names[I]);
@@ -177,6 +184,8 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, bool Toned)
         return false;
     Source->SetPropertyValue_InContainer(Node, Code);
     Creator.Finalize();
+    if (Samples)
+        Node->FindPinChecked(TEXT("Samples"), EGPD_Input)->MakeLinkTo(Samples->FindPinChecked(TEXT("Input"), EGPD_Output));
     auto *Map = Node->FindPin(TEXT("Map"), EGPD_Input);
     if (!Map)
         return false;
@@ -254,7 +263,7 @@ UNiagaraMeshRendererProperties *DustCard(UObject *Owner, FNiagaraUserRedirection
 }
 
 void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
-                const TCHAR *Prefix, TConstArrayView<Meadow::Finish> Colors)
+                const TCHAR *Prefix, TConstArrayView<Meadow::Finish> Colors, TConstArrayView<FVector4> Draws = {})
 {
     FString Code;
     if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
@@ -316,7 +325,21 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         G::AddScriptModuleToStack(Spawn, *Graph->FindEquivalentOutputNode(ENiagaraScriptUsage::EmitterUpdateScript));
     Input(Module, TEXT("Spawn Count"), Ty::GetIntDef()).DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
-    if (Kind == Burst::Spray)
+    UNiagaraNodeInput *Samples = nullptr;
+    if (Kind == Burst::Pollen)
+    {
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
+        FGraphNodeCreator<UNiagaraNodeInput> Creator(*Graph);
+        Samples = Creator.CreateNode();
+        Samples->Usage = ENiagaraInputNodeUsage::Parameter;
+        Samples->Input = FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("PollenDraws"));
+        Creator.Finalize();
+        auto *Array = CastChecked<UNiagaraDataInterfaceArrayFloat4>(Samples->GetDataInterface());
+        Array->FloatData.Append(Draws.GetData(), Draws.Num());
+        for (const auto &Draw : Draws)
+            Array->InternalFloatData.Add(FVector4f(Draw));
+    }
+    else if (Kind == Burst::Spray)
     {
         for (const TCHAR *InputName : {TEXT("User.Reel"), TEXT("User.Haul"), TEXT("User.Pail")})
             Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), InputName));
@@ -368,7 +391,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         E.Emitter->AddRenderer(Flames, E.Version);
     }
     for (auto Usage : {ENiagaraScriptUsage::ParticleSpawnScript, ENiagaraScriptUsage::ParticleUpdateScript})
-        if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code, Kind == Burst::Earth))
+        if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code, Samples, Kind == Burst::Earth))
             return;
     Sys->RequestCompile(true);
     Sys->WaitForCompilationComplete();
@@ -413,6 +436,20 @@ void Build()
     BuildBurst(Burst::Origin, TEXT("NS_Origin"), TEXT("Tools/origin.ush"), 6 * 19, TEXT("SM_Origin"), Origin);
     BuildBurst(Burst::Strands, TEXT("NS_Strands"), TEXT("Tools/strands.ush"), 3 * 20, TEXT("SM_Strands"), Strands);
     BuildBurst(Burst::Earth, TEXT("NS_Earth"), TEXT("Tools/earth.ush"), 26 + 14, TEXT("SM_Clod"), Clods);
+
+    // Bake the meadow's independent random stream once. Rejected points
+    // never drew a radius. Keep that sequence and the original argument order.
+    FRandomStream Stream(113);
+    TArray<FVector4> Draws;
+    for (int I = 0; I < 91; ++I)
+    {
+        const FVector P(Stream.FRand(), Stream.FRand(), Stream.FRand());
+        if (FMath::Abs(P.Y * 1480. - 740.) < 210. && 31. + P.Z * 340. < 251.)
+            continue;
+        Draws.Emplace(P, Stream.FRand());
+    }
+    const Meadow::Finish Gold[] = {{0xffcc77, 1, 0, 2.36}};
+    BuildBurst(Burst::Pollen, TEXT("NS_Pollen"), TEXT("Tools/pollen.ush"), Draws.Num(), TEXT("SM_Pollen"), Gold, Draws);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));

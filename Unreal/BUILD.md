@@ -210,7 +210,7 @@ Run `./Unreal/play.sh --build` twice in the same checkout with the editor closed
 
 Prefer [Epic’s Unreal MCP](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) for live inspection, edits and verification. Keep reproducible changes in source assets and generators.
 
-1. If launching an editor, [pick a free port](#run-more-than-one-editor) before opening this worktree’s `Unreal/Quest.uproject` in UE 5.9. Close only the editor you launched.
+1. If launching an editor, [pick a free port](#run-more-than-one-editor) before opening this worktree’s `Unreal/Quest.uproject` in UE 5.9. [Quit it](#quit-your-editor) when you are done.
 2. In **Edit > Plugins**, check **Unreal MCP** (`ModelContextProtocol`) and **All Toolsets** (`AllToolsets`). Enable missing selections and restart if prompted.
 3. In **Editor Preferences > Agentic Workflows > Model Context Protocol**, turn on **Auto Start Server** and **Enable Tool Search**. Use **Generate Client Config** for Claude Code (`.mcp.json`) and Codex (`.codex/config.toml`). Merge only the Unreal entry into the repository root configs. Preserve other settings, use the actual loopback URL and keep both files local.
 4. After every launch or restart, reconnect, list tools and [resolve the project path](#confirm-the-project) before editing. Verify results in the editor. If MCP or a tool is unavailable, report the gap and use existing project scripts or native editor tools.
@@ -270,6 +270,28 @@ PY
 Use `client.call` with `describe_toolsets` and `describe_tools` to inspect matches. The tools can run Python, delete files and save assets, so follow [the asset rules](#where-each-asset-comes-from).
 
 Both plugins are on by default in Unreal 5.9. Quest.uproject needs no entry for them, and an edit to it imports all the art again.
+
+### Quit your editor
+
+An editor started with `&` outlives the agent and even its worktree. It keeps its memory and its port, and slows down every build and check. Quit yours as soon as you no longer need it, and always before you end your turn, hand off or remove the worktree. Do so after a failed or stopped task too. Leave it open only when the user asks. Start it again if a later step needs it.
+
+Save what you want to keep, then run these from the root of the worktree on a Mac or Ubuntu. They stop only the editor that has this worktree’s project open. A loaded editor quits in seconds. One that is still loading may not react, so the last loop ends it after a minute.
+
+```sh
+editors() { for id in $(pgrep UnrealEditor); do ps -o pid=,etime=,command= -p "$id"; done; }
+mine() { editors | grep -F " $PWD/Unreal/Quest.uproject" | awk '{print $1}'; }
+for id in $(mine); do kill "$id"; done
+for _ in $(seq 60); do [ -z "$(mine)" ] && break; sleep 1; done
+for id in $(mine); do kill -9 "$id"; done
+editors
+```
+
+The last line lists every editor still open on the computer, with its number, how long it has run and its project. Run `editors` before you start an editor or an engine check too, and look for ones that were left behind.
+
+- **The project’s folder is gone.** Nobody can use that editor any more. Quit it with `kill` and its number, or `kill -9` if it is still there after a minute. As it quits, it can put the folder back with only `Unreal/Saved/Config` inside. Delete that.
+- **The folder still exists and you did not start it.** It may be in use. Leave it open and tell the user.
+
+On Windows, list them in PowerShell with `Get-CimInstance Win32_Process -Filter "Name LIKE 'UnrealEditor%'" | Select-Object ProcessId, CommandLine`. Stop yours with `Stop-Process -Id` and its number.
 
 ## Change and repair
 

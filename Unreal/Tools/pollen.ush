@@ -1,0 +1,12 @@
+// The seeded draws are shared by spawn and update. Sample the same wind
+// field as breeze.ush at the diamond's center. M_Meadow has no wind offset.
+float4 draw;
+Samples.Get(ExecIndex(), draw);
+float3 p = lerp(float3(-182., -740., 31.), float3(664., 740., 371.), draw.xyz);
+float drift = p.y*.0037 + p.z*.0031 + p.x*.0029;
+float t = User.BreezeSeconds*.82 + drift*3.4;
+float s = User.BreezeSeconds*.62 - drift*1.24;
+Tail = p + float3(9.*sin(.4*t), 26.*sin(s) + 9.*cos(.73*t), 14.*sin(t) + 6.*cos(1.51*s));
+Stretch = float3(1., 1., 1.) * lerp(.31, 1.48, draw.w);
+Rotation = float4(0., 0., 0., 1.);
+Dye = 0;
