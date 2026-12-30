@@ -172,11 +172,14 @@ class ResultTests(Scratch):
         start = f"LogAutomationController: Display: Test Started. {target}\n"
         done = f"LogAutomationController: Display: Test Completed. Result={{Success}} {target}"
         error = "LogMacTextInputMethodSystem: Error: Activating a context failed when its window couldn't be found.\n"
-        survey = (start + done).replace("Fabrics", "Survey")
+        scenes = "".join((start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
+                         for name in ("Sequencer", "Preview"))
+        survey = (start + done).replace("Fabrics", "Survey") + scenes
         for output, code, expected in (
             (start + done + survey, 0, "PASS"),
             (survey + start + done, 0, "PASS"),
             (start + done, 0, "FAIL"),
+            (start + done + survey.replace(scenes, ""), 0, "FAIL"),
             (survey, 0, "FAIL"),
             (start + done + survey.replace("Success", "Fail"), 0, "FAIL"),
             (error + start + done + survey, 0, "FAIL"),

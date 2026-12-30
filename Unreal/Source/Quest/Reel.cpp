@@ -34,19 +34,19 @@ namespace Cinema
 TConstArrayView<Dial<AQuestSceneHero, Actor>> HeroDials()
 {
     static const Dial<AQuestSceneHero, Actor> All[] = {
-        DIAL(AQuestSceneHero, Actor, Walk, .004), DIAL(AQuestSceneHero, Actor, Stow, .004),   DIAL(AQuestSceneHero, Actor, Bear, .004),
-        DIAL(AQuestSceneHero, Actor, Look, .05),  DIAL(AQuestSceneHero, Actor, Nod, .05),     DIAL(AQuestSceneHero, Actor, Lean, .05),
-        DIAL(AQuestSceneHero, Actor, Gather, .004), DIAL(AQuestSceneHero, Actor, Reach, .004)};
+        DIAL(AQuestSceneHero, Actor, Walk, .01), DIAL(AQuestSceneHero, Actor, Stow, .01),   DIAL(AQuestSceneHero, Actor, Bear, .01),
+        DIAL(AQuestSceneHero, Actor, Look, .2),  DIAL(AQuestSceneHero, Actor, Nod, .2),     DIAL(AQuestSceneHero, Actor, Lean, .2),
+        DIAL(AQuestSceneHero, Actor, Gather, .01), DIAL(AQuestSceneHero, Actor, Reach, .01)};
     return All;
 }
 TConstArrayView<Dial<AQuestSceneLight, Mood>> LightDials()
 {
     static const Dial<AQuestSceneLight, Mood> All[] = {
-        DIAL(AQuestSceneLight, Mood, Sun, .02),   DIAL(AQuestSceneLight, Mood, SunYaw, .05),  DIAL(AQuestSceneLight, Mood, SunPitch, .05),
-        DIAL(AQuestSceneLight, Mood, Sky, .01),   DIAL(AQuestSceneLight, Mood, Shadows, 1.),  DIAL(AQuestSceneLight, Mood, Face, .01),
-        DIAL(AQuestSceneLight, Mood, Rim, .01),   DIAL(AQuestSceneLight, Mood, Bounce, .01),  DIAL(AQuestSceneLight, Mood, Fill, .01),
+        DIAL(AQuestSceneLight, Mood, Sun, .03),   DIAL(AQuestSceneLight, Mood, SunYaw, .05),  DIAL(AQuestSceneLight, Mood, SunPitch, .05),
+        DIAL(AQuestSceneLight, Mood, Sky, .02),   DIAL(AQuestSceneLight, Mood, Shadows, 1.),  DIAL(AQuestSceneLight, Mood, Face, .02),
+        DIAL(AQuestSceneLight, Mood, Rim, .02),   DIAL(AQuestSceneLight, Mood, Bounce, .02),  DIAL(AQuestSceneLight, Mood, Fill, .02),
         DIAL(AQuestSceneLight, Mood, Veil, 1.),   DIAL(AQuestSceneLight, Mood, Density, .001), DIAL(AQuestSceneLight, Mood, Haze, .004),
-        DIAL(AQuestSceneLight, Mood, Bloom, .005), DIAL(AQuestSceneLight, Mood, Vignette, .004)};
+        DIAL(AQuestSceneLight, Mood, Bloom, .01), DIAL(AQuestSceneLight, Mood, Vignette, .004)};
     return All;
 }
 TConstArrayView<Dial<AQuestSceneLight, Mood, FLinearColor>> TintDials()
@@ -224,13 +224,19 @@ UCameraComponent *Reel::Lens() const
     if (auto *Shown = Player->GetActiveCameraComponent())
         return Shown;
     // Nobody looks through it, as in a test. Ask the cut.
-    const auto *Cutting = Cast<UMovieSceneCameraCutTrack>(Sequence->GetMovieScene()->GetCameraCutTrack());
-    const FFrameNumber At = Sequence->GetMovieScene()->GetTickResolution().AsFrameTime(Now()).RoundToFrame();
-    for (const UMovieSceneSection *Part : Cutting ? Cutting->GetAllSections() : TArray<UMovieSceneSection *>())
-        if (Part->GetRange().Contains(At))
-            for (UObject *Found : Player->GetBoundObjects(CastChecked<UMovieSceneCameraCutSection>(Part)->GetCameraBindingID()))
-                if (const auto *Camera = Cast<AActor>(Found))
-                    return Camera->FindComponentByClass<UCameraComponent>();
+    if (const auto *Id = Camera(*Sequence->GetMovieScene(), Now()))
+        for (UObject *Found : Player->GetBoundObjects(*Id))
+            if (const auto *Actor = Cast<AActor>(Found))
+                return Actor->FindComponentByClass<UCameraComponent>();
+    return nullptr;
+}
+const FMovieSceneObjectBindingID *Reel::Camera(const UMovieScene &Scene, double T)
+{
+    const FFrameNumber At = Scene.GetTickResolution().AsFrameTime(T).RoundToFrame();
+    if (const auto *Cutting = Cast<UMovieSceneCameraCutTrack>(Scene.GetCameraCutTrack()))
+        for (const UMovieSceneSection *Part : Cutting->GetAllSections())
+            if (Part->GetRange().Contains(At))
+                return &CastChecked<UMovieSceneCameraCutSection>(Part)->GetCameraBindingID();
     return nullptr;
 }
 int Reel::Angle(double T) const
@@ -243,22 +249,23 @@ int Reel::Angle(double T) const
 
 void Reel::See(Shot &Out) const
 {
-    if (!Hero.IsValid() || !Light.IsValid())
-        return;
-    const double T = Now();
-    const V Middle = Host.IsValid() ? CastChecked<UDefaultLevelSequenceInstanceData>(Host->DefaultInstanceData)->TransformOrigin.GetLocation() : V::ZeroVector;
+    if (Hero.IsValid() && Light.IsValid() && Host.IsValid())
+        See(Out, Now(), *Hero, *Light, Lens(), CastChecked<UDefaultLevelSequenceInstanceData>(Host->DefaultInstanceData)->TransformOrigin.GetLocation());
+}
+void Reel::See(Shot &Out, double T, const AQuestSceneHero &Who, const AQuestSceneLight &Glow, const UCameraComponent *Eye, const V &Middle) const
+{
     Out.Cut = Angle(T);
-    Out.Hero.Feet = Hero->GetActorLocation() - Middle;
-    Out.Hero.Heading = Hero->GetActorRotation().Yaw;
-    Out.Hero.Palm = Hero->Palm;
+    Out.Hero.Feet = Who.GetActorLocation() - Middle;
+    Out.Hero.Heading = Who.GetActorRotation().Yaw;
+    Out.Hero.Palm = Who.Palm;
     Out.Hero.Steps = Way.Steps(T);
     for (const auto &Dial : HeroDials())
-        Out.Hero.*Dial.Of = *Hero.*Dial.On;
+        Out.Hero.*Dial.Of = Who.*Dial.On;
     for (const auto &Dial : LightDials())
-        Out.Light.*Dial.Of = *Light.*Dial.On;
+        Out.Light.*Dial.Of = Glow.*Dial.On;
     for (const auto &Dial : TintDials())
-        Out.Light.*Dial.Of = *Light.*Dial.On;
-    if (const auto *Eye = Lens())
+        Out.Light.*Dial.Of = Glow.*Dial.On;
+    if (Eye)
     {
         Out.Camera.Eye = Eye->GetComponentLocation() - Middle;
         Out.Camera.Roll = Eye->GetComponentRotation().Roll;

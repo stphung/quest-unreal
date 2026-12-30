@@ -2,27 +2,116 @@
 
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 #include "Camera/CameraComponent.h"
-#include "Camera/PlayerCameraManager.h"
-#include "Components/PointLightComponent.h"
+#include "Editor.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "LevelSequence.h"
+#include "MovieSceneMetaData.h"
 #include "EngineUtils.h"
-#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/AutomationTest.h"
 #include "ProceduralMeshComponent.h"
+#include "Subsystems/AssetEditorSubsystem.h"
 
-// The sequence of a scene must show what the scene gives in code, at every moment
-// and in any order, and give the world back when it ends.
+// The sequence of every scene must have the marks, cameras, hero and light that the
+// scene needs, show the same picture at a moment whatever came before, keep the feet
+// on the ground for any stride, and give the world back when it ends.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSceneSequenceTest, "Quest.Scenes.Sequencer",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-bool FQuestSceneSequenceTest::RunTest(const FString &Parameters)
+namespace
+{
+void Prove(FAutomationTestBase &Test, UWorld *World, const Cinema::Billing &Bill, double Stride)
 {
     using namespace Cinema;
-    const auto *Bill = Find(TEXT("Haven"));
-    if (!TestNotNull(TEXT("Haven has a scene"), Bill))
-        return false;
+    TGuardValue<double> Step(Actor::StepLength, Stride);
+    auto Film = Bill.Make();
+    if (!Film->Sequence())
+        return;
+    const auto Named = [&](const TCHAR *What) { return FString::Printf(TEXT("%s at a stride of %.0f: %s"), Bill.Moment, Stride, What); };
+    auto Reel = Reel::Open(Film->Sequence());
+    if (!Test.TestTrue(Named(TEXT("its sequence loads")), Reel.IsValid()) ||
+        !Test.TestTrue(Named(TEXT("it has every mark")), Film->Cue(Reel->Marks, Reel->Way)))
+        return;
+    // Unreal signs a new or copied sequence with the name of the computer account.
+    const auto *Facts = LoadObject<ULevelSequence>(nullptr, Film->Sequence())->FindMetaData<UMovieSceneMetaData>();
+    Test.TestEqual(Named(TEXT("its author, which anybody can read")), Facts ? Facts->GetAuthor() : FString(), FString(TEXT("Quest")));
+    Test.TestTrue(Named(TEXT("it lasts past the final picture")), Film->Length() > 0. && Film->Length() + 5. < Reel->End());
+    Test.TestTrue(Named(TEXT("it has a picture for a player who is away")), Reel->Opening() < -30.);
+    auto Count = [World] {
+        int Here = 0;
+        for (TActorIterator<AActor> It(World); It; ++It)
+            ++Here;
+        return Here;
+    };
+    const int Before = Count();
+    const FTransform Middle(District);
+    if (!Test.TestTrue(Named(TEXT("it starts")), Reel->Start(World, Middle, 0.)))
+        return;
+    constexpr double Rate = 40.;
+    TArray<Shot> Seen;
+    auto At = [&](double T) {
+        Shot Out;
+        Reel->Hold(T);
+        Reel->See(Out);
+        return Out;
+    };
+    double Slid = 0., Broken = 0., Fast = 0., Far = 0.;
+    for (int I = 0; I <= Film->Length() * Rate; ++I)
+    {
+        const auto &Now = Seen.Add_GetRef(At(I / Rate));
+        if (!Test.TestTrue(Named(TEXT("it always has a camera")), Now.Camera.View > 5. && Now.Camera.View < 120. && !Now.Camera.Eye.ContainsNaN()))
+            break;
+        if (Now.Hero.Reach > .99)
+            Far = FMath::Max(Far, FVector::Dist2D(Now.Hero.Palm, Now.Hero.Feet));
+        if (!I || Seen[I - 1].Cut != Now.Cut)
+            continue;
+        const auto &Last = Seen[I - 1].Hero;
+        const double Went = FVector::Dist2D(Now.Hero.Feet, Last.Feet), Stepped = (Now.Hero.Steps - Last.Steps) * Stride;
+        Slid = FMath::Max(Slid, FMath::Abs(Went - Stepped));
+        Fast = FMath::Max(Fast, Went * Rate);
+        // Whoever stands has both feet down.
+        if (Went < .001 && Now.Hero.Walk < .01)
+            Broken = FMath::Max(Broken, FMath::Abs(Now.Hero.Steps - FMath::RoundToDouble(Now.Hero.Steps)));
+    }
+    UE_LOG(LogTemp, Display, TEXT("Quest sequence %s, stride %.0f: feet slide %.3f cm, stand %.4f of a step off, %.0f cm/s at most, palm %.0f cm away"),
+           Bill.Moment, Stride, Slid, Broken, Fast, Far);
+    Test.TestTrue(Named(TEXT("the boots go as far as the hero")), Slid < .2);
+    Test.TestTrue(Named(TEXT("a walk ends on a whole step")), Broken < .01);
+    Test.TestTrue(Named(TEXT("nobody flies")), Fast < 600.);
+    Test.TestTrue(Named(TEXT("the palm is within reach")), Far < 90.);
+    double Off = 0.;
+    for (int I = 0; I < 200; ++I)
+    {
+        const int Pick = I * 7919 % Seen.Num();
+        const auto Again = At(Pick / Rate);
+        const auto &Then = Seen[Pick];
+        Off = FMath::Max3(Off, FVector::Dist(Again.Camera.Eye, Then.Camera.Eye), FVector::Dist(Again.Hero.Feet, Then.Hero.Feet));
+        Off = FMath::Max3(Off, FMath::Abs(Again.Camera.View - Then.Camera.View), FMath::Abs(Again.Light.Sun - Then.Light.Sun));
+        Off = FMath::Max(Off, double(Again.Cut != Then.Cut));
+    }
+    Test.TestTrue(Named(TEXT("a moment looks the same whatever came before")), Off < 1e-3);
+
+    Reel->Hold(0.);
+    Reel->Roll();
+    for (int I = 0; I < 60; ++I)
+        World->Tick(LEVELTICK_All, 1.f / 60);
+    Test.TestEqual(Named(TEXT("it keeps the time of the world")), Reel->Now(), 1., .04);
+    Reel->Hold(Reel->Now());
+    const double Held = Reel->Now();
+    for (int I = 0; I < 30; ++I)
+        World->Tick(LEVELTICK_All, 1.f / 60);
+    Test.TestEqual(Named(TEXT("it holds still")), Reel->Now(), Held, 1e-3);
+    Reel->Stop();
+    World->Tick(LEVELTICK_All, 1.f / 60);
+    Test.TestEqual(Named(TEXT("nothing of it is left in the world")), Count(), Before);
+    Test.TestTrue(Named(TEXT("it starts again")), Reel->Start(World, Middle, 3.) && FMath::IsNearlyEqual(Reel->Now(), 3., 1e-3));
+    Reel->Stop();
+}
+} // namespace
+
+bool FQuestSceneSequenceTest::RunTest(const FString &Parameters)
+{
     auto *Game = NewObject<UGameInstance>(GEngine);
     Game->InitializeStandalone(TEXT("SceneSequenceTest"));
     UWorld *World = Game->GetWorld();
@@ -34,104 +123,65 @@ bool FQuestSceneSequenceTest::RunTest(const FString &Parameters)
         GEngine->DestroyWorldContext(World);
         World->DestroyWorld(false);
     };
-    for (const double Stride : {160., 148.})
+    int Scenes = 0;
+    for (const auto *Bill : Cinema::Bills())
     {
-        TGuardValue<double> Step(Actor::StepLength, Stride);
-        auto Film = Bill->Make();
-        Film->Draft();
-        auto Reel = Reel::Open(Film->Sequence());
-        if (!TestTrue(TEXT("Its sequence loads"), Reel.IsValid()))
-            return false;
-        for (const auto &[Name, At] : Film->Times())
-            TestEqual(*FString::Printf(TEXT("The mark %s"), *Name), Reel->Marks.FindRef(*Name), At, 1e-3);
-        auto Count = [World] {
-            int Here = 0;
-            for (TActorIterator<AActor> It(World); It; ++It)
-                ++Here;
-            return Here;
-        };
-        const int Before = Count();
-        const FTransform Middle(FVector(0., 61000., 0.));
-        if (!TestTrue(TEXT("It starts"), Reel->Start(World, Middle, 0.)))
-            return false;
-        TMap<FString, TPair<double, double>> Worst;
-        // The bolt strikes between two samples of the converter. Its jump is spread
-        // over them, and the curve is itself again 1/50 s later.
-        const double Bolt = Film->Times().FindRef(TEXT("Strike"));
-        auto Check = [&](double T) {
-            for (const double Stroke : {0., .1, .24, .52})
-                if (FMath::Abs(T - Bolt - Stroke) < 1. / 50.)
-                    return;
-            Shot Code, Seen;
-            Film->Perform(T < 0. ? -FMath::Max(.001, T - Reel->Opening()) : T, Code);
-            Reel->Hold(T);
-            Reel->See(Seen);
-            auto Off = [&](const TCHAR *What, double Much) {
-                auto &Most = Worst.FindOrAdd(What, {0., 0.});
-                if (Much > Most.Key)
-                    Most = {Much, T};
-            };
-            const FVector Eye = Code.Camera.Eye + Code.Camera.Jolt;
-            Off(TEXT("eye cm"), FVector::Dist(Eye, Seen.Camera.Eye));
-            Off(TEXT("aim degrees"), FMath::RadiansToDegrees(FMath::Acos(FMath::Min(1., (Code.Camera.Target - Eye).GetSafeNormal() |
-                                                                                          (Seen.Camera.Target - Seen.Camera.Eye).GetSafeNormal()))));
-            Off(TEXT("lens degrees"), FMath::Abs(Code.Camera.View - Seen.Camera.View));
-            Off(TEXT("stop"), FMath::Abs(Code.Camera.Stop - Seen.Camera.Stop));
-            Off(TEXT("focus percent"), 100. * FMath::Abs(Seen.Camera.Focus / (Code.Camera.Focus > 0. ? Code.Camera.Focus : FVector::Dist(Code.Camera.Target, Code.Camera.Eye)) - 1.));
-            Off(TEXT("feet cm"), FVector::Dist(Code.Hero.Feet, Seen.Hero.Feet));
-            Off(TEXT("palm cm"), Code.Hero.Reach > 0. ? FVector::Dist(Code.Hero.Palm, Seen.Hero.Palm) : 0.);
-            const double Phase = FMath::Abs(Code.Hero.Steps - Seen.Hero.Steps);
-            Off(TEXT("steps"), T < 0. ? 0. : FMath::Min(FMath::Frac(Phase), 1. - FMath::Frac(Phase)));
-            Off(TEXT("look and lean degrees"), FMath::Max3(FMath::Abs(Code.Hero.Look - Seen.Hero.Look), FMath::Abs(Code.Hero.Nod - Seen.Hero.Nod),
-                                                          FMath::Abs(Code.Hero.Lean - Seen.Hero.Lean)));
-            Off(TEXT("pose"), FMath::Max(FMath::Max3(FMath::Abs(Code.Hero.Walk - Seen.Hero.Walk), FMath::Abs(Code.Hero.Stow - Seen.Hero.Stow),
-                                                     FMath::Abs(Code.Hero.Gather - Seen.Hero.Gather)),
-                                         FMath::Abs(Code.Hero.Reach - Seen.Hero.Reach)));
-            const auto &A = Code.Light, &B = Seen.Light;
-            Off(TEXT("sun degrees"), FMath::Max(FMath::Abs(A.SunYaw - B.SunYaw), FMath::Abs(A.SunPitch - B.SunPitch)));
-            Off(TEXT("light"), FMath::Max3(FMath::Abs(A.Sun - B.Sun), FMath::Abs(A.Sky - B.Sky),
-                                           FMath::Max3(FMath::Abs(A.Face - B.Face), FMath::Abs(A.Rim - B.Rim), FMath::Abs(A.Fill - B.Fill))));
-            Off(TEXT("bounce, bloom and vignette"), FMath::Max3(FMath::Abs(A.Bounce - B.Bounce), FMath::Abs(A.Bloom - B.Bloom), FMath::Abs(A.Vignette - B.Vignette)));
-            Off(TEXT("air"), FMath::Max3(FMath::Abs(A.Density - B.Density), FMath::Abs(A.Haze - B.Haze), FMath::Abs(A.Veil - B.Veil) * .01));
-            Off(TEXT("shadows cm"), FMath::Abs(A.Shadows - B.Shadows));
-            const bool Same = A.Air.Equals(B.Air, .004f) && A.SunTint.Equals(B.SunTint, .004f) && A.RimTint.Equals(B.RimTint, .004f) &&
-                              A.BounceTint.Equals(B.BounceTint, .004f);
-            Off(TEXT("tints"), Same ? 0. : 1.);
-        };
-        // Away from the ticks of the converter, forward and then in another order.
-        for (double T = Reel->Opening() + .0371; T < 0.; T += .977)
-            Check(T);
-        for (double T = .0013; T < Reel->End(); T += .0171)
-            Check(T);
-        for (int I = 0; I < 200; ++I)
-            Check(FMath::Fmod(I * 17.3171, Reel->End()));
-        const TMap<FString, double> Limits = {{TEXT("eye cm"), .3}, {TEXT("aim degrees"), .04}, {TEXT("lens degrees"), .03}, {TEXT("stop"), .02},
-                                              {TEXT("focus percent"), .5}, {TEXT("feet cm"), .15}, {TEXT("palm cm"), .1}, {TEXT("steps"), .003},
-                                              {TEXT("look and lean degrees"), .08}, {TEXT("pose"), .008}, {TEXT("sun degrees"), .06}, {TEXT("light"), .03},
-                                              {TEXT("bounce, bloom and vignette"), .012}, {TEXT("air"), .03}, {TEXT("shadows cm"), 2.}, {TEXT("tints"), .5}};
-        for (const auto &[What, Most] : Worst)
-        {
-            UE_LOG(LogTemp, Display, TEXT("Quest sequence stride %.0f: %s off by %.4f at %.3f s"), Stride, *What, Most.Key, Most.Value);
-            TestTrue(*FString::Printf(TEXT("%s within %.3f"), *What, Limits[What]), Most.Key <= Limits[What]);
-        }
-
-        Reel->Hold(0.);
-        Reel->Roll();
-        for (int I = 0; I < 60; ++I)
-            World->Tick(LEVELTICK_All, 1.f / 60);
-        TestEqual(TEXT("It keeps the time of the world"), Reel->Now(), 1., .04);
-        Reel->Hold(Reel->Now());
-        const double Held = Reel->Now();
-        for (int I = 0; I < 30; ++I)
-            World->Tick(LEVELTICK_All, 1.f / 60);
-        TestEqual(TEXT("It holds still"), Reel->Now(), Held, 1e-3);
-        Reel->Stop();
-        World->Tick(LEVELTICK_All, 1.f / 60);
-        TestEqual(TEXT("Nothing of it is left in the world"), Count(), Before);
-        // The hero can be replaced and the scene seen again.
-        TestTrue(TEXT("It starts again"), Reel->Start(World, Middle, 3.) && FMath::IsNearlyEqual(Reel->Now(), 3., 1e-3));
-        Reel->Stop();
+        Scenes += Bill->Make()->Sequence() != nullptr;
+        for (const double Stride : {160., 148.})
+            Prove(*this, World, *Bill, Stride);
     }
+    return TestTrue(TEXT("There is a scene to test"), Scenes > 0);
+}
+
+// A sequence that is opened in the editor gets its set, and takes it down again.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestScenePreviewTest, "Quest.Scenes.Preview",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+namespace
+{
+int Standing()
+{
+    int Parts = 0;
+    for (TActorIterator<AActor> It(GEditor->GetEditorWorldContext().World()); It; ++It)
+        if (It->HasAnyFlags(RF_Transient))
+        {
+            TArray<UProceduralMeshComponent *> Here;
+            It->GetComponents(Here);
+            Parts += Here.Num();
+        }
+    return Parts;
+}
+} // namespace
+
+bool FQuestScenePreviewTest::RunTest(const FString &Parameters)
+{
+    auto *Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
+    for (const auto *Bill : Cinema::Bills())
+        if (const TCHAR *Path = Bill->Make()->Sequence())
+        {
+            auto *Sequence = LoadObject<ULevelSequence>(nullptr, Path);
+            AddCommand(new FFunctionLatentCommand([this, Editors, Sequence] {
+                TestTrue(TEXT("Its editor opens"), Editors->OpenEditorForAsset(Sequence));
+                return true;
+            }));
+            AddCommand(new FUntilCommand([] { return Standing() > 5; },
+                                         [this, Bill] {
+                                             AddError(FString::Printf(TEXT("%s has no set in the editor"), Bill->Moment));
+                                             return true;
+                                         },
+                                         60.f));
+            AddCommand(new FFunctionLatentCommand([this, Editors, Sequence] {
+                TestFalse(TEXT("The preview leaves the sequence unchanged"), Sequence->GetPackage()->IsDirty());
+                Editors->CloseAllEditorsForAsset(Sequence);
+                return true;
+            }));
+            AddCommand(new FUntilCommand([] { return Standing() == 0; },
+                                         [this, Bill] {
+                                             AddError(FString::Printf(TEXT("%s left its set in the editor"), Bill->Moment));
+                                             return true;
+                                         },
+                                         10.f));
+        }
     return true;
 }
 #endif

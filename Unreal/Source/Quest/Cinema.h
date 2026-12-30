@@ -131,33 +131,27 @@ struct Trek
 };
 
 // A scene plays from a Level Sequence, which has its cameras, hero, light and time.
-// Sequence names it and Dress adds what is made in code. A scene without one gives
-// everything in Play. Issue #266 moves them all.
+// Sequence names it, and Dress adds what is made in code. See CINEMATICS.md.
 class Film
 {
   public:
     virtual ~Film() = default;
     virtual const TCHAR *Sequence() const { return nullptr; }
     // The marks of the sequence, by name, and the way that the hero goes. Called
-    // before Draft, so that sets, sound and effects keep to the same times.
-    virtual void Cue(const TMap<FName, double> &Marks, const Trek &Way) {}
-    // Its times by name, which become marks when SceneImport.cpp makes the sequence.
-    virtual TMap<FString, double> Times() const { return {}; }
+    // before Draft, so that sets, sound and effects keep to the same times. False
+    // when a mark that the scene needs is missing.
+    virtual bool Cue(const TMap<FName, double> &Marks, const Trek &Way) { return true; }
     // Contact and effects at this moment. Out already holds what the sequence shows.
+    // Below zero the player is away, and the number is how long that has lasted.
     virtual void Dress(double T, Shot &Out) {}
-    // The camera, hero and light in code, which SceneImport.cpp turns into a sequence.
-    virtual void Perform(double T, Shot &Out) {}
     // Runs beside the game on another thread. Touch nothing but own data.
     virtual void Draft() = 0;
     // The picture is dark while the finished pieces go onto the set.
     virtual void Raise(Set &Stage) = 0;
-    // Below zero the player is away. Hold on a view without the hero, with the
-    // seconds that this has lasted as the size of the number.
-    virtual void Play(double T, Shot &Out)
-    {
-        Perform(T, Out);
-        Dress(T, Out);
-    }
+    // The camera, hero and light of a study without a sequence. SceneImport.cpp turns
+    // them into a sequence, with a mark for each of the Times.
+    virtual void Play(double T, Shot &Out) {}
+    virtual TMap<FString, double> Times() const { return {}; }
     // The last picture holds from here, moving, for as long as it is needed.
     virtual double Length() const = 0;
     virtual TConstArrayView<Caption> Captions() const = 0;
@@ -180,6 +174,7 @@ struct Billing
     Billing(const TCHAR *Name, const TCHAR *Label, const TCHAR *Line, TSharedRef<Film, ESPMode::ThreadSafe> (*Making)());
     UE_NONCOPYABLE(Billing);
 };
+TConstArrayView<const Billing *> Bills();
 const Billing *Find(const FString &Moment);
 // The moment that the open card tells of, or nothing.
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);

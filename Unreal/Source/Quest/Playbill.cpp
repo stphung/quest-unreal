@@ -7,11 +7,6 @@
 // A moment without a scene of its own keeps the card or the line that it had.
 namespace
 {
-TArray<const Cinema::Billing *> &Bills()
-{
-    static TArray<const Cinema::Billing *> All;
-    return All;
-}
 Trials::View Moments(const Trials::View &Frame)
 {
     const Trials::View *Now = nullptr;
@@ -21,14 +16,26 @@ Trials::View Moments(const Trials::View &Frame)
 
 namespace Cinema
 {
+namespace
+{
+TArray<const Billing *> &Known()
+{
+    static TArray<const Billing *> All;
+    return All;
+}
+} // namespace
+TConstArrayView<const Billing *> Bills()
+{
+    return Known();
+}
 Billing::Billing(const TCHAR *Name, const TCHAR *Label, const TCHAR *Line, TSharedRef<Film, ESPMode::ThreadSafe> (*Making)())
     : Moment(Name), Again(Label), Invite(Line), Make(Making)
 {
-    Bills().Add(this);
+    Known().Add(this);
 }
 const Billing *Find(const FString &Moment)
 {
-    const auto *Found = Bills().FindByPredicate([&](const Billing *Bill) { return Moment == Bill->Moment; });
+    const auto *Found = Known().FindByPredicate([&](const Billing *Bill) { return Moment == Bill->Moment; });
     return Found ? *Found : nullptr;
 }
 FString CardOn(const Trials::View &Frame)

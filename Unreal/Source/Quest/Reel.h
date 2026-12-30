@@ -9,6 +9,8 @@ class ALevelSequenceActor;
 class UCameraComponent;
 class ULevelSequence;
 class ULevelSequencePlayer;
+class UMovieScene;
+struct FMovieSceneObjectBindingID;
 
 // Plays the Level Sequence of a scene. The sequence has the time, the cameras and
 // their cuts, the fade, the light and the hero's performance. This reads what it
@@ -30,9 +32,14 @@ class Reel
     double Opening() const { return First; }
     double End() const { return Last; }
     void See(Shot &Out) const;
+    // The same for actors that somebody else moves, such as Sequencer in the editor.
+    void See(Shot &Out, double T, const AQuestSceneHero &Hero, const AQuestSceneLight &Light, const UCameraComponent *Eye, const V &Middle) const;
     UCameraComponent *Lens() const;
     // Gives the camera, the fade and everything else back.
     void Stop();
+
+    // The camera that the cut shows at this time.
+    static const FMovieSceneObjectBindingID *Camera(const UMovieScene &Scene, double T);
 
     TMap<FName, double> Marks;
     Trek Way;

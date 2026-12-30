@@ -208,10 +208,6 @@ class AMeadowHUD : public AHUD
     // A film changes these while nothing on the set may be wearing them.
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FilmCoats;
     UPROPERTY() TObjectPtr<class UAudioComponent> FilmSound;
-    UPROPERTY() TObjectPtr<UMaterialInterface> VisionSurface;
-    UPROPERTY() TObjectPtr<UMaterialInterface> TrailSurface;
-    UPROPERTY() TObjectPtr<UMaterialInterface> SmokeSurface;
-    UPROPERTY() TObjectPtr<UMaterialInterface> FlameSurface;
     const Cinema::Billing *FilmDue();
     TArray<const Cinema::Billing *> PastScenes() const;
     bool TakeReel(const FString &KeyName);
@@ -219,7 +215,7 @@ class AMeadowHUD : public AHUD
     bool FilmCovers() const;
     void OpenFilm(const FString &Name, bool Encore);
     void TickFilm(float Dt);
-    void RaiseFilm();
+    bool RaiseFilm();
     void RollFilm();
     void StartFilmSound();
     void ShootFilm();

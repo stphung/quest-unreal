@@ -28,7 +28,7 @@
 #include "UObject/SavePackage.h"
 
 // Quest.ImportScene Haven turns the camera, hero and light that a scene gives in
-// Perform into its Level Sequence. Do this once. Afterwards the sequence is the
+// Play into its Level Sequence. Do this once. Afterwards the sequence is the
 // source and is edited in Sequencer, and importing again would undo that work.
 namespace Cinema
 {
@@ -52,8 +52,8 @@ struct FImport
         Curve.AddConstantKey(FFrameNumber((At + First) * Ticks), Value);
         ++Keys;
     }
-    // Keys go where the curve through the ones before them strays the most, until
-    // it strays nowhere. The last one holds until the cut.
+    // Each key is as far from the last one as the curve between them allows, so that
+    // a person has few to move. The last one holds until the cut.
     template <class TChannel> void Draw(TChannel &Curve, const FCurve &Y, const FStretch &Shot, double Loose)
     {
         const int From = Shot.Key, To = Shot.Value;
@@ -71,23 +71,22 @@ struct FImport
             const int A = FMath::Max(From, I - 1), B = FMath::Min(To, I + 1);
             return B > A ? (Y[B] - Y[A]) / (B - A) : 0.;
         };
-        TArray<int> At{From, To};
-        for (int K = 0; K + 1 < At.Num();)
+        auto Fits = [&](int A, int B) {
+            // Try the middle first, where a poor curve strays the most.
+            for (int Step = FMath::Max(1, (B - A) / 8); Step; Step /= 2)
+                for (int I = A + Step; I < B; I += Step)
+                    if (FMath::Abs(FMath::CubicInterp(Y[A], Slope(A) * (B - A), Y[B], Slope(B) * (B - A), double(I - A) / (B - A)) - Y[I]) > Loose)
+                        return false;
+            return true;
+        };
+        TArray<int> At{From};
+        while (At.Last() < To)
         {
-            const int A = At[K], B = At[K + 1];
-            double Worst = Loose;
-            int Where = INDEX_NONE;
-            for (int I = A + 1; I < B; ++I)
-            {
-                const double Off = FMath::Abs(
-                    FMath::CubicInterp(Y[A], Slope(A) * (B - A), Y[B], Slope(B) * (B - A), double(I - A) / (B - A)) - Y[I]);
-                if (Off > Worst)
-                    Worst = Off, Where = I;
-            }
-            if (Where == INDEX_NONE)
-                ++K;
-            else
-                At.Insert(Where, K + 1);
+            const int A = At.Last(), Stride = FMath::Max(1, (To - A) / 1200);
+            int B = To;
+            while (B - Stride > A && !Fits(A, B))
+                B -= Stride;
+            At.Add(Fits(A, B) ? B : A + 1);
         }
         for (const int I : At)
         {
@@ -138,13 +137,18 @@ bool ImportScene(const FString &Name)
     auto Film = Bill->Make();
     if (!Film->Sequence())
         return false;
+    if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Film->Sequence()))))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Quest scene %s already has a sequence. Edit that, or delete it first to start again from the code"), *Name);
+        return false;
+    }
     Film->Draft();
     const int First = -FMath::RoundToInt(Away * Hertz), Last = FMath::RoundToInt((Film->Length() + Linger) * Hertz);
     TArray<Shot> All;
     for (int I = First; I <= Last; ++I)
     {
         const double T = double(I) / Hertz;
-        Film->Perform(I < 0 ? -FMath::Max(.001, T + Away) : T, All.Emplace_GetRef());
+        Film->Play(I < 0 ? -FMath::Max(.001, T + Away) : T, All.Emplace_GetRef());
     }
     auto Read = [&](TFunctionRef<double(const Shot &)> Of) {
         FCurve Y;
@@ -185,6 +189,7 @@ bool ImportScene(const FString &Name)
     auto Cast = [&](AActor *Actor, const TCHAR *Label, FName Tag) {
         Actor->SetActorLabel(Label);
         const FGuid Id = static_cast<UMovieSceneSequence *>(Sequence)->CreateSpawnable(Actor);
+        To.Scene->SetObjectDisplayName(Id, FText::FromString(Label));
         if (!Tag.IsNone())
             To.Scene->TagBinding(Tag, UE::MovieScene::FFixedObjectBindingID(Id, MovieSceneSequenceID::Root));
         return Id;

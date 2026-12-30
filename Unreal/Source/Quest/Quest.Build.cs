@@ -12,7 +12,7 @@ public class Quest : ModuleRules
         PrivateDependencyModuleNames.AddRange(new[] { "AnimationCore", "AnimationWarpingRuntime", "AnimGraphRuntime", "ApplicationCore", "AudioMixer", "CinematicCamera", "ImageCore", "LevelSequence", "MediaAssets", "MediaUtils", "MovieScene", "MovieSceneTracks", "Niagara", "NiagaraCore", "Slate" });
         if (Target.bBuildEditor)
             PrivateDependencyModuleNames.AddRange(new[] {
-                "DesktopPlatform", "NiagaraEditor", "UnrealEd", "MeshDescription", "StaticMeshDescription", "MeshConversion"
+                "DesktopPlatform", "Sequencer", "NiagaraEditor", "UnrealEd", "MeshDescription", "StaticMeshDescription", "MeshConversion"
             });
         else
         {
