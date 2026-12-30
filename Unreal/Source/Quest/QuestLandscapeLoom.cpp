@@ -1,4 +1,5 @@
 #include "QuestLandscapeBrush.h"
+#include "Forging.h"
 
 namespace Meadow::Country
 {
@@ -13,9 +14,12 @@ constexpr uint32 CondensedEmber = 0xffb43c, EmberEcho = 0xc8a0c8, PurifiedVoid =
                  WovenReality = 0x64dcc8;
 constexpr uint32 Extractors[] = {Ember, VoidEssence, Reflection, Memory, Silence, Resonance};
 
-const Finish Bronze(0x96633d, .59, .32), Gilt(0xe1ac57, .52, .42), Jade(0x337a7e, .64, .15, .12);
-const Finish Iron(0x35324e, .62, .23), Slate(0x41425c), Obsidian(0x231c35, .65, .18);
-const Finish Silver(0xa3a7c1, .57, .34), Violet(0x623656, .72, .11);
+// Use the weapons' edge and trim finishes on the Loom. The ink also
+// darkens thread and torn fragments, where it must carry no metal.
+const Finish Bronze(Grain::Bronze, 0x96633d, .41), Gilt(Grain::Gold, 0xe1ac57, .31),
+    Jade(Grain::Stone, 0x337a7e, .37, 0., .12), Iron(Grain::Iron, 0x43445e),
+    Slate(Grain::Stone, 0x41425c), Obsidian(Grain::Crystal, 0x231c35, .36, 0., .035),
+    Ink(0x35324e), Violet(0x623656, .72, .11);
 
 Finish Thread(uint32 Dye, double Glow = .76)
 {
@@ -28,7 +32,8 @@ struct Loom : Scene
     // inlaid into both edges. Small stars mark the crossing of the bands.
     void Causeway(Finish Paving, Finish Edge, Finish Metal, Finish Filament)
     {
-        Path(Paving, Edge, true, false);
+        Edge = Edge.As(Grain::Stone);
+        Path(Paving.As(Grain::Stone), Edge, true, false);
         for (int S : {-1, 1})
         {
             V Course(233. * S, 0., -2.);
@@ -127,7 +132,7 @@ struct Loom : Scene
     void Needle(Mesh &M, V Base, double H, uint32 Dye, bool Worn = false)
     {
         const double R = H * .132;
-        const Finish Band = Worn ? Bronze : Brass, Cord = Thread(Dye);
+        const Finish Band = Worn ? Bronze : Forging::Brass, Cord = Thread(Dye);
         V Crown = Base + Up * H, Eye = Crown - Up * R * .27;
         M.Stem(Base - Up * R * .41, Base + Up * R * .14, 1.63 * R, 1.49 * R, Iron, 19);
         M.Stem(Base + Up * R * .11, Base + Up * R * .19, 1.5 * R, 1.31 * R, Band, 19);
@@ -136,7 +141,7 @@ struct Loom : Scene
                 {Base + Up * H * .19, R * .86, R * .89},
                 {Base + Up * H * .52, R * .67, R * .67},
                 {Crown - Up * R * 1.39, R * .42, R * .42}},
-               Worn ? 0x633d3e : 0x272b47, 12, false, .097);
+               Worn ? Finish(Grain::Iron, 0x633d3e) : Forging::Oxide, 12, false, .097);
         for (double T : {.068, .153, .627, .789})
         {
             V A = Base + Up * H * T;
@@ -168,13 +173,13 @@ struct Loom : Scene
                 {P + Up * H * .21, R, R},
                 {P + Up * H * .77, R * .93, R * .93},
                 {Peak, R * .76, R * .76}},
-               Mix(Iron, Silk, .51), 11, false, .044);
+               Mix(Ink, Silk, .51).Woven(Grain::Cord, 1.5f), 11, false, .044);
         for (int I = 0; I < 13; ++I)
         {
             double T = .107 + .064 * I;
             V A = FMath::Lerp(P, Peak, T);
             double W = R * (.91 + .15 * sin(UE_DOUBLE_PI * T) + .021 * cos(17. * I));
-            Finish Cord = Mix(Iron, Silk, Pick(.21, .84));
+            Finish Cord = Mix(Ink, Silk, Pick(.21, .84));
             M.Stem(A, A + Up * H * .057, W, W * .994, (I % 4 ? Cord : Silk).Woven(Grain::Cord, 1.5f), 21);
         }
         for (int S : {-1, 1})
@@ -184,7 +189,7 @@ struct Loom : Scene
             {
                 V B = A + Up * S * R * J * .172;
                 M.Stem(B, B + Up * S * R * .172, R * (1.27 - .207 * J), R * (1.23 - .224 * J),
-                       J == 1 ? Iron : Brass, 24);
+                       J == 1 ? Iron : Forging::Brass, 24);
             }
             M.Stem(A - Up * S * R * .14, A + Up * S * R * .04, R * 1.31, R * 1.33, Gilt, 24);
             V Tip = A + Up * S * R * 1.47;
@@ -232,9 +237,9 @@ struct Loom : Scene
         for (int S : {-1, 1})
         {
             V B = At(.68 * S);
-            M.Stem(B - Right * Size * .013, B + Right * Size * .013, Size * .133, Size * .133, Brass, 19);
+            M.Stem(B - Right * Size * .013, B + Right * Size * .013, Size * .133, Size * .133, Forging::Brass, 19);
             M.HornCurve(B + Front * Size * .087, B + V(-.06, S * .19, .31) * Size, At(.96 * S), Size * .028,
-                        Brass);
+                        Forging::Brass);
         }
         Jewel(M, P + Front * Size * .21, .121 * Size, Dye);
     }
@@ -306,8 +311,8 @@ struct Loom : Scene
                 return V(697. + J * 503. + 101. * sin(A * 1.4) - 292. * U, T * 1830. + U * 213.,
                          Crest - U * (119. + 38. * cos(A)) - .291 * U * U * 163.);
             };
-            Finish Shadow = Woven ? Finish(0x263754) : Finish(0x7f4842);
-            Finish Sunlit = Woven ? Finish(0x5493a1) : Finish(0xe29356);
+            Finish Shadow = Woven ? Finish(0x263754) : Finish(Grain::Rock, 0x7f4842);
+            Finish Sunlit = Woven ? Finish(0x5493a1) : Finish(Grain::Rock, 0xe29356);
             // A single indexed cloth surface carries both the long
             // highlights and the fine crossing threads of the dunes.
             Vista.Patch(161, 13, [&](int I, int K) -> Mesh::PatchSample {
@@ -348,7 +353,7 @@ struct Loom : Scene
             if (Ruined)
                 B.Y += W * .21;
             Vista.Stem(A, B, 26., 19., Ruined ? Bronze : Iron, 13);
-            Vista.Stem(B - Up * 19., B + Up * 37., 31., 29., Brass, 13);
+            Vista.Stem(B - Up * 19., B + Up * 37., 31., 29., Forging::Brass, 13);
             Vista.Stem(B + Up * 37., B + Up * 116., 27., .47, Gilt, 11);
             Jewel(Vista, B + Front * 34., 21., Dye);
             for (int I = 0; I < 7; ++I)
@@ -377,7 +382,7 @@ struct Loom : Scene
         Vault(0xf2a95e, 0x5f3a60, 0xff8447, 167);
         Disc({3574., 249., 336.}, 104., 0xffc875);
         Folds(false);
-        Path(0xa67956, 0x65444b);
+        Path(Finish(Grain::Soil, 0xa67956), Finish(Grain::Rock, 0x65444b));
         for (int S : {-1, 1})
         {
             for (int I = 0; I < (Sub == 2 ? 4 : 2); ++I)
@@ -387,23 +392,24 @@ struct Loom : Scene
             }
             if (Sub == 4)
                 for (int I = 0; I < 6; ++I)
-                    Bluff({428. + 161. * I, S * 673., -197.}, 163., Pick(476., 737.), -S * 114., 0x754147,
-                          0xa96348, false);
+                    Bluff({428. + 161. * I, S * 673., -197.}, 163., Pick(476., 737.), -S * 114.,
+                          Finish(Grain::Rock, 0x754147), Finish(Grain::Rock, 0xa96348), false);
             for (int I = 0; I < 6; ++I)
             {
                 V B(Pick(73., 387.), S * Pick(351., 576.), -49.);
-                Bluff(B, Pick(61., 89.), Pick(111., 157.), -S * 23., 0x653f3b, 0xbe784e, false);
+                Bluff(B, Pick(61., 89.), Pick(111., 157.), -S * 23.,
+                      Finish(Grain::Rock, 0x653f3b), Finish(Grain::Rock, 0xbe784e), false);
                 for (int K = 0; K < 8; ++K)
                 {
                     const double Lean = sin(I * 4.73 + K * 1.41 + B.X * .077);
                     V P = B + V(-59. + 17. * Lean, K * 11. - 38. + Lean * 16., 39.);
                     V Bend = P + V(-13., 9. + 24. * Lean, 51. + 31. * Lean);
                     Shoot(Ground, P, Bend, P + V(-14., Pick(6., 47.) + 46. * Lean, Pick(49., 104.)),
-                          Pick(1.23, 2.94), K % 3 ? 0xb7943e : 0xa45b32);
+                          Pick(1.23, 2.94), Finish(Grain::Grass, K % 3 ? 0xb7943e : 0xa45b32));
                 }
             }
             if (Sub == 1 || Sub == 3)
-                Stone(Ground, {93., S * 457., -31.}, 91., 0x755344, 1.17);
+                Stone(Ground, {93., S * 457., -31.}, 91., Finish(Grain::Rock, 0x755344), 1.17);
             else
                 Needle(Ground, {209., S * 471., -24.}, 216. + S * 44., Ember, true);
         }
@@ -414,32 +420,33 @@ struct Loom : Scene
     void Hollow()
     {
         Vault(0x68488c, 0x191836, 0x8952dc, 128);
-        Path(0x70566d, 0x3b3049);
-        Ridge(2330., 91., 128., 0x2c213a, 0x69507a);
+        Path(Finish(Grain::Soil, 0x70566d), Finish(Grain::Rock, 0x3b3049));
+        Ridge(2330., 91., 128., Finish(Grain::Rock, 0x2c213a), Finish(Grain::Rock, 0x69507a));
         for (int S : {-1, 1})
         {
             for (int I = 0; I < 14; ++I)
             {
                 V P(Pick(780., 1970.), S * Pick(591., 1187.), -143.);
-                Bluff(P, Pick(108., 167.), Pick(367., 723.), -S * 46., 0x30213d, 0x6a546f, false);
+                Bluff(P, Pick(108., 167.), Pick(367., 723.), -S * 46.,
+                      Finish(Grain::Rock, 0x30213d), Finish(Grain::Rock, 0x6a546f), false);
                 V Tip = P + Up * 717.;
                 Crystal(Vista, Tip, Tip + V(17., -S * Pick(62., 319.), -Pick(149., 379.)), Pick(36., 73.),
-                        0x312247, 0x643674);
+                        Finish(Grain::Crystal, 0x312247), Finish(Grain::Crystal, 0x643674));
             }
             Spool(Vista, {794., S * 457., -13.}, 77., 303. + S * 46., S < 0 ? VoidEssence : Ember);
             if (Sub == 2 || Sub == 4)
                 for (int J = 0; J < 4; ++J)
                 {
                     V A(717. + 113. * J, S * 503., -93.);
-                    Tendril(Vista, A, A + V(103., 195. * S, 599.), A + V(0., -S * 315., 491.), 91., 0x493043,
-                            0xb55743);
+                    Tendril(Vista, A, A + V(103., 195. * S, 599.), A + V(0., -S * 315., 491.), 91.,
+                            Finish(Grain::Bark, 0x493043), 0xb55743);
                 }
             for (int K = 0; K < 6; ++K)
             {
                 V P(Pick(-14., 217.), S * Pick(398., 557.), -13.);
-                Stone(Ground, P, 63., 0x4d3650, 1.12);
-                Crystal(Ground, P, P + V(-7., S * Pick(-72., 88.), Pick(81., 174.)), 41., 0x503976,
-                        Thread(K % 3 ? StillbornSong : Ember));
+                Stone(Ground, P, 63., Finish(Grain::Rock, 0x4d3650), 1.12);
+                Crystal(Ground, P, P + V(-7., S * Pick(-72., 88.), Pick(81., 174.)), 41.,
+                        Finish(Grain::Crystal, 0x503976), Thread(K % 3 ? StillbornSong : Ember));
             }
         }
         if (Sub == 1)
@@ -464,7 +471,7 @@ struct Loom : Scene
     {
         Vault(0x64adba, 0x243663, 0x3dcaba, 381);
         Folds(true);
-        Causeway(0x638087, 0x263b54, Silver, Thread(WovenReality));
+        Causeway(0x638087, 0x263b54, Forging::Steel, Thread(WovenReality));
         for (int S : {-1, 1})
         {
             Needle(Ground, {191., S * 466., -21.}, 266. + S * 32., WovenReality);
@@ -509,8 +516,8 @@ struct Loom : Scene
     void Wilds()
     {
         Vault(0x995066, 0x291c48, 0xe87124);
-        Path(0x806477, 0x50304b);
-        Ridge(1990., -69., 143., 0x43243b, 0x80415e);
+        Path(Finish(Grain::Soil, 0x806477), Finish(Grain::Rock, 0x50304b));
+        Ridge(1990., -69., 143., Finish(Grain::Rock, 0x43243b), Finish(Grain::Rock, 0x80415e));
         V Heart(1933., 0., 261.);
         Converge(Heart, Sub == 2 ? 63 : 31, Sub == 1 ? 1.02 : Sub == 3 ? 8.7 : 4.26, 1861.);
         if (Sub == 3)
@@ -522,14 +529,15 @@ struct Loom : Scene
             for (int I = 0; I < 7; ++I)
             {
                 V B(643. + 153. * I, S * (481. + 79. * I), -189.);
-                Bluff(B, 151., Pick(311., 483.), S * 97., 0x532a41, 0x9f5140, false);
+                Bluff(B, 151., Pick(311., 483.), S * 97.,
+                      Finish(Grain::Rock, 0x532a41), Finish(Grain::Rock, 0x9f5140), false);
             }
             Needle(Ground, {193., S * 452., -24.}, 271., S < 0 ? Ember : VoidEssence, true);
             for (int I = 0; I < 5; ++I)
             {
                 V Base(311. - I * 44., S * (498. + 13. * I), -29.);
                 V Tip = Base + V(-7., -S * Pick(47., 183.), 16.);
-                Tendril(Ground, Base, Base + V(-11., -S * 53., Pick(183., 417.)), Tip, 44., Violet,
+                Tendril(Ground, Base, Base + V(-11., -S * 53., Pick(183., 417.)), Tip, 44., Violet.As(Grain::Bark),
                         Thread(Extractors[I], .57));
             }
         }
@@ -575,7 +583,7 @@ struct Loom : Scene
     void Edge()
     {
         Vault(0x2c516c, 0x11132e, 0x48a8b9, 709);
-        Causeway(0x5e7084, 0x2f3855, Silver, Thread(Reflection));
+        Causeway(0x5e7084, 0x2f3855, Forging::Steel, Thread(Reflection));
         for (int S : {-1, 1})
         {
             Curtain(S, {1201., S * 469., 266.}, 713., 0x254262, Reflection, true);
@@ -601,7 +609,7 @@ struct Loom : Scene
     void Run()
     {
         Vault(0x25678b, 0x1b173a, 0x4185c6, 263);
-        Causeway(0x5a6179, Iron, Brass, Thread(Memory));
+        Causeway(0x5a6179, Ink, Forging::Brass, Thread(Memory));
         // The track gets tighter as it recedes. Lean the beams inward,
         // alternating the warp and the return pass at each joint.
         for (int I = 0; I < 8; ++I)
@@ -654,13 +662,13 @@ struct Loom : Scene
         V Foot(762., 0., -127.);
         // Carry the procession under all three arches. Muted inlaid
         // lines lead the eye into the gate through the moving filaments.
-        Vista.Block(Foot + V(517., 0., 39.), {811., 1356., 68.}, 0x1e3447);
+        Vista.Block(Foot + V(517., 0., 39.), {811., 1356., 68.}, Finish(Grain::Stone, 0x1e3447));
         for (int J = 0; J < 14; ++J)
         {
             const V P(518. + J * 116., 0., -11.);
             for (int K = -7; K <= 7; ++K)
                 Terra::Paver(Vista, P + Right * (152. * K + 52. * (J % 2)), 57.4, 75.4,
-                             Finish(0x445364).Shade(.88 + .12 * cos(K * 3.1 + J * 1.64)));
+                             Finish(Grain::Stone, 0x445364).Shade(.88 + .12 * cos(K * 3.1 + J * 1.64)));
             for (int S : {-1, 1})
                 for (double D : {251., 294., 589.})
                     Vista.Block(P + V(0., S * D, .61), {58., 2., .51}, D == 294. ? Gilt : Jade);
@@ -696,7 +704,8 @@ struct Loom : Scene
         for (int S : {-1, 1})
         {
             V P(217., S * 457., -7.);
-            Standard(P, 217., S > 0 ? 0x19716a : 0x22416c, false);
+            Standard(P, 217., S > 0 ? 0x19716a : 0x22416c, false,
+                     Bark.As(Grain::Wood), Forging::Brass, Forging::BlueSteel);
             Jewel(Ground, P + V(-21., 0., 214.), 21., WovenReality);
         }
         DustLight(WovenReality);
@@ -705,7 +714,7 @@ struct Loom : Scene
     void Frontier()
     {
         Vault(0x267e93, 0x292159, 0x47baad, 431);
-        Causeway(0x696e94, 0x313363, Silver, Thread(WovenReality));
+        Causeway(0x696e94, 0x313363, Forging::Steel, Thread(WovenReality));
         // Interleaved bands form a dense, almost solid lattice at the core.
         for (int S : {-1, 1})
         {
@@ -748,7 +757,7 @@ struct Loom : Scene
         {
             V A(539. + J * 136., Side * (572. + J * 31.), -167.);
             double H = 427. + 61. * cos(J * 1.6) + J * 17.;
-            Bluff(A, 147., H, -Side * 47., 0x4b2c4a, 0x84505e, false);
+            Bluff(A, 147., H, -Side * 47., Finish(Grain::Rock, 0x4b2c4a), Finish(Grain::Rock, 0x84505e), false);
             for (int I = 0; I < 7; ++I)
             {
                 V P = A + V(-87., -Side * 34., H * (.87 - .071 * I));
@@ -766,7 +775,7 @@ struct Loom : Scene
         {
             V A(117. + I * 36., Side * (418. + I * 19.), -19.);
             V Tip = A + V(-34., Side * (I * 41. - 31.), Pick(104., 261.));
-            Stone(Ground, A, 49., Violet, 1.64);
+            Stone(Ground, A, 49., Violet.As(Grain::Rock), 1.64);
             Crystal(Ground, A, Tip, 37., Obsidian, Thread(Resonance), true);
         }
     }
@@ -774,8 +783,8 @@ struct Loom : Scene
     void Reaches()
     {
         Vault(0x9b4b5e, 0x2b1838, 0xff6359, 307);
-        Ridge(2371., 71., 139., 0x342041, 0x8b435e);
-        Path(0x7f5d70, 0x452943);
+        Ridge(2371., 71., 139., Finish(Grain::Rock, 0x342041), Finish(Grain::Rock, 0x8b435e));
+        Path(Finish(Grain::Soil, 0x7f5d70), Finish(Grain::Rock, 0x452943));
         for (int S : {-1, 1})
         {
             Broken(S, Sub == 2 || Sub == 4);
@@ -797,7 +806,7 @@ struct Loom : Scene
     void Ends()
     {
         Vault(0x693f67, 0x241935, 0xb94e84);
-        Path(0x70536d, 0x41314c);
+        Path(Finish(Grain::Soil, 0x70536d), Finish(Grain::Rock, 0x41314c));
         V End(994., 0., 138.);
         for (int S : {-1, 1})
         {
@@ -876,7 +885,7 @@ struct Loom : Scene
     void Unravel()
     {
         Vault(0x633050, 0x201029, 0x97495e, 331);
-        Path(0x7f5869, 0x432542);
+        Path(Finish(Grain::Soil, 0x7f5869), Finish(Grain::Rock, 0x432542));
         V C(1273., -26., 283.);
         Converge(C, 39, Sub == 4 ? 7.2 : 4.9, 1647., true);
         Vista.Oval(C + Front * 153., {43., 134., 137.}, 0x140e23, 39, true);
@@ -888,13 +897,13 @@ struct Loom : Scene
             V N(0., cos(A), sin(A));
             V B = C + V(Pick(-147., 336.), 0., 0.) + N * R;
             double W = Pick(9., 46.);
-            Finish Dye = Mix(Violet, Iron, Pick(.13, .91));
+            Finish Dye = Mix(Violet, Ink, Pick(.13, .91));
             V Side = N ^ Front;
             Vista.Tri(B - N * W, B + N * W + Side * W * .49, B + N * W - Side * W * .21, Dye, Front);
             Vista.Tri(B - N * W, B + Front * 15. + Side * .15 * W, B + N * W + Side * W * .49,
                       Thread(Resonance, .42), Front);
         }
-        ShatteredEdge(0x40213d, Thread(Resonance));
+        ShatteredEdge(Finish(Grain::Rock, 0x40213d), Thread(Resonance));
         DustLight(Resonance);
     }
 
@@ -925,10 +934,10 @@ struct Loom : Scene
     void Blueprint()
     {
         Vault(0x3763a1, 0x192558, 0x65a6db, 227);
-        Causeway(0x626d85, 0x344068, Silver, Thread(Reflection));
+        Causeway(0x626d85, 0x344068, Forging::Steel, Thread(Reflection));
         // Full-height drawing board with interrupted ruled lines.
         const V C(1273., -26., 298.);
-        Vista.Block(C - Front * 41., {35., 1344., 697.}, 0x172e56);
+        Vista.Block(C - Front * 41., {35., 1344., 697.}, Finish(Grain::Wood, 0x172e56));
         for (int I = -23; I <= 23; ++I)
         {
             V P = C + Right * I * 53.;
@@ -962,7 +971,7 @@ struct Loom : Scene
             Needle(Ground, {251., S * 471., -7.}, 226., Reflection);
         }
         if (Sub == 3)
-            Portal(Vista, {1031., 0., -61.}, 357., 219., Iron, Silver);
+            Portal(Vista, {1031., 0., -61.}, 357., 219., Iron, Forging::Steel);
         DustLight(EchoGlass);
     }
 
@@ -978,7 +987,7 @@ struct Loom : Scene
                 Terra::Paver(Vista, P + Right * (158. * J + (I % 2) * 73.), 65.9, 78.4,
                              Slate.Shade(.88 + .091 * cos(I * 3. + J)));
             for (int S : {-1, 1})
-                Vista.Block(P + V(0., S * 274., .73), {66., 2.3, .61}, Brass);
+                Vista.Block(P + V(0., S * 274., .73), {66., 2.3, .61}, Forging::Brass);
         }
         V Beam(1097., 0., World ? 451. : 456.);
         for (int S : {-1, 1})
@@ -992,16 +1001,16 @@ struct Loom : Scene
                         {Bearing + Up * 83., 81., 73.},
                         {Bearing + Up * 316., 53., 49.},
                         {Bearing + Up * 457., 81., 79.}},
-                       World ? 0x373452 : 0x394462, 12, false, .09);
+                       Finish(Grain::Iron, World ? 0x373452 : 0x394462), 12, false, .09);
             // The axle housings flare into oval feet. A circular band
             // through the flared skirt would leave only two gold slivers.
             Terra::Paver(Vista, Bearing + Up * 17., 151., 99., Slate);
             Vista.Loft({{Bearing + Up * 16., 141., 101.}, {Bearing + Up * 31., 122., 92.}}, Bronze, 14);
-            Vista.Loft({{Bearing + Up * 31., 122., 92.}, {Bearing + Up * 35., 119., 89.}}, Brass, 14);
+            Vista.Loft({{Bearing + Up * 31., 122., 92.}, {Bearing + Up * 35., 119., 89.}}, Forging::Brass, 14);
             for (int I = 1; I < 4; ++I)
             {
                 V B = Bearing + Up * (31. + 114. * I);
-                Vista.Stem(B, B + Up * 16., 91. - 5. * I, 89. - 5. * I, Brass, 21);
+                Vista.Stem(B, B + Up * 16., 91. - 5. * I, 89. - 5. * I, Forging::Brass, 21);
             }
             for (int K = -2; K <= 2; ++K)
             {
@@ -1009,7 +1018,7 @@ struct Loom : Scene
                 const V Foot = Bearing + V(-119. * cos(Angle), 86. * sin(Angle), 34.);
                 const V Cap = Bearing + V(-77. * cos(Angle), 68. * sin(Angle), 139.);
                 Vista.Stem(Foot, Cap, 6.3, 4., Bronze.Shade(.69));
-                Vista.Stem(Foot + Up * 1., Foot + Up * 14., 10., 8., Brass);
+                Vista.Stem(Foot + Up * 1., Foot + Up * 14., 10., 8., Forging::Brass);
             }
             Jewel(Vista, Bearing + V(-78., 0., 244.), 36., Dye);
         }
@@ -1020,7 +1029,7 @@ struct Loom : Scene
             for (int J = -12; J <= 12; ++J)
             {
                 V B = A + Right * J * 31.;
-                Vista.Stem(B - Right * 4., B + Right * 4., 47., 47., J % 4 ? Brass : Gilt, 19);
+                Vista.Stem(B - Right * 4., B + Right * 4., 47., 47., J % 4 ? Forging::Brass : Gilt, 19);
             }
         }
         for (int I = -28; I <= 28; ++I)
@@ -1032,7 +1041,7 @@ struct Loom : Scene
             Vista.Stem(Heddle, B - Up * 228., 1.54, 1.54, Thread(Cord, .31), 6);
             if (I % 2 == 0)
             {
-                Vista.Block(Heddle, {6., 4., 34.}, Brass);
+                Vista.Block(Heddle, {6., 4., 34.}, Forging::Brass);
                 Vista.Block(Heddle + Front * 7., {1., 2., 7.}, Thread(EchoGlass, .67));
             }
             if (World || Sub == 2)
@@ -1046,14 +1055,14 @@ struct Loom : Scene
     void Architect()
     {
         Vault(0x28497f, 0x181837, 0x67aed5);
-        Causeway(0x626d91, 0x2f3955, Brass, Thread(Memory));
+        Causeway(0x626d91, 0x2f3955, Forging::Brass, Thread(Memory));
         Engine(false);
         if (Sub == 5)
         {
             const V Seat(712., 47., 28.);
             Terra::Paver(Vista, Seat - Up * 30., 84., 121., Slate);
-            Terra::Paver(Vista, Seat - Up * 22., 76., 107., Brass);
-            const Finish Walnut(0x543044, .84, .09, .11), Ormolu(0xc58a54, .68, .24, .14);
+            Terra::Paver(Vista, Seat - Up * 22., 76., 107., Forging::Brass);
+            const Finish Walnut(Grain::Wood, 0x543044, .76, 0., .11), Ormolu(Grain::Gold, 0xc58a54, .38, -1, .14);
             const Finish Velvet(0x432e64, .89, .0, .21), Satin(0x844965, .83, .0, .24);
             Terra::Paver(Vista, Seat - Up * 16., 67., 91., Walnut);
             Vista.Block(Seat, {54., 81., 22.}, Walnut);
@@ -1105,7 +1114,7 @@ struct Loom : Scene
     void Constellation()
     {
         Vault(0x215898, 0x12163c, 0x5182ef, 1471);
-        Causeway(0x615a83, 0x283151, Silver, Thread(EchoGlass));
+        Causeway(0x615a83, 0x283151, Forging::Steel, Thread(EchoGlass));
         // The North Star, held above a broad starlit ribbon.
         V Pole(2191., -59., 297.);
         Star(Pole, Sub == 5 ? 107. : 76., Thread(EchoGlass, 1.85));
@@ -1124,7 +1133,7 @@ struct Loom : Scene
                     Star(B, Pick(8., 24.), Thread(I % 3 ? EchoGlass : Memory, 1.21));
                     Vista.Stem(Prev, B, 1.48, 1.48, Thread(Reflection, .79), 6);
                     if (I % 4 == 0)
-                        Halo(Vista, B, 27., 1., Silver);
+                        Halo(Vista, B, 27., 1., Forging::Steel);
                     Prev = B;
                 }
             }
@@ -1133,7 +1142,7 @@ struct Loom : Scene
             {
                 V A(63. + I * 47., S * (394. + 41. * I), -9.);
                 V Tip = A + V(-7., S * 57., Pick(63., 169.));
-                Crystal(Ground, A, Tip, 29., 0x4a5e91, Thread(Reflection), true);
+                Crystal(Ground, A, Tip, 29., Finish(Grain::Crystal, 0x4a5e91), Thread(Reflection), true);
             }
         }
         Sweep(Reflection, EchoGlass, 1731., 303., 613., 4);
@@ -1151,7 +1160,7 @@ struct Loom : Scene
             double A = Circle * I / 12.;
             V N(0., cos(A), sin(A));
             V C = Center + N * 169. + Front * 17.;
-            Halo(Vista, C, 171., 2.3, I % 2 ? Thread(Reflection, .67) : Brass);
+            Halo(Vista, C, 171., 2.3, I % 2 ? Thread(Reflection, .67) : Forging::Brass);
             Star(C, 13., Thread(I % 2 ? EchoGlass : Memory, 1.34));
             if (I % 2 == 0)
                 Halo(Vista, C, 37., 1.6, Gilt);
@@ -1190,7 +1199,7 @@ struct Loom : Scene
             for (int I = 0; I < 4; ++I)
             {
                 V A(914. + 213. * I, S * 451., 139. - I * 3.);
-                Vista.Stem(A - Up * 279., A, 21., 16., Steel, 14);
+                Vista.Stem(A - Up * 279., A, 21., 16., Forging::BlueSteel, 14);
                 Gear(A, 131. - I * 13., 16, ForgedLight);
             }
             Spool(Ground, {281., S * 519., 29.}, 63., 161., S < 0 ? CondensedEmber : VoidEssence);
@@ -1290,7 +1299,7 @@ struct Loom : Scene
         }
         V Crown = C + Front * 216.;
         for (double R : {191., 211., 237.})
-            Halo(Vista, Crown, R, R == 211. ? 4.76 : 2.3, R == 211. ? Brass : Gilt);
+            Halo(Vista, Crown, R, R == 211. ? 4.76 : 2.3, R == 211. ? Forging::Brass : Gilt);
         for (int I = 0; I < 56; ++I)
         {
             double A = Circle * I / 56.;
@@ -1326,6 +1335,8 @@ struct Loom : Scene
 } // namespace
 bool Weaving(Scene &Location)
 {
+    TGuardValue<bool> Road(Location.Ground.KeepFacets, true);
+    TGuardValue<bool> Scenery(Location.Vista.KeepFacets, true);
     Loom Atlas{Location};
     switch (Location.Zone)
     {
@@ -1395,3 +1406,69 @@ bool Weaving(Scene &Location)
     return true;
 }
 } // namespace Meadow::Country
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestLoomSurfaceTest, "Quest.Environment.LoomSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestLoomSurfaceTest::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    for (int Zone = 31; Zone <= 50; ++Zone)
+        for (int Sub = 1; Sub <= 5; ++Sub)
+        {
+            const FString Place = FString::Printf(TEXT("Loom %d.%d"), Zone, Sub);
+            Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub)))
+                return false;
+
+            int32 Faces = 0;
+            for (Mesh *Layer : {&Ground, &Vista})
+            {
+                const bool Road = Layer == &Ground;
+                const FString Name = Place + (Road ? TEXT(" ground") : TEXT(" vista"));
+                Layer->Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section))
+                    return false;
+                Faces += Section->ProcIndexBuffer.Num() / 3;
+                TSet<Grain> Found;
+                int32 Wrong = 0;
+                for (const auto &P : Section->ProcVertexBuffer)
+                {
+                    const Grain Role = Grain(P.Color.A);
+                    if (Role == Grain::Painted)
+                    {
+                        // The road retains glowing inlays. The vista also has faint lines and sky art.
+                        Wrong += P.UV0.Y > .15 || (Road && P.UV1.X <= .3);
+                        continue;
+                    }
+                    Found.Add(Role);
+                    Wrong += Role >= Grain::Count || P.UV1.Y >= 0. ||
+                             (Profile(Role).Metal > .5f) != (P.UV0.Y > .5);
+                }
+                TestEqual(Name + TEXT(" unexpected paint or incorrect surface channels"), Wrong, 0);
+                auto Require = [&](std::initializer_list<Grain> Roles) {
+                    for (Grain Role : Roles)
+                        TestTrue(FString::Printf(TEXT("%s carries finish %d"), *Name, int32(Role)),
+                                 Found.Contains(Role));
+                };
+                if (Road && Zone == 32)
+                    Require({Grain::Soil, Grain::Rock, Grain::Crystal});
+                if (Road && Zone == 35)
+                    Require({Grain::Stone, Grain::Steel});
+                if (Road && Zone == 37)
+                    Require({Grain::Canvas, Grain::Braid, Grain::Wood, Grain::Bronze, Grain::WornSteel});
+                if (!Road && Zone == 49)
+                    Require({Grain::Stone, Grain::Iron, Grain::Bronze, Grain::Gold, Grain::Cord});
+            }
+            // Naming the metal used to turn large spindles into 44-sided cylinders.
+            if (Zone == 49 && Sub == 1)
+                TestTrue(Place + TEXT(" retains the faceted machinery budget"), Faces <= 108383);
+        }
+    return true;
+}
+#endif

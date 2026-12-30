@@ -174,20 +174,17 @@ class ResultTests(Scratch):
         error = "LogMacTextInputMethodSystem: Error: Activating a context failed when its window couldn't be found.\n"
         scenes = "".join((start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
                          for name in ("Sequencer", "Preview", "Owners"))
-        forge = (start + done).replace("Fabrics", "Soulforge")
-        survey = (start + done).replace("Fabrics", "Survey")
-        others = survey + forge + scenes
+        surfaces = [(start + done).replace("Fabrics", name) for name in ("Survey", "Soulforge", "LoomSurfaces")]
+        others = "".join(surfaces) + scenes
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
             (others + start + done, 0, "PASS"),
             (start + done, 0, "FAIL"),
-            (start + done + survey + forge, 0, "FAIL"),
+            (start + done + "".join(surfaces), 0, "FAIL"),
             (start + done + others.replace("Scenes.Owners", "Scenes.Other"), 0, "FAIL"),
-            (start + done + survey + scenes, 0, "FAIL"),
-            (start + done + forge + scenes, 0, "FAIL"),
             (others, 0, "FAIL"),
-            (start + done + survey + forge.replace("Success", "Fail") + scenes, 0, "FAIL"),
-            (start + done + survey.replace("Success", "Fail") + forge + scenes, 0, "FAIL"),
+            *((start + done + others.replace(test, ""), 0, "FAIL") for test in surfaces),
+            *((start + done + others.replace(test, test.replace("Success", "Fail")), 0, "FAIL") for test in surfaces),
             (error + start + done + others, 0, "FAIL"),
             (done + others, 0, "FAIL"),
             (start + others, 0, "FAIL"),
