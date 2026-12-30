@@ -1060,11 +1060,12 @@ void AMeadowHUD::Probe()
                 return;
             ProbeCursor = Played;
             ProbeBegin = Time;
+            Shot(TEXT("Menu"));
             break;
         case 8:
             if (!Check(GameMenu.IsOpen(), TEXT("open the menu")) || !Click(TEXT("Menu:Row:1")))
                 return;
-            Shot(TEXT("Menu"));
+            Shot(TEXT("Display"));
             break;
         case 9:
             if (!Check(GameMenu.ShowsSettings() && Value(Option::Frames) == 60, TEXT("open settings")) ||
@@ -1084,21 +1085,21 @@ void AMeadowHUD::Probe()
                     if (!Click(Target.Press, (12 + Track * .25) / (Track + 24)))
                         return;
                 }
+            Shot(TEXT("Audio"));
             break;
         }
         case 12:
             if (!Check(Value(Option::Music) == 25, TEXT("drag the music level")) || !Click(TEXT("Menu:Tab:4")))
                 return;
-            Shot(TEXT("Audio"));
             break;
         case 13:
-            if (!Click(TEXT("Menu:Nudge:ReduceMotion:1")))
+            if (!Click(TEXT("Menu:Choose:ReduceMotion:1")))
                 return;
+            Shot(TEXT("Comfort"));
             break;
         case 14:
             if (!Check(Value(Option::Still) == 1, TEXT("reduce motion")) || !Click(TEXT("Escape")))
                 return;
-            Shot(TEXT("Comfort"));
             break;
         case 15:
             if (Time - ProbeBegin < 4.)
@@ -1115,73 +1116,86 @@ void AMeadowHUD::Probe()
                 return;
             break;
         case 17:
-            if (!Check(SmoothGraphics(), TEXT("Smooth graphics on first launch")))
+            if (!Check(SmoothGraphics(), TEXT("Medium in an isolated run")))
                 return;
             Shot(TEXT("Graphics"));
             break;
         case 18:
             ProbeCursor = Played;
             ProbeBegin = Time;
-            if (!Click(TEXT("Menu:Nudge:Quality:-1")))
+            if (!Click(TEXT("Menu:Choose:Quality:0")))
                 return;
             break;
         case 19:
             if (!Check(Setting(TEXT("r.ScreenPercentage")) == 67 && Setting(TEXT("r.ReflectionMethod")) == 0,
-                       TEXT("Performance switches off reflections")) || !Click(TEXT("Text:r")))
+                       TEXT("Low switches off reflections")) || !Click(TEXT("Text:r")))
                 return;
             break;
         case 20:
-            if (!Check(SmoothGraphics(), TEXT("Restore defaults selects Smooth")) || !Click(TEXT("Menu:Nudge:Quality:1")))
+            if (!Check(SmoothGraphics(), TEXT("Use recommended selects Medium")) || !Click(TEXT("Menu:Choose:Quality:4")))
                 return;
             break;
         case 21:
-            if (!Check(Value(Option::Quality) == 2 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
-                           Setting(TEXT("r.AntiAliasingMethod")) == 4 && Setting(TEXT("r.Lumen.HardwareRayTracing")) == 1 &&
+            if (!Check(Value(Option::Quality) == 4 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
+                           Setting(TEXT("r.AntiAliasingMethod")) == 4 &&
+                           Setting(TEXT("r.Lumen.HardwareRayTracing")) == Supported(Option::Hardware, 1) &&
                            Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 &&
                            Setting(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16 &&
-                           Setting(TEXT("r.MegaLights.EnableForProject")) == 1 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 1 &&
-                           Setting(TEXT("r.ReflectionMethod")) == 1, TEXT("Native graphics when selected")))
+                           Setting(TEXT("r.Shadow.Virtual.Enable")) == Supported(Option::Shadows, 2) &&
+                           Setting(TEXT("r.ReflectionMethod")) == 2, TEXT("High uses available features")) ||
+                !Click(TEXT("Menu:Choose:Quality:3")))
                 return;
             break;
         case 22:
-            if (!Click(TEXT("Menu:Nudge:Lighting:-1")))
+            if (!Check(Value(Option::Quality) == 3 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
+                       Setting(TEXT("r.ReflectionMethod")) == 2, TEXT("first Custom keeps the picture")) ||
+                !Click(TEXT("Menu:Choose:Lighting:1")))
                 return;
             break;
         case 23:
-            if (!Click(TEXT("Menu:Nudge:HardwareLumen:-1")))
+            if (Offered(Option::Hardware) && !Click(TEXT("Menu:Choose:HardwareLumen:0")))
                 return;
             break;
         case 24:
-            if (!Click(TEXT("Menu:Nudge:MegaLights:-1")))
+            if (!Click(TEXT("Menu:Choose:Shadows:1")))
                 return;
             break;
         case 25:
-            if (!Click(TEXT("Menu:Nudge:Shadows:-1")))
+            if (!Check(CustomGraphics(), TEXT("graphics controls update the renderer")) ||
+                !Click(TEXT("Menu:Choose:Quality:0")))
                 return;
             break;
         case 26:
-            if (!Click(TEXT("Menu:Nudge:Reflections:-1")))
+            if (!Click(TEXT("Menu:Choose:AntiAliasing:1")))
                 return;
             break;
         case 27:
+            if (!Check(Value(Option::Quality) == 0, TEXT("wait before overwriting Custom")) || !Click(TEXT("Escape")))
+                return;
+            break;
+        case 28:
+            if (!Check(Value(Option::Quality) == 0, TEXT("cancel keeps Low")) || !Click(TEXT("Menu:Choose:Quality:3")))
+                return;
+            break;
+        case 29:
             UE_LOG(LogTemp, Display, TEXT("Quest graphics switches %d s in %.3f s"), Played - ProbeCursor, Time - ProbeBegin);
             if (!Check(CustomGraphics(), TEXT("graphics controls update the renderer")))
                 return;
             Shot(TEXT("Custom"));
             break;
-        case 28:
+        case 30:
             if (!Click(TEXT("Escape")))
                 return;
             break;
-        case 29:
+        case 31:
             if (!Click(TEXT("Menu:Row:2")))
                 return;
+            Shot(TEXT("Roster"));
             break;
-        case 30:
+        case 32:
             if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("heroes") && !GameMenu.IsOpen(),
                        TEXT("change hero")) || !Click(TEXT("Enter")))
                 return;
-            Shot(TEXT("Roster"));
             break;
         default:
             if (Check(!Lobby && Run.Text(TEXT("hero")) == TEXT("Nia"), TEXT("return to the road")))

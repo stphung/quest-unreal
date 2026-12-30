@@ -111,6 +111,7 @@ class UQuestViewport : public UGameViewportClient
 
   private:
     EMouseCursor::Type LastCursor = EMouseCursor::Default;
+    bool LargeSword = false;
     void *ActiveSword = nullptr;
     bool Printable = false, Rehearsed = false;
     bool Shift = false, SuppressCharacter = false;

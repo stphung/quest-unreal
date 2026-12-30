@@ -38,7 +38,7 @@ FTarget Zone(double X, double Y, double W, double H, const FString &Press,
     return T;
 }
 
-void Heading(Board &B, const TCHAR *Small, const TCHAR *Title)
+void Heading(Board &B, const TCHAR *Small, const FString &Title)
 {
     B.Text(Small, 896, 94, 16, Sun, false, true, 637, 108);
     B.Text(Title, 894, 148, 44, Ivory, false, true, 637);
@@ -94,7 +94,7 @@ TArray<const FOption *> FQuestMenu::Rows() const
 {
     TArray<const FOption *> List;
     for (const FOption &O : Options())
-        if (O.Page == Section)
+        if (O.Page == Section && (O.Name != Option::Strength || Value(Option::Vision)))
             List.Add(&O);
     return List;
 }
@@ -213,8 +213,22 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
         if (Command.Equals(TEXT("Text:r"), ESearchCase::IgnoreCase))
             ResetKeys();
     }
+    else if (Page == EPage::ConfirmGraphics)
+    {
+        if (Back || Verb == TEXT("Enter"))
+        {
+            if (!Back)
+                Change(PendingOption, PendingValue == INDEX_NONE ? Find(Option::Quality).Default : PendingValue);
+            Page = EPage::Settings;
+        }
+    }
     else if (Page == EPage::Settings)
     {
+        if (Section == QuestPreferences::EPage::Comfort && Command.Equals(TEXT("Text:c"), ESearchCase::IgnoreCase))
+        {
+            Monochrome = !Monochrome;
+            return;
+        }
         const auto List = Rows();
         if (Back)
             Page = EPage::Game;
@@ -231,12 +245,19 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
             return;
         }
         if (Command.Equals(TEXT("Text:r"), ESearchCase::IgnoreCase))
+        {
+            if (Section == QuestPreferences::EPage::Comfort)
+                Monochrome = false;
             Reset(Section);
+            Row = FMath::Min(Row, Rows().Num() - 1);
+            return;
+        }
         if (Own && Verb == TEXT("Row"))
             Row = Number;
         FName Name = List.IsValidIndex(Row) ? List[Row]->Name : NAME_None;
         int By = Across ? Across : Go ? 1 : 0;
-        if (Own && Words.Num() > 3 && (Verb == TEXT("Nudge") || Verb == TEXT("Set")))
+        const bool Choose = Own && Verb == TEXT("Choose") && Words.Num() == 4;
+        if (Choose || (Own && Words.Num() > 3 && (Verb == TEXT("Nudge") || Verb == TEXT("Set"))))
         {
             Name = *Words[2];
             Row = List.IndexOfByPredicate([Name](const FOption *O) { return O->Name == Name; });
@@ -249,16 +270,31 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
         }
         const FOption &O = *List[Row];
         const int Was = O.Kind == EKind::Action ? 0 : Value(Name);
-        if (Own && Verb == TEXT("Set") && Words.Num() > 3)
+        if (Own && Verb == TEXT("Set") && Words.Num() > 3 && O.Kind == EKind::Level)
         {
             const double To = O.Low + FCString::Atoi(*Words[3]) * .01 * (O.High - O.Low);
             Change(Name, FMath::RoundToInt(To / O.Step) * O.Step);
         }
-        else if (O.Kind != EKind::Action && By && !(Go && O.Kind == EKind::Level))
-            Nudge(Name, By);
+        else if (Choose || (O.Kind != EKind::Action && By && !(Go && O.Kind == EKind::Level)))
+        {
+            const int To = Choose ? FCString::Atoi(*Words[3]) : NextValue(Name, By);
+            if (ReplacesCustom(Name, To))
+            {
+                PendingOption = Name;
+                PendingValue = To;
+                Page = EPage::ConfirmGraphics;
+            }
+            else
+                Change(Name, To);
+        }
         if (O.Kind == EKind::Action && (Go || (Own && Verb == TEXT("Row"))))
         {
-            if (Name == Option::Chime)
+            if (Name == Option::CheckSystem)
+            {
+                CheckReady = false;
+                Page = EPage::Checking;
+            }
+            else if (Name == Option::Chime)
                 PlayChime(World, Name);
             else
                 Page = EPage::Keyboard;
@@ -311,6 +347,112 @@ void FQuestMenu::DrawGame(Board &B)
     QuestEnamel::Prompts(B, TEXT("[↑ ↓]  Select      [Enter]  Choose      [Esc]  Back"), Left, 842, 20, Ivory, false, Width);
 }
 
+void FQuestMenu::CheckAfterDrawing()
+{
+    // The synchronous benchmark needs the game thread. Paint the status first.
+    if (Page == EPage::Checking && CheckReady)
+    {
+        PendingOption = Option::Quality;
+        PendingValue = CheckSystem();
+        Page = EPage::ConfirmGraphics;
+    }
+}
+
+void FQuestMenu::DrawConfirmation(Board &B)
+{
+    const bool Recheck = PendingOption == Option::Quality;
+    const bool Failed = PendingValue == INDEX_NONE;
+    Heading(B, TEXT("SETTINGS     /     GRAPHICS"), Failed ? TEXT("Check unavailable") :
+            Recheck ? TEXT("Recommended  ·  ") + PresetName(PendingValue) : FString(TEXT("Replace Custom?")));
+    const FString Body = Failed ? TEXT("The check could not finish. Keep your current settings or try Medium as a starting point.") :
+        Recheck ? TEXT("Apply this preset now? You can return to your saved Custom settings at any time.") :
+        TEXT("Changing ") + Find(PendingOption).Label + TEXT(" here starts a new mix from ") +
+        PresetName(Value(Option::Quality)) + TEXT(". Cancel and select Custom to edit your saved mix instead.");
+    B.Wrap(Body, Left, 265, 24, Ivory, Width, 34);
+    QuestEnamel::Prompts(B, Failed ? TEXT("[Enter]  Use Medium      [Esc]  Cancel") : Recheck ? TEXT("[Enter]  Apply preset      [Esc]  Cancel") :
+                         TEXT("[Enter]  Replace Custom      [Esc]  Cancel"), Left, 842, 21, Ivory, false, Width);
+}
+
+namespace
+{
+void DrawChoices(Board &B, const FOption &O, double X, double Y, double W, double H, int Index, int &Row)
+{
+    const bool Preset = O.Name == Option::Quality;
+    const int Current = Selected(O);
+    const double Step = W / (O.Choices.Num() + (Current == INDEX_NONE));
+    if (Current == INDEX_NONE)
+    {
+        B.Text(TEXT("Custom"), X + Step * .5, Y + H * .5, 18, Sun, true, true, Step - 6);
+        X += Step;
+    }
+    for (const auto &[Level, Label] : O.Choices)
+    {
+        const bool Active = Current == Level, Available = Supported(O.Name, Level);
+        const double Mid = X + Step * .5;
+        QuestControls::FTouch Touch;
+        if (Available)
+        {
+            const FString Press = FString::Printf(TEXT("Menu:Choose:%s:%d"), *O.Name.ToString(), Level);
+            Touch = B.Touch(Zone(X, Y - 3, Step, H + 6, Press));
+            if (Touch.Over && FScreen::Painting()->Pointing())
+                Row = Index;
+        }
+        const C Fill = Preset ? Sun : Dye(0xb1dcd8);
+        B.Box(X + 3, Y, Step - 6, H, Touch.Over ? Ivory : Active ? Fill : A(Mute, Available ? .52 : .22));
+        B.Box(X + 4.5, Y + 1.5, Step - 9, H - 3, Active ? Fill : Touch.Over ? Dye(0x263e52) : Night);
+        B.Text(Label, Mid, Y + H * .5 + Touch.Down, Preset ? 22 : 18, Active ? Night : Available ? Ivory : A(Mute, .6),
+               true, Active || Preset, Step - 12);
+        if (Active)
+            B.Line(Mid - Step * .23, Y + H - 6, Mid + Step * .23, Y + H - 6, Night, 2.);
+        if (!Available)
+            B.Line(X + 10, Y + H - 6, X + Step - 10, Y + 6, Mute, 2.);
+        X += Step;
+    }
+}
+
+void DrawPreset(Board &B, int Index, int &Row, const FOption &O)
+{
+    if (Index == 0)
+    {
+        QuestEnamel::Ribbon(B, Left, 176, Width, 151, Sun, Row == 0);
+        B.Text(O.Label, 917, 201, 21, Ivory, false, true);
+        const auto Badge = CustomBadge();
+        B.Text(Badge, 1423, 201, 18, Sea, true, true, 180);
+        DrawChoices(B, O, 911, 222, 608, 49, Index, Row);
+        return;
+    }
+    B.Text(TEXT("Recommended  ·  ") + PresetName(Recommended()), 917, 300, 19, Sea, false, true, 321);
+    const auto Touch = B.Touch(Zone(1250, 277, 268, 45, TEXT("Menu:Row:1")));
+    if (Touch.Over && FScreen::Painting()->Pointing())
+        Row = Index;
+    if (Row == Index)
+        B.Focus({1384, 300}, 265, 42, Sun);
+    B.Text(O.Label, 1384, 300, 19, Row == Index ? Ivory : Sun, true, true, 252);
+    B.Line(1277, 315, 1491, 315, Sun, 1.);
+}
+
+void DrawSample(Board &B, bool Mono)
+{
+    B.Fade(139, 407, 554, 266, Dye(0x142838), Night);
+    B.Frame(139, 407, 554, 266);
+    B.Text(TEXT("Sudoku"), 416, 447, 28, Ivory, true, true);
+    const TCHAR *Digits[] = {TEXT("4"), TEXT("7"), TEXT("9")};
+    const TCHAR *Names[] = {TEXT("Given"), TEXT("Your entry"), TEXT("Repeated")};
+    for (int I = 0; I < 3; ++I)
+    {
+        const double X = 254. + I * 162.;
+        const C Ink = Mono ? Dye(0xf2f2f2) : I == 0 ? Ivory : I == 1 ? Sea : Ruby;
+        B.Box(X - 33, 481, 66, 66, Mono ? Dye(0x242424) : Dye(0x302b4e));
+        B.Text(Digits[I], X, 514, 34, Ink, true, true);
+        if (I)
+            QuestEnamel::DigitMark(B, {X, 514}, I == 2, Ink);
+        B.Text(Names[I], X, 573, 19, Ivory, true, true, 152);
+    }
+    QuestEnamel::Prompts(B, Mono ? TEXT("[C]  Show sample in color") : TEXT("[C]  Check without color"),
+                         416, 630, 20, Ivory, true, 480);
+}
+} // namespace
+
 void FQuestMenu::DrawSettings(Board &B)
 {
     auto *Screen = FScreen::Painting();
@@ -331,12 +473,22 @@ void FQuestMenu::DrawSettings(Board &B)
         Screen->Turn(TEXT("Menu:Page:-1"), TEXT("Menu:Page:1"));
         Screen->Repeat(true, false);
     }
-    B.Text(TEXT("Settings"), 894, 148, 44, Ivory, false, true, 430);
+    const bool Graphics = Section == QuestPreferences::EPage::Graphics;
+    const bool Comfort = Section == QuestPreferences::EPage::Comfort;
+    B.Text(Graphics ? TEXT("Graphics") : Comfort ? TEXT("Comfort") : Section == QuestPreferences::EPage::Display ?
+           TEXT("Display") : TEXT("Settings"), 894, 137, 42, Ivory, false, true, 430);
+    if (Comfort)
+        DrawSample(B, Monochrome);
     if (Screen && Screen->Controller())
     {
         QuestEnamel::Glyph(B, EKeys::Gamepad_LeftShoulder, {1421, 150}, 15);
         QuestEnamel::Glyph(B, EKeys::Gamepad_RightShoulder, {1466, 150}, 15);
         B.Text(TEXT("Page"), 1492, 150, 18, Mute);
+    }
+    else if (Graphics)
+    {
+        B.Text(TEXT("Color vision & comfort  ›"), 1400, 137, 19, Sun, true, true, 263);
+        B.Touch(Zone(1267, 112, 266, 50, TEXT("Menu:Tab:4")));
     }
     const auto List = Rows();
     Row = FMath::Clamp(Row, 0, List.Num() - 1);
@@ -345,14 +497,29 @@ void FQuestMenu::DrawSettings(Board &B)
     for (int I = 0; I < List.Num(); ++I)
     {
         const FOption &O = *List[I];
-        const double Y = 195. + I * Spacing, Mid = Y + Height * .5;
+        if (Graphics && I < 2)
+        {
+            DrawPreset(B, I, Row, O);
+            continue;
+        }
+        const double Y = Graphics ? 342. + (I - 2) * 60. : 195. + I * Spacing, Mid = Y + Height * .5;
         const bool Here = Row == I, On = Offered(O.Name);
         const C Hue = Here ? Sun : Mute;
         QuestEnamel::Ribbon(B, Left, Y, Width, Height, Hue, Here);
-        const C Ink = !On ? A(Mute, .5) : Here ? Ivory : Mute;
-        B.Text(O.Label, 921, Mid, 21, Ink, false, true, 275);
+        const C Ink = !On ? Mute : Here || Value(Option::Contrast) ? Ivory : Mute;
+        const bool Segments = (Graphics || Comfort) && O.Kind == EKind::Choice;
+        const FString Label = O.Name == Option::Size && !On ? TEXT("Desktop resolution") : O.Label;
+        B.Text(Label, 917, Mid, 21, Ink, false, true, Segments ? 203 : 275);
         if (B.Touch(Zone(Left, Y, Width, Height, FString::Printf(TEXT("Menu:Row:%d"), I))).Over && Screen->Pointing())
             Row = I;
+        if (Segments)
+        {
+            if (On)
+                DrawChoices(B, O, 1126, Y + 6, Width + Left - 1134, Height - 12, I, Row);
+            else
+                B.Text(TEXT("Off  ·  Unavailable on this device"), 1324, Mid, 19, Mute, true, false, 380);
+            continue;
+        }
         const FString Name = O.Name.ToString();
         if (Here && O.Kind == EKind::Level && Screen)
             Screen->Repeat(false, true);
@@ -393,8 +560,14 @@ void FQuestMenu::DrawSettings(Board &B)
             }
     }
     B.Rule(898, 712, 635);
-    B.Wrap(List[Row]->Help, 899, 741, 19, Ivory, 632, 26);
-    QuestEnamel::Prompts(B, TEXT("[←  →]  Change      [R]  Restore defaults      [Esc]  Back"), Left, 842, 20, Ivory, false, Width);
+    B.Wrap(Help(*List[Row]), 899, 735, 19, Ivory, 632, 25);
+    if (Graphics)
+    {
+        QuestEnamel::Prompts(B, Row == 1 ? TEXT("[Enter]  Check      [R]  Use recommended      [Esc]  Back") :
+                             TEXT("[←  →]  Change      [R]  Use recommended      [Esc]  Back"), Left, 842, 20, Ivory, false, Width);
+    }
+    else
+        QuestEnamel::Prompts(B, TEXT("[←  →]  Change      [R]  Restore defaults      [Esc]  Back"), Left, 842, 20, Ivory, false, Width);
     if (Screen && List[Row]->Kind == EKind::Action)
         Screen->Offer(TEXT("Enter"));
 }
@@ -468,6 +641,15 @@ void FQuestMenu::Draw(Board &B)
         DrawGame(B);
     else if (Page == EPage::Settings)
         DrawSettings(B);
+    else if (Page == EPage::Checking)
+    {
+        Heading(B, TEXT("SETTINGS     /     GRAPHICS"), TEXT("Checking this system…"));
+        B.Wrap(TEXT("Testing the processor and graphics at this window size. This can take a few seconds."),
+               Left, 265, 24, Ivory, Width, 34);
+        CheckReady = true;
+    }
+    else if (Page == EPage::ConfirmGraphics)
+        DrawConfirmation(B);
     else if (Page == EPage::Keyboard)
         DrawKeyboard(B);
     else

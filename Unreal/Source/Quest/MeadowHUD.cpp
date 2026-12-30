@@ -901,6 +901,8 @@ void AMeadowHUD::DrawInterface()
             const bool Deflect = Mark.Kind == EKind::Return;
             const bool Guard = Mark.Kind == EKind::Blocked;
             const bool Big = Mark.Kind == EKind::Critical;
+            if (QuestPreferences::Value(QuestPreferences::Option::Numbers) == 2 && !Big && !Heal && !Guard)
+                continue;
             const bool Left = Taken || Heal;
             const double P = Age / Life;
             const double Jump = FMath::SmoothStep(.0,.065,Age) * (1 - FMath::SmoothStep(.065,.16,Age));

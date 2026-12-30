@@ -242,7 +242,16 @@ def heroes(game):
 
 def settings(game):
     game.send(pad("Menu", "Down", "A"))
+    choose(game, "Menu:Page:1")
+    assert "Menu:Choose:Quality:3" in targets(game)
+    game.send(pad("Left", "Down", "Down", "Right", "Up", "Up", "Right"))
     choose(game, "Menu:Page:-1")
+    choose(game, "Menu:Page:-1")
+    assert "Menu:Set:FilterStrength" not in targets(game)
+    game.send(pad("Right"))
+    assert "Menu:Set:FilterStrength" in targets(game)
+    game.send(pad("Left"))
+    assert "Menu:Set:FilterStrength" not in targets(game)
     choose(game, "Menu:Page:-1")
     game.send(pad("Left"))
     assert bindings(game)["style"] == "PlayStation"

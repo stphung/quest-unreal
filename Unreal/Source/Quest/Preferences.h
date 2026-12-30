@@ -38,7 +38,8 @@ namespace Option
 inline const FName Window(TEXT("Window")), Size(TEXT("WindowSize")), Sync(TEXT("VSync")),
     Frames(TEXT("FrameLimit")), Away(TEXT("BackgroundFrameLimit")), Brightness(TEXT("Brightness")),
     Counter(TEXT("ShowFrameRate"));
-inline const FName Quality(TEXT("Quality")), Resolution(TEXT("ResolutionScale")), Smoothing(TEXT("AntiAliasing")),
+inline const FName CheckSystem(TEXT("CheckSystem")), Quality(TEXT("Quality")),
+    Resolution(TEXT("ResolutionScale")), Smoothing(TEXT("AntiAliasing")),
     Lighting(TEXT("Lighting")), Hardware(TEXT("HardwareLumen")), Lamps(TEXT("MegaLights")),
     Shadows(TEXT("Shadows")), Reflections(TEXT("Reflections")),
     Focus(TEXT("DepthOfField")), Sharpness(TEXT("Sharpening"));
@@ -46,6 +47,8 @@ inline const FName Master(TEXT("MasterVolume")), Music(TEXT("MusicVolume")), Eff
     Film(TEXT("FilmVolume")), Hush(TEXT("MuteInBackground")), Chime(TEXT("TestSound"));
 inline const FName Buttons(TEXT("ControllerButtons")), Confirm(TEXT("ConfirmButton")), Stick(TEXT("StickDeadZone")),
     Keys(TEXT("Keyboard"));
+inline const FName Vision(TEXT("ColorVision")), Strength(TEXT("FilterStrength")), Contrast(TEXT("MenuContrast")),
+    Pointer(TEXT("SwordPointer"));
 inline const FName Text(TEXT("TextSize")), Still(TEXT("ReduceMotion")), Numbers(TEXT("CombatNumbers"));
 } // namespace Option
 
@@ -62,7 +65,18 @@ FString Shown(const FOption &Option);
 // Take effect at once and save. A value outside the option's range is ignored.
 void Change(FName Name, int To);
 // The next or previous value. Returns false at the end of a level.
+int NextValue(FName Name, int By);
 bool Nudge(FName Name, int By);
+
+// Check without applying anything. A failed check leaves the last recommendation alone.
+int CheckSystem();
+int Recommended();
+FString CustomBadge();
+FString PresetName(int Choice);
+bool ReplacesCustom(FName Name, int To);
+bool Supported(FName Name, int To);
+int Selected(const FOption &O);
+FString Help(const FOption &O);
 void Reset(EPage Page);
 // False while something else decides, such as the size of a full screen.
 bool Offered(FName Name);
