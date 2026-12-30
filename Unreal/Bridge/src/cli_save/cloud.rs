@@ -128,6 +128,20 @@ fn decode(bytes: &[u8]) -> Result<Option<(Files, String)>, String> {
         }))
 }
 
+/// Fields that Quest wrote into every hero and account until it stopped
+/// keeping them. A save from before still names them. Quest reads past them
+/// and writes the file again without them, so they are no sign of a newer Quest.
+const DROPPED: [&str; 8] = [
+    "vessel_launched",
+    "vessel_arrived",
+    "last_crossing_complete",
+    "vessel_transition_played",
+    "total_souls_delivered",
+    "souls_lost_lifetime",
+    "waypoints_docked_mask",
+    "pilgrims_hailed_mask",
+];
+
 /// Every name and list in the save is still there after Quest writes it again.
 fn covers(before: &Value, after: &Value) -> bool {
     match (before, after) {
@@ -135,7 +149,11 @@ fn covers(before: &Value, after: &Value) -> bool {
             // Quest migrates these legacy fields when reading a save.
             let renamed = (key == "attack_timer" && new.contains_key("player_attack_timer"))
                 || (key == "missions_remaining" && new.contains_key("recover_at"));
-            value.is_null() || renamed || new.get(key).is_some_and(|now| covers(value, now))
+            let dropped = DROPPED.contains(&key.as_str());
+            value.is_null()
+                || renamed
+                || dropped
+                || new.get(key).is_some_and(|now| covers(value, now))
         }),
         (Value::Array(old), Value::Array(new)) if old.len() == new.len() => {
             old.iter().zip(new).all(|(old, new)| covers(old, new))

@@ -411,7 +411,7 @@ impl Session {
                 };
                 true
             }
-            // The Act II launch is outside this client.
+            // The terminal's Vessel screen is outside this client. Journey shows the departure.
             KeyCode::Char('v' | 'V') => true,
             KeyCode::Char('!') => {
                 self.show_report(false);

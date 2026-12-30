@@ -47,7 +47,7 @@ LIMITS = {
 
 def outfits():
     """One ordinary frame of the bridge. Only the clothes and the body are changed."""
-    for key in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_IMPORT_SOURCE", "QUEST_IMPORT_REVIEW", "QUEST_ACT2"):
+    for key in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_IMPORT_SOURCE", "QUEST_IMPORT_REVIEW"):
         os.environ.pop(key, None)
     quest = bridge.load(release=True)
     hero = quest.quest_start()

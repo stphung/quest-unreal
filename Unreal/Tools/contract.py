@@ -380,7 +380,8 @@ inline constexpr uint64 QuestContract = 0x{bridge.fingerprint(CONTRACT.read_byte
 def check():
     fields = parse(CONTRACT.read_text(encoding="utf-8"))
     files = sources()
-    found = list(problems(fields, files, rust_words()))
+    # The replay names its own menu pages in reviewMenu. Rust never does.
+    found = list(problems(fields, files, rust_words() | set(MENUS)))
     found += strays(files, (BRIDGE / "src/pointer.rs").read_text(encoding="utf-8"))
     if not HEADER.is_file() or HEADER.read_text(encoding="utf-8") != header():
         found.append(f"{HEADER.name} does not match frame.contract and Bridge/src/lib.rs. "

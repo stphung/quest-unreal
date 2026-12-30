@@ -11,7 +11,7 @@
 - One moment has one scene. The card with the numbers comes after it, over the last shot. The five fracture regions and the Gateway already have theirs below ground, where a core wakes or the ring opens. [Descent.cpp](Source/Quest/Descent.cpp) plays them, so don't add a film for the same moment. They and the guild's new rank take their time and camera from `S_DeepCore`, `S_DeepOrigin`, `S_DeepGate` and `S_DeepRank`, through [DeepReel.h](Source/Quest/DeepReel.h). All five regions share the first. Zero in those sequences is the shaft on the floor where the scene begins, and the code moves that floor along with the hoist or the fire. The lens stays at 34 degrees. Players see these again from the Deep's own list of layers, not from Journey.
 - It has sound from its first draft.
 - It takes 10 to 30 seconds, and longer where it needs room to breathe. The Gateway and the last boss may take up to a minute.
-- It gives nothing away about Act II.
+- It gives nothing away about what follows Act I.
 
 ## How it fits together
 

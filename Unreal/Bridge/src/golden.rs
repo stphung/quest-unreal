@@ -258,24 +258,10 @@ fn save_files_are_the_accepted_ones() {
             )
         })
         .collect();
-    // Act II files are now per hero. Exercise Quest's own filename encoder
-    // with a stable ID without passing the files to the Act I importer.
-    use quest::vessel::{colony::ColonyState, persistence, voyage::VoyageState};
-    let crossing = dir.join("crossing");
-    fs::create_dir(&crossing).unwrap();
-    let id = "00000000-0000-4000-8000-000000000001";
-    persistence::save_voyage_in(&crossing, &VoyageState::begin(id.into(), 7, UtcTime::now()))
-        .unwrap();
-    persistence::save_colony_in(&crossing, &ColonyState::found(id.into())).unwrap();
-    let mut separate: Vec<_> = fs::read_dir(crossing)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
-    separate.sort();
     fs::remove_dir_all(&dir).unwrap();
 
-    fact!("\n# Files next to the hero. Unreal leaves the Act II ones out");
-    for path in files.iter().chain(&separate) {
+    fact!("\n# Files next to the hero");
+    for path in &files {
         fact!("file {}", path.file_name().unwrap().to_str().unwrap());
     }
 

@@ -1,7 +1,7 @@
 # Upstream Quest source that the bridge compiles or mirrors by hand, as last reviewed.
 # Do not edit. Review what changed, then accept it with
 # QUEST_BLESS=1 cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml upstream
-revision 20203a18ee0d8d3ff74d398b2759038677959ee8
+revision 9864daab8ac3fded87576b791b56abebd50fd4fb
 compile 5962d86772272c37 src/combat/enemy_generation.rs "fn get_zone_enemy_prefixes(" .. "/// Generates a zone-themed" => src/gallery.rs
 compile e962f4807681a1e8 src/combat/enemy_generation.rs "let prefixes = [" .. "let prefix = prefixes[" => src/gallery.rs
 compile 88541d629a7162bc src/input/deep_input.rs "fn hub_active_display_order(" .. "\n}" => src/deep_view.rs
@@ -12,7 +12,7 @@ compile ab647b748ded719e src/loom/discovery.rs "const CROSSED_STREAMS:" .. "fn c
 compile c035dbeb07aa4e7d src/main.rs "// Queue discovery/encounter overlays" .. "last_tick = Instant::now();" => src/controls.rs
 compile 9b4018d076522854 src/main.rs "// Resolve Deep missions that completed while offline" .. "play_screen_transition(" => src/controls.rs
 compile a2e027b54b4865a2 src/main_helpers/splash_text.rs "let has_create_slot = " .. ";" => src/profiles.rs
-compile 55d2459ea9092b9a src/main_helpers/update.rs "fn load_character_for_game(" .. "#[cfg(test)]" => src/controls.rs
+compile cb724cc59688067e src/main_helpers/update.rs "fn load_character_for_game(" .. "#[cfg(test)]" => src/controls.rs
 compile c480871ca1017825 src/ui/combat_scene.rs "fn player_attack_interval(" .. "/// Draws the combat status information" => src/combat_view.rs
 compile 8dc753abe7f9681a src/ui/deep_events.rs "fn urgency_status(" .. "\n}" => src/deep_view.rs
 compile 75635ebd5962dabe src/ui/deep_events.rs "let consequence =" .. "let tag =" => src/deep_view.rs
@@ -80,7 +80,7 @@ mirror 1384fa4ce605b875 src/achievements/persistence.rs "pub fn achievements_sav
 mirror 8a946042bf78471b src/challenges/flappy/logic.rs "let half_gap = game.pipe_gap" .. "handle_collision(game);" => src/boards.rs view
 mirror be9f18f923e96593 src/challenges/minesweeper/logic.rs "pub fn handle_first_click<" .. "\n}" => ../Source/Quest/Carvings.cpp Traps
 mirror 952e0a99586627a7 src/challenges/mod.rs "pub fn apply_challenge_rewards(" .. "\n}" => src/boards.rs prize, src/receipt.rs Pending::settled
-mirror 7e238a003aa60b26 src/character/manager.rs "pub(super) struct CharacterSaveData {" .. "\n}" => src/cli_save/validation.rs hero
+mirror 5d34d606ddfb765a src/character/manager.rs "pub(super) struct CharacterSaveData {" .. "\n}" => src/cli_save/validation.rs hero
 mirror 17e9b96971643f1e src/character/persistence.rs "pub(super) fn load_character_header(" .. "\n    }" => src/cli_save/validation.rs hero
 mirror 641fee347c327e6b src/core/paths.rs "pub fn get_quest_dir(" .. "\n}" => Presentation/lib.rs get_quest_dir, src/cli_save/writable.rs default_cli
 mirror 2edebedab509fea2 src/core/save_file/recovery.rs "const JOURNAL:" .. ";" => Presentation/save_file.rs JOURNAL
@@ -98,7 +98,7 @@ mirror 3ab23f0555b710d4 src/input/deep_input.rs "// ── Promotion confirmatio
 mirror 0331c843a3232580 src/input/deep_input.rs "fn map_hub_selection(" .. "\n}" => src/deep_view.rs active, src/deep_view/world.rs world
 mirror c86c92930abefaba src/input/loom_input.rs "fn handle_build_input(" .. "\n}" => src/loom_view.rs can_advance
 mirror 8e43093560bb8d6d src/input/minigame_input.rs "match state.game_over_shown_at {" .. "if let Some(ref mut minigame)" => src/receipt.rs Pending::before
-mirror 1cf27e305284c99e src/input/mod.rs "// 2. Haven screen (blocks other input when open)" .. "handle_base_game(" => src/pointer.rs Session::cursors
+mirror fe7e21836c14c751 src/input/mod.rs "// 2. Haven screen (blocks other input when open)" .. "handle_base_game(" => src/pointer.rs Session::cursors
 mirror 84fe1f961e5ffe2d src/input/mod.rs "KeyCode::Char('w') | KeyCode::Char('W') => {" .. "_ => InputResult::Continue," => src/profiles.rs Session::profile_input, src/profiles.rs Session::show_report
 mirror 4e80c8a8fee2cace src/input/mod.rs "fn handle_bug_report_overlay(" .. "\n}" => src/profiles.rs Session::profile_input
 mirror 59a865c7a2bc837e src/input/stormglass_input.rs "fn handle_invoke_trial_confirm(" .. "\n}" => src/exchange_view.rs trial_offer
@@ -124,7 +124,7 @@ mirror 76803cb67dfe31ea src/main_helpers/character_screens.rs "pub fn handle_del
 mirror ae1c408f7e227250 src/main_helpers/character_screens.rs "pub fn handle_rename_frame(" .. "\n}" => src/profiles.rs editing, src/profiles.rs Lobby::edit
 mirror 058eb50a11e86f07 src/main_helpers/input_routing.rs "pub fn route_game_input(" .. "\n}" => src/controls.rs Session::input
 mirror e5405ff10553b7ca src/main_helpers/persistence.rs "pub fn save_files(" .. "\n}" => src/controls.rs Session::save, src/cli_save.rs SHARED
-mirror 9288dc4f8f587c87 src/main_helpers/update.rs "// Achievement browser blocks other input" .. "// Normal key dispatch" => src/profiles.rs Session::profile_input
+mirror bb88b372f5207ac1 src/main_helpers/update.rs "// Achievement browser blocks other input" .. "// Normal key dispatch" => src/profiles.rs Session::profile_input
 mirror e44847e52f7a4f9b src/main_helpers/update.rs "// Normal key dispatch" .. "StartupKeyAction::Ignore => {}" => src/profiles.rs Session::select_input, src/profiles.rs Session::profile_input
 mirror c25cda5849623416 src/main_helpers/update.rs "fn startup_key_action(" .. "\n}" => src/profiles.rs Session::profile_input, src/profiles.rs Session::select_input
 mirror 55eb0e98e4d24c52 src/ui/achievement_details.rs "fn build_stats_left_lines(" .. "\n}" => src/achievements_view.rs statistics

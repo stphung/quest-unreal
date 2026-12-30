@@ -86,7 +86,7 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
         for option in ("QUEST_IMPORT_REVIEW", "QUEST_IMPORT_SOURCE", "QUEST_TERMINAL_ROOT"):
             env.pop(option, None)
         env.update(QUEST_UNREAL_SAVE="1", QUEST_DIR=str(profiles), QUEST_CLI_DIR=str(terminal))
-        for option in ("QUEST_UNREAL_ROSTER", "QUEST_ACT2", "QUEST_DEBUG"):
+        for option in ("QUEST_UNREAL_ROSTER", "QUEST_DEBUG"):
             env.pop(option, None)
         if match:
             env["QUEST_VIEWPORT_GAME"] = match.kind
@@ -186,9 +186,10 @@ def test(mode, checkpoint, port, native=False, opponent_fps=None, match=None, fi
         if departure:
             current = json.loads((profiles / "rowan.json").read_bytes())
             assert contents(checkpoint) == before, "Ascent source changed"
-            for field in ("character_id", "vessel_signal_discovered", "vessel_launched",
-                          "vessel_arrived", "vessel_transition_played", "ascension_level", "total_prestige_count"):
+            for field in ("character_id", "vessel_signal_discovered", "ascension_level", "total_prestige_count"):
                 assert current.get(field) == original.get(field), field
+            # Only the terminal's own departure marks it as watched. An older checkpoint lacks the field.
+            assert not current.get("vessel_departure_seen"), "vessel_departure_seen"
             assert current["prestige_rank"] >= original["prestige_rank"], "lost prestige"
             if mode == "Departure":
                 assert current["play_time_seconds"] > original["play_time_seconds"], "stopped clock"

@@ -434,8 +434,6 @@ mod tests {
                     fs::remove_dir_all(&dir).unwrap();
                     match result {
                         Ok(_) => opened += 1,
-                        // Not compatible yet by design, and players are told so.
-                        Err(why) if why.contains("Act II") => {}
                         Err(why) => panic!(
                             "\nNEEDS A PERSON. An existing save no longer opens in Unreal.\n\n{}/{name}\n  {why}\n\n\
                              Compare Unreal/Bridge/src/cli_save/validation.rs with Quest's own loading code.\n",

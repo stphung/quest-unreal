@@ -1,11 +1,7 @@
 //! Validate with Quest's own schema, including its defaults and aliases for
 //! older saves. Reject out-of-range indices before any live game sees them.
-use super::shared_name;
 use quest::{
-    character::{
-        manager::{sanitize_name, validate_name},
-        name_validation::RESERVED_NAMES,
-    },
+    character::manager::{sanitize_name, validate_name},
     core::{
         clock::{self, UtcTime},
         constants,
@@ -42,24 +38,16 @@ fn valid_dungeon(d: &quest::Dungeon) -> bool {
             .all(|&(x, y)| d.get_room(x, y).is_some())
 }
 
-// Quest can reserve a name that a hero already has. That hero keeps it here
-// and still plays, unless its file is one that this game shares. Quest itself
-// refuses the name for a new hero or a rename.
 fn playable(name: &str) -> bool {
-    let plain = name.trim().to_lowercase();
     // The original single-character migration assigned this literal
     // name. Existing heroes may load it even though new names are shorter.
-    name == "Imported Character"
-        || validate_name(name).is_ok()
-        || RESERVED_NAMES.contains(&plain.as_str())
-            && shared_name(format!("{plain}.json").as_ref()).is_none()
+    name == "Imported Character" || validate_name(name).is_ok()
 }
 
 pub(super) fn hero(bytes: &[u8]) -> Result<Option<Hero>, &'static str> {
     let raw: Value = serde_json::from_slice(bytes).map_err(|_| DAMAGED)?;
     if raw.get("character_name").is_none() {
-        // Account files (including the separate voyage and colony) have
-        // no character_name. A partial character should still be flagged.
+        // Account files have no character_name. A partial character should still be flagged.
         if raw.get("character_level").is_some() || raw.get("character_xp").is_some() {
             return Err(DAMAGED);
         }
@@ -74,13 +62,6 @@ pub(super) fn hero(bytes: &[u8]) -> Result<Option<Hero>, &'static str> {
     // The portable GameState decoder has the same persistent fields as
     // CharacterSaveData except for the mandatory version checked above.
     let s: quest::GameState = serde_json::from_slice(bytes).map_err(|_| DAMAGED)?;
-    if s.vessel_launched
-        || s.vessel_arrived
-        || s.last_crossing_complete
-        || s.vessel_transition_played
-    {
-        return Err("Act II heroes cannot be imported yet.");
-    }
     let name = &s.character_name;
     let stem = sanitize_name(name);
     if !playable(name)

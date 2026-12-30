@@ -26,7 +26,6 @@ if run.parent != (root / "Saved/Ascent").resolve() or not run.name.startswith("r
 
 q = bridge.load(release=args.release)
 
-os.environ.pop("QUEST_ACT2", None)
 os.environ.pop("QUEST_IMPORT_REVIEW", None)
 os.environ.pop("QUEST_IMPORT_SOURCE", None)
 os.environ.pop("QUEST_TERMINAL_ROOT", None)

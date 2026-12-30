@@ -173,7 +173,6 @@ fn branch(views: &mut Views, name: &str, from: &Path) {
         .env("QUEST_DIR", &dir)
         .env("QUEST_UNREAL_SAVE", "1")
         .env_remove("QUEST_UNREAL_ROSTER")
-        .env_remove("QUEST_ACT2")
         .output()
         .unwrap();
     let output = fs::read(root.join("panels.json"));
@@ -240,7 +239,6 @@ fn late_panels() {
         .filter_map(|p| {
             let rowan = read(p, "rowan");
             (rowan["vessel_signal_discovered"] == true
-                && rowan["vessel_launched"] == false
                 && rowan["storm_sigils"]["slots_unlocked"] == 0)
                 .then_some((rowan["stormglass"].as_u64()?, p))
         })
@@ -672,13 +670,13 @@ fn vault(s: &mut Session, v: &mut Views) {
 }
 
 fn loom(s: &mut Session, v: &mut Views) {
-    // At the Act I boundary all four launch gates pass, but the game has
-    // Act II disabled. Pressing V must not consume anything or launch.
+    // At the Act I boundary all four gates pass. Pressing V must not open
+    // the terminal's Vessel screen or spend anything.
     let patterns = s.loom.persistent.completed_pattern_count();
     assert!(quest::vessel::can_launch(&s.state, patterns));
     let rank = s.state.prestige_rank;
     s.input("V");
-    assert!(!s.has_panel() && !s.state.vessel_launched);
+    assert!(!s.has_panel() && !s.state.vessel_departure_seen);
     keys(s, "U Y");
     assert!(matches!(s.ui.overlay, GameOverlay::AscensionConfirm));
     shot(s, v, "AscensionMax");
@@ -888,18 +886,17 @@ fn ascend(s: &mut Session, v: &mut Views) {
 }
 
 fn honors(s: &mut Session, v: &mut Views) {
-    use quest::achievements::{titles::get_unlocked_titles, AchievementCategory as Category, Act};
+    use quest::achievements::{titles::get_unlocked_titles, AchievementCategory as Category};
     let unlocked = get_unlocked_titles(&s.achievements);
     assert!(unlocked.len() > 1);
     let start = s.achievements.selected_title;
-    let categories = Act::ActI.categories();
+    let categories = Category::ALL;
     keys(s, "A");
-    for &category in categories {
+    for category in categories {
         keys(s, "Down");
         let GameOverlay::Achievements { browser, .. } = &s.ui.overlay else {
             panic!("Expected browser")
         };
-        assert_eq!(browser.selected_act, Act::ActI);
         assert_eq!(browser.selected_category, category);
         assert_eq!(browser.selected_index, 1);
         let key = format!("Honor{category:?}");

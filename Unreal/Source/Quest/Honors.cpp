@@ -320,22 +320,11 @@ void Board::Honors()
     Text(TEXT("Achievements"), 151, 66, 41, Ivory);
     Text(Commas(N(TEXT("score"))) + TEXT(" / ") + Commas(N(TEXT("maxScore"))) + TEXT(" POINTS"), 153, 111, 16,
          Sun, false, true, 370, 102);
-    int Index = 0;
-    for (const auto &Value : L(TEXT("acts")))
-    {
-        auto V = Value->AsObject();
-        const bool Here = Index == N(TEXT("act")), Dark = V->GetBoolField(TEXT("dark"));
-        double X = 621 + Index * 465;
-        const C Tint = Here ? Sun : Dark ? Dye(0x8495a2) : Mute;
-        Text(V->GetStringField(TEXT("name")), X, 69, 22, Tint, false, true, 299);
-        const int Count = V->GetIntegerField(TEXT("unlocked")), Total = V->GetIntegerField(TEXT("total"));
-        Text(FString::Printf(TEXT("%d / %d"), Count, Total), X + 349, 70, 19, Tint, true);
-        Gauge(X, 102, 411, 6, Count / double(FMath::Max(Total, 1)), Tint);
-        if (Here)
-            Gem({X - 22, 70}, 7, 12, Tint);
-        Pick(TEXT("acts"), 0, Index, X - 36, 44, 459, 74);
-        Index++;
-    }
+    // The whole account at a glance, beside the points.
+    const int Unlocked = N(TEXT("unlocked")), All = N(TEXT("total"));
+    Text(TEXT("Unlocked"), 621, 69, 22, Sun, false, true, 299);
+    Text(FString::Printf(TEXT("%d / %d"), Unlocked, All), 1435, 70, 19, Sun, true);
+    Gauge(621, 102, 876, 6, Unlocked / double(FMath::Max(All, 1)), Sun);
     Rule(62, 151, 1476);
     Rule(62, 790, 1476);
     const View *Metrics = nullptr;

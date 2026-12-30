@@ -349,7 +349,7 @@ pub(crate) fn inspect(source: &Path) -> Result<Snapshot, String> {
                     heroes.push((hero.saved, hero.summary));
                     (hero.filename, true)
                 }
-                Ok(None) if chosen.is_none() => continue, // e.g. CLI configuration or Act II account data
+                Ok(None) if chosen.is_none() => continue, // e.g. CLI configuration
                 Ok(None) => return Err("Choose an Act I hero JSON file.".into()),
                 Err(why) => {
                     // A damaged file in a shared slot must still block a

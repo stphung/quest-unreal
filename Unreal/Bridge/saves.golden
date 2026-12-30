@@ -4,26 +4,22 @@
 
 # Names that a new hero cannot have. An existing hero keeps its name if Unreal does not use the file
 reserved achievements
-reserved colony
 reserved deep
 reserved enhancement
 reserved haven
 reserved loom
-reserved voyage
 
 # Versions written to the files
 version hero 2
 version loom 2
 
-# Files next to the hero. Unreal leaves the Act II ones out
+# Files next to the hero
 file achievements.json
 file deep.json
 file enhancement.json
 file golden_hero.json
 file haven.json
 file loom.json
-file colony-00000000-0000-4000-8000-000000000001.json
-file voyage-00000000-0000-4000-8000-000000000001.json
 
 # What each file stores
 achievements expanse_cycles_completed
@@ -32,20 +28,16 @@ achievements highest_fishing_rank
 achievements highest_guild_rank
 achievements highest_level
 achievements highest_prestige_rank
-achievements pilgrims_hailed_mask
 achievements progress
 achievements selected_title
-achievements souls_lost_lifetime
 achievements total_bosses_defeated
 achievements total_deep_missions_completed
 achievements total_dungeons_completed
 achievements total_fish_caught
 achievements total_kills
 achievements total_minigame_wins
-achievements total_souls_delivered
 achievements ui_border_style
 achievements unlocked
-achievements waypoints_docked_mask
 achievements zones_fully_cleared
 deep persistent
 deep persistent.deepest_layer_reached
@@ -91,7 +83,6 @@ golden_hero character_xp
 golden_hero combat_state
 golden_hero equipment
 golden_hero fishing
-golden_hero last_crossing_complete
 golden_hero last_save_time
 golden_hero play_time_seconds
 golden_hero prestige_rank
@@ -100,10 +91,8 @@ golden_hero stormglass
 golden_hero stormglass_discovered
 golden_hero total_prestige_count
 golden_hero version
-golden_hero vessel_arrived
-golden_hero vessel_launched
+golden_hero vessel_departure_seen
 golden_hero vessel_signal_discovered
-golden_hero vessel_transition_played
 golden_hero zone_progression
 haven discovered
 haven last_vault_selections

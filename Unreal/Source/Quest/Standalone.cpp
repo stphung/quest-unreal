@@ -137,8 +137,8 @@ FString QuestStandalone::ChooseSaves()
     const FString Export = Given(TEXT("QUEST_CLI_DIR"));
     Set(TEXT("QUEST_TERMINAL_ROOT"), Terminal);
     Set(TEXT("QUEST_CLI_DIR"), Export.IsEmpty() ? Terminal : Export);
-    for (const TCHAR *Name : {TEXT("QUEST_IMPORT_REVIEW"), TEXT("QUEST_IMPORT_SOURCE"), TEXT("QUEST_ACT2"),
-                              TEXT("QUEST_PERSONAL_SAVE"), TEXT("QUEST_DEBUG")})
+    for (const TCHAR *Name : {TEXT("QUEST_IMPORT_REVIEW"), TEXT("QUEST_IMPORT_SOURCE"), TEXT("QUEST_PERSONAL_SAVE"),
+                              TEXT("QUEST_DEBUG")})
         Set(Name, FString());
     Set(TEXT("QUEST_DIR"), SaveFolder(Player));
     Set(TEXT("QUEST_CLOUD"), Player.IsEmpty() ? FString() : FString(TEXT("1")));

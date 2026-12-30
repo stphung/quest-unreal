@@ -10,7 +10,7 @@ out=root/'Saved'/'ArtReview'
 out.mkdir(exist_ok=True, parents=True)
 # Never open an editor roster, CLI export or personal save while recording.
 for key in ('QUEST_UNREAL_SAVE', 'QUEST_UNREAL_ROSTER', 'QUEST_IMPORT_SOURCE',
-            'QUEST_IMPORT_REVIEW', 'QUEST_ACT2'):
+            'QUEST_IMPORT_REVIEW'):
     os.environ.pop(key, None)
 q = bridge.load(release=os.environ.get('QUEST_BRIDGE_RELEASE') == '1')
 

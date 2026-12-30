@@ -508,6 +508,39 @@ fn old_deep_rosters_compare_by_mercenary_and_validate_legacy_injuries() {
 }
 
 #[test]
+fn fields_that_quest_dropped_are_not_taken_for_a_newer_quest() {
+    let corpus =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../QuestCore/tests/fixtures/saves/v1");
+    let mut hero: Value =
+        serde_json::from_slice(&fs::read(corpus.join("fresh.json")).unwrap()).unwrap();
+    assert!(understood("fresh.json", &hero.to_string()));
+    for flag in [
+        "vessel_launched",
+        "vessel_arrived",
+        "last_crossing_complete",
+        "vessel_transition_played",
+    ] {
+        hero[flag] = json!(false);
+    }
+    assert!(understood("fresh.json", &hero.to_string()));
+    hero["a_flag_from_a_newer_quest"] = json!(false);
+    assert!(!understood("fresh.json", &hero.to_string()));
+
+    let mut account = json!(quest::Achievements::default());
+    for total in [
+        "total_souls_delivered",
+        "souls_lost_lifetime",
+        "waypoints_docked_mask",
+        "pilgrims_hailed_mask",
+    ] {
+        account[total] = json!(0);
+    }
+    assert!(understood("achievements.json", &account.to_string()));
+    account["a_total_from_a_newer_quest"] = json!(0);
+    assert!(!understood("achievements.json", &account.to_string()));
+}
+
+#[test]
 fn every_save_that_quest_supports_counts_as_understood() {
     let corpus =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../QuestCore/tests/fixtures/saves/v1");
@@ -516,8 +549,7 @@ fn every_save_that_quest_supports_counts_as_understood() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_str().unwrap();
         let text = fs::read_to_string(&path).unwrap();
-        let act_two = ["voyage.json", "colony.json"].contains(&name);
-        assert!(act_two || understood(name, &text), "{name}");
+        assert!(understood(name, &text), "{name}");
         seen += 1;
     }
     assert!(seen > 10);

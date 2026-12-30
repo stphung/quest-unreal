@@ -88,11 +88,8 @@ fn journey_distinguishes_the_last_clear_from_meeting_all_act_one_goals() {
     assert_eq!(journal["ready"], true);
     assert_eq!(journal["hint"], "Act I complete");
     assert_eq!(run.state.prestige_rank, vessel::LAUNCH_PR_COST);
-    assert!(!run.state.vessel_launched);
-    if !vessel::act2_enabled() {
-        for hidden in ["vessel", "signal", "launch", "reserve"] {
-            assert!(!journal.to_string().to_lowercase().contains(hidden));
-        }
+    for hidden in ["vessel", "signal", "launch", "reserve"] {
+        assert!(!journal.to_string().to_lowercase().contains(hidden));
     }
     run.state.ascension_level -= 1;
     assert_eq!(run.journal()["ready"], false);
@@ -672,11 +669,8 @@ fn meadow_objective_leads_with_the_road_even_when_the_account_gate_is_distant() 
 }
 
 #[test]
-fn missing_objective_never_invents_a_crossing() {
+fn a_place_quest_does_not_know_has_no_objective() {
     let mut run = Session::new();
-    run.state.vessel_launched = true;
-    assert!(frame(&mut run)["journal"]["objective"].is_null());
-    run.state.vessel_launched = false;
     run.state.zone_progression.current_subzone_id = 0;
     assert!(run.journal()["objective"].is_null());
 }
@@ -1121,7 +1115,6 @@ fn final_objective_remains_read_only_across_resets_and_repeated_frames() {
         }
         assert_eq!(entry, objective(&run));
         assert_eq!(run.state.prestige_rank, rank);
-        assert!(!run.state.vessel_launched);
     }
     prestige(&mut run);
     assert_eq!(objective(&run)["status"], "Complete");
