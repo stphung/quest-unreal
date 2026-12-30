@@ -280,6 +280,7 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
     Keys.Commands = MoveTemp(Rest);
     if (Pause)
         PauseBoard(Keys.Commands);
+    GameMenu.CheckAfterDrawing();
     Keys.Listening = GameMenu.IsListening();
 }
 

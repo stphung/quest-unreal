@@ -14,6 +14,8 @@ class FQuestMenu
         Closed,
         Game,
         Settings,
+        Checking,
+        ConfirmGraphics,
         Keyboard,
         Quit
     };
@@ -51,6 +53,7 @@ class FQuestMenu
     // Adds what the rest of the game has to do, such as "Leave" or "Quit".
     void Take(const FString &Command, UWorld *World, TArray<FString> &Out);
     bool ConsumeQuit();
+    void CheckAfterDrawing();
     void Draw(Trials::Board &B);
     static void DrawTrial(Trials::Board &B);
 
@@ -59,6 +62,8 @@ class FQuestMenu
     {
         Resume,
         Settings,
+        Checking,
+        ConfirmGraphics,
         Playtest,
         Heroes,
         Wiki,
@@ -77,6 +82,9 @@ class FQuestMenu
     int Item = 0, Row = 0, Key = 0;
     bool Listening = false;
     FString Refused;
+    FName PendingOption;
+    int PendingValue = 0;
+    bool Monochrome = false, CheckReady = false;
 
     TArray<EItem> Items() const;
     TArray<const QuestPreferences::FOption *> Rows() const;
@@ -85,6 +93,7 @@ class FQuestMenu
     void Bind(const FString &Name);
     void DrawGame(Trials::Board &B);
     void DrawSettings(Trials::Board &B);
+    void DrawConfirmation(Trials::Board &B);
     void DrawKeyboard(Trials::Board &B);
     void DrawQuit(Trials::Board &B);
 };

@@ -1,4 +1,5 @@
 #include "MeadowMesh.h"
+#include "CarvedArch.h"
 #include "FishingKit.h"
 #include "Forging.h"
 #include "QuestLandscapeBrush.h"
@@ -34,7 +35,7 @@ void CarveSeal(Mesh &M, V Origin, V Axis, V Across, Finish Setting, Finish Inset
 
 void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate, bool Dressed = false)
 {
-    const Finish Reveal(Grain::Stone, 0x45678b, .86, 0, .12), EdgeMetal(Grain::Bronze, 0x966940, .43);
+    const Finish Reveal(Grain::Stone, 0x7294b2, .77, 0, .19), EdgeMetal(Grain::Bronze, 0x966940, .43);
     const bool Nave = Dressed && FMath::Abs(Center.Y) < 1.;
     const Finish Line(Grain::Bronze, 0xd5965e, .44, .91, .085);
     const Finish Raised(Grain::Gold, 0xf3b557, .37, .95, .16);
@@ -63,51 +64,36 @@ void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate, bool Dres
             CarveSeal(M, Block + Front * 13.7, Up * 14., Right * 11., EdgeMetal, Iron);
         }
     }
-    // Carve a complete run of wedge stones. The joints radiate from
-    // the opening and a thin return catches the light on the inner lip.
     const V Spring = Center + Up * H;
-    for (int I = 0; I < 19; ++I)
+    if (Dressed)
     {
-        const double A = UE_DOUBLE_PI * (I + .023) / 19.;
-        const double B = UE_DOUBLE_PI * (I + .977) / 19.;
-        const V N(0., cos(A), sin(A)), T(0., cos(B), sin(B));
-        const bool Key = I == 9;
-        const double Outer = R + (Key ? 48. : 36.);
-        const double Inner = R - (Key ? 38. : 31.);
-        const double Depth = Key ? 49. : 41.;
-        const V L = Spring + N * Outer, Q = Spring + T * Outer;
-        const V U = Spring + N * Inner, W = Spring + T * Inner;
-        const V Edge = Front * Depth;
-        Finish Dye = Paint.Shade(.87 + .15 * sin(4.1 * I));
-        if (Dressed)
-            Dye = Terra::Blend(Dye, Reveal, Nave ? .31 : .084).Shade(Key ? 1.29 : 1.13);
-        M.Quad(L + Edge, Q + Edge, W + Edge, U + Edge, Dye, Front);
-        M.Quad(L + Edge, Q + Edge, Q - Edge, L - Edge, Dye, N + T);
-        M.Quad(U + Edge, W + Edge, W - Edge, U - Edge, Dye.Shade(.61), -N - T);
-        M.Quad(U + Edge, W + Edge, W + T * 5. + Edge + Front * 2.,
-               U + N * 5. + Edge + Front * 2., Dye.Shade(1.31), Front);
-        M.Quad(L + Edge, Q + Edge, Q - T * 3. + Edge + Front,
-               L - N * 3. + Edge + Front, Dye.Shade(1.22), Front);
-        if (!Dressed)
-            continue;
-        // Raised copper lip and a deep reveal, interrupted at each joint.
-        auto Course = [&](double RadiusA, double RadiusB, double RiseA, double RiseB, Finish Tint) {
-            const V Low = Spring + Edge + Front * RiseA, High = Spring + Edge + Front * RiseB;
-            const V Face = Front + (N + T) * (.5 * (RiseA - RiseB) / (RadiusB - RadiusA));
-            M.Quad(Low + N * RadiusA, Low + T * RadiusA, High + T * RadiusB, High + N * RadiusB, Tint, Face);
-        };
-        Course(Inner + 5., Inner + 11., 2., 6., Nave ? Reveal : Paint);
-        Course(Inner + 11., Inner + 13.4, 6., 5.6, Nave ? Line : EdgeMetal);
-        Course(Inner + 13.4, Inner + 17., 5.6, .4, Dye.Shade(.39));
-        Course(Outer - 18., Outer - 13., .4, 5., Dye.Shade(.48));
-        Course(Outer - 13., Outer - 9., 5., 3., Nave ? Line : Dye.Shade(1.66));
-        Course(Outer - 9., Outer - 3., 3., 1., Dye.Shade(1.21));
-        const V Radial = (N + T).GetSafeNormal(), Chord = (T - N).GetSafeNormal();
-        if (Key || I % 3 == 0)
+        const Finish Stone = Terra::Blend(Paint, Reveal, Nave ? .31 : .084);
+        const CarvedArch Arch{Stone.Shade(Nave ? 2.36 : 1.64), Paint.Shade(.47), Iron, EdgeMetal,
+                              Nave ? Line : EdgeMetal, Nave ? Raised : Line};
+        Arch.Build(M, Spring, R);
+    }
+    else
+    {
+        for (int I = 0; I < 19; ++I)
         {
-            const V P = Spring + Edge + Front * .74 + Radial * (R + 2.);
-            const Finish Inlay = Key && Nave ? Finish(Grain::Crystal, 0x5383a2, .31, 0, .35) : Iron;
-            CarveSeal(M, P, Radial * (Key ? 26. : 12.), Chord * (Key ? 13. : 7.), Nave ? Raised : EdgeMetal, Inlay);
+            const double A = UE_DOUBLE_PI * (I + .023) / 19.;
+            const double B = UE_DOUBLE_PI * (I + .977) / 19.;
+            const V N(0., cos(A), sin(A)), T(0., cos(B), sin(B));
+            const bool Key = I == 9;
+            const double Outer = R + (Key ? 48. : 36.);
+            const double Inner = R - (Key ? 38. : 31.);
+            const double Depth = Key ? 49. : 41.;
+            const V L = Spring + N * Outer, Q = Spring + T * Outer;
+            const V U = Spring + N * Inner, W = Spring + T * Inner;
+            const V Edge = Front * Depth;
+            Finish Dye = Paint.Shade(.87 + .15 * sin(4.1 * I));
+            M.Quad(L + Edge, Q + Edge, W + Edge, U + Edge, Dye, Front);
+            M.Quad(L + Edge, Q + Edge, Q - Edge, L - Edge, Dye, N + T);
+            M.Quad(U + Edge, W + Edge, W - Edge, U - Edge, Dye.Shade(.61), -N - T);
+            M.Quad(U + Edge, W + Edge, W + T * 5. + Edge + Front * 2.,
+                   U + N * 5. + Edge + Front * 2., Dye.Shade(1.31), Front);
+            M.Quad(L + Edge, Q + Edge, Q - T * 3. + Edge + Front,
+                   L - N * 3. + Edge + Front, Dye.Shade(1.22), Front);
         }
     }
     if (Gate)
@@ -361,6 +347,45 @@ void Torch(Mesh &M, Mesh &Haze, V B, double Height)
               Finish(0xffb645, 1., 0., .22 * Gain));
 }
 
+// The collar beds into a pair of stone courses. A curved saddle spreads
+// the weight of the stone beyond the narrow band, under both pointed ends.
+void PierCollar(Mesh &M, V Seat, double Radius)
+{
+    const Finish Rim = Forging::Gilt.Shade(1.2);
+    const Finish Sapphire(Grain::Crystal, 0x4caec6, .2, 0., .29);
+    Forging::Turn(M, Up, {
+        {-10., Radius - 5., .56, Forging::Oxide}, {-9., Radius - 1., .84, Brass},
+        {-7., Radius + 1., 1.2, Rim}, {-5., Radius + .5, .95, Brass},
+        {-4., Radius, .59, Forging::BlueSteel}, {4., Radius, 1., Forging::BlueSteel},
+        {5., Radius + .5, .92, Brass}, {7., Radius + 1., 1.31, Rim},
+        {9., Radius - 1., 1., Brass}, {10., Radius - 5., .65, Forging::Oxide}}, Seat);
+
+    // Lay out the chasing on a flat strip then wrap it onto the turned
+    // face. The two rivets, shoulders and bezel share its curvature.
+    const int32 First = M.FirstVertex();
+    const V Face = Seat + Front * Radius;
+    M.Patch(33, 9, [&](int I, int J) -> Mesh::PatchSample {
+        const double Q = (I - 16.) / 16.;
+        const double Half = 3.1 + 17. * FMath::Pow(1. - FMath::Abs(Q), 2.);
+        const double T = (J - 4.) / 4.;
+        const V Point = Face + Right * (Q * 35.) - Up * (T * Half);
+        const double Bevel = FMath::Abs(T) > .8 ? -1.6 : 1.45 + .6 * cos(T * 3.);
+        const V N = Front - Up * (T * T * T) + Right * (.43 * Q);
+        return {Point + Front * Bevel, N.GetSafeNormal(), J < 2 || J > 6 ? Brass : Forging::Steel.Shade(.72)};
+    });
+    for (int S : {-1, 1})
+    {
+        const V Stud = Face + Right * (S * 31.);
+        M.Oval(Stud, {3., 4.6, 4.6}, Forging::Oxide, 14, true);
+        M.Oval(Stud + Front * 2., {2.6, 3.1, 3.1}, Rim, 14, true);
+    }
+    CarveSeal(M, Face + Front * 2.1, Up * 17., Right * 13.5, Rim, Sapphire);
+    M.Reshape([&](V Point) {
+        const double A = (Point.Y - Seat.Y) / Radius;
+        return Seat + (Front * cos(A) + Right * sin(A)) * (Seat.X - Point.X) + Up * (Point.Z - Seat.Z);
+    }, First);
+}
+
 void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, bool Underworld)
 {
     // Masonry on two planes. The gaps look through to the torchlit gallery.
@@ -409,43 +434,33 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
     }
     for (int I = -1; I <= 1; I += 2)
     {
+        TGuardValue<bool> Turned(M.KeepFacets, false);
         for (int J = 0; J < 9; J++)
         {
-            V P(243, I * 401, 19 + J * 45);
-            double R = J == 0 || J == 6 ? 61 : 48;
+            const V P(243, I * 401, 19 + J * 45);
+            const double R = J == 0 || J == 6 ? 61 : 48;
             const double Dark = .79 + .09 * (J % 3);
-            const Finish Marble = Terra::Blend(Stone, 0x775665, .18 + .13 * cos(I + J * 3.1));
-            M.Stem(P - Up * 22, P + Up * 22, R, R, Marble.Shade(Dark), 19);
-            M.Stem(P - Up * 21, P - Up * 16, R + 4, R + 4, J % 3 ? Mortar : Brass, 19);
-            M.Stem(P + Up * 19., P + Up * 22., R + .8, R - 2., Stone.Shade(1.22), 19);
-            // Carved flutes have a light-facing return and a shaded
-            // groove. Share the vertices between vertical courses.
-            M.Patch(49, 5, [&](int K, int L) -> Mesh::PatchSample {
-                constexpr double Stop[] = {-16., -11., 2., 15., 19.};
-                const double T = K / 48.;
-                const double A = (.5 - T) * 2.93;
-                const double Height = L == 0 || L == 4 ? .14 : 1.;
+            const Finish Marble = Terra::Blend(Stone, 0x775665, .18 + .13 * cos(I + J * 3.1)).Shade(Dark);
+            // The narrow fillets turn back into the drum at each joint.
+            Forging::Turn(M, Up, {
+                {-22.5, R, .56, Mortar}, {-21., R + 2., .72, Marble}, {-19., R + 3., 1.18, Marble},
+                {-17., R + 2.4, .78, Marble}, {-16., R, .59, Marble}, {17., R, .68, Marble},
+                {19., R + 2.6, .96, Marble}, {21., R + 2., 1.31, Marble}, {22.5, R, .69, Mortar}}, P);
+            M.Patch(97, 7, [&](int K, int L) -> Mesh::PatchSample {
+                constexpr double Stop[] = {-17., -15., -10., 2., 12., 17., 19.};
+                constexpr double Depth[] = {0., .46, 1., 1., 1., .46, 0.};
+                const double T = K / 96.;
+                const double A = (.5 - T) * UE_DOUBLE_PI;
                 const double Groove = T * UE_DOUBLE_PI * 16.;
                 const V Out(-cos(A), sin(A), .0), Tangent(sin(A), cos(A), .0);
-                const V Point = P + Up * Stop[L] + Out * (R + 2.3 + 1.97 * cos(Groove) * Height);
-                const V N = Out - Tangent * (.64 * sin(Groove) * Height) + Up * (L == 4 ? .59 : L ? .0 : -.57);
-                return {Point, N.GetSafeNormal(), Marble.Shade(Dark * (.84 + .35 * cos(Groove)))};
+                const double Relief = (2.12 + 1.96 * cos(Groove)) * Depth[L];
+                const V Point = P + Up * Stop[L] + Out * (R + .24 + Relief);
+                const double Slope = L < 2 ? -.38 : L > 4 ? .38 : 0.;
+                const V N = Out - Tangent * (.61 * sin(Groove) * Depth[L]) + Up * Slope;
+                return {Point, N.GetSafeNormal(), Marble.Shade(.69 + .12 * Relief)};
             });
             if (J && J % 3 == 0)
-            {
-                const Finish Rim(Grain::Gold, 0xffca70, .38, .9, .12);
-                const V Seat = P - Up * 17.;
-                M.Stem(Seat - Up * 6., Seat + Up * 6., R + 6., R + 6., Forging::BlueSteel, 19);
-                for (int S : {-1, 1})
-                    M.Stem(Seat + Up * (S * 5.), Seat + Up * (S * 8.), R + 7., R + 4., Rim, 19);
-                for (int S : {-1, 1})
-                {
-                    const V Out(-.825, .565 * S, 0.);
-                    const V Stud = Seat + Out * (R + 5.);
-                    M.Stem(Stud, Stud + Out * 5., 3.8, 2.5, Rim, 7);
-                }
-                CarveSeal(M, Seat + Front * (R + 6.6), Up * 16., Right * 12., Rim, Forging::BlueSteel);
-            }
+                PierCollar(M, P - Up * 17., R + 6.);
         }
         const V Plinth(243., I * 401., -3.);
         M.Block(Plinth + Up * 7., V(91., 88., 10.), Mortar);
@@ -457,8 +472,10 @@ void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, b
             const V Head = Plinth + V(-92., 22. * Stud, 8.);
             M.Stem(Head - Front, Head + Front * 2., 3.2, 2.1, Iron.Shade(1.74), 6);
         }
-        M.Stem(Plinth + Up * 23., Plinth + Up * 38., 79., 66., Stone, 19);
-        M.Stem(Plinth + Up * 36., Plinth + Up * 43., 71., 69., Iron, 19);
+        Forging::Turn(M, Up, {
+            {23., 79., .65, Mortar}, {25., 79., 1.22, Stone}, {27., 77., 1., Stone},
+            {31., 69., .83, Stone}, {35., 67., .61, Mortar}, {36., 71., .7, Iron},
+            {39., 72., 1., Forging::BlueSteel}, {41., 70., 1.15, Brass}, {43., 63., .93, Brass}}, Plinth);
         Torch(M, Haze, V(159, 458 * I, -3), I < 0 ? 152 : 142);
         Torch(Vista, Haze, V(935, I * 143, 31), 156);
         // The banner poles are part of the architecture. Fabric, heraldry

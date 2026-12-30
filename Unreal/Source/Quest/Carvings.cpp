@@ -1,4 +1,4 @@
-#include "Challenges.h"
+#include "Enamel.h"
 
 namespace Trials
 {
@@ -488,7 +488,7 @@ void Board::Matrix()
     Accent = Dye(0xc49aff);
     Header(TEXT("The ancient inscription"));
     Side(TEXT("Complete the inscription."),
-         TEXT("Use each digit once per row, column and 3×3 square. Duplicates glow red."));
+         TEXT("Use each digit once per row, column and 3×3 square. An exclamation mark means a digit is repeated."));
     for (int Sign : {-1, 1})
         Carvings::Astrolabe(*this, Center, Sign, Accent);
 
@@ -548,15 +548,7 @@ void Board::Matrix()
                 if (!Fixed || Warning)
                 {
                     Light(Q, R, R, A(Ink, .19 + .18 * Tap));
-                    const P MarkAt = Q + P(0, R * .69);
-                    if (Warning)
-                    {
-                        // Distinguish duplicates even without their color.
-                        for (int Sign : {-1, 1})
-                            Stroke(MarkAt + P(Sign * 8, -4), MarkAt + P(0, 1), Ruby, 2.5);
-                    }
-                    else
-                        Stroke(MarkAt - P(7, 0), MarkAt + P(7, 0), A(Sea, .78), 2.);
+                    QuestEnamel::DigitMark(*this, Q, Warning, Warning ? Ruby : Sea);
                 }
                 Digits.Add(Carvings::Letter{Q, Value, Step * (.542 + .052 * Tap), Ink});
             }

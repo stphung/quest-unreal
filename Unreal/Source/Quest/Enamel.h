@@ -28,6 +28,7 @@ void Card(Trials::Board &B, double X, double Y, double W, double H, Trials::C Ac
 
 void Page(Trials::Board &B, double Binding, double Header, double Footer);
 void Wordmark(Trials::Board &B);
+void DigitMark(Trials::Board &B, Trials::P Q, bool Repeated, Trials::C Ink);
 void Ribbon(Trials::Board &B, double X, double Y, double W, double H, Trials::C Hue, bool Selected);
 void Socket(Trials::Board &B, Trials::P Center, Trials::C Hue, bool Active);
 void Tab(Trials::Board &B, double Center, double Width);

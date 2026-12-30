@@ -1,4 +1,5 @@
 #include "Enamel.h"
+#include "Preferences.h"
 #include "Engine/Font.h"
 #include "Fonts/CompositeFont.h"
 #include "Misc/Paths.h"
@@ -333,6 +334,8 @@ void Page(Board &B, double Binding, double Header, double Footer)
     B.Fade(Binding, 0, W, Header, A(Night, .84), A(Night, .12));
     B.Fade(Binding, Footer, W, 900 - Footer, A(Night, .52), A(Coal, .77));
 
+    if (QuestPreferences::Value(QuestPreferences::Option::Contrast))
+        B.Box(Binding, 0, W, 900, A(Coal, .85));
     const P Top(Binding, 0), Bot(Binding, 900);
     B.Box(Binding - 8, 0, 17, 900, Coal);
     B.Fade(Binding - 6, 0, 13, 900, Patina, Dye(0x161b28));
@@ -386,8 +389,30 @@ void Wordmark(Board &B)
     B.Flush();
 }
 
+void DigitMark(Board &B, P Q, bool Repeated, C Ink)
+{
+    if (Repeated)
+    {
+        for (double S : {-1., 1.})
+        {
+            B.Stroke(Q + P(-27, S * 27), Q + P(27, S * 27), Ink, 2.5);
+            B.Stroke(Q + P(S * 27, -27), Q + P(S * 27, 27), Ink, 2.5);
+        }
+        B.Text(TEXT("!"), Q.X + 19, Q.Y - 13, 18, Ivory, true, true);
+    }
+    else
+        B.Stroke(Q + P(-9, 22), Q + P(9, 22), Ink, 3.);
+}
+
 void Ribbon(Board &B, double X, double Y, double W, double H, C Hue, bool Selected)
 {
+    if (QuestPreferences::Value(QuestPreferences::Option::Contrast))
+    {
+        B.Box(X, Y, W, H, Selected ? Sun : Mute);
+        const double EdgeWidth = Selected ? 4. : 1.;
+        B.Box(X + EdgeWidth, Y + EdgeWidth, W - 2 * EdgeWidth, H - 2 * EdgeWidth, Selected ? Night : Coal);
+        return;
+    }
     B.Box(X - 1, Y - 1, W + 2, H + 4, A(Coal, .64));
     B.Fade(X, Y, W, H, Dye(Selected ? 0x3a495a : 0x25394a), Dye(Selected ? 0x1b2636 : 0x0d1828));
     Beam(B, {X, Y + H * .5}, {X + W, Y + H * .5}, H,

@@ -305,8 +305,35 @@ void AMeadowHUD::TravelPose()
     BreakLight(Mix);
     const auto Light = FMath::Lerp(Lanterns(FromScene), Lanterns(LastScene), Mix);
     const float Power = FMath::Max3(Light.R, Light.G, Light.B);
-    for (auto &Lamp : Lamps)
+    // The same two movable lights rake the carvings. Move them at the cut and
+    // restore the foreground positions before the next shore or dungeon appears.
+    const bool Court = Here.Z == 0 && Here.X == 23;
+    const bool Hall = Here.Z == 0 && Here.X == 21;
+    const bool PatternGate = Here.Z == 0 && Here.X == 37;
+    const bool Vault = Here == FIntVector(43, 3, 0);
+    const bool Arcade = Court || Hall || PatternGate || Vault;
+    for (int I = 0; I < Lamps.Num(); ++I)
     {
+        auto *Lamp = Lamps[I].Get();
+        if (Change)
+        {
+            const double Side = I ? 1. : -1.;
+            const FVector Position = PatternGate ? FVector(604., Side * 246., 163.)
+                                   : Vault ? FVector(862., Side * 242., 201.)
+                                   : Arcade ? FVector(720., Side * 204., 246.)
+                                            : FVector(135., Side * 365., 174.);
+            Lamp->SetWorldLocation(Position);
+            Lamp->SetAttenuationRadius(Arcade ? 525.f : 401.f);
+            Lamp->SetSourceRadius(Arcade ? 56.f : 30.f);
+        }
+        if (Arcade)
+        {
+            const FLinearColor Warm = I ? FLinearColor(1., .41, .17) : FLinearColor(1., .73, .48);
+            const FLinearColor Cool = PatternGate ? FLinearColor(.41, .95, 1.) : FLinearColor(.57, .74, 1.);
+            Lamp->SetLightColor(PatternGate || Vault ? Cool : Warm);
+            Lamp->SetIntensity((I ? 5200.f : 9500.f) * (Court ? 1.f : Hall ? .52f : .74f));
+            continue;
+        }
         Lamp->SetIntensity(Power * (1 + .15f * Door + Current));
         if (Power > 0)
             Lamp->SetLightColor({Light.R / Power, Light.G / Power, Light.B / Power});

@@ -2,6 +2,11 @@
 #include "Engine/Engine.h"
 #include "Engine/GameEngine.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
+#include "RenderUtils.h"
+#include "Scalability.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -10,6 +15,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopedCVar.h"
+#include "RHIStats.h"
 #include "QuestUserSettings.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "UnrealEngine.h"
@@ -19,19 +26,23 @@ namespace QuestPreferences
 namespace
 {
 const TCHAR *Section = TEXT("Quest.Preferences"), *Memory = TEXT("Quest.Memory");
-constexpr int Version = 2;
+constexpr int Version = 3;
 const FName Owner(TEXT("QuestGraphics"));
 enum EQuality
 {
     Performance,
     Smooth,
-    Native,
-    Custom
+    Native, // Preserve the old full-quality capture recipe and saved ID.
+    Custom,
+    High
 };
 
 struct FStore
 {
+    // Detail values belong to the remembered mix, even while a named preset is active.
     TMap<FName, int> Values;
+    bool HasCustom = false, FirstCheck = false;
+    int Recommendation = Smooth;
     TMap<FKey, FKey> Keys; // Only the keys that moved, from the one pressed to its meaning.
     TMap<FString, FString> Applied;
     // A launch can ask for a quality without changing the player's choice.
@@ -150,12 +161,18 @@ const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiA
 
 bool IsDetail(FName Name)
 {
-    return Find(Name).Page == EPage::Graphics && Name != Option::Quality;
+    return Name == Option::Lamps || Name == Option::Sharpness ||
+           (Find(Name).Page == EPage::Graphics && Name != Option::Quality && Name != Option::CheckSystem);
 }
 
 double Read(const TCHAR *Variable)
 {
-    const auto *Found = IConsoleManager::Get().FindConsoleVariable(Variable);
+    // Only the static Cvar names above are passed here. Read the live values,
+    // but avoid a console registry lookup for every button on every frame.
+    static TMap<FName, IConsoleVariable *> Variables;
+    auto *&Found = Variables.FindOrAdd(FName(Variable));
+    if (!Found)
+        Found = IConsoleManager::Get().FindConsoleVariable(Variable);
     return Found ? Found->GetFloat() : 0.;
 }
 // Keep the original saved values of Low/High and Off/Screen. Unreal numbers
@@ -166,7 +183,10 @@ enum { NoMirrors = 0, ScreenMirrors = 1, LumenMirrors = 2 };
 int Measure(FName Name)
 {
     if (Name == Option::Resolution)
-        return Read(Cvar::Resolution) > 0. ? FMath::RoundToInt(Read(Cvar::Resolution)) : 100;
+    {
+        const double Percent = Read(Cvar::Resolution);
+        return Percent > 0. ? FMath::RoundToInt(Percent) : 100;
+    }
     if (Name == Option::Smoothing)
         return FMath::RoundToInt(Read(Cvar::Smoothing));
     if (Name == Option::Lighting)
@@ -183,8 +203,6 @@ int Measure(FName Name)
         return Method == EReflectionMethod::Lumen ? LumenMirrors :
                Method == EReflectionMethod::ScreenSpace ? ScreenMirrors : NoMirrors;
     }
-    if (Name == Option::Focus)
-        return Read(Cvar::Lens) > 0.;
     return FMath::RoundToInt(Read(Cvar::Edges) * 100.);
 }
 
@@ -201,8 +219,17 @@ void ApplyGraphics()
         Follow(Quality == Smooth ? TEXT("Smooth.txt") : TEXT("Performance.txt"));
     else
     {
-        // Native and Custom use the same controls. Native gets the menu defaults.
-        auto Get = [&](FName Name) { return Quality == Custom ? S.Values[Name] : Find(Name).Default; };
+        auto Get = [&](FName Name) {
+            if (Quality == Custom)
+                return S.Values[Name];
+            if (Name == Option::Lamps)
+                return 1;
+            if (Name == Option::Sharpness)
+                return 55;
+            if (Name == Option::Reflections && Quality == High)
+                return int(ScreenMirrors);
+            return Find(Name).Default;
+        };
         auto Put = [&](const TCHAR *Name, int To) { Next.Add(Name, FString::FromInt(To)); };
         const int Percent = Get(Option::Resolution);
         if (Percent < 100)
@@ -214,18 +241,21 @@ void ApplyGraphics()
         Put(TEXT("r.Lumen.DiffuseIndirect.Allow"), Light != NoGI);
         Put(Cvar::Probes, Light == CinematicGI ? 8 : Light == HighGI ? 16 : 32);
         Put(Cvar::Rays, Light == CinematicGI ? 16 : Light == HighGI ? 8 : 4);
-        Put(Cvar::Hardware, Get(Option::Hardware));
-        Put(TEXT("r.MegaLights.HardwareRayTracing"), Get(Option::Hardware));
-        Put(Cvar::Lamps, Get(Option::Lamps));
-        Put(Cvar::Virtual, Get(Option::Shadows) == 2);
+        const bool Rays = Get(Option::Hardware) && (Quality == Native || Supported(Option::Hardware, 1));
+        Put(Cvar::Hardware, Rays);
+        Put(TEXT("r.MegaLights.HardwareRayTracing"), Rays);
+        Put(Cvar::Lamps, Get(Option::Lamps) && (Quality == Native || Rays));
+        Put(Cvar::Virtual, Get(Option::Shadows) == 2 && (Quality == Native || Supported(Option::Shadows, 2)));
         Put(Cvar::Shadows, Get(Option::Shadows) ? 2048 : 1024);
         const int Mirrors = Get(Option::Reflections);
         Put(TEXT("r.Lumen.Reflections.Allow"), Mirrors == LumenMirrors);
         Put(Cvar::Mirrors, Mirrors == LumenMirrors ? EReflectionMethod::Lumen :
                            Mirrors == ScreenMirrors ? EReflectionMethod::ScreenSpace : EReflectionMethod::None);
-        Put(Cvar::Lens, Get(Option::Focus) ? 2 : 0);
+        if (Mirrors == NoMirrors)
+            Put(TEXT("r.SSR.Quality"), 0);
         Next.Add(Cvar::Edges, FString::SanitizeFloat(Get(Option::Sharpness) * .01));
     }
+    Next.Add(Cvar::Lens, Value(Option::Focus) ? TEXT("2") : TEXT("0"));
     // Changing a ray or shadow method rebuilds render state. Leave unchanged
     // variables alone when dragging a slider or switching into Custom.
     auto &Manager = IConsoleManager::Get();
@@ -243,8 +273,15 @@ void ApplyGraphics()
 void Apply(FName Name)
 {
     const FStore &S = Store();
-    if (Name == Option::Quality || IsDetail(Name))
+    if (Name == Option::Quality || IsDetail(Name) || Name == Option::Focus)
         ApplyGraphics();
+    else if (Name == Option::Vision || Name == Option::Strength)
+    {
+        if (FSlateApplication::IsInitialized())
+            if (auto *Renderer = FSlateApplication::Get().GetRenderer())
+                Renderer->SetColorVisionDeficiencyType(EColorVisionDeficiency(S.Values[Option::Vision]),
+                                                       S.Values[Option::Strength], true, false);
+    }
     else if (Name == Option::Brightness)
         GEngine->DisplayGamma = 2.2f * S.Values[Name] * .01f;
     else if (Name == Option::Hush)
@@ -257,6 +294,8 @@ void Save()
     if (!UQuestUserSettings::Persists())
         return;
     GConfig->SetInt(Section, TEXT("Version"), Version, GGameUserSettingsIni);
+    GConfig->SetBool(Section, TEXT("HasCustom"), S.HasCustom, GGameUserSettingsIni);
+    GConfig->SetInt(Section, TEXT("Recommendation"), S.Recommendation, GGameUserSettingsIni);
     for (const auto &[Name, Kept] : S.Values)
         GConfig->SetInt(Section, *Name.ToString(), Kept, GGameUserSettingsIni);
     TArray<FString> Moved;
@@ -322,7 +361,7 @@ const TArray<FOption> &Options()
         const TArray<TPair<int, FString>> Switch = {{0, TEXT("Off")}, {1, TEXT("On")}};
         TArray<FOption> L;
         auto Page = EPage::Display;
-        L.Add(Pick(Window, Page, TEXT("Window"), 0, {{0, TEXT("Windowed")}, {1, TEXT("Full screen")}},
+        L.Add(Pick(Window, Page, TEXT("Display mode"), 0, {{0, TEXT("Windowed")}, {1, TEXT("Borderless fullscreen")}},
                    TEXT("Full screen fills the display at its own resolution. Other apps stay one shortcut away.")));
         const auto Sizes = WindowSizes();
         const bool Fits = Sizes.ContainsByPredicate([](const auto &Choice) { return Choice.Key == Pack(1600, 900); });
@@ -332,46 +371,37 @@ const TArray<FOption> &Options()
                    {{30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")}, {0, TEXT("Unlimited")}},
                    TEXT("A lower limit uses less power and keeps the computer cooler and quieter. "
                         "The game plays at the same speed at every setting.")));
-        L.Add(Pick(Away, Page, TEXT("Limit in the background"), 30, {{30, TEXT("30 fps")}, {0, TEXT("Same limit")}},
+        L.Add(Pick(Away, Page, TEXT("Background limit"), 30, {{30, TEXT("30 fps")}, {0, TEXT("Same limit")}},
                    TEXT("Saves power while another app is in front. Your hero keeps fighting at full speed.")));
         L.Add(Pick(Sync, Page, TEXT("VSync"), 0, Switch,
                    TEXT("Removes torn frames by waiting for the display. This can add a small delay to your input.")));
         L.Add(Slide(Brightness, Page, TEXT("Brightness"), 100, 70, 130,
                     TEXT("Raise this if dark places are hard to make out. Lower it if they look grey.")));
-        L.Add(Pick(Counter, Page, TEXT("Show frame rate"), 0, Switch,
+        L.Add(Pick(Counter, Page, TEXT("Show FPS"), 0, Switch,
                    TEXT("Shows frames per second in the corner, so you can see what a setting costs.")));
 
         Page = EPage::Graphics;
-        L.Add(Pick(Quality, Page, TEXT("Quality"), Smooth,
-                   {{Performance, TEXT("Performance")}, {Smooth, TEXT("Smooth")}, {Native, TEXT("Native")},
-                    {Custom, TEXT("Custom")}},
-                   TEXT("Native gives the most detail in play and live scenes. Try Smooth for more frames or "
-                        "Performance to save power. Changing a detail selects Custom.")));
-        L.Add(Slide(Resolution, Page, TEXT("Resolution scale"), 100, 50, 100,
-                    TEXT("Changes the resolution of the world. Menus and text stay sharp.")));
+        L.Add(Pick(Quality, Page, TEXT("Graphics preset"), Smooth,
+                   {{Performance, TEXT("Low")}, {Smooth, TEXT("Medium")}, {High, TEXT("High")}, {Custom, TEXT("Custom")}},
+                   TEXT("Choose a preset or adjust any row to start a Custom mix.")));
+        L.Add({Option::CheckSystem, Page, EKind::Action, TEXT("Check my system again"),
+               TEXT("Tests this computer at the current window size. This can take a few seconds. You decide whether to use the result.")});
+        L.Add(Pick(Resolution, Page, TEXT("Image detail"), 100,
+                   {{67, TEXT("Low")}, {83, TEXT("Medium")}, {100, TEXT("High")}},
+                   TEXT("Changes the resolution of the world. Menus and text stay sharp.")));
         L.Add(Pick(Smoothing, Page, TEXT("Anti-aliasing"), 4,
                    {{0, TEXT("Off")}, {1, TEXT("FXAA")}, {2, TEXT("TAA")}, {4, TEXT("TSR")}},
-                   TEXT("TSR keeps fine edges steady in motion. TAA and FXAA cost less.")));
-        L.Add(Pick(Lighting, Page, TEXT("Global illumination"), CinematicGI,
-                   {{NoGI, TEXT("Off")}, {LowGI, TEXT("Low")}, {HighGI, TEXT("High")}, {CinematicGI, TEXT("Cinematic")}},
-                   TEXT("Lumen bounces light and color between surfaces. Cinematic traces the most detail. "
-                        "Lower this first if the game runs slowly.")));
-        L.Add(Pick(Hardware, Page, TEXT("Hardware ray tracing"), 1, {{0, TEXT("Off")}, {1, TEXT("Auto")}},
-                   TEXT("Auto uses hardware rays for Lumen and MegaLights where supported. "
-                        "Off lets Unreal use software tracing instead.")));
-        L.Add(Pick(Lamps, Page, TEXT("MegaLights"), 1, Switch,
-                   TEXT("Traces shadows from many lamps together on supported hardware. "
-                        "Turn off to use conventional lighting.")));
-        L.Add(Pick(Shadows, Page, TEXT("Shadows"), 2,
-                   {{0, TEXT("Low")}, {1, TEXT("High")}, {2, TEXT("Virtual")}},
-                   TEXT("Virtual shadow maps preserve fine detail where supported. High and Low use standard shadow maps.")));
+                   TEXT("Reconstructs fine details from recent frames. Try TAA if the game slows down.")));
+        L.Add(Pick(Lighting, Page, TEXT("Lighting"), CinematicGI,
+                   {{NoGI, TEXT("Off")}, {LowGI, TEXT("Low")}, {HighGI, TEXT("Medium")}, {CinematicGI, TEXT("High")}},
+                   TEXT("Global illumination adds light that bounces off nearby surfaces. Lower this if busy scenes run slowly.")));
+        L.Add(Pick(Hardware, Page, TEXT("Ray tracing"), 1, {{0, TEXT("Off")}, {1, TEXT("Auto")}},
+                   TEXT("Auto uses compatible hardware for lighting and reflections. Off keeps software tracing available.")));
+        L.Add(Pick(Shadows, Page, TEXT("Shadows"), 2, {{0, TEXT("Low")}, {1, TEXT("Medium")}, {2, TEXT("High")}},
+                   TEXT("Higher settings keep fine shadows on leaves and armor. High uses virtual shadow maps.")));
         L.Add(Pick(Reflections, Page, TEXT("Reflections"), LumenMirrors,
-                   {{NoMirrors, TEXT("Off")}, {ScreenMirrors, TEXT("Screen space")}, {LumenMirrors, TEXT("Lumen")}},
-                   TEXT("Lumen can reflect objects outside the view. Screen space only reflects what is on screen.")));
-        L.Add(Pick(Focus, Page, TEXT("Depth of field"), 1, Switch,
-                   TEXT("Softens the distance, like a camera lens. Turn this off for a clear view into the background.")));
-        L.Add(Slide(Sharpness, Page, TEXT("Sharpening"), 55, 0, 100,
-                    TEXT("Brings back detail that a low resolution scale softens.")));
+                   {{NoMirrors, TEXT("Off")}, {ScreenMirrors, TEXT("Standard")}, {LumenMirrors, TEXT("High")}},
+                   TEXT("Standard reflects what is visible on screen. High can reflect objects outside the view, at a higher cost.")));
 
         Page = EPage::Audio;
         L.Add(Slide(Master, Page, TEXT("Main volume"), 100, 0, 100, TEXT("The level of everything you hear.")));
@@ -397,14 +427,25 @@ const TArray<FOption> &Options()
                     "and you can move each shortcut to another key.")});
 
         Page = EPage::Comfort;
-        L.Add(Pick(Text, Page, TEXT("Small text"), 0, {{0, TEXT("Standard")}, {1, TEXT("Large")}},
+        L.Add(Pick(Vision, Page, TEXT("Color vision"), 0,
+                   {{0, TEXT("Off")}, {1, TEXT("Deutan")}, {2, TEXT("Protan")}, {3, TEXT("Tritan")}},
+                   TEXT("Try both red–green filters or the blue–yellow filter. Compare the marks in the sample.")));
+        L.Add(Slide(Strength, Page, TEXT("Filter strength"), 6, 1, 10,
+                    TEXT("Increase the strength until the marks are easy to distinguish. Choose Off to remove the filter.")));
+        L.Last().Step = 1;
+        L.Add(Pick(Text, Page, TEXT("Small text size"), 0, {{0, TEXT("Standard")}, {1, TEXT("Large")}},
                    TEXT("Large raises the size of captions, notes and key names on every screen.")));
+        L.Add(Pick(Contrast, Page, TEXT("Menu contrast"), 0, {{0, TEXT("Standard")}, {1, TEXT("High")}},
+                   TEXT("Darkens menus, brightens labels and draws a stronger outline around the selected row.")));
+        L.Add(Pick(Pointer, Page, TEXT("Sword pointer"), 0, {{0, TEXT("Standard")}, {1, TEXT("Large")}},
+                   TEXT("Makes the sword easier to find. Its tip stays on the spot you click.")));
         L.Add(Pick(Still, Page, TEXT("Reduce motion"), 0, Switch,
-                   TEXT("Stops drifting sparks, pulsing highlights and movement behind the menus, and calms "
-                        "cloaks. Story scenes only play when you choose them in Journey, without camera "
-                        "shake or flashes. Combat and travel stay animated.")));
-        L.Add(Pick(Numbers, Page, TEXT("Combat numbers"), 1, Switch,
-                   TEXT("Shows damage, healing and experience over the fight.")));
+                   TEXT("Calms menu effects and cloth. Story scenes wait for replay in Journey. Combat and travel still move.")));
+        L.Add(Pick(Focus, Page, TEXT("Background blur"), 1, Switch,
+                   TEXT("Turn off to keep distant scenery clear. This stays the same when you change graphics presets.")));
+        L.Add(Pick(Numbers, Page, TEXT("Combat numbers"), 1,
+                   {{1, TEXT("All")}, {2, TEXT("Key events")}, {0, TEXT("Off")}},
+                   TEXT("Key events shows critical hits, blocks and healing. Off hides floating text. Health bars stay visible.")));
         return L;
     }();
     return List;
@@ -425,11 +466,22 @@ void Start()
     for (const FOption &O : Options())
         if (O.Kind != EKind::Action && !IsUnreals(O.Name))
             S.Values.Add(O.Name, O.Default);
+    S.Values.Add(Option::Sharpness, 55);
+    S.Values.Add(Option::Lamps, 1);
     FString Preset;
     if (FParse::Value(FCommandLine::Get(), TEXT("QuestQuality="), Preset))
-        for (const auto &Choice : Find(Option::Quality).Choices)
-            if (Choice.Value.Equals(Preset, ESearchCase::IgnoreCase))
-                S.ThisLaunch = Choice.Key;
+    {
+        if (Preset.Equals(TEXT("Native"), ESearchCase::IgnoreCase))
+            S.ThisLaunch = Native;
+        else if (Preset.Equals(TEXT("Smooth"), ESearchCase::IgnoreCase))
+            S.ThisLaunch = Smooth;
+        else if (Preset.Equals(TEXT("Performance"), ESearchCase::IgnoreCase))
+            S.ThisLaunch = Performance;
+        else
+            for (const auto &Choice : Find(Option::Quality).Choices)
+                if (Choice.Value.Equals(Preset, ESearchCase::IgnoreCase))
+                    S.ThisLaunch = Choice.Key;
+    }
     // A command line can give the first window its size. From here on the menu does.
     UGameEngine::EnableGameWindowSettingsOverride(false);
 
@@ -445,10 +497,30 @@ void Start()
 
     int Kept = 0;
     GConfig->GetInt(Section, TEXT("Version"), Kept, GGameUserSettingsIni);
-    for (const FOption &O : Options())
-        if (int To = 0; O.Kind != EKind::Action && !IsUnreals(O.Name) &&
-                    GConfig->GetInt(Section, *O.Name.ToString(), To, GGameUserSettingsIni) && Allowed(O, To))
-            S.Values[O.Name] = To;
+    for (auto &[Name, Saved] : S.Values)
+    {
+        int To;
+        if (!GConfig->GetInt(Section, *Name.ToString(), To, GGameUserSettingsIni))
+            continue;
+        // A Custom image from an earlier version can fall between the new levels.
+        if (Name == Option::Resolution ? To >= 50 && To <= 100 :
+            Name == Option::Sharpness ? To >= 0 && To <= 100 :
+            Name == Option::Lamps ? To == 0 || To == 1 :
+            (Name == Option::Quality && To == Native) || Allowed(Find(Name), To))
+            Saved = To;
+    }
+    int Choice;
+    if (GConfig->GetInt(Section, TEXT("Recommendation"), Choice, GGameUserSettingsIni) &&
+        (Choice == Performance || Choice == Smooth || Choice == High))
+        S.Recommendation = Choice;
+    if (!GConfig->GetBool(Section, TEXT("HasCustom"), S.HasCustom, GGameUserSettingsIni))
+    {
+        // Older files kept the last edits even after switching away from Custom.
+        S.HasCustom = S.Values[Option::Quality] == Custom || S.Values[Option::Sharpness] != 55 || !S.Values[Option::Lamps];
+        for (const FOption &O : Options())
+            if (IsDetail(O.Name) && S.Values[O.Name] != O.Default)
+                S.HasCustom = true;
+    }
     FString Moved;
     if (GConfig->GetString(Section, *Option::Keys.ToString(), Moved, GGameUserSettingsIni))
         ReadKeys(Moved);
@@ -458,13 +530,82 @@ void Start()
     auto &Unreal = UQuestUserSettings::Get();
     if (Unreal.IsFullScreen() != (GSystemResolution.WindowMode != EWindowMode::Windowed))
         Unreal.ResetToCurrentSettings();
-    for (const FName Name : {Option::Quality, Option::Brightness, Option::Hush})
-        Apply(Name);
     if (Kept == 1)
-    {
         HandOver();
+    if (Kept && Kept < Version && S.Values[Option::Quality] != Custom)
+        S.Values[Option::Focus] = S.Values[Option::Quality] != Performance;
+
+    // The drawable viewport can still be empty in BeginPlay. Check once on
+    // the first game tick, after saving Medium to prevent a driver crash loop.
+    S.FirstCheck = !Kept && !S.ThisLaunch && !FApp::IsUnattended() &&
+                   !FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen"));
+    for (const FName Name : {Option::Quality, Option::Brightness, Option::Hush, Option::Vision})
+        Apply(Name);
+    if (Kept < Version && (Kept || !S.ThisLaunch))
         Save();
-    }
+}
+
+int CheckSystem()
+{
+    if (GUsingNullRHI || !FApp::CanEverRender())
+        return INDEX_NONE;
+    const auto *Viewport = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+    FIntPoint Size = Viewport ? Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+    if (Size.X <= 0 || Size.Y <= 0)
+        Size = FIntPoint(GSystemResolution.ResX, GSystemResolution.ResY);
+    if (Size.X <= 0 || Size.Y <= 0)
+        return INDEX_NONE;
+    // RunHardwareBenchmark also writes Unreal's own quality settings. Use its
+    // underlying measurement so only Quest's recipes ever change the picture.
+    const double StartTime = FPlatformTime::Seconds();
+    const float PixelWeight = FMath::Min(1.f, (1920.f * 1080.f) / (float(Size.X) * Size.Y));
+    // Each warm-up can take two seconds on Vulkan. Keep one so Unreal can
+    // still skip the full GPU test if a warm-up takes too long.
+    if (!FModuleManager::Get().LoadModule(TEXT("SynthBenchmark")))
+        return INDEX_NONE;
+    FScopedCVar<int32> Warmup(TEXT("r.SynthBenchmark.GPUWarmupRounds"), 1);
+    const auto Result = Scalability::BenchmarkQualityLevels(3, 1.f, PixelWeight);
+    const float CPU = Result.CPUBenchmarkResults, GPU = Result.GPUBenchmarkResults;
+    if (!FMath::IsFinite(CPU) || !FMath::IsFinite(GPU) || CPU <= 0 || GPU <= 0)
+        return INDEX_NONE;
+
+    // Shadow quality accounts for the slower of CPU and GPU. Reserve the
+    // expensive High recipe for Unreal's Epic tier on both measures.
+    const int Tier = FMath::Min(Result.ShadowQuality, Result.GlobalIlluminationQuality);
+    // The synthetic test measures raster work. High also turns on hardware
+    // rays. Leave headroom for them (39 fps on the 8 GiB test card at 900p).
+    FTextureMemoryStats MemoryStats;
+    RHIGetTextureMemoryStats(MemoryStats);
+    const int64 VideoGiB = MemoryStats.DedicatedVideoMemory / (1ll << 30);
+    const bool RoomForHigh = !Supported(Option::Hardware, 1) || VideoGiB >= 10;
+    Store().Recommendation = Tier >= 3 && RoomForHigh ? High : Tier >= 2 ? Smooth : Performance;
+    UE_LOG(LogTemp, Display, TEXT("Quest graphics check %dx%d CPU %.1f adjusted GPU %.1f in %.2fs, suggested %s"),
+           Size.X, Size.Y, CPU, GPU, FPlatformTime::Seconds() - StartTime, *PresetName(Recommended()));
+    Save();
+    return Recommended();
+}
+
+int Recommended()
+{
+    return Store().Recommendation;
+}
+
+FString PresetName(int Choice)
+{
+    for (const auto &Pair : Find(Option::Quality).Choices)
+        if (Pair.Key == Choice)
+            return Pair.Value;
+    return TEXT("Native");
+}
+
+bool Supported(FName Name, int To)
+{
+    if (Name == Option::Hardware && To)
+        return IsRayTracingEnabled();
+    if (Name == Option::Shadows && To == 2)
+        return DoesPlatformSupportVirtualShadowMaps(GMaxRHIShaderPlatform) &&
+               DoesRuntimeSupportNanite(GMaxRHIShaderPlatform, true, true);
+    return true;
 }
 
 TArray<FString> Remembered(const FString &Subject)
@@ -501,8 +642,11 @@ int Value(FName Name)
         return *S.ThisLaunch;
     if (IsUnreals(Name))
         return Ask(Name);
-    if (IsDetail(Name) && Value(Option::Quality) != Custom)
-        return Measure(Name);
+    if (IsDetail(Name))
+    {
+        const int Current = Value(Option::Quality) == Custom ? S.Values[Name] : Measure(Name);
+        return Supported(Name, Current) ? Current : Name == Option::Shadows ? 1 : 0;
+    }
     const int *Kept = S.Values.Find(Name);
     // Shared artwork also draws before the game starts, and in the editor.
     return Kept ? *Kept : Find(Name).Default;
@@ -513,10 +657,15 @@ FString Shown(const FOption &O)
     if (O.Kind == EKind::Action)
         return {};
     const int Now = Value(O.Name);
+    if (O.Name == Option::Strength)
+        return FString::FromInt(Now);
     if (O.Kind == EKind::Level)
         return FString::Printf(TEXT("%d%%"), Now);
     if (O.Name == Option::Size && Value(Option::Window))
-        return TEXT("Whole display");
+    {
+        const FIntPoint Display = UQuestUserSettings::Get().GetDesktopResolution();
+        return FString::Printf(TEXT("%d × %d"), Display.X, Display.Y);
+    }
     for (const auto &Choice : O.Choices)
         if (Choice.Key == Now)
             return Choice.Value;
@@ -527,26 +676,118 @@ FString Shown(const FOption &O)
 
 bool Offered(FName Name)
 {
+    if (Name == Option::Hardware)
+        return Supported(Name, 1);
     return Name != Option::Size || !Value(Option::Window);
+}
+
+static int Sharpen(int Percent)
+{
+    return Percent == 67 ? 80 : Percent == 83 ? 65 : 55;
+}
+
+int Selected(const FOption &O)
+{
+    const int Now = Value(O.Name);
+    if (O.Name == Option::Resolution && (!Allowed(O, Now) || Value(Option::Sharpness) != Sharpen(Now)))
+        return INDEX_NONE;
+    return Now;
+}
+
+// Build the proposed mix without touching the renderer or the player's saved copy.
+static TMap<FName, int> Mix(FName Edit, int To)
+{
+    TMap<FName, int> Result;
+    for (const FOption &O : Options())
+        if (IsDetail(O.Name))
+            Result.Add(O.Name, O.Name == Edit ? To : Value(O.Name));
+    Result.Add(Option::Sharpness, Edit == Option::Resolution ? Sharpen(To) : Value(Option::Sharpness));
+    const bool UpdateLamps = Edit == Option::Hardware || Edit == Option::Lighting;
+    Result.Add(Option::Lamps, UpdateLamps ? Result[Option::Hardware] && Result[Option::Lighting] != NoGI :
+                                         Value(Option::Lamps));
+    return Result;
+}
+
+FString CustomBadge()
+{
+    if (Value(Option::Quality) == Native)
+        return TEXT("Native");
+    return Store().HasCustom ? TEXT("Custom saved") : TEXT("");
+}
+
+FString Help(const FOption &O)
+{
+    const FName Name = O.Name;
+    if (O.Kind == EKind::Action)
+        return O.Help;
+    const int Now = Value(Name);
+    if (Name == Option::Quality)
+    {
+        if (Now == Performance)
+            return TEXT("Keeps anti-aliasing on at a lower resolution. Simpler shadows and no reflections save power.");
+        if (Now == Smooth)
+            return TEXT("Keeps lighting costs down while improving detail and shadows. Adjust any row to start a Custom mix.");
+        if (Now == High)
+            return TEXT("Prioritizes detail, lighting and shadows. Standard reflections leave more time for the rest of the scene.");
+        if (Now == Custom)
+            return TEXT("Edit any row. Try a preset and choose Custom again to get your edits back.");
+    }
+    if (Name == Option::Hardware && !Offered(Name))
+        return TEXT("Hardware ray tracing is unavailable on this device. Lighting can still use software tracing.");
+    if (Name == Option::Shadows && !Supported(Name, 2))
+        return TEXT("This device supports shadows up to Medium. High needs virtual shadow maps.");
+    if (Name == Option::Resolution)
+        return FString::Printf(TEXT("Draws the world at %d%% resolution. Text stays sharp. Lower this first if the game slows down."), Now);
+    if (Name == Option::Smoothing && Now != 4)
+        return Now == 0 ? TEXT("Leaves edges untouched. Fine details can look jagged or flicker in motion.") :
+               Now == 1 ? TEXT("FXAA smooths edges using the current frame. It is fast but can soften the picture.") :
+                          TEXT("TAA combines recent frames to keep edges steady. Fast movement can leave a faint trail.");
+    if (Name == Option::Vision && Now)
+        return Now == 1 ? TEXT("Deutan is a red–green option. Try it if greens are hard to tell apart.") :
+               Now == 2 ? TEXT("Protan is a red–green option. Try it if reds are hard to tell apart.") :
+                          TEXT("Tritan is a blue–yellow option. Compare the marks and adjust the strength.");
+    return O.Help;
+}
+
+bool ReplacesCustom(FName Name, int To)
+{
+    const FStore &S = Store();
+    if (!S.HasCustom || !IsDetail(Name) || Value(Option::Quality) == Custom || Selected(Find(Name)) == To)
+        return false;
+    auto Different = [&](const TMap<FName, int> &Details) {
+        for (const auto &[Detail, Level] : Details)
+            if (S.Values[Detail] != Level)
+                return true;
+        return false;
+    };
+    return Different(Mix(NAME_None, 0)) && Different(Mix(Name, To));
 }
 
 void Change(FName Name, int To)
 {
     FStore &S = Store();
     const FOption &O = Find(Name);
-    if (O.Kind == EKind::Action || !Allowed(O, To) || !Offered(Name) || Value(Name) == To)
+    if (O.Kind == EKind::Action || !Allowed(O, To) || !Offered(Name) || !Supported(Name, To) ||
+        (Selected(O) == To && !(Name == Option::Quality && S.ThisLaunch)))
         return;
     if (Name == Option::Quality)
     {
-        // Custom begins as an exact copy of what is on the screen.
-        if (To == Custom)
-            for (const FOption &Detail : Options())
-                if (IsDetail(Detail.Name))
-                    S.Values[Detail.Name] = Value(Detail.Name);
+        if (To == Custom && !S.HasCustom)
+            S.Values.Append(Mix(NAME_None, 0));
         S.ThisLaunch.Reset();
     }
-    else if (IsDetail(Name) && Value(Option::Quality) != Custom)
-        Change(Option::Quality, Custom);
+    else if (IsDetail(Name))
+    {
+        if (Value(Option::Quality) != Custom)
+            S.Values.Append(Mix(Name, To));
+        else if (Name == Option::Resolution)
+            S.Values[Option::Sharpness] = Sharpen(To);
+        else if (Name == Option::Hardware || Name == Option::Lighting)
+            S.Values[Option::Lamps] = Mix(Name, To)[Option::Lamps];
+        S.HasCustom = true;
+        S.ThisLaunch.Reset();
+        S.Values[Option::Quality] = Custom;
+    }
     if (IsUnreals(Name))
         Tell(Name, To);
     else
@@ -557,38 +798,55 @@ void Change(FName Name, int To)
     Save();
 }
 
-bool Nudge(FName Name, int By)
+int NextValue(FName Name, int By)
 {
     const FOption &O = Find(Name);
     if (O.Kind == EKind::Action || !Offered(Name))
-        return false;
+        return Value(Name);
     const int Was = Value(Name);
     if (O.Kind == EKind::Level)
     {
         // A preset can sit between two steps. The next press lands on one.
         const int Step = By > 0 ? FMath::FloorToInt(double(Was) / O.Step) + 1 : FMath::CeilToInt(double(Was) / O.Step) - 1;
-        Change(Name, FMath::Clamp(Step * O.Step, O.Low, O.High));
+        return FMath::Clamp(Step * O.Step, O.Low, O.High);
     }
     else
     {
         // A window that was dragged to its size lies between two choices.
         int At = O.Choices.IndexOfByPredicate([Was](const auto &Choice) { return Choice.Key == Was; });
         const int Count = O.Choices.Num();
-        if (At == INDEX_NONE)
+        if (At == INDEX_NONE || Selected(O) == INDEX_NONE)
         {
             const int Next = O.Choices.IndexOfByPredicate([Was](const auto &Choice) { return Choice.Key > Was; });
             At = (Next == INDEX_NONE ? Count : Next) - (By > 0);
         }
-        Change(Name, O.Choices[(At + By + Count) % Count].Key);
+        for (int I = 0; I < Count; ++I)
+        {
+            At = (At + By + Count) % Count;
+            if (Supported(Name, O.Choices[At].Key))
+                return O.Choices[At].Key;
+        }
     }
+    return Was;
+}
+
+bool Nudge(FName Name, int By)
+{
+    const int Was = Value(Name);
+    Change(Name, NextValue(Name, By));
     return Value(Name) != Was;
 }
 
 void Reset(EPage Page)
 {
+    if (Page == EPage::Graphics)
+    {
+        Change(Option::Quality, Recommended());
+        return;
+    }
     for (const FOption &O : Options())
-        if (O.Page == Page && !IsDetail(O.Name) && O.Kind != EKind::Action)
-            Change(O.Name, O.Default);
+        if (O.Page == Page && O.Kind != EKind::Action)
+            Change(O.Name, O.Name == Option::Focus ? Recommended() != Performance : O.Default);
 }
 
 void ResetKeys()
@@ -616,6 +874,18 @@ void RestoreWindow()
 
 void Tick()
 {
+    FStore &S = Store();
+    if (S.FirstCheck)
+    {
+        S.FirstCheck = false;
+        if (CheckSystem() != INDEX_NONE)
+        {
+            S.Values[Option::Quality] = S.Recommendation;
+            S.Values[Option::Focus] = S.Recommendation != Performance;
+            ApplyGraphics();
+            Save();
+        }
+    }
     auto &Unreal = UQuestUserSettings::Get();
     if (Unreal.IsPreviewing() && Unreal.PreviewLeft() <= 0.)
         RestoreWindow();
