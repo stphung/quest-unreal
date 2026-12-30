@@ -21,10 +21,24 @@ A release is a game that opens by itself, with no Unreal Editor, no source check
 
 So whichever one you work on, have the other do its half from the same commit:
 
-1. Get the commit onto the other computer and run `python3 -B Unreal/Tools/release.py build` there. You can do that by hand, or start an agent on it from this one, for example with T3 Code's linked computers.
+1. Get the commit onto the other computer and run [`make release`](#build-and-check-the-game) there. You can do that by hand, or start an agent on it from this one, for example with T3 Code's linked computers.
 2. Copy the finished Windows folder to the Mac. It holds only ordinary files, so any copy will do. The next steps check that every file arrived.
 3. Leave the Mac folder on the Mac. If it has to travel, pack it with `ditto -c -k --keepParent FOLDER game.zip` and unpack it only on a Mac.
 4. [Prepare the upload](#prepare-the-steam-upload) on the Mac with both folders.
+
+## Release to Steam, step by step
+
+An agent does these only when the user asks for a release. Stop at the first failure and report it.
+
+1. **Choose the commit.** Use one that is on main with passing checks. Check out the same one on the Mac and the Windows PC, and run `make setup` on both. `git status` must show no changes, because an edited build can't be uploaded.
+2. **Find the Steam numbers.** The app and depot IDs belong in [issue #22](https://github.com/stphung/quest-unreal/issues/22). The Playtest and the release game have different ones. If they are missing, ask the user and never guess.
+3. **Prepare signing on the Mac.** Set `QUEST_SIGN_IDENTITY` and `QUEST_NOTARY_PROFILE` as in [Sign the Mac app](#sign-the-mac-app-for-steam). Without them the build works, but the upload refuses it.
+4. **Test on both.** Close the editor, run `./Unreal/play.sh --build`, then `make check-engine`. Record each result and its `assets` line.
+5. **Build on both.** Run `make release STEAM_APP=ID` for Quest Playtest, or `make release EDITION=release STEAM_APP=ID` for Quest. [Read what it checks](#build-and-check-the-game) and look at the screenshots in `logs`.
+6. **Bring the folders together.** Copy the whole Windows release folder to the Mac. Leave the Mac folder where it is.
+7. **Preview the upload on the Mac.** Run [`release.py steam`](#prepare-the-steam-upload) with both folders and `--branch internal`. Fix every line that starts with `NOT READY TO UPLOAD`, then run it again with `--upload`.
+8. **Hand over to the user.** Give them the printed `steamcmd` command. Only they sign in, upload and set a branch live. Never ask for their Steam password or code.
+9. **Check what Steam installed** on both computers with [`release.py installed`](#check-what-steam-installed), then finish [the list for a person](#before-anyone-else-plays). Record the commit and results in #22.
 
 ## Build and check the game
 
@@ -232,7 +246,9 @@ Open **Actions › Release build › Run workflow**, or:
 gh workflow run release.yml -f edition=playtest
 ```
 
-This tests the rules, saves and players' library on Mac and Windows. GitHub's computers have no Unreal, so it packages nothing. To package there too, register your own Mac and Windows runners with the label `unreal-5.9`, prepare the art on each and add `-f package=true`. Each runner needs a signed-in desktop to draw on. Finished games stay on the runner, and GitHub keeps only the records, logs and screenshots. Without those runners a packaging job waits until GitHub cancels it.
+This tests the rules, saves and players' library on Mac and Windows. GitHub's computers have no Unreal, so it packages nothing. Package on your own computers with [`make release`](#build-and-check-the-game) instead.
+
+Leave the workflow’s `package` option off. It waits for self-hosted runners with the label `unreal-5.9`, and none are registered. Don’t add one while the repository is public, because a fork’s pull request could run code on it.
 
 To use this from a release workflow of your own, add a job with `uses: ./.github/workflows/release.yml`.
 

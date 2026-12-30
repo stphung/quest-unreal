@@ -60,7 +60,7 @@ make check-engine
 
 The 5.9.0 archive includes Unreal's own C++ toolchain. The first build generates the missing art. The editor checks run offscreen with disposable heroes. Inspect `Unreal/Saved/Checks` and `Unreal/Saved/Screenshots/LinuxEditor`. A skipped check still needs verification. The shared art cache defaults to `~/.cache/QuestUnreal/Art` and respects `XDG_CACHE_HOME`.
 
-Linux editor checks use disposable homes in `Unreal/Saved/Checks` and keep Zen derived data in `Unreal/Saved/Zen` across checks. Leave at least 10 GiB free for editor scratch space and Zen. Checks use the launcher’s shared art cache even when their home directory is temporary. Inspect the field screenshot even if the session passed. If materials are gray on a cold cache, run the replay and repeat smoke with the same cache. To use another disk, set `UE_ZenDataPath` to a dedicated cache directory and `TMPDIR` to an existing temporary directory. Use separate cache directories for concurrent worktrees.
+Linux editor checks use disposable homes in `Unreal/Saved/Checks` and keep Zen derived data in `Unreal/Saved/Zen` across checks. Leave at least 10 GiB free for editor scratch space and Zen. Checks use the launcher’s shared art cache even when their home directory is temporary. Inspect the field screenshot even if the session passed. If materials are gray on a cold cache, repeat `make smoke` with the same cache. If they stay gray, run the replay first. To use another disk, set `UE_ZenDataPath` to a dedicated cache directory and `TMPDIR` to an existing temporary directory. Use separate cache directories for concurrent worktrees.
 
 ## Set up a Windows PC
 
@@ -145,6 +145,18 @@ After changing a hero, close the editor and run `./Unreal/play.sh --build`. The 
 | Level layout, lighting and animation | [Quest runtime](Source/Quest) and [render settings](Config) | Built by the game at runtime |
 
 The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. Set `QUEST_IMPORTERS=1` to run a single editor while Blender still uses the available cores. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
+
+### When the art build runs out of memory
+
+Each import editor needs about 3 GB, and the build starts as many as the computer’s memory allows, up to six. On a computer with 16 GB or less, close other programs first. If the build stops with no error of its own, check the system log for an out-of-memory kill. On Ubuntu run `journalctl --user --since "-1 hour" | grep -i oom`.
+
+Then run `QUEST_IMPORTERS=1 ./Unreal/play.sh --build`. Finished Blender models are cached, so only the import repeats. On Ubuntu such a kill can also end the terminal or agent that started the build. Start it as its own job to keep them apart.
+
+```sh
+systemd-run --user --wait --collect --pipe --working-directory="$PWD" --setenv=PATH="$PATH" ./Unreal/play.sh --build
+```
+
+A stopped build can leave a `Build-` folder of several gigabytes in `Unreal/Saved/SourceBuild`. With no build running, delete only those folders.
 
 ### Asset validation
 

@@ -28,8 +28,26 @@ When uncertain, test the smallest playable case and real failures. Track remaini
 
 Test with isolated accounts. Never reset, overwrite or commit personal saves (`Unreal/Saved/QuestProfiles`, `~/.quest`), clear Saved or run a blanket clean. Only the ordinary launcher sets `QUEST_PERSONAL_SAVE`. Preserve [import sources](Unreal/IMPORTING.md).
 
+## Build, test and release
+
+Everything that needs Unreal runs on our own computers. GitHub Actions has no Unreal and runs only the core checks. Never register a self-hosted runner while the repository is public. A fork’s pull request could run code on it.
+
+Close the editor first, and run one of these at a time from the root.
+
+| When | Run |
+| --- | --- |
+| First build in a worktree, or after art or C++ changes | `./Unreal/play.sh --build` |
+| After each engine edit, and before pushing one | `make smoke` |
+| Before a pull request that changes the engine, and before a release | `make check-engine` |
+| Only when the user asks for a release | `make release`, on a Mac for Mac and on a Windows PC for Windows |
+
+- **Smoke** compiles the game and plays a disposable hero offscreen. It needs the art from the first build. Look at `Live-Field.png` in `Unreal/Saved/Screenshots`, even after a pass. If it is gray, shaders were still compiling, so run it again.
+- **Blocked push.** Pre-push needs a passing smoke test for the exact engine files being pushed. Run `make smoke` and push again. Never use `--no-verify`.
+- **Long builds.** A first art build can take 40 minutes. Run it in the background and read its real exit status. If the system stops it for memory, [use fewer importers](Unreal/BUILD.md#when-the-art-build-runs-out-of-memory).
+- **Releases.** Follow [the release steps](Unreal/RELEASING.md#release-to-steam-step-by-step) in order. The user signs in to Steam and runs every upload.
+
 ## Verify and deliver
 
-Run `make check` alone on a quiet host for every change. For C++, bridge, configuration or pin changes, close the editor, run `make check-engine` and inspect platform screenshots. Pre-push blocks these changes until `make smoke` passes. Exercise the [affected path](Unreal/PLAYTEST.md#what-each-test-proves). Report platform, results, skips and limits.
+Run `make check` alone on a quiet host for every change. For C++, bridge, configuration or pin changes, close the editor, run `make check-engine` and inspect platform screenshots. Exercise the [affected path](Unreal/PLAYTEST.md#what-each-test-proves). Report platform, results, skips and limits.
 
 Follow the [issue, regression and PR rules](Unreal/BUILD.md#deliver-a-change) through verified merge, including documentation. Keep evidence in the issue or PR. Update existing guides for lasting rules.
