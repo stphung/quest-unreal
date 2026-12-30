@@ -231,24 +231,29 @@ bool ImportScene(const FString &Name)
         for (int K = 0; K < 3; ++K)
             To.Fill<FMovieSceneDoubleChannel>(Part, From + K, Read([&](const Shot &One) { return Of(One)[K]; }), Loose);
     };
-    Dials(World->SpawnActor<AQuestSceneHero>(), HeroDials(), [](const Shot &One) -> const Actor & { return One.Hero; }, TEXT("Hero"), TEXT("Hero"),
-          [&](const FGuid &Id) {
-              auto &Way = *To.Section(*To.Scene->AddTrack<UMovieScene3DTransformTrack>(Id));
-              Place(Way, 0, .1, [](const Shot &One) { return One.Hero.Feet; });
-              To.Fill<FMovieSceneDoubleChannel>(Way, 5, Read([](const Shot &One) { return One.Hero.Heading; }), .05);
-              auto *Palm = To.Track<UMovieSceneDoubleVectorTrack>(Id, TEXT("Palm"), TEXT("Palm"));
-              Palm->SetNumChannelsUsed(3);
-              Place(*To.Section(*Palm), 0, .05, [](const Shot &One) { return One.Hero.Palm; });
-              const TPair<const TCHAR *, V Actor::*> Shifts[] = {{TEXT("Sway"), &Actor::Sway}, {TEXT("Lead"), &Actor::Lead}, {TEXT("Rear"), &Actor::Rear}};
-              for (const auto &[Field, Of] : Shifts)
-              {
-                  if (!All.ContainsByPredicate([Of](const Shot &One) { return !(One.Hero.*Of).IsZero(); }))
-                      continue;
-                  auto *Shift = To.Track<UMovieSceneDoubleVectorTrack>(Id, Field, Field);
-                  Shift->SetNumChannelsUsed(3);
-                  Place(*To.Section(*Shift), 0, .05, [Of](const Shot &One) { return One.Hero.*Of; });
-              }
-          });
+    auto Perform = [&](Actor Shot::*Who, const TCHAR *Label) {
+        Dials(World->SpawnActor<AQuestSceneHero>(), HeroDials(), [Who](const Shot &One) -> const Actor & { return One.*Who; }, Label, Label,
+              [&](const FGuid &Id) {
+                  auto &Way = *To.Section(*To.Scene->AddTrack<UMovieScene3DTransformTrack>(Id));
+                  Place(Way, 0, .1, [Who](const Shot &One) { return (One.*Who).Feet; });
+                  To.Fill<FMovieSceneDoubleChannel>(Way, 5, Read([Who](const Shot &One) { return (One.*Who).Heading; }), .05);
+                  auto *Palm = To.Track<UMovieSceneDoubleVectorTrack>(Id, TEXT("Palm"), TEXT("Palm"));
+                  Palm->SetNumChannelsUsed(3);
+                  Place(*To.Section(*Palm), 0, .05, [Who](const Shot &One) { return (One.*Who).Palm; });
+                  const TPair<const TCHAR *, V Actor::*> Shifts[] = {{TEXT("Sway"), &Actor::Sway}, {TEXT("Lead"), &Actor::Lead}, {TEXT("Rear"), &Actor::Rear}};
+                  for (const auto &[Field, Of] : Shifts)
+                  {
+                      if (!All.ContainsByPredicate([Who, Of](const Shot &One) { return !((One.*Who).*Of).IsZero(); }))
+                          continue;
+                      auto *Shift = To.Track<UMovieSceneDoubleVectorTrack>(Id, Field, Field);
+                      Shift->SetNumChannelsUsed(3);
+                      Place(*To.Section(*Shift), 0, .05, [Who, Of](const Shot &One) { return (One.*Who).*Of; });
+                  }
+              });
+    };
+    Perform(&Shot::Hero, TEXT("Hero"));
+    if (All.ContainsByPredicate([](const Shot &One) { return !One.Guest.Feet.IsZero(); }))
+        Perform(&Shot::Guest, TEXT("Guest"));
     auto *Light = World->SpawnActor<AQuestSceneLight>();
     for (const auto &Tint : TintDials())
         Light->*Tint.On = All.Last().Light.*Tint.Of;

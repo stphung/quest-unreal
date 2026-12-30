@@ -10,6 +10,7 @@
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UMeshComponent;
+class UStaticMeshComponent;
 class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 
@@ -148,6 +149,7 @@ struct Shot
 {
     Lens Camera;
     Actor Hero;
+    Actor Guest; // Somebody else who plays along. The scene poses them. See Depths.h.
     Meadow::Figure Body = Meadow::Figure::Rowan; // A prop can meet either hero's hand.
     Mood Light;
     double Dark = 0.; // One covers the picture.
@@ -212,6 +214,8 @@ struct Set
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
     // A creature from the road, with a pose and a material of its own. Nothing without its mesh.
     TFunction<UPoseableMeshComponent *(const Bestiary::Form &)> Creature;
+    // A model of the Deep, by its name in Content/Deep.
+    TFunction<UStaticMeshComponent *(const TCHAR *Name, FTransform Place)> Carving;
     // For a creature, a vision, a trail, a flame, water or a sky.
     TFunction<UMaterialInstanceDynamic *(UMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
@@ -241,6 +245,7 @@ struct Trek
     // The hero as the sequence has them at any second, for what looks back or ahead,
     // such as the trail of a blade.
     TFunction<Actor(double)> Hero;
+    TSharedPtr<Trek> Guest; // The same for somebody else who plays along.
 };
 
 // A scene plays from a Level Sequence, which has its cameras, hero, light and time.

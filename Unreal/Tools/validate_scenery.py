@@ -48,6 +48,12 @@ HERO_BONES = dict(Root=None, Pelvis=None, Chest=None, Neck=None, Blink=None,
                   LeadCalf='LeadThigh', LeadFoot='LeadCalf', LeadToe='LeadFoot',
                   RearCalf='RearThigh', RearFoot='RearCalf', RearToe='RearFoot',
                   Grip='Forearm', GuardGrip='GuardForearm')
+# People who act in a scene but never fight. Depths.cpp poses their joints by name.
+PEOPLE = ('/Game/Figures/Captain.Captain',)
+PERSON_BONES = dict(Pelvis=None, Spine='Pelvis', Chest='Spine', Neck='Chest', Head='Neck', Blink='Head',
+                    ForearmL='ArmL', HandL='ForearmL', ForearmR='ArmR', HandR='ForearmR',
+                    CalfL='ThighL', FootL='CalfL', CalfR='ThighR', FootR='CalfR',
+                    SkirtFL='Pelvis', SkirtBL='Pelvis', SkirtFR='Pelvis', SkirtBR='Pelvis')
 # Forward aims anyone else, and strikes and hits use the other two.
 FIGURE_BONES = dict(Forward=None, Impact=None, Body=None)
 # HeroMotion.cpp matches steps and contacts to these lengths, in frames at 30 Hz.
@@ -262,8 +268,9 @@ def bone_errors(mesh, required):
 
 
 def figure_errors(mesh):
-    hero = mesh.get_path_name() in HEROES
-    yield from bone_errors(mesh, HERO_BONES if hero else FIGURE_BONES)
+    path = mesh.get_path_name()
+    hero = path in HEROES
+    yield from bone_errors(mesh, HERO_BONES if hero else PERSON_BONES if path in PEOPLE else FIGURE_BONES)
     slots = [str(slot.material_slot_name) for slot in mesh.get_editor_property('materials')]
     # Physique.h hides section 1 under gloves.
     if hero and (len(slots) != 2 or not slots[1].casefold().startswith('hands')):

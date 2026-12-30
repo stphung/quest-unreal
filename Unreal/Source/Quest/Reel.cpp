@@ -220,35 +220,39 @@ TSharedPtr<Reel> Reel::Open(const TCHAR *Path)
         for (const UMovieSceneSection *Part : Cutting->GetAllSections())
             Made->Cuts.Add(Ticks.AsSeconds(Part->GetInclusiveStartFrame()));
     Made->Cuts.Sort();
-    const FGuid Who = Tagged(Scene, TEXT("Hero"));
-    const auto *Feet = Scene.FindTrack<UMovieScene3DTransformTrack>(Who);
-    const auto *Walk = Scene.FindTrack<UMovieSceneDoubleTrack>(Who, TEXT("Walk"));
-    TArray<V> Places;
-    for (int I = 0; I <= FMath::FloorToInt(Made->Last * Trek::Rate); ++I)
-    {
-        const FFrameTime Time = Ticks.AsFrameTime(I / Trek::Rate);
-        Places.Add(V(Said(Feet, 0, Time), Said(Feet, 1, Time), Said(Feet, 2, Time)));
-        Made->Way.Walk.Add(Said(Walk, 0, Time));
-    }
-    Made->Way.Measure(Places, Made->Cuts);
-    TArray<TPair<const UMovieSceneTrack *, double Actor::*>> Turns;
-    for (const auto &Dial : HeroDials())
-        if (const auto *Track = Scene.FindTrack<UMovieSceneDoubleTrack>(Who, Dial.Name))
-            Turns.Emplace(Track, Dial.Of);
-    TArray<TPair<const UMovieSceneTrack *, V Actor::*>> Shifts = {{Feet, &Actor::Feet}};
-    for (const auto &[Name, Of] : {TPair<const TCHAR *, V Actor::*>{TEXT("Palm"), &Actor::Palm}, {TEXT("Sway"), &Actor::Sway}, {TEXT("Lead"), &Actor::Lead}, {TEXT("Rear"), &Actor::Rear}})
-        if (const auto *Track = Scene.FindTrack<UMovieSceneDoubleVectorTrack>(Who, Name))
-            Shifts.Emplace(Track, Of);
-    Made->Way.Hero = [Kept = TStrongObjectPtr<ULevelSequence>(Found), Ticks, Feet, Turns, Shifts](double T) {
-        const FFrameTime Time = Ticks.AsFrameTime(T);
-        Actor Then;
-        Then.Heading = Said(Feet, 5, Time);
-        for (const auto &[Track, Of] : Turns)
-            Then.*Of = Said(Track, 0, Time);
-        for (const auto &[Track, Of] : Shifts)
-            Then.*Of = V(Said(Track, 0, Time), Said(Track, 1, Time), Said(Track, 2, Time));
-        return Then;
+    const auto Follow = [&](const FGuid &Who, Trek &Way) {
+        const auto *Feet = Scene.FindTrack<UMovieScene3DTransformTrack>(Who);
+        const auto *Walk = Scene.FindTrack<UMovieSceneDoubleTrack>(Who, TEXT("Walk"));
+        TArray<V> Places;
+        for (int I = 0; I <= FMath::FloorToInt(Made->Last * Trek::Rate); ++I)
+        {
+            const FFrameTime Time = Ticks.AsFrameTime(I / Trek::Rate);
+            Places.Add(V(Said(Feet, 0, Time), Said(Feet, 1, Time), Said(Feet, 2, Time)));
+            Way.Walk.Add(Said(Walk, 0, Time));
+        }
+        Way.Measure(Places, Made->Cuts);
+        TArray<TPair<const UMovieSceneTrack *, double Actor::*>> Turns;
+        for (const auto &Dial : HeroDials())
+            if (const auto *Track = Scene.FindTrack<UMovieSceneDoubleTrack>(Who, Dial.Name))
+                Turns.Emplace(Track, Dial.Of);
+        TArray<TPair<const UMovieSceneTrack *, V Actor::*>> Shifts = {{Feet, &Actor::Feet}};
+        for (const auto &[Name, Of] : {TPair<const TCHAR *, V Actor::*>{TEXT("Palm"), &Actor::Palm}, {TEXT("Sway"), &Actor::Sway}, {TEXT("Lead"), &Actor::Lead}, {TEXT("Rear"), &Actor::Rear}})
+            if (const auto *Track = Scene.FindTrack<UMovieSceneDoubleVectorTrack>(Who, Name))
+                Shifts.Emplace(Track, Of);
+        Way.Hero = [Kept = TStrongObjectPtr<ULevelSequence>(Found), Ticks, Feet, Turns, Shifts](double T) {
+            const FFrameTime Time = Ticks.AsFrameTime(T);
+            Actor Then;
+            Then.Heading = Said(Feet, 5, Time);
+            for (const auto &[Track, Of] : Turns)
+                Then.*Of = Said(Track, 0, Time);
+            for (const auto &[Track, Of] : Shifts)
+                Then.*Of = V(Said(Track, 0, Time), Said(Track, 1, Time), Said(Track, 2, Time));
+            return Then;
+        };
     };
+    Follow(Tagged(Scene, TEXT("Hero")), Made->Way);
+    if (const FGuid Other = Tagged(Scene, TEXT("Guest")); Other.IsValid())
+        Follow(Other, *(Made->Way.Guest = MakeShared<Trek>()));
     return Made;
 }
 
@@ -275,6 +279,7 @@ bool Reel::Start(UWorld *World, const FTransform &Origin, double From)
     Hold(From);
     const UMovieScene &Scene = *Sequence->GetMovieScene();
     Hero = Bound<AQuestSceneHero>(*Player, Scene, TEXT("Hero"));
+    Guest = Bound<AQuestSceneHero>(*Player, Scene, TEXT("Guest"));
     Light = Bound<AQuestSceneLight>(*Player, Scene, TEXT("Light"));
     const bool Whole = Hero.IsValid() && Light.IsValid() && Lens();
     if (!Whole)
@@ -339,20 +344,25 @@ int Reel::Angle(double T) const
 void Reel::See(Shot &Out) const
 {
     if (Hero.IsValid() && Light.IsValid() && Host.IsValid())
-        See(Out, Now(), *Hero, *Light, Lens(), CastChecked<UDefaultLevelSequenceInstanceData>(Host->DefaultInstanceData)->TransformOrigin.GetLocation());
+        See(Out, Now(), *Hero, Guest.Get(), *Light, Lens(), CastChecked<UDefaultLevelSequenceInstanceData>(Host->DefaultInstanceData)->TransformOrigin.GetLocation());
 }
-void Reel::See(Shot &Out, double T, const AQuestSceneHero &Who, const AQuestSceneLight &Glow, const UCameraComponent *Eye, const V &Middle) const
+void Reel::See(Shot &Out, double T, const AQuestSceneHero &Who, const AQuestSceneHero *Other, const AQuestSceneLight &Glow, const UCameraComponent *Eye, const V &Middle) const
 {
     Out.Cut = Angle(T);
-    Out.Hero.Feet = Who.GetActorLocation() - Middle;
-    Out.Hero.Heading = Who.GetActorRotation().Yaw;
-    Out.Hero.Palm = Who.Palm;
-    Out.Hero.Sway = Who.Sway;
-    Out.Hero.Lead = Who.Lead;
-    Out.Hero.Rear = Who.Rear;
-    Out.Hero.Steps = Way.Steps(T);
-    for (const auto &Dial : HeroDials())
-        Out.Hero.*Dial.Of = Who.*Dial.On;
+    const auto Copy = [&](const AQuestSceneHero &Mark, const Trek &Walked, Actor &Own) {
+        Own.Feet = Mark.GetActorLocation() - Middle;
+        Own.Heading = Mark.GetActorRotation().Yaw;
+        Own.Palm = Mark.Palm;
+        Own.Sway = Mark.Sway;
+        Own.Lead = Mark.Lead;
+        Own.Rear = Mark.Rear;
+        Own.Steps = Walked.Steps(T);
+        for (const auto &Dial : HeroDials())
+            Own.*Dial.Of = Mark.*Dial.On;
+    };
+    Copy(Who, Way, Out.Hero);
+    if (Other && Way.Guest)
+        Copy(*Other, *Way.Guest, Out.Guest);
     for (const auto &Dial : LightDials())
         Out.Light.*Dial.Of = Glow.*Dial.On;
     for (const auto &Dial : TintDials())
@@ -397,6 +407,7 @@ void Reel::Stop()
     Player.Reset();
     Host.Reset();
     Hero.Reset();
+    Guest.Reset();
     Light.Reset();
 }
 } // namespace Cinema

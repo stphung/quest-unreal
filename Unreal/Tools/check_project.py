@@ -59,7 +59,7 @@ def check_models():
     models = {name for s in re.findall(r'return\s*\{([^{}]+)\};', cpp)
               for name in re.findall(r'TEXT\("([A-Za-z0-9]+)"\)', s)}
     models.update(re.findall(r'\{\d+,\s*TEXT\("[^"]+"\),\s*TEXT\("([A-Za-z0-9]+)"\)\}', cpp))
-    models.update(("Rowan", "Aspen", "StormLeviathan"))
+    models.update(("Rowan", "Aspen", "Captain", "StormLeviathan"))
     models |= company(contract.parse(contract.CONTRACT.read_text()))
     models |= scenery()
     expected = build_figures.names(TOOLS)

@@ -4,7 +4,7 @@
     blender -b --factory-startup --python-exit-code 1 -P Unreal/Tools/sculpt.py -- --beasts-only
 
 Either flag replaces only those meshes and rigs in Meadow.blend and exports
-only their FBXs. Without a flag all four actors are generated from scratch.
+only their FBXs. Without a flag all five actors are generated from scratch.
 Back up any hand edits to the selected characters first.
 """
 import runpy
@@ -212,5 +212,7 @@ if not heroes_only:
 if not beasts_only:
     traveler('Aspen').location.x = -300
     traveler('Rowan')
+    # Somebody who only plays in scenes. See DeepFound.cpp.
+    traveler('Captain').location.x = -600
 active(bpy.data.objects['Rowan Rig'])
 bpy.ops.wm.save_as_mainfile(filepath=str(output/'Meadow.blend'), compress=True)
