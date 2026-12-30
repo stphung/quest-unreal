@@ -173,21 +173,27 @@ class ResultTests(Scratch):
         done = f"LogAutomationController: Display: Test Completed. Result={{Success}} {target}"
         error = "LogMacTextInputMethodSystem: Error: Activating a context failed when its window couldn't be found.\n"
         scenes = "".join((start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
-                         for name in ("Sequencer", "Preview"))
-        survey = (start + done).replace("Fabrics", "Survey") + scenes
+                         for name in ("Sequencer", "Preview", "Owners"))
+        forge = (start + done).replace("Fabrics", "Soulforge")
+        survey = (start + done).replace("Fabrics", "Survey")
+        others = survey + forge + scenes
         for output, code, expected in (
-            (start + done + survey, 0, "PASS"),
-            (survey + start + done, 0, "PASS"),
+            (start + done + others, 0, "PASS"),
+            (others + start + done, 0, "PASS"),
             (start + done, 0, "FAIL"),
-            (start + done + survey.replace(scenes, ""), 0, "FAIL"),
-            (survey, 0, "FAIL"),
-            (start + done + survey.replace("Success", "Fail"), 0, "FAIL"),
-            (error + start + done + survey, 0, "FAIL"),
-            (done + survey, 0, "FAIL"),
-            (start + survey, 0, "FAIL"),
-            (start + done.replace("Success", "Fail") + survey, 0, "FAIL"),
-            (start + done.replace("Fabrics", "Other") + survey, 0, "FAIL"),
-            (start + done + survey, 1, "FAIL"),
+            (start + done + survey + forge, 0, "FAIL"),
+            (start + done + others.replace("Scenes.Owners", "Scenes.Other"), 0, "FAIL"),
+            (start + done + survey + scenes, 0, "FAIL"),
+            (start + done + forge + scenes, 0, "FAIL"),
+            (others, 0, "FAIL"),
+            (start + done + survey + forge.replace("Success", "Fail") + scenes, 0, "FAIL"),
+            (start + done + survey.replace("Success", "Fail") + forge + scenes, 0, "FAIL"),
+            (error + start + done + others, 0, "FAIL"),
+            (done + others, 0, "FAIL"),
+            (start + others, 0, "FAIL"),
+            (start + done.replace("Success", "Fail") + others, 0, "FAIL"),
+            (start + done.replace("Fabrics", "Other") + others, 0, "FAIL"),
+            (start + done + others, 1, "FAIL"),
         ):
             with self.subTest(output=output, code=code):
                 command = (sys.executable, "-c", f"print({output!r}); raise SystemExit({code})")
