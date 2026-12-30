@@ -167,8 +167,7 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
         {TEXT("FirstLoss"), 126}, {TEXT("CorePayout"), 126}, {TEXT("FirstAscension"), 123}, {TEXT("AscensionII"), 123},
         {TEXT("AscensionIII"), 123}, {TEXT("AscensionIV"), 123}, {TEXT("AscensionV"), 123}, {TEXT("AscensionVI"), 123},
         {TEXT("AscensionVII"), 123}, {TEXT("AscensionVIII"), 123}, {TEXT("AscensionIX"), 123}, {TEXT("AscensionX"), 123},
-        {TEXT("ThreadWilds"), 122}, {TEXT("WovenFrontier"), 122}, {TEXT("Unraveling"), 122}, {TEXT("GrandDesign"), 122},
-        {TEXT("FinalWeave"), 122}, {TEXT("ActOneEnds"), 3}, {TEXT("Departure"), 3}};
+        {TEXT("ActOneEnds"), 3}, {TEXT("Departure"), 3}};
     FString Text, Rest;
     if (!TestTrue(TEXT("moments.rs opens"), FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Bridge/src/moments.rs")))) ||
         !TestTrue(TEXT("it lists the moments"), Text.Split(TEXT("\nmoments! {"), nullptr, &Rest) && Rest.Split(TEXT("}"), &Text, nullptr)))

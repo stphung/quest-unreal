@@ -1835,6 +1835,11 @@ bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subz
     }
     return true;
 }
+void BuildAround(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone)
+{
+    Scene Paint{Ground, Vista, Dust, Mist, Zone, Subzone, FRandomStream(7919 * Zone + 47 * Subzone), true};
+    Weaving(Paint);
+}
 } // namespace Meadow::Country
 
 #if WITH_DEV_AUTOMATION_TESTS

@@ -50,7 +50,7 @@ def rebuild():
     runpy.run_path(str(tools / "import_armory.py"))
     runpy.run_path(str(tools / "deep_surface.py"))
     for name in ("T_Fieldwork", "T_Sunbreak", "T_Armory", "M_Meadow", "M_Verge",
-                 "M_Defeat", "M_Company", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame",
+                 "M_Defeat", "M_Company", "M_Silk", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame",
                  "M_Sea", "M_Hide", "M_Squall", "M_Spume", "M_Tempest", "M_Deep", "M_DeepWorks", "M_DeepCard"):
         expected = ue.Texture2D if name.startswith("T_") else ue.Material
         if not isinstance(ue.load_asset("/Game/" + name), expected):

@@ -110,6 +110,38 @@ for prop, output in (("NORMAL", "Normal"), ("AMBIENT_OCCLUSION", "AmbientOcclusi
     graph.out(coat(output), prop)
 assert catalog.save_loaded_asset(mat, False)
 
+# The cloth of the Loom has a fixed weave. Two vertex interpolators carry the slope,
+# emission and grain of the moving surface into the shared finish.
+mat = material("M_Silk", ue.BlendMode.BLEND_OPAQUE, False)
+g, graph = Graph(mat), shared.Graph(mat)
+finish, light, stitch, binding = [g.uv(i) for i in range(4)]
+dye = g.node(ue.MaterialExpressionVertexColor)
+pins = {name: g.scalar(name, 1. if name in ("Columns", "Rows") else 0.)
+        for name in ("Seconds", "Opened", "Woven", "Crossings", "Snag", "Torn", "Columns", "Rows")}
+fold = g.custom("The two panels and their warp", (tools / "silk.ush").read_text(), 3, {
+    "Stitch": stitch, "Binding": binding, "Light": light, "FinishUV": finish,
+    "Rest": g.node(ue.MaterialExpressionLocalPosition), **pins}, (("Facing", 4), ("Thread", 4)))
+g.out(fold, "WORLD_POSITION_OFFSET", "return")
+carried = {}
+for pin in ("Facing", "Thread"):
+    carried[pin] = g.node(ue.MaterialExpressionVertexInterpolator)
+    assert edit.connect_material_expressions(fold, pin, carried[pin], ""), pin
+thread = shared.Pin(graph, carried["Thread"])
+coat = graph.call("MF_Finish", {"Dye": shared.Pin(graph, dye), "Finish": graph.uv(0), "Light": graph.uv(1),
+                                "Rest": thread.part("xyz"), "Role": 0., "Amount": thread.part("w")})
+brocade = g.custom("Interlaced yarn", (tools / "brocade.ush").read_text(), 4, {
+    "Stitch": stitch, "Binding": binding, "Base": graph.join(coat("BaseColor"), coat("Roughness")).node,
+    "Facing": carried["Facing"], "Relief": (coat("Normal").node, "Normal"), "Dye": dye,
+    "Patterns": g.scalar("Patterns", 0.), "Columns": pins["Columns"], "Rows": pins["Rows"]},
+    (("StitchNormal", 3), ("StitchLight", 3)))
+g.out(brocade, "EMISSIVE_COLOR", "StitchLight")
+g.out(g.mask(brocade, "rgb"), "BASE_COLOR")
+g.out(brocade, "NORMAL", "StitchNormal")
+g.out(g.mask(brocade, "a"), "ROUGHNESS")
+for prop, output in (("AMBIENT_OCCLUSION", "AmbientOcclusion"), ("METALLIC", "Metallic"), ("SPECULAR", "Specular")):
+    graph.out(coat(output), prop)
+assert catalog.save_loaded_asset(mat, False)
+
 mat = material("M_Trail", ue.BlendMode.BLEND_ADDITIVE, True)
 g = Graph(mat)
 trail = g.custom("Light along a line", (tools / "trail.ush").read_text(), 3, {
@@ -242,4 +274,4 @@ sky = g.custom("Clouds", (tools / "tempest.ush").read_text(), 3, {
     "Light": g.vector("Light", 1., .7, .4, 1.), "Tint": g.vector("Tint", 1., 1., 1., 1.), "Bolt": bolt, "Power": (bolt, "A")})
 g.out(sky, "EMISSIVE_COLOR")
 assert catalog.save_loaded_asset(mat, False)
-ue.log("Quest surfaces M_Vision, M_Trail, M_Smoke, M_Flame, M_Sea, M_Hide, M_Squall, M_Spume and M_Tempest")
+ue.log("Quest surfaces M_Vision, M_Silk, M_Trail, M_Smoke, M_Flame, M_Sea, M_Hide, M_Squall, M_Spume and M_Tempest")
