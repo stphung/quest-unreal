@@ -45,6 +45,8 @@ Check the rock pattern at gameplay distance, especially on the far range. Inspec
 
 Use the same boards, moorings and lantern on the fishing trip and the trail back. Run `Quest.Environment.FishingPier` in `make check-engine` to check the pier and return at all eight sites, the bucket and hinged handle, and the tackle at rest and under load. Inspect the plank edges, ropes, lantern and reel in both daylight and Moonlit Bay. Keep the deck at boot height, the bucket hinge on its pivot and the fishing line on the moving rod tip.
 
+At fishing spots, keep the pier and banks in section 0 and use the shared `M_Sea` in section 1 of the ground mesh. Its vertex alpha controls thinness, so `survey` labels it `Water` with no grain decoder. Put the wake, eddies, falls and glints on `Grain::Water`. Keep the float clear of bright reflections. Check `Quest.Environment.FishingWater`, then watch the line, the reflection below the boat, the waterline under the rocks and the return to dry land on Smooth. With screen-space reflections off, check that the surface and the float still read clearly.
+
 Run `survey` during a cast and again after returning. The pier shares `GroundPart` and `M_Verge` with the surroundings. Check the water body and the shore separately from the pier. The rod, line, pail and handle each use `M_Meadow` on their own component. They should disappear from the visible survey after the return.
 
 ### Select a surface

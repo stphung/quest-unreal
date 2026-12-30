@@ -286,6 +286,10 @@ void AMeadowHUD::TravelPose()
             if (FromScene.Z == 1 && LastScene.Z == 0)
                 Meadow::Country::TrailLanding(Ground, Mist, Departed);
             Ground.Apply(GroundPart, LandscapeSurface);
+            if (LastScene.Z == 1)
+                Meadow::Country::FishingGrid::Install(GroundPart, Destination);
+            else if (FromScene.Z == 1)
+                GroundPart->SetMaterial(1, nullptr);
             Vista.Apply(VistaPart, LandscapeSurface);
             Mist.Apply(MistPart, Haze, WorldFire);
             Dust.Drift(LastScene.Z == 0 && (LastScene.X == 8 || LastScene.X == 24));
@@ -303,6 +307,8 @@ void AMeadowHUD::TravelPose()
     const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
     if (Here.Z == 1)
     {
+        if (auto *Pond = Cast<UMaterialInstanceDynamic>(GroundPart->GetMaterial(1)))
+            Pond->SetScalarParameterValue(TEXT("BreezeSeconds"), QuestPreferences::ReducedMotion() ? 0.f : Clock);
         const int64 Sample = FMath::FloorToInt64(Clock * 30. + .0001);
         if (Sample != ShoreFrame)
         {

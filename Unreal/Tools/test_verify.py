@@ -175,7 +175,8 @@ class ResultTests(Scratch):
         scenes = "".join((start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
                          for name in ("Sequencer", "Preview", "Owners"))
         surfaces = [(start + done).replace("Fabrics", name)
-                    for name in ("Survey", "Soulforge", "LoomSurfaces", "DungeonSurfaces", "TombSurfaces", "HavenSurfaces", "WinterSurfaces", "FishingPier")]
+                    for name in ("Survey", "Soulforge", "LoomSurfaces", "DungeonSurfaces", "TombSurfaces", "HavenSurfaces", "WinterSurfaces",
+                                 "FishingPier", "FishingWater")]
         others = "".join(surfaces) + scenes
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
