@@ -121,6 +121,9 @@ class HostTests(unittest.TestCase):
         for name, text in scripts().items():
             with self.subTest(name):
                 self.assertNotRegex(text, r"ModelContextProtocolPort=\d", "Ask host.free_port()")
+                # Without one, Unreal asks for 8000, which another program may hold.
+                if re.search(r"str\(host\.EDITOR\)", text):
+                    self.assertIn("ModelContextProtocolPort=", text)
         self.assertNotEqual(host.free_port(), 0)
 
     def test_only_one_process_holds_a_lock(self):

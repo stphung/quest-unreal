@@ -1,8 +1,11 @@
 """Exercise the release tool without Unreal, Steam, a signature or player data."""
 import io
 import json
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 from contextlib import redirect_stdout
 from tempfile import TemporaryDirectory
@@ -81,6 +84,12 @@ class SourceTests(unittest.TestCase):
         self.assertIn("ShippingSpecificMacEntitlements=(FilePath=\"/Game/Build/Mac/Resources/Quest.entitlements\")",
                       self.read("Config/Mac/MacEngine.ini"))
 
+    def test_no_source_path_is_compiled_into_the_game(self):
+        # A fatal log keeps the path of its file even in a player's build. checkf leaves with the other checks.
+        for path in sorted((release.ROOT / "Source/Quest").rglob("*")):
+            if path.suffix in (".cpp", ".h"):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r",\s*Fatal\s*,|LowLevelFatalError|__FILE__", path.name)
+
     def test_nothing_starts_a_release_by_itself(self):
         workflow = (release.REPO / ".github/workflows/release.yml").read_text()
         triggers = re.search(r"^on:\n((?:[ #].*\n|\n)+)", workflow, re.M).group(1)
@@ -146,6 +155,19 @@ class ContentTests(Folder):
         cargo = release.Path("C:/Users/Some One/.cargo")
         self.assertIn(f"--remap-path-prefix={cargo}=cargo", settings["CARGO_ENCODED_RUSTFLAGS"].split("\x1f"))
         self.assertEqual(settings["CL"], f'"/d1trimfile:{cargo}"')
+
+    @unittest.skipUnless(shutil.which("make"), "OpenSSL is built with make")
+    def test_the_mac_library_hides_the_folder_that_openssl_was_built_in(self):
+        self.write("Makefile", b"libdir = /Users/someone/lib\nENGINESDIR = $(libdir)/engines\n"
+                               b"MODULESDIR=$(libdir)/modules\nall:\n\t@echo $(ENGINESDIR) $(MODULESDIR)\n")
+        seen = []
+
+        def build(*command, **env):
+            kept = {name: value for name, value in os.environ.items() if name != "MAKEFLAGS"}
+            seen.append(subprocess.check_output(["make", "-s"], cwd=self.root, env={**kept, **env}, text=True))
+        self.patch(release, run=build)
+        release.build_library(release.MAC, None)
+        self.assertEqual(seen, ["/var/empty /var/empty\n"])
 
     def test_a_missing_library_or_windows_runtime_fails(self):
         for machine, name in ((release.MAC, "libquest_bridge.dylib"), (release.WINDOWS, "vcruntime140.dll")):

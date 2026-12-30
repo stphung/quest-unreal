@@ -211,6 +211,7 @@ CHECKS = (
     Check("fabric-pattern", "engine",
           (str(host.EDITOR), str(REPO / "Unreal/Quest.uproject"), "-unattended", "-nullrhi", "-nosplash",
            "-nosound", "-nop4", "-nopause", "-stdout", "-FullStdOutLogOutput", "-NoAutoSave",
+           f"-ModelContextProtocolPort={host.free_port()}",
            # Restoring Editor Preferences focuses its search box without a native window under NullRHI.
            # Slate also keys its shared JSON layout by the ini basename.
            f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}",
