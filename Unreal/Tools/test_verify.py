@@ -475,8 +475,8 @@ class RegistryTests(unittest.TestCase):
 
 class SyntaxTests(unittest.TestCase):
     def test_newer_python_is_rejected(self):
-        for source in ("zip(a, b, strict=True)", "path.write_text(a, newline=b)", "match a:\n    case 1: pass", "def f(a: int | None): pass",
-                       "def f() -> int | None: pass", "a: int | None = None", "def f(:"):
+        for source in ("zip(a, b, strict=True)", "path.write_text(a, newline=b)", "match a:\n    case 1: pass",
+                       "def f(a: int | None): pass", "def f() -> int | None: pass", "a: int | None = None", "def f(:"):
             with self.subTest(source=source):
                 self.assertTrue(check_syntax.python_faults(source, "new.py"))
         later = "from __future__ import annotations\ndef f(a: int | None) -> dict[str, int]: return a | 1"
