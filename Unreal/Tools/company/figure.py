@@ -18,7 +18,10 @@ def pigment(code):
 
 class Stuff:
     """What a part is made of. `odd` is the neighbouring hue that breaks up the base."""
-    def __init__(self, base, odd=None, rough=.8, metal=0., glow=0., sky=.0, wear=0., mottle=.10, scale=.06, deep=None):
+    def __init__(self, base, odd=None, rough=.8, metal=0., glow=0., sky=.0, wear=0., mottle=.10, scale=.06, deep=None, *, finish=None):
+        self.finish = finish
+        if finish is not None:
+            rough, metal = finish.roughness, finish.metal
         self.base, self.odd = pigment(base), pigment(odd if odd is not None else base)
         self.rough, self.metal, self.glow, self.sky, self.wear = rough, metal, glow, sky, wear
         self.mottle, self.scale = mottle, scale

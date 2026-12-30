@@ -39,7 +39,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Spray };
+enum class Burst { Impact, Embers, Cinder, Plumes, Spray };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -144,22 +144,34 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code)
     return Map->LinkedTo.Num() == 1;
 }
 
-// The two tongues behind the head. A second renderer, because the game lends
-// them its own fire, which stands still when the player asks for less motion.
-// The sparks keep mesh 0, so that slot stays empty here.
-UNiagaraMeshRendererProperties *Tongues(UObject *Owner, FNiagaraUserRedirectionParameterStore &Params)
+// Both pairs of cards borrow the game's fire, which stands still when the
+// player asks for less motion. Only the projectile shares slots with sparks.
+UNiagaraMeshRendererProperties *FireCards(UObject *Owner, FNiagaraUserRedirectionParameterStore &Params, Burst Kind)
 {
     auto *Fire = LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Flame.M_Flame"));
     if (!Fire)
         return nullptr;
     auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(Owner);
     Renderer->Meshes.Reset();
-    Renderer->Meshes.AddDefaulted();
+    if (Kind == Burst::Cinder)
+        Renderer->Meshes.AddDefaulted();
     for (int K = 0; K < 2; ++K)
     {
         Meadow::Mesh Card(false);
-        Card.Puff(FVector::ZeroVector, FVector::RightVector, FVector::UpVector, FLinearColor::White, K ? .72f : .96f, K + .94f);
-        auto *M = PaintedMesh(TEXT("SM_Cinder") + FString::FromInt(K + 1), Card, Fire);
+        if (Kind == Burst::Plumes)
+        {
+            // Put width and rise on the diagonals. Niagara can then shear
+            // the flame with ordinary mesh scale as the shoulder turns.
+            const double Half = FVector(27, 0, 51).Size() * .5;
+            Card.Puff(FVector::ZeroVector, FVector(0, 19, -19), FVector(0, Half, Half), FLinearColor::White,
+                      .83f, K ? 3.7f : -3.7f);
+        }
+        else
+            Card.Puff(FVector::ZeroVector, FVector::RightVector, FVector::UpVector, FLinearColor::White,
+                      K ? .72f : .96f, K + .94f);
+        const FString Name = Kind == Burst::Plumes ? TEXT("SM_Plume") + FString::FromInt(K)
+                                                   : TEXT("SM_Cinder") + FString::FromInt(K + 1);
+        auto *M = PaintedMesh(Name, Card, Fire);
         if (!M)
             return nullptr;
         Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
@@ -179,9 +191,6 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     FString Code;
     if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
         return;
-    auto *Paint = LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Meadow.M_Meadow"));
-    if (!Paint)
-        return;
     auto *Template =
         LoadObject<UNiagaraEmitter>(nullptr, TEXT("/Niagara/DefaultAssets/Templates/Emitters/Minimal.Minimal"));
     if (!Template)
@@ -200,17 +209,23 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     auto Old = Data->GetRenderers();
     for (auto *V : Old)
         E.Emitter->RemoveRenderer(V, E.Version);
-    auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
-    Renderer->Meshes.Reset();
-    for (int K = 0; K < Colors.Num(); ++K)
+    if (!Colors.IsEmpty())
     {
-        const FString MeshName = Prefix + FString::FromInt(K);
-        auto *M = PaintedMesh(MeshName, Colors[K], Paint, Kind, K);
-        if (!M)
+        auto *Paint = LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Meadow.M_Meadow"));
+        if (!Paint)
             return;
-        Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
+        auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
+        Renderer->Meshes.Reset();
+        for (int K = 0; K < Colors.Num(); ++K)
+        {
+            const FString MeshName = Prefix + FString::FromInt(K);
+            auto *M = PaintedMesh(MeshName, Colors[K], Paint, Kind, K);
+            if (!M)
+                return;
+            Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
+        }
+        E.Emitter->AddRenderer(Renderer, E.Version);
     }
-    E.Emitter->AddRenderer(Renderer, E.Version);
     auto *Graph = CastChecked<UNiagaraScriptSource>(Data->GraphSource)->NodeGraph.Get();
     auto *Spawn = LoadObject<UNiagaraScript>(
         nullptr, TEXT("/Niagara/Modules/Emitter/SpawnBurst_Instantaneous.SpawnBurst_Instantaneous"));
@@ -226,11 +241,20 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
             Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), InputName));
         Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.Glint")));
     }
-    else if (Kind == Burst::Cinder)
+    else if (Kind == Burst::Cinder || Kind == Burst::Plumes)
     {
-        Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.CinderCue")));
-        Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.CinderSpan")));
-        auto *Flames = Tongues(E.Emitter, Params);
+        if (Kind == Burst::Plumes)
+        {
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.PlumeNear")));
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.PlumeFar")));
+            Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.PlumeSize")));
+        }
+        else
+        {
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.CinderCue")));
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.CinderSpan")));
+        }
+        auto *Flames = FireCards(E.Emitter, Params, Kind);
         if (!Flames)
             return;
         E.Emitter->AddRenderer(Flames, E.Version);
@@ -273,6 +297,7 @@ void Build()
     BuildBurst(Burst::Impact, TEXT("NS_Impact"), TEXT("Tools/impact.ush"), 22, TEXT("SM_Chip"), Chips);
     BuildBurst(Burst::Embers, TEXT("NS_Embers"), TEXT("Tools/embers.ush"), 74, TEXT("SM_Ember"), Embers);
     BuildBurst(Burst::Cinder, TEXT("NS_Cinder"), TEXT("Tools/cinder.ush"), 5 + 2, TEXT("SM_Cinder"), Cinder);
+    BuildBurst(Burst::Plumes, TEXT("NS_Plumes"), TEXT("Tools/plumes.ush"), 2, nullptr, {});
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));

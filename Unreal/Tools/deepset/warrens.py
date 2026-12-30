@@ -464,7 +464,7 @@ def button(model, rng, at, way, r, high, stuff, glow=1., sides=10):
     if np.cross(p[quads[0, 1]] - p[quads[0, 0]], p[quads[0, 3]] - p[quads[0, 0]]) @ n[0] < 0:
         quads, tris = quads[:, ::-1], tris[:, ::-1]
     dye = stuff.paint(stuff.draw(rng), p, n, np.full(len(p), .6), np.zeros(len(p)), np.zeros(len(p)), 3)
-    model.join(tris, quads, point=p, normal=n, dye=dye, rough=stuff.rough, spec=stuff.spec, selector=stuff.selector, glow=stuff.glow * glow, wear=stuff.wear)
+    model.join(tris, quads, point=p, normal=n, dye=dye, rough=stuff.rough, metal=stuff.metal if stuff.selector >= 0 else 0., spec=stuff.spec, selector=stuff.selector, glow=stuff.glow * glow, wear=stuff.wear)
 
 
 def washing(model, rng, a, b, things, *, sag=34., glow=.10):
@@ -534,7 +534,7 @@ def stroke(model, face, points, wide, stuff, lift, glow=None, light=1.):
     if np.cross(a[1] - a[0], a[3] - a[0])[0] > 0:
         quads = quads[:, ::-1]
     g = stuff.glow if glow is None else np.repeat(glow, 2)
-    model.join(np.zeros((0, 3), int), quads, point=p, normal=(-1, 0, 0), dye=np.tile(linear(stuff.base) * light, (len(p), 1)), rough=stuff.rough, spec=stuff.spec, selector=stuff.selector, glow=g, wear=stuff.wear)
+    model.join(np.zeros((0, 3), int), quads, point=p, normal=(-1, 0, 0), dye=np.tile(linear(stuff.base) * light, (len(p), 1)), rough=stuff.rough, metal=stuff.metal if stuff.selector >= 0 else 0., spec=stuff.spec, selector=stuff.selector, glow=g, wear=stuff.wear)
 
 
 def stele(model, rng, y, wide, high, *, x=478., signs=(), lean=0., back=.055, fade=250.):

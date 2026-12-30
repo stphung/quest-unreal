@@ -1,0 +1,16 @@
+// Two shoulder roots relative to the moving vortex, independent of the cast.
+int slot = ExecIndex();
+float3 root = slot == 0 ? User.PlumeNear : User.PlumeFar;
+float3 back = float3(root.xy / max(length(root.xy), .0001), 0.);
+float3 rise = 27. * back + float3(0., 0., 51.);
+
+// The two painted diagonals start along (1,-1) and (1,1) in YZ.
+// Scale them to half the angle between width and rise, then roll the
+// width back to Y. Only the rise tilts into depth.
+float2 axes = sqrt(.5 + .5 * float2(rise.y, -rise.y) / length(rise));
+float2 roll = normalize(float2(1. + axes.x, axes.y));
+float2 lean = normalize(float2(length(rise.xz) + rise.z, rise.x));
+Rotation = float4(lean.x * roll.y, lean.y * roll.x, -lean.y * roll.y, lean.x * roll.x);
+Stretch = float3(1., axes) * User.PlumeSize;
+Tail = root + (8. * back + .46 * rise) * User.PlumeSize;
+Dye = slot;

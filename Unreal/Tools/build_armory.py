@@ -4,8 +4,8 @@ import subprocess
 
 import host
 
-ARMORY = ("Grain.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor.cpp", "MeadowMesh.h", "Physique.h",
-          "Armory.h", "Bestiary.h")
+ARMORY = ("Grain.h", "Forging.h", "Traveler.cpp", "Gloves.cpp", "Gloves.h", "Hand.h", "Tailor.cpp",
+          "MeadowMesh.h", "Physique.h", "Armory.h", "Bestiary.h")
 
 
 def armory_entry(path):

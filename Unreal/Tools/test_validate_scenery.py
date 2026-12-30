@@ -275,11 +275,11 @@ class EffectTest(RuleTest):
             mat.usages = usages[1:]
             self.check_asset(mat, usages[0], 'vision.py' if path == '/Game/M_Flame.M_Flame' else 'material.py')
 
-    def test_only_the_two_cinder_cards_use_fire(self):
+    def test_only_the_cinder_trail_and_plume_cards_use_fire(self):
         fire = Material('/Game/M_Flame')
         paint = Material('/Game/M_Meadow')
-        for i in (1, 2):
-            path = f'/Game/Impacts/SM_Cinder{i}'
+        for name in ('SM_Cinder1', 'SM_Cinder2', 'SM_Plume0', 'SM_Plume1'):
+            path = f'/Game/Impacts/{name}'
             self.check_asset(StaticMesh(path, 'Dye', paint=fire))
             self.check_asset(StaticMesh(path, 'Dye', paint=paint), 'must use only M_Flame')
         self.check_asset(StaticMesh('/Game/Impacts/SM_Cinder0', 'Dye', paint=fire), 'must use only M_Meadow')

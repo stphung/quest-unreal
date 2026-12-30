@@ -41,12 +41,14 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Contact", "M_Haze
             "Impacts/SM_Chip3", "Impacts/SM_Chip4", "Impacts/SM_Chip5",
             "Impacts/NS_Embers", "Impacts/SM_Ember0", "Impacts/SM_Ember1",
             "Impacts/NS_Cinder", "Impacts/SM_Cinder0", "Impacts/SM_Cinder1", "Impacts/SM_Cinder2",
+            "Impacts/NS_Plumes", "Impacts/SM_Plume0", "Impacts/SM_Plume1",
             "Impacts/NS_Spray",
             "Impacts/SM_Spray0", "Impacts/SM_Spray1", "Impacts/SM_Spray2", "Impacts/SM_Spray3",
             "Impacts/SM_Spray4", "Impacts/SM_Spray5", "Impacts/SM_Spray6", "Impacts/SM_Spray7",
             "Impacts/SM_Spray8", "Impacts/SM_Spray9", "Impacts/SM_Spray10", "Impacts/SM_Spray11")
 PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
-SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "spray.ush", "named.ush", "painted.ush", "vault.ush", "breeze.ush", "light.ush",
+SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "spray.ush", "named.ush", "painted.ush",
+           "vault.ush", "breeze.ush", "light.ush",
            "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush")
 MATERIALS = ("finish_graph.py", "material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
              *SHADERS)

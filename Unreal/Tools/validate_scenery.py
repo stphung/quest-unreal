@@ -107,9 +107,9 @@ def usage_errors(material):
 
 
 def particle_errors(mesh):
-    # The two flame cards use the live instance of M_Flame. SM_Cinder0 is a painted spark.
+    # The trail and shoulder cards use the live instance of M_Flame. SM_Cinder0 is a painted spark.
     name = mesh.get_path_name().rsplit('.', 1)[-1]
-    paint = 'M_Flame' if name in ('SM_Cinder1', 'SM_Cinder2') else 'M_Meadow'
+    paint = 'M_Flame' if name in ('SM_Cinder1', 'SM_Cinder2', 'SM_Plume0', 'SM_Plume1') else 'M_Meadow'
     slots = [slot.material_interface for slot in mesh.get_editor_property('static_materials')]
     names = [slot.get_path_name() if slot else 'nothing' for slot in slots]
     if names != [f'/Game/{paint}.{paint}']:

@@ -80,6 +80,9 @@ def session(profile):
     return tool("check_session.py", "--library", str(REPO / BRIDGE_TARGET / profile / host.LIBRARY))
 
 
+EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "Survey"), ("Environment", "Soulforge"),
+                ("Scenes", "Sequencer"), ("Scenes", "Preview"), ("Scenes", "Owners"))
+
 # The only list of checks. To add one, add an entry here.
 CHECKS = (
     Check("python", "fast", tool("check_syntax.py", "python"),
@@ -211,20 +214,22 @@ CHECKS = (
     Check("fabric-pattern", "engine",
           (str(host.EDITOR), str(REPO / "Unreal/Quest.uproject"), "-unattended", "-nullrhi", "-nosplash",
            "-nosound", "-nop4", "-nopause", "-stdout", "-FullStdOutLogOutput", "-NoAutoSave",
+           f"-ModelContextProtocolPort={host.free_port()}",
            # Restoring Editor Preferences focuses its search box without a native window under NullRHI.
            # Slate also keys its shared JSON layout by the ini basename.
            f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}",
-           "-NoLoadStartupPackages", "-ExecCmds=Automation RunTests Quest.Environment.Fabrics+Quest.Environment.Survey"
-           "+Quest.Scenes.Sequencer+Quest.Scenes.Preview+Quest.Scenes.Owners",
+           "-NoLoadStartupPackages",
+           "-ExecCmds=Automation RunTests " + "+".join(f"Quest.{group}.{name}" for group, name in EDITOR_TESTS),
            "-TestExit=Automation Test Queue Empty"),
           "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh. "
-          "The finish survey reads those materials back. Each scene plays from its sequence, and has its set in the editor.",
+          "The survey reads the finishes back. Soulforge keeps metal, masonry and braid distinct. "
+          "Each scene plays from its sequence, and has its set in the editor.",
           "Read the test that failed in fabric-pattern.log.",
           needs=("unreal", "art"), after=("compile",),
           expect=r"\A" + "".join(
               rf"(?=(?s:.*?)Test Started\. Name=\{{{name}\}} Path=\{{Quest\.{group}\.{name}\}}(?s:.*?)"
               rf"Test Completed\. Result=\{{Success\}} Name=\{{{name}\}} Path=\{{Quest\.{group}\.{name}\}})"
-              for group, name in (("Environment", "Fabrics"), ("Environment", "Survey"), ("Scenes", "Sequencer"), ("Scenes", "Preview"))),
+              for group, name in EDITOR_TESTS),
           editor=True, heavy=True),
     Check("deep-normals", "engine", tool("check_deep_normals.py"),
           "Deep stone corners retain their normals and material channels, and workers release temporary meshes.",

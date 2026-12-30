@@ -21,7 +21,15 @@ Use `Finish(Grain::Steel, 0x7191ac)` for a named finish. Optional roughness, met
 
 [Grain.h](Source/Quest/Grain.h) sets the repeat width in centimetres and the mean roughness and metallic values. Each role occupies two consecutive slices of the linear BC7 array `/Game/T_Grain`. Slice `2 * role` stores signed U and V height gradients in alpha and green, temperature in red and textile nap in blue. The next slice stores a dye multiplier divided by two, roughness offset plus one half, metal coverage and cavity. The generator differentiates across wrapped edges before Unreal filters the mips. Add roles at the end so existing indices keep their meanings.
 
-Vertex alpha normally selects the role. Company and Deep fabrics keep the original dye and lighting channels. They use UV3.y for the role plus 0, 64 or 128 to aim the warp along local Z, Y or X. UV1.y holds the negative repeat width. Positive values keep the original specular channel on older meshes. UV2 and UV3.x hold rest coordinates on moving meshes. Static Deep scenery uses its local position. On runtime scenery UV3.y remains available for wind and motion. Keep the role constant across a triangle. A shared patch splits the minority corner at a material seam. Animated cloth keeps a single weave across its painted embroidery so the vertex order matches the solver.
+Vertex alpha normally selects the role. Company and Deep surfaces keep the original dye and lighting channels. They use UV3.y for the role plus 0, 64 or 128 to aim the warp along local Z, Y or X. UV1.y holds the negative repeat width. Positive values keep the original specular channel on older meshes. UV2 and UV3.x hold rest coordinates on moving meshes. Static Deep scenery uses its local position. On runtime scenery UV3.y remains available for wind and motion. Keep the role constant across a triangle. A shared patch splits the minority corner at a material seam. Animated cloth keeps a single weave across its painted embroidery so the vertex order matches the solver.
+
+### Share a finish between a recruit and a Deep prop
+
+Import `Finish` from [fabrics.py](Tools/fabrics.py). Give the recruit’s plate `Stuff(0x7994ae, finish=Finish('Steel'))` and a separate strap `Stuff(0x684122, finish=Finish('Leather'))`. Keep the rim and lining on their own faces. Use `Fabric('MilledWool')` in the garment map for the lining. The recruit’s dye zones remain in vertex alpha.
+
+For an axle use `mason.Stuff(0x496076, finish=Finish('Steel', scale=.75, wear=.2))`. The scale shortens the repeat on this part and wear lowers its roughness. Deep’s `Paint` and `props.sheet` accept the same finish. The profile supplies roughness and metallic values. Set the dye and glow locally. Leave the finish unset for intentional legacy paint and use the textile helpers for cloth.
+
+Steel has index zero. Inside Blender, a missing selection is `-1`. The exporter checks the selection against the repeat and rejects faces that mix roles. It writes the original spare channel for paint. Unreal distinguishes steel by its negative repeat. Run `python3 -B Unreal/Tools/check_fabrics.py` to read these channels back from the FBX files.
 
 ### Choose a textile
 

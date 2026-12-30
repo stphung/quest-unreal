@@ -4,6 +4,7 @@
 #include "Dom/JsonObject.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "Misc/FileHelper.h"
+#include "PipelineStateCache.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
@@ -185,6 +186,13 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
     if (!PackageReport)
         PackageReport = MakeShared<FJsonObject>();
     const double Now = FPlatformTime::Seconds();
+    // Unreal leaves out any part whose shaders are still compiling. Keep the
+    // first two seconds, when a new player could see a hero without a head.
+    auto Arrive = [&]() {
+        const FString Name = FString::Printf(TEXT("Arrival-%04d"), FMath::RoundToInt32((Now - PackageAt) * 1000));
+        Shoot(*Name);
+        PackageReport->SetNumberField(Name, PipelineStateCache::NumActivePrecacheRequests());
+    };
     switch (PackageStep)
     {
     // A screenshot shows the end of its frame. Press the next key after it, not with it.
@@ -218,8 +226,11 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
         Note(TEXT("start"));
         PackageStep = Playing;
         PackageAt = Now;
+        Arrive();
         return;
     case Playing:
+        if (Now - PackageAt < 2.)
+            Arrive();
         // An award can open a panel by itself. Close it, as a player would.
         if (Panel)
             Keys.TryKey(EKeys::Enter, 0);
