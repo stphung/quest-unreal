@@ -39,7 +39,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Spray };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Spray };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -95,6 +95,12 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Bur
         Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, 7);
     else if (Kind == Burst::Prism && Index < 2)
         Shape.Stem(FVector::ZeroVector, FVector::ForwardVector, 1.8, 1.8, Dye, 5);
+    else if (Kind == Burst::Lightning)
+    {
+        // The two bolts dim with the cast. Each fork keeps its painted taper.
+        constexpr double Radii[][2] = {{2.6, 2.3}, {2.6, 2.3}, {1.3, 1.}, {1., .01}};
+        Shape.Stem(FVector::ZeroVector, FVector::ForwardVector, Radii[Index][0], Radii[Index][1], Dye, 5);
+    }
     else if (Kind == Burst::Wind)
     {
         // Each pair shares a taper, one paint for the front and one for the
@@ -208,7 +214,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     FString Code;
     if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
         return;
-    const bool Segments = Kind == Burst::Prism || Kind == Burst::Wind;
+    const bool Segments = Kind == Burst::Prism || Kind == Burst::Wind || Kind == Burst::Lightning;
     if (Segments)
     {
         FString Orientation;
@@ -321,6 +327,8 @@ void Build()
     const Meadow::Finish Prism[] = {Violet, Pink, Violet, Pink};
     const Meadow::Finish Front(0xceffff, .89, 0, 4.21), Wake(0x4af0af, .87, 0, 2.48);
     const Meadow::Finish Wind[] = {Front, Wake, Front, Wake, Front, Wake};
+    const Meadow::Finish Blue(0x507bff, .87, 0, 2.48);
+    const Meadow::Finish Lightning[] = {Blue, Front, Blue, Front};
     // Lake foam, five rarity glints, tail, pail foam and moonlight, then the three sheet paints.
     const Meadow::Finish Spray[] = {
         {0xd0fff1, .58, 0, .98}, {0xf9ffe5, .69, 0, 1.06}, {0x85efad, .69, 0, 1.06}, {0x55bfff, .69, 0, 1.06},
@@ -333,6 +341,8 @@ void Build()
     BuildBurst(Burst::Plumes, TEXT("NS_Plumes"), TEXT("Tools/plumes.ush"), 2, nullptr, {});
     BuildBurst(Burst::Prism, TEXT("NS_Prism"), TEXT("Tools/prism.ush"), 3 * (13 + 1), TEXT("SM_Prism"), Prism);
     BuildBurst(Burst::Wind, TEXT("NS_Wind"), TEXT("Tools/wind.ush"), 3 * 2 * 23, TEXT("SM_Wind"), Wind);
+    BuildBurst(Burst::Lightning, TEXT("NS_Lightning"), TEXT("Tools/lightning.ush"), 2 * (12 + 3 * 2),
+               TEXT("SM_Lightning"), Lightning);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));
