@@ -645,6 +645,7 @@ class SourceTests(unittest.TestCase):
             ("hands.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),
             ("road.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),
             ("Traveler.cpp", {"Armory", "Materials"}),
+            ("Forging.h", {"Armory", "Materials"}),
             ("Armory.h", {"Armory", "Materials"}),
             ("equipment_atlas.py", {"Armory", "Materials"}),
             ("Gloves.cpp", {"Armory", "Materials"}),

@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Forging.h"
 #include "Preferences.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Camera/CameraActor.h"
@@ -9,14 +10,24 @@
 namespace Temper
 {
 using Meadow::Finish;
+using Meadow::Grain;
 using Meadow::Mesh;
 using Meadow::V;
 const V Up(0, 0, 1), Right(0, 1, 0), Face(-1, 0, 0), Center(0, 52400, 0);
-const Finish Shadow(0x151427, .76, .25), Coal(0x211b2e, .85), Ash(0x534258), Granite(0x493546),
-    Iron(0x37334a, .52, .45), Edge(0x7e7786, .48, .49), Steel(0x4b6891, .54, .46), Velvet(0x771a27, .71),
-    Copper(0xb6572b, .5, .66), Gilt(0xe3943b, .45, .58, .11), Gold(0xffc451, .38, .45, .28),
-    Ice(0x69ede6, .4, .13, .78), Blue(0x1c5674, .54, .24), Flame(0xfc4821, .81, 0, 1.23),
+using Meadow::Forging::BlueSteel;
+using Meadow::Forging::Brass;
+using Meadow::Forging::Flat;
+using Meadow::Forging::Gilt;
+using Meadow::Forging::Oxide;
+using Meadow::Forging::Polish;
+using Meadow::Forging::Steel;
+using Meadow::Forging::Turn;
+const Finish &Edge = Meadow::Forging::Temper;
+const Finish Coal(Grain::Rock, 0x211b2e), Ash(Grain::Stone, 0x534258), Granite(Grain::Stone, 0x493546),
+    Iron(Grain::Iron, 0x51596a), Velvet(0x771a27, .71), Gold(Grain::Gold, 0xffc451),
+    Ice(Grain::Crystal, 0x69ede6, .28, 0, .78), Flame(0xfc4821, .81, 0, 1.23),
     Core(0xffac34, .73, .1, 1.78), White(0xffde83, .66, 0, 2.51);
+
 void Inlay(Mesh &M, V O, double Side, Finish F)
 {
     for (int I = 0; I < 4; I++)
@@ -48,9 +59,9 @@ void Hall(Mesh &M)
 {
     // A coal-fired horseshoe arch and two chained chimneys. Everything
     // behind the work surface is lit separately from the cold steel.
-    const Finish Throat(0x6c2019, .87, 0, .42);
+    const Finish Throat(Grain::Brick, 0x6c2019, .87, 0, .42);
     FRandomStream Dice(9547);
-    M.Block({0, 0, -275}, {1240, 1260, 40}, Shadow);
+    M.Block({0, 0, -275}, {1240, 1260, 40}, Oxide);
     for (int J = -9; J < 8; J++)
         for (int I = -11; I < 10; I++)
             M.Block({J * 94., I * 96. + (J % 2) * 48, -249}, {46, 47, 19},
@@ -89,9 +100,9 @@ void Hall(Mesh &M)
             V Base = O + Face * 18 + Right * Y - Up * 224;
             const V End = O + Face * 18 + Right * Y + Up * sqrt(R * R - Y * Y);
             M.Stem(Base, End, 9, 9, Iron, 12);
-            M.Stem(End - Up * 29, End, 12, 11, Copper, 12);
+            M.Stem(End - Up * 29, End, 12, 11, Brass, 12);
             for (double H : {.25, .47, .7})
-                M.Oval(FMath::Lerp(Base, End, H) + Face * 7, {4, 7, 7}, Copper, 8);
+                M.Oval(FMath::Lerp(Base, End, H) + Face * 7, {4, 7, 7}, Brass, 8);
         }
         for (int J = 0; J < 4; ++J)
             M.Block(O + V(-26, 0, -199 + 65. * J), {10, R, 8}, Iron);
@@ -99,13 +110,13 @@ void Hall(Mesh &M)
         {
             const V P = O + Face * 89 + Right * Dice.FRandRange(-R, R) - Up * 208;
             M.Oval(P, {Dice.FRandRange(15., 40.), Dice.FRandRange(17., 36.), Dice.FRandRange(12., 34.)},
-                   J % 3 ? Iron : Core, 10);
+                   J % 3 ? Coal : Core, 10);
         }
     }
     for (int S : {-1, 1})
     {
         const V Foot(244, 249. * S, -233);
-        M.Stem(Foot, Foot + Up * 940, 76, 47, Shadow, 12);
+        M.Stem(Foot, Foot + Up * 940, 76, 47, Oxide, 12);
         for (int K = 0; K < 10; K++)
         {
             V Base = Foot + Up * 87 * K;
@@ -113,16 +124,16 @@ void Hall(Mesh &M)
             M.Stem(Base, Base + Up * 81, R, R - 4, Granite.Shade(.81 + .16 * sin(K * 1.2)), 10);
             if (K % 3 == 1)
             {
-                M.Stem(Base - Up * 4, Base + Up * 10, R + 4, R + 5, Copper, 10);
+                M.Stem(Base - Up * 4, Base + Up * 10, R + 4, R + 5, Brass, 10);
                 M.Stem(Base + Up * 4, Base + Up * 9, R + 6, R + 6, Gilt, 10);
             }
         }
         Inlay(M, Foot + Face * 81 + Up * 292, 31, Flame);
         Chain(M, Foot + V(-104, -30. * S, 53), 22, 25);
         V Pillar(-99, S * 504., -231);
-        M.Stem(Pillar, Pillar + Up * 810, 127, 91, Shadow, 16);
+        M.Stem(Pillar, Pillar + Up * 810, 127, 91, Oxide, 16);
         for (int K : {0, 2, 5, 7})
-            M.Stem(Pillar + Up * 97 * K, Pillar + Up * (97 * K + 15), 134 - K * 4, 131 - K * 4, Copper, 16);
+            M.Stem(Pillar + Up * 97 * K, Pillar + Up * (97 * K + 15), 134 - K * 4, 131 - K * 4, Brass, 16);
     }
     for (int J = 0; J < 4; ++J)
     {
@@ -139,17 +150,76 @@ void Hall(Mesh &M)
     }
 }
 
+// The hammer and anvil are ground more finely where the two meet.
+Finish GroundSteel(float Roughness)
+{
+    Finish Surface = Flat;
+    Surface.Roughness = Roughness;
+    Surface.RepeatScale = .32f;
+    return Surface;
+}
+
+void AnvilFace(Mesh &M)
+{
+    struct Lip
+    {
+        double Z, X, Y, Light;
+        Finish Dye;
+    };
+    const Lip Rim[] = {{-51., 62., 125., .48, Oxide}, {-47., 66., 129., .85, Edge},
+        {-44., 67., 129., 1.15, Steel}, {-42., 65., 127., .54, Oxide},
+        {-39., 65., 126., .58, Oxide}, {-36., 67., 127., .84, Edge},
+        {-23., 68., 128., .98, Edge}, {-16., 67., 128., .79, BlueSteel},
+        {-14., 66., 127., .45, Oxide}, {-12., 69., 130., 1.04, Flat},
+        {-9., 70., 131., 1.21, Polish}, {-4., 70., 131., .99, Steel},
+        {-1., 68., 129., 1.24, Polish}, {1., 65., 126., .93, Flat}};
+    constexpr int Count = UE_ARRAY_COUNT(Rim);
+    // All six patches share the same outline. Bow the long sides slightly
+    // and extend the heel beyond the foot, opposite the tapered horn.
+    auto Point = [&](double Across, double Along, int Row) {
+        const Lip &L = Rim[FMath::Clamp(Row, 0, Count - 1)];
+        return V(Across * (L.X - 3. * Along * Along), Along * L.Y + FMath::Max(0., Along - .81) * 190., L.Z);
+    };
+    for (int S : {-1, 1})
+    {
+        auto Side = [&](int Columns, auto Sample) {
+            M.Patch(Columns, Count, [&](int I, int J) {
+                const double T = I * 2. / (Columns - 1) - 1.;
+                const V A = Sample(T + .01, J) - Sample(T - .01, J);
+                const V B = Sample(T, J + 1) - Sample(T, J - 1);
+                const Lip &L = Rim[J];
+                return Mesh::PatchSample{Sample(T, J), (A ^ B).GetSafeNormal(), L.Dye.Shade(L.Light)};
+            });
+        };
+        Side(33, [&](double T, int J) { return Point(S, S * T, J); });
+        Side(3, [&](double T, int J) { return Point(-S * T, S, J); });
+    }
+    const Finish Deck = GroundSteel(.4f);
+    for (int K : {0, Count - 1})
+    {
+        M.Patch(3, 33, [&](int I, int J) {
+            const double T = (J / 16. - 1.) * (K ? 1. : -1.);
+            return Mesh::PatchSample{Point(I - 1, T, K), K ? Up : -Up, K ? Deck : Oxide};
+        });
+    }
+    Turn(M, -Right + Up * .09, {{0., 35., .68, Oxide}, {8., 39., .97, Edge},
+        {14., 40., 1.19, Polish}, {22., 39., .91, Steel}, {31., 37., .8, Edge},
+        {34., 36., .54, Oxide}, {37., 38., 1.21, Brass}, {41., 37., 1.03, Brass},
+        {43., 35., .64, BlueSteel}, {47., 34., .95, Flat}, {76., 23., 1.15, Steel},
+        {99., 9., 1.29, Polish}, {108., 3., 1.14, Polish}}, V(0, -115, -24));
+}
+
 void Anvil(Mesh &M)
 {
-    M.Stem({0, 0, -187}, {0, 0, -147}, 179, 151, Shadow, 32);
-    M.Stem({0, 0, -176}, {0, 0, -163}, 171, 169, Gilt, 32);
-    M.Stem({0, 0, -159}, {0, 0, -154}, 168, 167, Copper, 32);
+    M.Stem({0, 0, -187}, {0, 0, -147}, 179, 151, Oxide, 32);
+    M.Stem({0, 0, -176}, {0, 0, -163}, 171, 169, Edge, 32);
+    M.Stem({0, 0, -159}, {0, 0, -154}, 168, 167, Steel, 32);
     for (int S : {-1, 1})
     {
         const V Mid = Right * S * 103;
         M.Block(Mid - Up * 143, {66, 35, 14}, Iron);
         M.Stem(Mid - Up * 155, Mid - Up * 126, 17, 15, Edge, 10);
-        M.Stem(Mid - Up * 135, Mid - Up * 120, 14, 13, Copper, 8);
+        M.Stem(Mid - Up * 135, Mid - Up * 120, 14, 13, Brass, 8);
     }
     M.Loft({{{0, 0, -151}, 100, 129},
             {{0, 0, -131}, 81, 113},
@@ -157,16 +227,9 @@ void Anvil(Mesh &M)
             {{0, 0, -78}, 58, 69},
             {{0, 0, -54}, 61, 84},
             {{0, 0, -39}, 68, 111}},
-           Iron, 12);
+           Edge, 12);
     M.Loft({{{0, 0, -125}, 82, 114}, {{0, 0, -116}, 78, 105}, {{0, 0, -109}, 70, 96}}, Gilt, 12);
-    M.Block({0, 0, -28}, {67, 127, 20}, Steel);
-    M.Block({0, 0, -44}, {65, 129, 7}, Shadow);
-    M.Block({0, 0, -9}, {68, 130, 8}, Edge);
-    M.Block({0, 0, -2}, {65, 128, 3}, Iron);
-    M.Stem({0, -115, -24}, {0, -168, -24}, 43, 37, Steel, 14);
-    M.Stem({0, -151, -24}, {0, -165, -24}, 40, 39, Gilt, 14);
-    M.Stem({0, -165, -24}, {0, -223, -7}, 35, 4, Edge, 14);
-    M.Block({0, 145, -15}, {42, 24, 15}, Steel);
+    AnvilFace(M);
     for (int S : {-1, 1})
     {
         V Q(-72, 33. * S, -32);
@@ -174,67 +237,79 @@ void Anvil(Mesh &M)
         for (int J = 0; J < 3; ++J)
         {
             V Way = Q + Right * S * (27 + J * 19);
-            M.Stem(Way - Up * 2, Way + V(0, 12. * S, 12), 4, 4, Copper, 8);
+            M.Stem(Way - Up * 2, Way + V(0, 12. * S, 12), 4, 4, Brass, 8);
         }
-        M.Stem(Q, Q - Up * 54 - Right * S * 17, 7, 5, Copper, 9);
+        M.Stem(Q, Q - Up * 54 - Right * S * 17, 7, 5, Brass, 9);
     }
+
+    M.Stem({-49, 0, -52}, {-77, 0, -52}, 38, 29, Oxide, 20);
     Inlay(M, {-78, 0, -52}, 43, Gilt);
-    Inlay(M, {-82, 0, -52}, 34, Shadow);
+    Inlay(M, {-82, 0, -52}, 34, Oxide);
     Inlay(M, {-85, 0, -52}, 24, Ice);
     M.Stem({-86, 0, -66}, {-86, 0, -38}, 3, 3, White);
     // The incandescent billet symbolizes the permanent slot.
-    M.Block({-3, -6, 7}, {34, 99, 6}, Copper);
+    M.Block({-3, -6, 7}, {34, 99, 6}, Brass);
     M.Block({-3, -6, 12}, {33, 99, 6}, Core);
     M.Block({-37, -6, 13}, {2, 84, 2}, White);
     for (int S : {-1, 1})
         M.Block({-3, 84. * S - 6, 10}, {36, 6, 9}, Gilt);
 }
 
+// Use the same rolled courses as the axe and mace. Keep the striking face
+// 79 cm below the hub so the animation still meets the billet on its tick.
+void HammerHead(Mesh &M)
+{
+    const V Hub = Up * 79;
+    const Finish Die = GroundSteel(.37f);
+    Turn(M, Face, {{-48., 29., .7, Oxide}, {38., 29., .94, Edge}, {44., 30., 1.23, Polish},
+        {47., 28., .65, Edge}, {49., 25., .61, Oxide}, {50., 24., 1.05, Brass},
+        {54., 23., 1.3, Gilt}, {56., 19., .64, Oxide}, {58., 14., .94, Steel},
+        {61., 13., 1.23, Polish}, {63., 10., 1., Edge}}, Hub + Right * 216);
+    for (int S : {-1, 1})
+    {
+        const V D = Up * S;
+        Turn(M, D, {{0., 66., .78, Edge}, {20., 65.5, .99, Edge},
+             {27., 65., 1.08, Flat}, {30., 63., .55, Oxide}, {31., 64., .6, Oxide},
+             {33., 68., 1.19, Polish}, {36., 69., .97, Flat}, {44., 69., .9, Flat},
+             {46., 68., 1.31, Polish}, {47., 66., .52, Oxide}, {49., 65., .57, Oxide},
+             {50., 67., .98, Brass}, {52., 67., 1.2, Gilt}, {54., 64., .51, Oxide},
+             {56., 64., .82, Edge}, {60., 66., 1.02, Flat}, {69., 66., 1.34, Polish},
+             {72., 65., 1.38, Polish}, {77., 61., 1.17, Polish}, {79., 57., 1., Die}}, Hub, .042);
+        for (int J = 0; J < 8; ++J)
+        {
+            double A = (J + .5) * UE_DOUBLE_PI / 4.;
+            V N(cos(A), sin(A), 0);
+            M.Oval(Hub + D * 39 + N * 67, {3., 3., 3.}, Brass, 8);
+        }
+    }
+    Turn(M, Face, {{55., 43., .7, Oxide}, {64., 44., .92, Edge}, {67., 43., 1.12, Polish},
+        {69., 41., .64, BlueSteel}, {70., 39., .91, Brass}, {72., 38., 1.22, Gilt},
+        {73., 36., .66, Oxide}, {76., 34., .75, Edge}}, Hub);
+}
+
 // A counterweighted hammer with a cold, rune-cut face. Its handle
 // pivots on the axle outside the work surface.
 void Hammer(Mesh &M)
 {
-    M.Stem({0, 18, 79}, {0, 227, 79}, 17, 13, Shadow, 20);
-    M.Stem({0, 53, 79}, {0, 146, 79}, 19, 16, Velvet.Woven(Meadow::Grain::Braid, 1.2f, .8f), 16);
+    M.Stem({0, 18, 79}, {0, 227, 79}, 17, 13, Oxide, 20);
+    M.Stem({0, 53, 79}, {0, 146, 79}, 19, 16, Velvet.Woven(Grain::Braid, 1.2f, .8f), 16);
     for (int I = 0; I < 7; I++)
     {
         const V O(0, 54. + I * 16., 79);
-        M.Stem(O, O + Right * 5, 19 - I * .45, 19 - I * .45, Copper, 16);
+        M.Stem(O, O + Right * 5, 19 - I * .45, 19 - I * .45, Brass, 16);
     }
     M.Stem({0, 152, 79}, {0, 217, 79}, 19, 13, Steel, 16);
     M.Stem({0, 162, 79}, {0, 173, 79}, 22, 21, Gilt, 16);
-    M.Stem({-48, 216, 79}, {48, 216, 79}, 29, 29, Iron, 20);
-    M.Stem({-55, 216, 79}, {-43, 216, 79}, 23, 26, Gilt, 16);
-    M.Stem({-62, 216, 79}, {-55, 216, 79}, 12, 15, Copper, 8);
-
-    for (int S : {-1, 1})
-    {
-        V O = Up * 79;
-        const V D = Up * S;
-        M.Stem(O, O + D * 58, 67, 62, Iron, 8);
-        M.Stem(O + D * 32, O + D * 48, 69, 70, Steel, 8);
-        M.Stem(O + D * 46, O + D * 52, 68, 69, Copper, 8);
-        M.Stem(O + D * 51, O + D * 57, 69, 69, Gilt, 8);
-        M.Stem(O + D * 57, O + D * 69, 66, 63, Iron, 8);
-        M.Stem(O + D * 69, O + D * 76, 64, 60, Edge, 8);
-        M.Stem(O + D * 76, O + D * 79, 60, 56, S < 0 ? Gold : Steel, 8);
-        for (int J = 0; J < 8; J++)
-        {
-            double A = (J + .5) * Trials::Tau / 8;
-            V N(cos(A), sin(A), 0);
-            M.Oval(O + D * 39 + N * 64, {4, 4, 5}, Gilt, 9);
-        }
-    }
+    HammerHead(M);
     for (int S : {-1, 1})
     {
         V A = Right * S * 45 + Face * 49;
-        M.Stem(A + Up * 27, A + Up * 131, 5.8, 5.8, Gilt, 10);
-        M.Stem(A + Up * 51, A + Up * 107, 6, 6, Copper, 10);
-        M.HornCurve(A + Up * 101, A + Up * 130 + Right * S * 45, A + Up * 170 + Right * S * 27, 11, Gilt);
+        M.Stem(A + Up * 27, A + Up * 131, 5.8, 5.8, Steel, 10);
+        M.Stem(A + Up * 51, A + Up * 107, 6, 6, Brass, 10);
+        M.HornCurve(A + Up * 101, A + Up * 130 + Right * S * 45, A + Up * 170 + Right * S * 27, 9, Edge);
     }
-    M.Stem({-55, 0, 79}, {-72, 0, 79}, 44, 38, Gilt, 8);
-    M.Stem({-70, 0, 79}, {-76, 0, 79}, 38, 34, Shadow, 8);
-    Inlay(M, {-78, 0, 79}, 30, Blue);
+
+    Inlay(M, {-78, 0, 79}, 30, Finish(Grain::Rune, 0x1c5674));
     Inlay(M, {-79, 0, 79}, 18, Ice);
     M.Oval({-80, 0, 79}, {5, 6, 8}, White, 14);
     M.Stem({0, 0, 158}, {0, 0, 170}, 24, 17, Gilt, 12);
@@ -244,18 +319,18 @@ void Axle(Mesh &M)
 {
     const V P(0, 216, 96);
     M.Block({86, 216, -62}, {48, 31, 154}, Iron);
-    M.Stem(P - Face * 119, P + Face * 31, 27, 25, Copper, 24);
+    M.Stem(P - Face * 119, P + Face * 31, 27, 25, Brass, 24);
     M.Stem(P - Face * 95, P - Face * 80, 57, 57, Iron, 24);
-    M.Stem(P - Face * 87, P - Face * 77, 44, 44, Copper, 20);
+    M.Stem(P - Face * 87, P - Face * 77, 44, 44, Brass, 20);
     for (int K = 0; K < 14; K++)
     {
         double A = K * Trials::Tau / 14.;
         V Q = P - Face * 89 + (Right * cos(A) + Up * sin(A)) * 59;
-        M.Block(Q, {13, 11, 9}, Iron, FRotator(0, 0, -FMath::RadiansToDegrees(A)));
+        M.Block(Q, {13, 11, 9}, Edge, FRotator(0, 0, -FMath::RadiansToDegrees(A)));
     }
     for (int I = 0; I < 4; I++)
     {
-        M.Block({86, 216, -202. + I * 66.}, {55, 39, 10}, Copper);
+        M.Block({86, 216, -202. + I * 66.}, {55, 39, 10}, Brass);
         Inlay(M, {27, 216, -174. + I * 66.}, 12, Gilt);
     }
 }
@@ -393,3 +468,52 @@ void AMeadowHUD::ForgeScene()
     ForgeLights[0]->SetIntensity(2110 + Glow * 16923);
     ForgeLights[1]->SetIntensity(21104 + (QuestPreferences::ReducedMotion() ? 0. : 1545 * sin(Clock * 4.6) + 928 * cos(Clock * 6.91)));
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSoulforgeTest, "Quest.Environment.Soulforge",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestSoulforgeTest::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    // Read the section after construction. Checking the palette alone misses
+    // later overrides, especially on the grip and the incandescent billet.
+    auto Check = [&](const TCHAR *Name, bool Detailed, auto Build, std::initializer_list<Grain> Required) {
+        Mesh Craft(Detailed);
+        Build(Craft);
+        auto *Piece = NewObject<UProceduralMeshComponent>();
+        Craft.Apply(Piece, nullptr);
+        const auto *Section = Piece->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section))
+            return;
+        TSet<Grain> Found;
+        int32 Plain = 0, Wrong = 0;
+        for (const auto &P : Section->ProcVertexBuffer)
+        {
+            const Grain Role = Grain(P.Color.A);
+            if (Role == Grain::Painted)
+            {
+                // Only the flame, glowing billet and luminous rune cores use plain color.
+                Plain += P.UV1.X <= .3;
+                continue;
+            }
+            Found.Add(Role);
+            const bool Metal = Profile(Role).Metal > .5f;
+            if (Role >= Grain::Count || P.UV1.Y >= 0. || Metal != (P.UV0.Y > .5))
+                ++Wrong;
+        }
+        TestEqual(FString::Printf(TEXT("%s non-emissive paint on a physical surface"), Name), Plain, 0);
+        TestEqual(FString::Printf(TEXT("%s invalid finish or metallic channel"), Name), Wrong, 0);
+        for (Grain Role : Required)
+            TestTrue(FString::Printf(TEXT("%s carries finish %d"), Name, int32(Role)), Found.Contains(Role));
+    };
+    Check(TEXT("Hall and axle"), false, [](Mesh &M) { Temper::Hall(M); Temper::Axle(M); },
+          {Grain::Stone, Grain::Brick, Grain::Rock, Grain::Iron, Grain::Bronze, Grain::Gold});
+    Check(TEXT("Anvil"), true, Temper::Anvil, {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Gold, Grain::Crystal});
+    Check(TEXT("Hammer"), true, Temper::Hammer,
+          {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Bronze, Grain::Gold, Grain::Braid, Grain::Rune, Grain::Crystal});
+    return true;
+}
+#endif
