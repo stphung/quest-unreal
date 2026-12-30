@@ -129,6 +129,10 @@ impl Library {
     pub(crate) fn current(&self) -> &str {
         &self.active_label
     }
+    /// The same for as long as the collection exists, unlike its name on screen.
+    pub(crate) fn id(&self) -> &str {
+        &self.active
+    }
     /// Some while the list is open. It holds the highlighted row, unless a
     /// confirmation has the keys.
     pub(crate) fn cursor(&self) -> Option<Option<usize>> {

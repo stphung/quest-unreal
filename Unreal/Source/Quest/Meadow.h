@@ -194,13 +194,17 @@ class AMeadowHUD : public AHUD
     TWeakObjectPtr<class UCameraComponent> FilmLens;
     TOptional<Cinema::Actor> Staged; // The hero belongs to a scene.
     const Cinema::Billing *FilmBill = nullptr;
-    int FilmTold = 0;                           // The last moment that was dealt with.
+    int FilmTold = 0;                           // The number of this moment, or zero when it is from an earlier day.
+    TSet<int> FilmsDone;                        // Moments that were dealt with, by number.
     bool FilmEncore = false, FilmCard = false;  // Watched again, or followed by a card.
+    bool FilmOnRoad = false, FilmPaused = false; // It waits for a free road, or the player stopped it.
     bool ReelsOpen = false;
     int ReelPick = 0;
     double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
     int FilmCut = 0, FilmRecapture = 0, FilmFrames = 0;
     double FilmStart = 0., FilmWorst = 0.;
+    double FilmStood = 0.; // Seconds that scenes were paused. Cloth doesn't move then.
+    double Swaying() const { return Clock - FilmStood; }
     FHouseLights House;
     UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
     UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FilmParts;
@@ -208,7 +212,13 @@ class AMeadowHUD : public AHUD
     // A film changes these while nothing on the set may be wearing them.
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FilmCoats;
     UPROPERTY() TObjectPtr<class UAudioComponent> FilmSound;
+    bool RoadBusy() const;
     const Cinema::Billing *FilmDue();
+    void SettleFilm(const FString &Name);
+    bool FilmHasKeys() const;
+    void PauseFilm(bool Stop);
+    bool TakeFilmLevel(const FString &Command);
+    void DrawFilmControls(Trials::Board &B, bool Stopped, double Y);
     TArray<const Cinema::Billing *> PastScenes() const;
     bool TakeReel(const FString &KeyName);
     void DrawReels(Trials::Board &B);

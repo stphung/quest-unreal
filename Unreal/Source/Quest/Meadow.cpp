@@ -1920,7 +1920,7 @@ void AMeadowHUD::Pose()
         // Use the same gusts and shelter as the cape, but hold a filmed
         // pose on its own clock.
         const bool Sheltered = !Acting && (OnLocation ? LastScene : FromScene).Z == 2;
-        const Cloth::Air Breeze{Clock, Sheltered ? .62f : 1.f, QuestPreferences::ReducedMotion()};
+        const Cloth::Air Breeze{Swaying(), Sheltered ? .62f : 1.f, QuestPreferences::ReducedMotion()};
         Skirt->Drape(Legs, Body, Sword, HeroRig, Acting ? FilmAt : Clock, Scene, Breeze);
     }
     DrapeCloak(Strap);
@@ -2552,6 +2552,8 @@ void AMeadowHUD::Tick(float Dt)
         Dt = 1.f / Cinema::Direction().Rate;
 #endif
     Clock += Dt;
+    if (FilmPaused)
+        FilmStood += Dt;
     HitTime += Dt * SwingRate;
     HurtTime += Dt;
     SpawnTime += Dt;

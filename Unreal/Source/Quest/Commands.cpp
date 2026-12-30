@@ -263,7 +263,7 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
 #endif
         else if (GameMenu.IsOpen() && Command != TEXT("Quit"))
             GameMenu.Take(Command, GetWorld(), Rest);
-        else if (DeparturePlayer || !Command.StartsWith(TEXT("Menu:")))
+        else if (DeparturePlayer || FilmHasKeys() || !Command.StartsWith(TEXT("Menu:")))
             Rest.Add(Command);
         else if (Command == TEXT("Menu:Start") || Command == TEXT("Menu:Open"))
         {

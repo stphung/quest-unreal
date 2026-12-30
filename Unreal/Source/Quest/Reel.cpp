@@ -279,6 +279,23 @@ void Reel::See(Shot &Out, double T, const AQuestSceneHero &Who, const AQuestScen
     }
 }
 
+void Reel::Steady(Shot &Out) const
+{
+    if (!Player.IsValid())
+        return;
+    const UMovieScene &Scene = *Sequence->GetMovieScene();
+    const auto *Id = Camera(Scene, Now());
+    const auto *Track = Id ? Scene.FindTrack<UMovieScene3DTransformTrack>(Id->GetGuid()) : nullptr;
+    if (!Track)
+        return;
+    const FFrameTime Time = Scene.GetTickResolution().AsFrameTime(Now());
+    auto &View = Out.Camera;
+    const double Far = (View.Target - View.Eye).Size();
+    View.Eye = V(Said(Track, 0, Time), Said(Track, 1, Time), Said(Track, 2, Time));
+    View.Roll = Said(Track, 3, Time);
+    View.Target = View.Eye + FRotator(Said(Track, 4, Time), Said(Track, 5, Time), 0.).Vector() * Far;
+}
+
 void Reel::Stop()
 {
     if (Player.IsValid())

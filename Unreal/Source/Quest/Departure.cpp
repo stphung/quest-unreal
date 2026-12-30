@@ -122,8 +122,6 @@ void AMeadowHUD::TickDeparture()
             DepartureShown = FMath::Max(DepartureShown, Keys->Screen.SwitchedAt + 2.6);
         for (const FString &Command : Keys->Commands)
         {
-            using namespace QuestPreferences;
-            FString Level;
             if (Command == TEXT("Escape"))
                 Skip = true;
             else if ((Command == TEXT("SpaceBar") || Command == TEXT("Text: ") || Command == TEXT("Menu:Start")) &&
@@ -132,10 +130,8 @@ void AMeadowHUD::TickDeparture()
                 DepartureHeld = !DepartureHeld;
                 DepartureHeld ? DeparturePlayer->Pause() : DeparturePlayer->Play();
             }
-            else if (Command == TEXT("Left") || Command == TEXT("Right"))
-                Nudge(Option::Film, Command == TEXT("Left") ? -1 : 1);
-            else if (Command.Split(TEXT("Film:"), nullptr, &Level))
-                Change(Option::Film, FCString::Atoi(*Level));
+            else
+                TakeFilmLevel(Command);
         }
         Keys->Discard();
     }
@@ -284,26 +280,6 @@ void AMeadowHUD::DrawDepartureControls()
     Memory Still;
     Board B(Canvas, Typeface, Blank, Still, Clock, .1, TEXT("film"));
     B.Fade(0, 760, 1600, 140, A(Coal, 0), A(Coal, .86));
-    QuestEnamel::Buttons(B, {{TEXT("Space"), DepartureHeld ? TEXT("Resume") : TEXT("Pause"), true, true},
-                             {TEXT("Esc"), TEXT("Skip")}}, 72, 846, 21, Ivory);
-    const int Level = QuestPreferences::Value(QuestPreferences::Option::Film);
-    constexpr double X = 1180, W = 280, Y = 846;
-    if (Screen && Screen->Controller())
-        QuestEnamel::Glyph(B, EKeys::Gamepad_DPad_Up, {1036, Y}, 15);
-    B.Text(TEXT("Volume"), 1070, Y, 20, Mute);
-    B.Gauge(X, Y - 5, W, 10, Level * .01, Sun);
-    B.Gem({X + W * Level * .01, Y}, 9, 13, Ivory);
-    B.Text(FString::Printf(TEXT("%d%%"), Level), 1504, Y, 20, Ivory, true);
-    if (Screen)
-    {
-        QuestControls::FTarget Slide;
-        // Include the whole knob at either end without shortening the track.
-        constexpr double Pad = 12.;
-        Slide.Area = FBox2D(P(X - Pad, Y - 22), P(X + W + Pad, Y + 22));
-        Slide.SlidePadding = Pad;
-        Slide.Press = TEXT("Film:%");
-        Slide.Kind = QuestControls::FTarget::EKind::Slide;
-        Screen->Add(Slide);
-    }
+    DrawFilmControls(B, DepartureHeld, 846);
     B.Flush();
 }

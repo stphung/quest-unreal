@@ -215,7 +215,7 @@ CHECKS = (
            # Slate also keys its shared JSON layout by the ini basename.
            f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}",
            "-NoLoadStartupPackages", "-ExecCmds=Automation RunTests Quest.Environment.Fabrics+Quest.Environment.Survey"
-           "+Quest.Scenes.Sequencer+Quest.Scenes.Preview",
+           "+Quest.Scenes.Sequencer+Quest.Scenes.Preview+Quest.Scenes.Owners",
            "-TestExit=Automation Test Queue Empty"),
           "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh. "
           "The finish survey reads those materials back. Each scene plays from its sequence, and has its set in the editor.",
@@ -253,10 +253,10 @@ CHECKS = (
           needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke", "replay"),
           expect=r"Controller replay passed on 14 boards", heavy=True, timeout=1800),
     Check("scenes", "engine", tool("check_scenes.py"),
-          "The playtest tools can hold any second of every cinematic, however long its set takes to make.",
+          "Any second of a cinematic can be held. A player can pause one and still gets it after the game was closed.",
           "Run python3 -B Unreal/Tools/check_scenes.py and read the end of the game.log it names.",
           needs=("rust", "unreal", "questcore", "blender", "art"), after=("compile", "smoke", "replay"),
-          expect=r"Held a moment of [1-9]\d* scenes", heavy=True, timeout=1800),
+          expect=r"came back after the game was closed", heavy=True, timeout=1800),
     Check("roster", "engine", tool("check_roster.py"),
           "Changing heroes clears the field, keeps the selected preview under links and restores the right dungeon.",
           "Run python3 -B Unreal/Tools/check_roster.py and inspect the Roster screenshots.",

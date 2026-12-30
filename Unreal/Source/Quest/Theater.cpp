@@ -54,11 +54,19 @@ bool AMeadowHUD::FilmCovers() const
                     (Screening == EScreening::Held && !FilmCard));
 }
 
+// Once the card is up, its own keys count again. Without a card, the game keeps
+// its keys until the picture goes dark.
+bool AMeadowHUD::FilmHasKeys() const
+{
+    return Film && (FilmCard ? Screening != EScreening::Held : FilmEncore || Screening != EScreening::Building);
+}
+
 void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
 {
     FilmBill = Cinema::Find(Name);
     if (!FilmBill)
         return;
+    FilmPaused = false;
     Cinema::Actor::StepLength = WalkBuild.Stride();
     Film = FilmBill->Make();
     FilmReel.Reset();
@@ -72,11 +80,14 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
             FilmReel.Reset();
             Film.Reset();
             FilmCard = false;
+            SettleFilm(Name);
             return;
         }
     }
+    Film->Gentle = QuestPreferences::ReducedMotion();
     FilmEncore = Encore;
     FilmCard &= !Encore;
+    FilmOnRoad &= !Encore;
     FilmAt = 0.;
     FilmCut = 0;
     FilmBeat = Clock;
@@ -125,25 +136,39 @@ void AMeadowHUD::TickFilm(float Dt)
         if (!Film)
             return;
     }
-    // Once the card is up, its own keys count again. Without a card, the game
-    // keeps its keys until the picture goes dark.
-    const bool Mine = FilmCard ? Screening != EScreening::Held : FilmEncore || Screening != EScreening::Building;
     bool Skip = false, Touched = false;
-    if (Keys && Mine)
+    if (Keys && FilmHasKeys())
     {
         for (const FString &Command : TArray<FString>(MoveTemp(Keys->Commands)))
         {
             if (Command.StartsWith(TEXT("Debug:")))
+            {
                 Keys->Commands.Add(Command);
-            else
-                (Command == TEXT("Escape") ? Skip : Touched) = true;
+                continue;
+            }
+            const bool Stop = Command == TEXT("SpaceBar") || Command == TEXT("Text: ") || Command == TEXT("Menu:Start");
+            if (Stop && Screening == EScreening::Rolling)
+                PauseFilm(!FilmPaused);
+            else if (Screening == EScreening::Rolling)
+                TakeFilmLevel(Command);
+            (Command == TEXT("Escape") ? Skip : Touched) = true;
         }
         if (Keys->Screen.Pointing() || Touched)
             FilmPrompt = Now + PromptSeconds;
     }
+    if (FilmSound)
+        FilmSound->SetVolumeMultiplier(QuestPreferences::Volume(QuestPreferences::ESound::Film));
     switch (Screening)
     {
     case EScreening::Building:
+        // Somebody else is playing now, or the player opened something first.
+        if (!FilmEncore && !Cinema::Heard(Run.Frame, FilmTold))
+        {
+            StrikeFilm();
+            return;
+        }
+        if (GameMenu.IsOpen() || (FilmOnRoad && RoadBusy()))
+            break;
         // The blow that led here lands first, and its last picture stays up.
         if (FilmDraft.IsReady() && (FilmEncore || Cinema::Heard(ShownFrame, FilmTold)))
         {
@@ -173,7 +198,8 @@ void AMeadowHUD::TickFilm(float Dt)
         // Somebody should be there to see it.
         if (!FilmEncore && !FApp::IsBenchmarking() && Now - LastTouched > AwaySeconds)
             Screening = EScreening::Waiting;
-        else if (QuestPreferences::ReducedMotion())
+        // Whoever asks for a scene gets it. By itself, most of them give way to the card.
+        else if (Film->Gentle && !FilmEncore && !Film->Calm())
             Skip = true;
         else
             StartFilmSound();
@@ -191,7 +217,7 @@ void AMeadowHUD::TickFilm(float Dt)
     case EScreening::Waiting:
         if (Touched || Skip)
         {
-            Skip = false;
+            Skip = Touched = false;
             Screening = EScreening::Rolling;
             FilmPrompt = -1.;
             FilmBeat = Clock;
@@ -207,10 +233,10 @@ void AMeadowHUD::TickFilm(float Dt)
         {
             // The sequence has the time. After its last picture the fire burns on.
             const bool Led = FilmReel && FilmReel->Rolling();
-            FilmAt = Led ? FilmReel->Now() : FilmAt + Dt;
+            FilmAt = Led ? FilmReel->Now() : FilmPaused ? FilmAt : FilmAt + Dt;
         }
         // The first pictures of a new place are slow behind the dark.
-        if (++FilmFrames > 12)
+        if (!FilmPaused && ++FilmFrames > 12)
             FilmWorst = FMath::Max(FilmWorst, Dt);
         if (Screening == EScreening::Rolling && FilmAt >= Film->Length())
         {
@@ -218,6 +244,7 @@ void AMeadowHUD::TickFilm(float Dt)
                    FilmFrames / (FPlatformTime::Seconds() - FilmStart), FilmWorst * 1000.);
             Screening = EScreening::Held;
             FilmBeat = Clock;
+            SettleFilm(FilmBill->Moment);
         }
         break;
     case EScreening::Leaving:
@@ -233,6 +260,8 @@ void AMeadowHUD::TickFilm(float Dt)
     if (Skip && Screening == EScreening::Rolling)
     {
         // Leave the story, not the news.
+        SettleFilm(FilmBill->Moment);
+        PauseFilm(false);
         if (FilmSound)
             FilmSound->FadeOut(.35f, 0.f);
         FilmAt = Film->Length();
@@ -262,6 +291,35 @@ void AMeadowHUD::TickFilm(float Dt)
         }
     }
 #endif
+}
+
+// Stops the picture and the sound. Quest never stops.
+void AMeadowHUD::PauseFilm(bool Stop)
+{
+    if (FilmPaused == Stop)
+        return;
+    FilmPaused = Stop;
+    UE_LOG(LogTemp, Display, TEXT("Quest scene %s %s at %.2f s"), FilmBill->Moment, Stop ? TEXT("paused") : TEXT("went on"), FilmAt);
+    if (FilmSound)
+        FilmSound->SetPaused(Stop);
+    if (!Stop)
+        RollFilm();
+    else if (FilmReel)
+        FilmReel->Hold(FilmAt);
+}
+
+// True when the key changed how loud films are.
+bool AMeadowHUD::TakeFilmLevel(const FString &Command)
+{
+    using namespace QuestPreferences;
+    FString Level;
+    if (Command == TEXT("Left") || Command == TEXT("Right"))
+        Nudge(Option::Film, Command == TEXT("Left") ? -1 : 1);
+    else if (Command.Split(TEXT("Film:"), nullptr, &Level))
+        Change(Option::Film, FCString::Atoi(*Level));
+    else
+        return false;
+    return true;
 }
 
 // Lets the sequence run from this moment. A rehearsal moves it picture by picture.
@@ -319,6 +377,8 @@ void AMeadowHUD::StartFilmSound()
     Wave->NumChannels = 2;
     Wave->Duration = Film->Sound.Num() / 2. / Cinema::SampleRate;
     Wave->bLooping = false;
+    // Somebody may turn it up halfway through.
+    Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
     Wave->QueueAudio(reinterpret_cast<const uint8 *>(Film->Sound.GetData()), Film->Sound.Num() * sizeof(int16));
     FilmSound = UGameplayStatics::CreateSound2D(this, Wave, QuestPreferences::Volume(QuestPreferences::ESound::Film));
     if (FilmSound)
@@ -344,6 +404,8 @@ void AMeadowHUD::ShootFilm()
         else if (!FilmReel->Rolling())
             FilmReel->Hold(FilmAt);
         FilmReel->See(Shot);
+        if (Film->Gentle)
+            FilmReel->Steady(Shot);
         Film->Dress(At, Shot);
     }
     else
@@ -366,6 +428,8 @@ void AMeadowHUD::ShootFilm()
         if (FilmLens != Lens)
             Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
         FilmLens = Lens;
+        if (Film->Gentle)
+            Lens->GetOwner()->SetActorLocationAndRotation(Eye, Turn);
     }
     else
     {
@@ -409,6 +473,7 @@ void AMeadowHUD::StrikeFilm()
     FilmCoats.Reset();
     FilmReel.Reset();
     Film.Reset();
+    FilmPaused = false;
     Staged.Reset();
     if (Raised && Screening != EScreening::None)
     {
@@ -510,16 +575,52 @@ void AMeadowHUD::DrawFilm()
     }
     B.Flush();
     auto *Screen = QuestControls::FScreen::Painting();
-    const double Left = FilmPrompt - FPlatformTime::Seconds();
+    const double Left = FilmPaused ? 1. : FilmPrompt - FPlatformTime::Seconds();
     if (Screen)
     {
         if (Left <= 0. && Screening != EScreening::Waiting)
             Screen->Rest();
         Screen->Offer(TEXT("Escape"));
         Screen->Offer(TEXT("Enter"));
+        if (Screening == EScreening::Rolling)
+        {
+            Screen->Offer(TEXT("SpaceBar"));
+            if (Screen->Controller())
+                Screen->Repeat(false, true);
+        }
         Screen->Add({FBox2D(FVector2D(-4000, -4000), FVector2D(6000, 6000)), TEXT("Enter")});
     }
     if (Left > 0. && Screening == EScreening::Rolling)
-        QuestEnamel::Buttons(B, {{TEXT("Esc"), TEXT("Skip")}}, 72, 862, 20, Ivory);
+    {
+        B.Fade(0, 696, 1600, 130, A(Coal, 0), A(Coal, .8));
+        DrawFilmControls(B, FilmPaused, 786);
+    }
     B.Flush();
+}
+
+// Pause, skip and the volume, over the foot of the picture.
+void AMeadowHUD::DrawFilmControls(Trials::Board &B, bool Stopped, double Y)
+{
+    using namespace Trials;
+    auto *Screen = QuestControls::FScreen::Painting();
+    QuestEnamel::Buttons(B, {{TEXT("Space"), Stopped ? TEXT("Resume") : TEXT("Pause"), true, true},
+                             {TEXT("Esc"), TEXT("Skip")}}, 72, Y, 21, Ivory);
+    const int Level = QuestPreferences::Value(QuestPreferences::Option::Film);
+    constexpr double X = 1180, W = 280;
+    if (Screen && Screen->Controller())
+        QuestEnamel::Glyph(B, EKeys::Gamepad_DPad_Up, {1036, Y}, 15);
+    B.Text(TEXT("Volume"), 1070, Y, 20, Mute);
+    B.Gauge(X, Y - 5, W, 10, Level * .01, Sun);
+    B.Gem({X + W * Level * .01, Y}, 9, 13, Ivory);
+    B.Text(FString::Printf(TEXT("%d%%"), Level), 1504, Y, 20, Ivory, true);
+    if (!Screen)
+        return;
+    QuestControls::FTarget Slide;
+    // Include the whole knob at either end without shortening the track.
+    constexpr double Pad = 12.;
+    Slide.Area = FBox2D(P(X - Pad, Y - 22), P(X + W + Pad, Y + 22));
+    Slide.SlidePadding = Pad;
+    Slide.Press = TEXT("Film:%");
+    Slide.Kind = QuestControls::FTarget::EKind::Slide;
+    Screen->Add(Slide);
 }

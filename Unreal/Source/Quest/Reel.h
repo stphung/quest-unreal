@@ -34,6 +34,8 @@ class Reel
     void See(Shot &Out) const;
     // The same for actors that somebody else moves, such as Sequencer in the editor.
     void See(Shot &Out, double T, const AQuestSceneHero &Hero, const AQuestSceneLight &Light, const UCameraComponent *Eye, const V &Middle) const;
+    // Takes the shake of the hand and any shock out of the picture.
+    void Steady(Shot &Out) const;
     UCameraComponent *Lens() const;
     // Gives the camera, the fade and everything else back.
     void Stop();
