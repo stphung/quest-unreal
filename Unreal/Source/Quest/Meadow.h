@@ -565,9 +565,9 @@ class AMeadowHUD : public AHUD
     void Pose();
     void Review();
 #if !WITH_EDITOR
-    TSharedPtr<FJsonObject> PackageReport;
+    TSharedPtr<FJsonObject> PackageReport, PackageScenes;
     double PackageAt = 0;
-    int PackageStep = 0, PackageFrame = 0;
+    int PackageStep = 0, PackageFrame = 0, PackageScene = 0;
     void CheckPackage(UQuestViewport &Keys);
 #endif
 #if !UE_BUILD_SHIPPING

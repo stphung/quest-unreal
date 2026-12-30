@@ -55,7 +55,7 @@ The build then checks the finished files. Run `release.py check FOLDER` to repea
 - **privacy**: no file names your home folder or this checkout, or holds [the playtest tools](PLAYTEST.md#jump-to-any-point-in-act-i).
 - **library**: the library inside the package saves, resumes and imports a terminal roster.
 - **signature**: on a Mac, the app is sealed, has no sandbox and lets the Steam overlay load. A notarized app must also pass the test that a player's Mac runs before it first opens.
-- **play**: the game opens three times in throwaway folders. The first run creates a hero and plays. The second must find that hero with its progress. The third plays another computer that gets only the Steam Cloud file, and must find the hero too. A window appears for a minute or two.
+- **play**: the game opens three times in throwaway folders. The first run creates a hero, plays and shows the start of every cinematic. The second must find that hero with its progress. The third plays another computer that gets only the Steam Cloud file, and must find the hero too. A window appears for a minute or two.
 
 A release built from uncommitted work can be tested but not uploaded.
 

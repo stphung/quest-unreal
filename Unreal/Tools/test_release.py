@@ -229,8 +229,10 @@ class ContentTests(Folder):
 class PlayTests(unittest.TestCase):
     def runs(self):
         hero = dict(hero="Rowan", level=1, xp=0)
-        return (dict(created=True, heroes=1, closing=40, start=hero, finish=dict(hero, level=3, xp=68)),
-                dict(created=False, heroes=1, closing=1, start=dict(hero, level=3, xp=68), finish=dict(hero, level=4)))
+        return (dict(created=True, heroes=1, closing=40, start=hero, finish=dict(hero, level=3, xp=68),
+                     scenes=dict(Haven=4.1)),
+                dict(created=False, heroes=1, closing=1, start=dict(hero, level=3, xp=68), finish=dict(hero, level=4),
+                     scenes=dict(Haven=4.1)))
 
     def test_a_saved_hero_that_returns_passes(self):
         self.assertIn("reached level 3", release.judge(*self.runs()))
@@ -244,7 +246,13 @@ class PlayTests(unittest.TestCase):
 
         def idle(first, second):
             first["finish"] = first["start"]
-        for change in (forgotten, reset, idle):
+
+        def uncooked(first, second):
+            first["scenes"]["Haven"] = 0
+
+        def empty(first, second):
+            first["scenes"] = {}
+        for change in (forgotten, reset, idle, uncooked, empty):
             with self.subTest(change.__name__):
                 runs = self.runs()
                 change(*runs)

@@ -2587,6 +2587,11 @@ void AMeadowHUD::Tick(float Dt)
             return;
         }
     }
+#if !WITH_EDITOR
+    static const bool Packaged = FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck"));
+    if (Packaged && Viewport)
+        CheckPackage(*Viewport);
+#endif
     TickFilm(Dt);
     TArray<FString> Pending;
     // Consume controls during the film, keeping the same simulation clock.
@@ -2638,11 +2643,6 @@ void AMeadowHUD::Tick(float Dt)
         }
         if (Smoke && ReviewFrame == 103)
             Viewport->TryKey(EKeys::Escape, 0, true);
-#if !WITH_EDITOR
-        static const bool Packaged = FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck"));
-        if (Packaged)
-            CheckPackage(*Viewport);
-#endif
         Viewport->Drain(Pending);
     }
     // Quest samples the action-game mode before draining queued input.
