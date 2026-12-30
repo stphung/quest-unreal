@@ -660,6 +660,8 @@ class SourceTests(unittest.TestCase):
             ("cinder.ush", {"Materials"}),
             ("plumes.ush", {"Materials"}),
             ("prism.ush", {"Materials"}),
+            ("wind.ush", {"Materials"}),
+            ("trail_axis.ush", {"Materials"}),
             ("spray.ush", {"Materials"}),
             ("BuildImpacts.cpp", {"Materials"}),
             ("named.ush", {"Materials"}),
