@@ -101,6 +101,12 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Bur
         Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, 8, true);
         Shape.Oval(FVector(-.6, .4, .45), FVector(.41), Meadow::Finish(0x5cead6, 1, 0, 2.6), 6, true);
     }
+    else if (Kind == Burst::Drift && Index == 5)
+        Shape.Quad(-FVector::UpVector, -FVector::RightVector, FVector::UpVector, FVector::RightVector, Dye,
+                   -FVector::ForwardVector);
+    else if (Kind == Burst::Drift && Index == 6)
+        Shape.Tri(-FVector::RightVector * 4., FVector::UpVector * 6., FVector::RightVector * 3., Dye,
+                  -FVector::ForwardVector);
     else if (Kind == Burst::Pollen || Kind == Burst::Drift)
         Shape.Quad(-FVector::RightVector, FVector::UpVector, FVector::RightVector, -FVector::UpVector, Dye,
                    -FVector::ForwardVector);
@@ -171,7 +177,10 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     if (Kind == Burst::Earth)
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
     else if (Kind == Burst::Drift)
+    {
         Attributes.Emplace(Ty::GetColorDef(), TEXT("Particles.Color"));
+        Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
+    }
     TArray<FString> Blank;
     Blank.SetNum(Attributes.Num());
     auto *Set = G::AddParameterModuleToStack(Attributes, Output, INDEX_NONE, Blank);
@@ -184,7 +193,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Node->Signature.Inputs.Emplace(Ty::GetParameterMapDef(), TEXT("Map"));
     if (Samples)
         Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
-    const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye"), TEXT("Tone")};
+    const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye"), TEXT("Tone"), TEXT("Lean")};
     for (int I = 0; I < Pins.Num(); ++I)
         Node->Signature.Outputs.Emplace(Attributes[I].GetType(), Names[I]);
     auto *Source = FindFProperty<FStrProperty>(Node->GetClass(), TEXT("CustomHlsl"));
@@ -295,6 +304,10 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         const FVector Axes(Probe.FRand(), Probe.FRand(), Probe.FRand());
         Probe.Reset();
         Code.ReplaceInline(TEXT("DRIFT_AXES"), Axes.X == Probe.FRand() ? TEXT("xyz") : TEXT("zyx"));
+        Probe.Reset();
+        const FVector Pair(0., Probe.FRand(), Probe.FRand());
+        Probe.Reset();
+        Code.ReplaceInline(TEXT("DRIFT_PAIR"), Pair.Y == Probe.FRand() ? TEXT("xy") : TEXT("yx"));
     }
     const bool Segments = Kind == Burst::Prism || Kind == Burst::Wind || Kind == Burst::Lightning ||
                           Kind == Burst::Origin || Kind == Burst::Strands;
@@ -337,7 +350,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         for (int K = 0; K < Colors.Num(); ++K)
         {
             const FString MeshName = Prefix + FString::FromInt(K);
-            auto *Surface = Kind == Burst::Drift && K == int32(Meadow::DriftLayer::Flurry)
+            auto *Surface = Kind == Burst::Drift && K >= int32(Meadow::DriftLayer::Flurry)
                                 ? LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Flurry.M_Flurry")) : Paint;
             if (!Surface)
                 return;
@@ -369,6 +382,8 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.FlurrySplit")));
         Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), TEXT("User.FlurryFirst")));
         Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), TEXT("User.FlurrySecond")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.Shuttle")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), TEXT("User.ShardColor")));
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
     }
     else if (Kind == Burst::Pollen)
@@ -496,7 +511,8 @@ void Build()
     const Meadow::Finish Gold[] = {{0xffcc77, 1, 0, 2.36}};
     BuildBurst(Burst::Pollen, TEXT("NS_Pollen"), TEXT("Tools/pollen.ush"), Draws.Num(), TEXT("SM_Pollen"), Gold, Draws);
     const Meadow::Finish Drift[] = {{0x71fae6, 1, 0, 2.1}, {0xf1e267, 1, 0, 2.1},
-                                    {0xffb757, 1, 0, 1.7}, {0x19638b, .24, 0, .31}, {0xffffff, 1, 0, 1}};
+                                    {0xffb757, 1, 0, 1.7}, {0x19638b, .24, 0, .31}, {0xffffff, 1, 0, 1},
+                                    {0xffffff, .73, .05, 1}, {0xffffff, .73, .05, 1}};
     BuildBurst(Burst::Drift, TEXT("NS_Drift"), TEXT("Tools/drift.ush"), 0, TEXT("SM_Drift"), Drift);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),

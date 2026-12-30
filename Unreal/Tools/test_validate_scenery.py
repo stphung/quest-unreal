@@ -422,8 +422,10 @@ class EffectTest(RuleTest):
 
     def test_particles_use_the_painted_material(self):
         paint = Material('/Game/M_Meadow')
-        self.check_asset(StaticMesh('/Game/Impacts/SM_Drift4', 'Dye', paint=Material('/Game/M_Flurry')))
-        self.check_asset(StaticMesh('/Game/Impacts/SM_Drift4', 'Dye', paint=paint), 'must use only M_Flurry')
+        for index in (4, 5, 6):
+            path = f'/Game/Impacts/SM_Drift{index}'
+            self.check_asset(StaticMesh(path, 'Dye', paint=Material('/Game/M_Flurry')))
+            self.check_asset(StaticMesh(path, 'Dye', paint=paint), 'must use only M_Flurry')
         self.check_asset(StaticMesh('/Game/Impacts/SM_Chip0', 'Chip', paint=paint))
         for mesh in (StaticMesh('/Game/Impacts/SM_Chip0', 'Chip'),
                      StaticMesh('/Game/Impacts/SM_Chip0', 'Chip', paint=Material('/Engine/WorldGridMaterial')),

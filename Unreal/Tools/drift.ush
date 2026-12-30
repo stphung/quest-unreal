@@ -2,25 +2,46 @@
 // Dungeons sample only every third diamond from the original stream.
 int layer = User.DriftLayer;
 bool sea = layer == 3;
-bool bubble = sea && ExecIndex() < 67;
-int slot = layer == 2 ? ExecIndex() * 3 : ExecIndex();
+int index = ExecIndex();
+bool bubble = sea && index < 67;
+bool loom = layer == 5;
+int shards = loom ? int(User.Shuttle.w) : 0;
+bool shard = index < shards;
+int diamond = layer == 2 ? index * 3 : index - shards;
+bool second = diamond >= User.FlurrySplit;
+int localSlot = second ? diamond - User.FlurrySplit : diamond;
+bool glint = loom && second;
+// Two draws per shard, four per diamond and five per glint. Advance
+// the remainder first, then skip whole groups of four in draw_four.
+int offset = shard ? index * 2 : shards * 2 + diamond * 4 + (glint ? localSlot : 0);
+int slot = offset >> 2;
 int state = User.DriftSeed;
+state = (offset & 1) != 0 ? state * 196314165 + 907633515 : state;
+state = (offset & 2) != 0 ? state * -1268468999 - 1653660526 : state;
 #include "draw_four.ush"
+int fifth = d * 196314165 + 907633515;
+float extra = ((fifth >> 9) & 8388607) / 8388608.;
+float2 pair = float2(draw.w, extra).DRIFT_PAIR;
+float2 tip = lerp(float2(-7., 4.), float2(9., 11.), pair);
+float2 shift = lerp(float2(9., -116.), float2(146., 139.), draw.DRIFT_PAIR);
 float3 unit = draw.DRIFT_AXES;
-bool flurry = layer == 4;
-float3 p = flurry ? lerp(float3(-140., -820., 29.), float3(1250., 820., 449.), unit)
+bool flurry = layer == 4 || loom;
+float3 p = shard ? User.Shuttle.xyz + float3(0., shift)
+         : glint ? lerp(float3(227., -811., 41.), float3(899., 811., 462.), unit)
+         : flurry ? lerp(float3(-140., -820., 29.), float3(1250., 820., 449.), unit)
          : bubble ? lerp(float3(75., -714., 19.), float3(647., 714., 482.), unit)
                   : lerp(float3(-222., -645., 4.), float3(735., 645., 395.), unit);
 float radius = flurry ? lerp(.57, 1.86, draw.w) : bubble ? lerp(1., 4., draw.w) : lerp(.38, 1.68, draw.w);
 // Both flurries share a random stream, but each starts its own
 // every-fourth exception to the foreground clearance.
-bool second = slot >= User.FlurrySplit;
-int localSlot = second ? slot - User.FlurrySplit : slot;
-bool clear = flurry ? abs(p.y) < 216. && p.z < 256. && (localSlot & 3) != 0
+bool clear = shard ? false : glint ? abs(p.y) <= 293. && p.z <= 276.
+           : flurry ? abs(p.y) < 216. && p.z < 256. && (localSlot & 3) != 0
                     : !bubble && abs(p.y) < 223. && p.z < 263.;
-Tone = flurry ? (second ? User.FlurrySecond : User.FlurryFirst) : float4(1., 1., 1., 1.);
-Stretch = clear ? float3(0., 0., 0.) : float3(radius, radius, radius);
+Tone = shard ? User.ShardColor : flurry ? (second ? User.FlurrySecond : User.FlurryFirst) : float4(1., 1., 1., 1.);
+Stretch = clear ? float3(0., 0., 0.) : shard ? float3(1., 1., 1.)
+        : glint ? float3(1., 1.3, tip.y) : float3(radius, radius, radius);
+Lean = float4(glint && !clear ? tip.x : 0., 0., 0., 0.);
 Rotation = float4(0., 0., 0., 1.);
-Dye = sea ? (bubble ? 3 : 0) : layer;
+Dye = shard ? 6 : glint ? 5 : loom ? 4 : sea ? (bubble ? 3 : 0) : layer;
 float3 gain = sea ? float3(1., 1.16, 1.87) : float3(1., 1., 1.);
 #include "drift_wind.ush"

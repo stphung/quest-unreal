@@ -757,7 +757,8 @@ class SourceTests(unittest.TestCase):
 
         engine.load_asset.side_effect = load
         # Name each class after itself so a test can ask for a kind of node.
-        for kind in ("Custom", "MaterialFunctionCall", "FunctionInput", "FunctionOutput", "ScalarParameter", "ParticleColor"):
+        for kind in ("Custom", "MaterialFunctionCall", "FunctionInput", "FunctionOutput", "ScalarParameter",
+                     "ParticleColor", "DynamicParameter"):
             setattr(engine, "MaterialExpression" + kind, kind)
         library = engine.MaterialEditingLibrary
         library.create_material_expression.side_effect = create
@@ -804,6 +805,11 @@ class SourceTests(unittest.TestCase):
         finish, = (n for n in built.graphs["M_Flurry"] if n.function is built.assets["/Game/Functions/MF_Finish"])
         self.assertEqual(built.wires[id(finish), "Dye"], (color, "RGB"))
         self.assertEqual([pin for source, pin in built.wires.values() if source is color and pin == "A"], ["A"])
+        lean, = (n for n in built.graphs["M_Flurry"] if n.kind == "DynamicParameter")
+        offset, = (n for n in built.graphs["M_Flurry"]
+                   if (built.engine.MaterialProperty.MP_WORLD_POSITION_OFFSET, "") in built.outputs.get(id(n), []))
+        shear, _ = built.wires[id(offset), "A"]
+        self.assertEqual(built.wires[id(shear), "A"], (lean, "Param1"))
 
     def test_every_surface_shares_one_finish_function(self):
         # A pin that the importer leaves open still saves in the headless

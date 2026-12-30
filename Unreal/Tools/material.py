@@ -94,6 +94,11 @@ for prop, source in (("BASE_COLOR", coat("BaseColor")), ("ROUGHNESS", coat("Roug
                      ("SPECULAR", coat("Specular")), ("NORMAL", coat("Normal")),
                      ("AMBIENT_OCCLUSION", coat("AmbientOcclusion")), ("EMISSIVE_COLOR", glow)):
     graph.out(source, prop)
+if flurry:
+    # The Loom glint's tips sit at local Z +/-1. Shift them in opposite
+    # directions without moving its side vertices or adding another wind.
+    lean = shared.Pin(graph, graph.node("DynamicParameter"), "Param1")
+    graph.out(lean * graph.uv(3).part("x") * (0., 1., 0.), "WORLD_POSITION_OFFSET")
 emit = glow.node
 if scenery:
     wind = node(ue.MaterialExpressionCustom, -214, 725)

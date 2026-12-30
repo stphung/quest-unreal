@@ -361,10 +361,7 @@ struct Scene
     {
         if (Weather)
         {
-            // Match the old vertex buffer's linear bytes. The opaque particle
-            // material uses alpha for the strength of its emitted light.
-            FLinearColor Paint = Finish(Tint).Color.ToFColor(false).ReinterpretAsLinear();
-            Paint.A = Glow;
+            const FLinearColor Paint = DriftCue::Paint(Finish(Tint, 1, 0, Glow));
             if (!Weather->FirstCount)
             {
                 Weather->Layer = DriftLayer::Flurry;

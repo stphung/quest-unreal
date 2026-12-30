@@ -53,7 +53,7 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact
             "Impacts/SM_Strands3", "Impacts/SM_Strands4",
             "Impacts/NS_Pollen", "Impacts/SM_Pollen0",
             "Impacts/NS_Drift", "Impacts/SM_Drift0", "Impacts/SM_Drift1", "Impacts/SM_Drift2", "Impacts/SM_Drift3",
-            "Impacts/SM_Drift4", "M_Flurry",
+            "Impacts/SM_Drift4", "Impacts/SM_Drift5", "Impacts/SM_Drift6", "M_Flurry",
             "Impacts/NS_Spray",
             "Impacts/SM_Spray0", "Impacts/SM_Spray1", "Impacts/SM_Spray2", "Impacts/SM_Spray3",
             "Impacts/SM_Spray4", "Impacts/SM_Spray5", "Impacts/SM_Spray6", "Impacts/SM_Spray7",

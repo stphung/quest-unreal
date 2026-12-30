@@ -915,14 +915,26 @@ class Mesh
 };
 
 // The scenery seed at the first particle starts Niagara. Values match drift.ush.
-enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, Flurry, None };
+enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, Flurry, Loom, None };
 struct DriftCue
 {
     DriftLayer Layer = DriftLayer::None;
     int32 Seed = 0;
-    // Furnace and Verge each have two consecutive flurries with different finishes.
+    // The second layer is another flurry or the Loom's long glints.
     int32 FirstCount = 0, SecondCount = 0;
     FLinearColor First = FLinearColor::White, Second = FLinearColor::White;
+    int32 Shards = 0;
+    V Shuttle = V::ZeroVector;
+    FLinearColor ShardColor = FLinearColor::White;
+
+    static FLinearColor Paint(Finish Dye)
+    {
+        // Match the scenery's linear vertex bytes. The opaque particle
+        // material uses alpha for the strength of its emitted light.
+        FLinearColor Color = Dye.Color.ToFColor(false).ReinterpretAsLinear();
+        Color.A = Dye.Glow;
+        return Color;
+    }
 };
 // The light around the sun goes into Sun when there is one. It hangs much nearer than
 // the sun does, so another camera has to move it.

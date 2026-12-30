@@ -31,7 +31,9 @@ Run `Quest.Environment.TombSurfaces` with the other surface checks. It checks th
 
 ### Road flurries
 
-`NS_Drift` uses `SM_Drift4` for snow, ash and other flurry diamonds. Its opaque `M_Flurry` takes linear dye from Niagara particle RGB and emission strength from alpha. Keep wind off this material. Niagara moves each diamond once at its center. The furnace and the Verge use two consecutive layers with independent foreground clearance. Run `Quest.Environment.FlurryStream` to check that later scenery draws stay in sync with the cinematic sets.
+`NS_Drift` uses `SM_Drift4` for snow, ash and other flurry diamonds. Its opaque `M_Flurry` takes linear dye from Niagara particle RGB and emission strength from alpha. Keep wind off this material. Niagara moves each particle once at its center. The furnace and the Verge use two consecutive layers with independent foreground clearance. Run `Quest.Environment.FlurryStream` to check that later scenery draws stay in sync with the cinematic sets.
+
+The Loom adds long glints (`SM_Drift5`) after the diamonds. Dynamic material parameter 1 shifts the tips sideways by opposite amounts using the mesh's local Z in UV3.x. Leave this parameter at zero for all other particles. At Thread Impact, Last Shuttle fragments (`SM_Drift6`) draw from the same random stream before the diamonds. Run `Quest.Environment.LoomSurfaces` for all 100 locations and `make smoke` to compare Niagara samples with the sequential scenery stream.
 
 ### Check the playable Haven
 
