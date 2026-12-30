@@ -581,10 +581,12 @@ class Mesh
                 Tangents.Add(FProcMeshTangent(Tangents[K]));
                 Colors.Add(FColor(Colors[K]));
                 Colors.Last().A = Colors[Use].A;
-                // Preserve the brass rim on one side and the dielectric
-                // textile on the other, including the split corner.
-                const bool FabricEdge = Profile(Grain(Colors[Use].A)).Nap > 0 || Profile(Grain(Colors[K].A)).Nap > 0;
-                Surface.Add(FVector2D(FabricEdge ? Surface[Use] : Surface[K]));
+                // Keep the physical response on the same side of a seam as
+                // its texture. A split metal rim must not inherit a stone or
+                // textile corner's roughness and metal fraction (or vice versa).
+                const auto From = Profile(Grain(Colors[K].A)), To = Profile(Grain(Colors[Use].A));
+                const bool Boundary = From.Nap > 0 || To.Nap > 0 || (From.Metal > .5f) != (To.Metal > .5f);
+                Surface.Add(FVector2D(Boundary ? Surface[Use] : Surface[K]));
                 Emission.Add(FVector2D(Emission[K].X, Emission[Use].Y));
                 LocalXY.Add(FVector2D(LocalXY[K]));
                 LocalZ.Add(FVector2D(LocalZ[K]));
@@ -779,7 +781,7 @@ class Mesh
         }
     }
 
-    void Stem(V A, V B, double R, double Tip, Finish Paint, int Sides = 8)
+    void Stem(V A, V B, double R, double Tip, Finish Paint, int Sides = 8, bool Smooth = false)
     {
         const V N = (B - A).GetSafeNormal();
         if (N.IsZero())
@@ -791,10 +793,14 @@ class Mesh
         const bool Turned = !KeepFacets && Sides >= 8 && FMath::Max(R, Tip) >= 11. &&
             (Paint.Kind == Grain::Stone || Paint.Kind == Grain::Steel || Paint.Kind == Grain::Iron ||
              Paint.Kind == Grain::Bronze || Paint.Kind == Grain::Gold || Paint.Kind == Grain::WornSteel);
-        if (Detailed || Turned)
+        if (Detailed || Turned || Smooth)
         {
-            // Analytic normals follow the taper of the limb.
-            Sides = Turned ? FMath::Max(Sides, 44) : FMath::Max(Sides * 2, FMath::Clamp(int(FMath::Max(R, Tip) * 2), 10, 36));
+            // Static scenery can share the analytic normals without increasing
+            // the specified silhouette cost of every pin, rod and collar.
+            if (Turned)
+                Sides = FMath::Max(Sides, 44);
+            else if (Detailed)
+                Sides = FMath::Max(Sides * 2, FMath::Clamp(int(FMath::Max(R, Tip) * 2), 10, 36));
             int Base = Points.Num();
             for (int I = 0; I < Sides; I++)
             {

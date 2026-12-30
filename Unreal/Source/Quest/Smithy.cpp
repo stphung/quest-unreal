@@ -1,5 +1,6 @@
 #include "Meadow.h"
 #include "Forging.h"
+#include "CarvedArch.h"
 #include "Preferences.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Camera/CameraActor.h"
@@ -14,6 +15,7 @@ using Meadow::Grain;
 using Meadow::Mesh;
 using Meadow::V;
 const V Up(0, 0, 1), Right(0, 1, 0), Face(-1, 0, 0), Center(0, 52400, 0);
+const V Pivot(0, 216, 97);
 using Meadow::Forging::BlueSteel;
 using Meadow::Forging::Brass;
 using Meadow::Forging::Flat;
@@ -25,7 +27,7 @@ using Meadow::Forging::Turn;
 const Finish &Edge = Meadow::Forging::Temper;
 const Finish Coal(Grain::Rock, 0x211b2e), Ash(Grain::Stone, 0x534258), Granite(Grain::Stone, 0x493546),
     Iron(Grain::Iron, 0x51596a), Velvet(0x771a27, .71), Gold(Grain::Gold, 0xffc451),
-    Ice(Grain::Crystal, 0x69ede6, .28, 0, .78), Flame(0xfc4821, .81, 0, 1.23),
+    Ice(Grain::Crystal, 0x69ede6, .28, 0, .78), Ember(Grain::Crystal, 0xff6928, .22, 0, .87),
     Core(0xffac34, .73, .1, 1.78), White(0xffde83, .66, 0, 2.51);
 
 void Inlay(Mesh &M, V O, double Side, Finish F)
@@ -40,18 +42,93 @@ void Inlay(Mesh &M, V O, double Side, Finish F)
 }
 void Chain(Mesh &M, V O, double W, int Links)
 {
+    // Orthogonal links share an oval section. Sweep each one continuously
+    // so the specular streak follows the bend without crossing end caps.
+    const V Broad = (Right * .91 - Face * .39).GetSafeNormal();
     for (int K = 0; K < Links; ++K)
     {
         const V Mid = O + Up * K * 1.35 * W;
-        const V Across = (K % 2 ? Face * .89 + Right * .45 : Right * .91 - Face * .39);
-        V Prev = Mid + Across * (W * .5);
-        for (int I = 1; I <= 12; I++)
+        const V Across = K % 2 ? Up ^ Broad : Broad;
+        const V Side = Across ^ Up;
+        M.Patch(29, 11, [&](int I, int J) {
+            const double A = Trials::Tau * I / 28., B = Trials::Tau * J / 10.;
+            const V P = Mid + Across * (.5 * W * cos(A)) + Up * (W * sin(A));
+            const V Out = (Across * cos(A) + Up * (.5 * sin(A))).GetSafeNormal();
+            const V N = Out * cos(B) + Side * sin(B);
+            return Mesh::PatchSample{P + N * (.155 * W), N, K % 2 ? Edge : Steel};
+        });
+    }
+}
+
+// A raised collet with a recessed bed. The cut crystal has its own crown
+// and table so the hot centre sits inside the lip of the gold frame.
+void Mount(Mesh &M, V O, double Radius, Finish Stone)
+{
+    const V Corners[] = {Right, Up, -Right, -Up};
+    for (int I = 0; I < 4; ++I)
+    {
+        const V A = Corners[I], B = Corners[(I + 1) % 4];
+        auto Step = [&](double R0, double Z0, double R1, double Z1, Finish Dye) {
+            const V P = O + Face * (Radius * Z0), Q = O + Face * (Radius * Z1);
+            M.Quad(P + A * (Radius * R0), P + B * (Radius * R0),
+                   Q + B * (Radius * R1), Q + A * (Radius * R1), Dye,
+                   Face * (R0 - R1) + (A + B) * (Z1 - Z0));
+        };
+        Step(1., -.49, 1., .03, Oxide);
+        Step(1., .03, .88, .14, Steel);
+        Step(.88, .14, .79, .14, BlueSteel);
+        Step(.79, .14, .72, .22, Brass);
+        Step(.72, .22, .65, .22, Gilt);
+        Step(.65, .22, .57, .11, Brass);
+        Step(.57, .11, .5, .11, Oxide);
+        Step(.5, .11, .28, .27, Stone.Shade(.52 + .18 * I));
+        const V P = O + Face * (Radius * .27);
+        M.Tri(P, P + A * (Radius * .28), P + B * (Radius * .28), Stone, Face);
+    }
+}
+
+void Grate(Mesh &M, V O, double Radius)
+{
+    for (int B = -5; B <= 5; ++B)
+    {
+        const double Y = Radius * .175 * B;
+        const V Bar = O + Face * 18 + Right * Y;
+        const double H = sqrt(Radius * Radius - Y * Y);
+        Turn(M, Up, {{-224., 8., .72, Iron}, {H - 47., 8., .92, Iron},
+            {H - 43., 10., 1.03, Edge}, {H - 40., 10., 1.15, Steel},
+            {H - 38., 8., .61, Oxide}, {H - 31., 8., .91, Edge},
+            {H - 28., 11., 1.14, Brass}, {H - 24., 11., 1.2, Gilt},
+            {H - 21., 10., .72, Brass}, {H, 10., .64, Iron}}, Bar);
+    }
+    for (int J = 0; J < 4; ++J)
+    {
+        const V Rail = O + Face * 30 + Up * (-199. + 65. * J);
+        M.Block(Rail, {6, Radius, 7}, BlueSteel);
+        for (int S : {-1, 1})
         {
-            double A = Trials::Tau * I / 12.;
-            V P = Mid + Across * (W * .5 * cos(A)) + Up * (W * sin(A));
-            M.Stem(Prev, P, W * .177, W * .177, I == 9 ? Edge : Iron, 7);
-            Prev = P;
+            const V Lip = Rail + Face * 5 + Up * (6. * S);
+            M.Stem(Lip - Right * Radius, Lip + Right * Radius, 2., 2., Steel, 12);
         }
+        for (int B = -5; B <= 5; ++B)
+        {
+            const V Stud = Rail + Right * (Radius * .175 * B) + Face * 6;
+            M.Stem(Stud, Stud + Face * 2., 6., 5., Oxide, 14);
+            M.Oval(Stud + Face * 2., {3., 4., 4.}, Brass, 10, true);
+        }
+    }
+}
+
+void Collar(Mesh &M, V O, double R)
+{
+    Turn(M, Up, {{-15., R, .64, Oxide}, {-12., R + 5., 1., Edge}, {-10., R + 6., 1.25, Steel},
+        {-8., R + 5., .8, Oxide}, {-6., R + 7., 1.12, Gilt}, {-4., R + 7., .94, Brass},
+        {-3., R + 6., .69, Brass}, {4., R + 6., .89, Brass}, {6., R + 7., 1.18, Gilt},
+        {8., R + 7., .98, Brass}, {9., R + 5., .68, Oxide}, {11., R + 6., 1.34, Steel},
+        {13., R + 5., 1., Edge}, {16., R, .66, Oxide}}, O);
+    for (int I = -3; I <= 3; ++I)
+    {
+        const double A = I * Trials::Tau / 16.;
+        M.Oval(O + (Face * cos(A) + Right * sin(A)) * (R + 6.), {3., 3., 3.}, Gilt, 10, true);
     }
 }
 
@@ -80,13 +157,9 @@ void Hall(Mesh &M)
         const double R = I == 1 ? 193 : 153;
         M.Block(O + V(23, 0, -96), {18, R, 144}, Throat);
         M.Stem(O - Face * 30, O + Face * 4, R, R, Throat, 32);
-        for (int K = 0; K < 18; ++K)
-        {
-            double A = Trials::Tau * (K + .5) / 36;
-            V Q = Right * cos(A) + Up * sin(A);
-            M.Block(O + Q * (R + 21), {64, 30, (R + 12) * .083}, (K % 2 ? Granite : Ash).Shade(.74),
-                    FRotator(0, 0, -FMath::RadiansToDegrees(A)));
-        }
+        // Leave the bars behind the stone face and keep the coals inside the reveal.
+        const Meadow::CarvedArch Arch{Ash.Shade(1.12), Granite, Oxide, Iron, Brass, Gilt};
+        Arch.Build(M, O + Face * 18., R + 25.);
         // Inside the recess, between the brick throat and the iron bars.
         for (int K = -2; K <= 2; ++K)
         {
@@ -94,18 +167,7 @@ void Hall(Mesh &M)
             M.Burn(O + Face * 7 + Right * (R * .34 * K) - Up * 119, Right * (R * .54), Up * H,
                    Mesh::Fuel::Wood, I * 4.7 + K * 2.3, .89);
         }
-        for (int B = -5; B <= 5; ++B)
-        {
-            const double Y = R * .175 * B;
-            V Base = O + Face * 18 + Right * Y - Up * 224;
-            const V End = O + Face * 18 + Right * Y + Up * sqrt(R * R - Y * Y);
-            M.Stem(Base, End, 9, 9, Iron, 12);
-            M.Stem(End - Up * 29, End, 12, 11, Brass, 12);
-            for (double H : {.25, .47, .7})
-                M.Oval(FMath::Lerp(Base, End, H) + Face * 7, {4, 7, 7}, Brass, 8);
-        }
-        for (int J = 0; J < 4; ++J)
-            M.Block(O + V(-26, 0, -199 + 65. * J), {10, R, 8}, Iron);
+        Grate(M, O, R);
         for (int J = 0; J < 48; ++J)
         {
             const V P = O + Face * 89 + Right * Dice.FRandRange(-R, R) - Up * 208;
@@ -116,24 +178,27 @@ void Hall(Mesh &M)
     for (int S : {-1, 1})
     {
         const V Foot(244, 249. * S, -233);
-        M.Stem(Foot, Foot + Up * 940, 76, 47, Oxide, 12);
+        M.Stem(Foot, Foot + Up * 940, 69, 44, Oxide);
         for (int K = 0; K < 10; K++)
         {
-            V Base = Foot + Up * 87 * K;
-            double R = 78 - 2.3 * K;
-            M.Stem(Base, Base + Up * 81, R, R - 4, Granite.Shade(.81 + .16 * sin(K * 1.2)), 10);
-            if (K % 3 == 1)
-            {
-                M.Stem(Base - Up * 4, Base + Up * 10, R + 4, R + 5, Brass, 10);
-                M.Stem(Base + Up * 4, Base + Up * 9, R + 6, R + 6, Gilt, 10);
-            }
+            const V Base = Foot + Up * 87 * K;
+            const double R = 78 - 2.3 * K;
+            const Finish Cut = Granite.Shade(1.12 + .16 * sin(K * 1.2));
+            Turn(M, Up, {{0., R - 4., .62, Cut}, {4., R, 1.25, Cut}, {8., R, 1., Cut},
+                {11., R - 2., .69, Cut}, {15., R - 2., .91, Cut}, {69., R - 3., 1.03, Cut},
+                {73., R - 2., 1.22, Cut}, {79., R - 2., 1.06, Cut}, {84., R - 6., .68, Cut}},
+                Base, .049);
+            if (K % 3 == 0)
+                Collar(M, Base + Up * 31, R);
         }
-        Inlay(M, Foot + Face * 81 + Up * 292, 31, Flame);
+        Mount(M, Foot + Face * 79 + Up * 292, 37., Ember);
         Chain(M, Foot + V(-104, -30. * S, 53), 22, 25);
-        V Pillar(-99, S * 504., -231);
-        M.Stem(Pillar, Pillar + Up * 810, 127, 91, Oxide, 16);
+        const V Pillar(-99, S * 504., -231);
+        Turn(M, Up, {{0., 127., .8, Oxide}, {32., 127., .94, BlueSteel},
+            {38., 122., .9, Oxide}, {777., 93., 1.14, Oxide}, {786., 96., 1.1, Edge},
+            {810., 91., .9, Oxide}}, Pillar, .041);
         for (int K : {0, 2, 5, 7})
-            M.Stem(Pillar + Up * 97 * K, Pillar + Up * (97 * K + 15), 134 - K * 4, 131 - K * 4, Brass, 16);
+            Collar(M, Pillar + Up * (97 * K + 8), 127. - K * 4.);
     }
     for (int J = 0; J < 4; ++J)
     {
@@ -317,21 +382,49 @@ void Hammer(Mesh &M)
 }
 void Axle(Mesh &M)
 {
-    const V P(0, 216, 96);
-    M.Block({86, 216, -62}, {48, 31, 154}, Iron);
-    M.Stem(P - Face * 119, P + Face * 31, 27, 25, Brass, 24);
-    M.Stem(P - Face * 95, P - Face * 80, 57, 57, Iron, 24);
-    M.Stem(P - Face * 87, P - Face * 77, 44, 44, Brass, 20);
-    for (int K = 0; K < 14; K++)
+    const V Foot = Pivot - Face * 98 - Up * 310;
+    Turn(M, Up, {{0., 47., .72, Iron}, {19., 47., .95, Edge}, {23., 45., 1.23, Steel},
+        {29., 39., .73, Oxide}, {38., 34., 1., Edge}, {255., 31., .88, BlueSteel},
+        {268., 35., 1., Edge}, {310., 35., .84, Iron}}, Foot);
+    for (int I = 0; I < 4; ++I)
     {
-        double A = K * Trials::Tau / 14.;
-        V Q = P - Face * 89 + (Right * cos(A) + Up * sin(A)) * 59;
-        M.Block(Q, {13, 11, 9}, Edge, FRotator(0, 0, -FMath::RadiansToDegrees(A)));
+        const V Seat = Foot + Up * (35. + I * 65.);
+        Collar(M, Seat, 35. - I);
+        Mount(M, Seat + Face * (42. - I), 16., Gilt);
     }
-    for (int I = 0; I < 4; I++)
+
+    // The wheel sits just behind the rotating haft. Turn its web down
+    // between the bearing and the tooth roots to expose the bolt circle.
+    const V Wheel = Pivot - Face * 69;
+    Turn(M, Face, {{-46., 26., .75, Iron}, {-21., 26., .86, Edge}, {-18., 52., .66, Oxide},
+        {-14., 57., .81, Edge}, {8., 57., .92, Edge}, {11., 55., 1.26, Polish},
+        {11., 53., .95, Steel}, {10., 51., .61, Oxide}, {13., 49., 1.15, Gilt},
+        {13., 47., .98, Brass}, {9., 45., .8, Brass}, {8., 44., .66, BlueSteel},
+        {8., 36., .98, BlueSteel}, {11., 34., 1.12, Steel}, {13., 33., .69, Oxide},
+        {16., 31., 1.18, Gilt}, {19., 31., .94, Brass}, {22., 28., .98, Edge}}, Wheel);
+    constexpr int Teeth = 14;
+    for (int K = 0; K < Teeth; ++K)
     {
-        M.Block({86, 216, -202. + I * 66.}, {55, 39, 10}, Brass);
-        Inlay(M, {27, 216, -174. + I * 66.}, 12, Gilt);
+        const double A = K * Trials::Tau / Teeth;
+        const V Out = Right * cos(A) + Up * sin(A), Across = Up * cos(A) - Right * sin(A);
+        const V Stud = Wheel + Out * 40 + Face * 8;
+        M.Stem(Stud, Stud + Face * 2., 4.7, 4., Oxide, 14);
+        M.Oval(Stud + Face * 2., {3., 3.4, 3.4}, Gilt, 10, true);
+
+        // Taper each tooth toward the tip and chamfer the working face.
+        auto Corner = [&](int I, double Depth, double Inset) {
+            const bool Tip = I == 1 || I == 2;
+            return Wheel + Face * Depth + Out * (Tip ? 71. - Inset : 53.) +
+                   Across * (((Tip ? 6. : 9.) - Inset) * (I < 2 ? -1. : 1.));
+        };
+        for (int I = 0; I < 4; ++I)
+        {
+            const int J = (I + 1) % 4;
+            const V Side = Corner(I, 0., 0.) + Corner(J, 0., 0.) - (Wheel + Out * 62) * 2.;
+            M.Quad(Corner(I, -13., 0.), Corner(J, -13., 0.), Corner(J, 5., 0.), Corner(I, 5., 0.), Iron, Side);
+            M.Quad(Corner(I, 5., 0.), Corner(J, 5., 0.), Corner(J, 8., 2.), Corner(I, 8., 2.), Polish, Face);
+        }
+        M.Quad(Corner(0, 8., 2.), Corner(1, 8., 2.), Corner(2, 8., 2.), Corner(3, 8., 2.), Edge, Face);
     }
 }
 } // namespace Temper
@@ -461,7 +554,6 @@ void AMeadowHUD::ForgeScene()
         Glow = Good ? .67 + .32 * sin(Clock * 4.) : .12;
     }
     const double Angle = FMath::DegreesToRadians(Lift);
-    const V Pivot(0, 216, 97);
     const FQuat Turn(V(1, 0, 0), -Angle);
     ForgeParts[2]->SetWorldTransform(FTransform(Turn, Center + Pivot - Turn.RotateVector(V(0, 216, 79))));
     ForgeLights[0]->SetLightColor(Good ? FLinearColor(.24, 1, .73) : FLinearColor(1, .39, .123));
@@ -509,8 +601,10 @@ bool FQuestSoulforgeTest::RunTest(const FString &Parameters)
         for (Grain Role : Required)
             TestTrue(FString::Printf(TEXT("%s carries finish %d"), Name, int32(Role)), Found.Contains(Role));
     };
-    Check(TEXT("Hall and axle"), false, [](Mesh &M) { Temper::Hall(M); Temper::Axle(M); },
-          {Grain::Stone, Grain::Brick, Grain::Rock, Grain::Iron, Grain::Bronze, Grain::Gold});
+    Check(TEXT("Hall"), false, Temper::Hall,
+          {Grain::Stone, Grain::Brick, Grain::Rock, Grain::Iron, Grain::Bronze, Grain::Gold, Grain::Crystal});
+    Check(TEXT("Axle"), false, Temper::Axle,
+          {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Bronze, Grain::Gold});
     Check(TEXT("Anvil"), true, Temper::Anvil, {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Gold, Grain::Crystal});
     Check(TEXT("Hammer"), true, Temper::Hammer,
           {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Bronze, Grain::Gold, Grain::Braid, Grain::Rune, Grain::Crystal});
