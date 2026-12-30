@@ -121,6 +121,7 @@ class Game:
         self.process = None  # Only if this program started the game
         self.home = ROOT / "Saved/Playtests" / account
         self.note = self.home / "running.json"
+        self.openings = 0
 
     def running(self):
         # On a Mac a game that has quit counts as alive until the program that started it asks.
@@ -189,6 +190,16 @@ class Game:
         if fault:
             raise SystemExit(fault)
         return folder
+
+    def skip_opening(self, skip=("key Escape",), limit=60):
+        """A new hero starts with a scene, which has the keys until it ends. Leave it as a player would."""
+        self.openings += 1
+        log, end = Path(self.running()["folder"]) / "game.log", time.monotonic() + limit
+        while log.read_text(errors="replace").count("Quest scene Opening set up") < self.openings:
+            if time.monotonic() > end:
+                raise SystemExit(f"The opening did not start for a new hero. Read {log}")
+            self.send(["wait 0.1"])
+        self.send([*skip, "wait 0.8"])
 
     def frame(self):
         path = self.home / "frame.json"

@@ -161,6 +161,7 @@ struct Shot
 struct Role
 {
     Meadow::Outfit Before, Now;
+    FString Name;
     int Rank = 0;       // Prestige.
     bool Again = false; // Watched again. Both outfits are what the hero wears today.
 };
@@ -289,6 +290,12 @@ class Film
     // True when the scene is worth playing by itself for a player who reduced motion.
     // The others give way to their card and wait in Watch Again.
     virtual bool Calm() const { return false; }
+    // True for a scene on the road, with zero in its middle. The road keeps its light,
+    // and Mood::Sun and Mood::Sky only say how much of it there is. When it ends, the
+    // game goes on under the same camera, so the last picture is the ordinary one.
+    virtual bool OnRoad() const { return false; }
+    // From here on the hero of the running game is in that picture, with whoever they fight.
+    virtual bool Live(double T) const { return false; }
     // Set before Draft for a player who reduced motion. The camera already holds
     // still in the hand. Leave out flashes and shocks as well.
     bool Gentle = false;

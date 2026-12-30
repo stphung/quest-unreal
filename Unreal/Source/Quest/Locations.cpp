@@ -728,7 +728,7 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
 } // namespace
 
 DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
-                  uint32 Hue, const FString &Destination)
+                  uint32 Hue, const FString &Destination, Mesh *Sun)
 {
     if (Fishing)
     {
@@ -739,14 +739,15 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int 
     if (Z == 1 && Sub == 1 && !Dungeon)
     {
         Landscape(Ground, Vista);
-        Mist.Glow({1180, 328, 380}, {0, 437, 0}, {0, 0, 350}, Finish(0xffcd69, 1, 0, .34));
-        Mist.Glow({1180, 328, 380}, {0, 171, 0}, {0, 0, 144}, Finish(0xffed9a, 1, 0, .56));
+        Mesh &Air = Sun ? *Sun : Mist;
+        Air.Glow({1180, 328, 380}, {0, 437, 0}, {0, 0, 350}, Finish(0xffcd69, 1, 0, .34));
+        Air.Glow({1180, 328, 380}, {0, 171, 0}, {0, 0, 144}, Finish(0xffed9a, 1, 0, .56));
         // Narrow sunbeams descend from the break next to the keep.
         // The near branches occlude them, preserving the depth of the air.
-        Mist.Glow({741., 143., 228.}, Right * 59., Up * 336. + Right * 265., Finish(0xffdc92, 1., 0., .113));
-        Mist.Glow({981., 227., 214.}, Right * 17., Up * 318. + Right * 192., Finish(0xffdc92, 1., 0., .082));
-        Mist.Glow({799., 257., 171.}, Right * 53., Up * 344. + Right * 117., Finish(0xffecae, 1., 0., .069));
-        Mist.Glow({581., -188., 217.}, Right * 106., Up * 381. + Right * 219., Finish(0xffc680, 1., 0., .057));
+        Air.Glow({741., 143., 228.}, Right * 59., Up * 336. + Right * 265., Finish(0xffdc92, 1., 0., .113));
+        Air.Glow({981., 227., 214.}, Right * 17., Up * 318. + Right * 192., Finish(0xffdc92, 1., 0., .082));
+        Air.Glow({799., 257., 171.}, Right * 53., Up * 344. + Right * 117., Finish(0xffecae, 1., 0., .069));
+        Air.Glow({581., -188., 217.}, Right * 106., Up * 381. + Right * 219., Finish(0xffc680, 1., 0., .057));
         Mist.Glow({213, 412, 178}, {0, 85, 0}, {0, 0, 116}, Finish(0xff9c32, 1, 0, .18));
         return {};
     }

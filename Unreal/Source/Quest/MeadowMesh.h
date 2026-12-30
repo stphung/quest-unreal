@@ -924,8 +924,10 @@ struct DriftCue
     int32 FirstCount = 0, SecondCount = 0;
     FLinearColor First = FLinearColor::White, Second = FLinearColor::White;
 };
+// The light around the sun goes into Sun when there is one. It hangs much nearer than
+// the sun does, so another camera has to move it.
 DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
-                  uint32 Hue, const FString &Destination);
+                  uint32 Hue, const FString &Destination, Mesh *Sun = nullptr);
 void Portcullis(Mesh &M);
 void Cloister(Mesh &Stone, Mesh &Mist, int Variant);
 // Both the upright on the dock and Rowan's hand use this resting pole.

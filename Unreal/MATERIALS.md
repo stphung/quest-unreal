@@ -51,6 +51,8 @@ Use the same boards, moorings and lantern on the fishing trip and the trail back
 
 At fishing spots, keep the pier and banks in section 0 and use the shared `M_Sea` in section 1 of the ground mesh. Its vertex alpha controls thinness, so `survey` labels it `Water` with no grain decoder. Put the wake, eddies, falls and glints on `Grain::Water`. Keep the float clear of bright reflections. Check `Quest.Environment.FishingWater`, then watch the line, the reflection below the boat, the waterline under the rocks and the return to dry land on Smooth. With screen-space reflections off, check that the surface and the float still read clearly.
 
+For the banks, run `Quest.Environment.FishingScenery`. Draw the sky, clouds and luminous Rift in `Landing::Prepare` before adding terrain in `Landmarks`. The test checks every physical vertex from that boundary, the whole bank and the moving boat. Both ridge dyes must carry rock because the blend starts from the upper dye. Keep snow, ice and crystals distinct. Coral uses the porous bone finish. Check leaf winding in addition to the normals, since Unreal flips the normals on back faces. Check the shared span at Rushing Creek, Floating Isles parts 1–3 and Resonance Fault part 3.
+
 Run `survey` during a cast and again after returning. The pier shares `GroundPart` and `M_Verge` with the surroundings. Check the water body and the shore separately from the pier. The rod, line, pail and handle each use `M_Meadow` on their own component. They should disappear from the visible survey after the return.
 
 ### Select a surface

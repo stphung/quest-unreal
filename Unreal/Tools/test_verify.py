@@ -177,7 +177,7 @@ class ResultTests(Scratch):
         surfaces = [(start + done).replace("Fabrics", name)
                     for name in ("Survey", "Soulforge", "FlurryStream", "LoomSurfaces", "DungeonSurfaces", "TombSurfaces",
                                  "HavenSurfaces", "WinterSurfaces",
-                                 "FishingPier", "FishingWater")]
+                                 "FishingPier", "FishingWater", "FishingScenery")]
         others = "".join(surfaces) + scenes
         for output, code, expected in (
             (start + done + others, 0, "PASS"),

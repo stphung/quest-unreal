@@ -280,9 +280,9 @@ void AMeadowHUD::TravelPose()
         OnLocation = true;
         if (!WalkPath.Room)
         {
-            Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false), Sun(false);
             SetDrift(Meadow::Backdrop(Ground, Vista, Dust, Mist, LastScene.X, LastScene.Y, LastScene.Z == 1,
-                                      LastScene.Z == 2, Run.Number(TEXT("sceneColor")), Destination));
+                                      LastScene.Z == 2, Run.Number(TEXT("sceneColor")), Destination, &Sun));
             if (FromScene.Z == 1 && LastScene.Z == 0)
                 Meadow::Country::TrailLanding(Ground, Mist, Departed);
             Ground.Apply(GroundPart, LandscapeSurface);
@@ -292,6 +292,7 @@ void AMeadowHUD::TravelPose()
                 GroundPart->SetMaterial(1, nullptr);
             Vista.Apply(VistaPart, LandscapeSurface);
             Mist.Apply(MistPart, Haze, WorldFire);
+            Sun.Apply(SunPart, Haze);
             Dust.Drift(LastScene.Z == 0 && (LastScene.X == 8 || LastScene.X == 24));
             Dust.Apply(Motes, LandscapeSurface);
             PolePhase.Reset();

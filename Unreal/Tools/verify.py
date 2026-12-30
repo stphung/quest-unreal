@@ -86,7 +86,7 @@ EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "Survey"), ("Environ
                 ("Environment", "FlurryStream"),
                 ("Environment", "LoomSurfaces"), ("Environment", "DungeonSurfaces"), ("Environment", "TombSurfaces"),
                 ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"), ("Environment", "FishingPier"),
-                ("Environment", "FishingWater"),
+                ("Environment", "FishingWater"), ("Environment", "FishingScenery"),
                 ("Scenes", "Sequencer"), ("Scenes", "Preview"), ("Scenes", "Owners"))
 
 # The only list of checks. To add one, add an entry here.
