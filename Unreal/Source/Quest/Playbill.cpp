@@ -228,17 +228,27 @@ void AMeadowHUD::DrawReels(Trials::Board &B)
     {
         Screen->Cover();
         Screen->Repeat(true, false);
+        Screen->Scroll();
     }
-    const double W = 720, X = 1142 - W * .5, Pitch = FMath::Min(52., 560. / All.Num());
-    const double H = 150 + Pitch * All.Num(), Y = 448 - H * .5;
+    // As many rows as fit. The list follows the choice when it leaves them.
+    const int Shown = FMath::Min(All.Num(), 11);
+    ReelTop = FMath::Clamp(FMath::Clamp(ReelTop, ReelPick - Shown + 1, ReelPick), 0, All.Num() - Shown);
+    const double W = 720, X = 1142 - W * .5, Pitch = 560. / 11.;
+    const double H = 150 + Pitch * Shown, Y = 448 - H * .5;
     B.Box(714, 82, 886, 732, A(Coal, .72));
     B.Fade(X, Y, W, H, Mix(Night, Brass, .06), Dye(0x080f1b, .985));
     B.Frame(X, Y, W, H, Brass);
     B.Text(TEXT("WATCH AGAIN"), X + W * .5, Y + 40, 25, Sun, true, true, W - 80, 110);
     B.Rule(X + 40, Y + 68, W - 80);
-    for (int I = 0; I < All.Num(); ++I)
+    if (Shown < All.Num())
     {
-        const double Top = Y + 84 + Pitch * I;
+        const double Track = Pitch * Shown - 4;
+        B.Line(X + W - 18, Y + 84, X + W - 18, Y + 84 + Track, A(Brass, .41), 2);
+        B.Box(X + W - 20, Y + 84 + Track * ReelTop / All.Num(), 4, Track * Shown / All.Num(), Sun);
+    }
+    for (int I = ReelTop; I < ReelTop + Shown; ++I)
+    {
+        const double Top = Y + 84 + Pitch * (I - ReelTop);
         const FString Press = FString::Printf(TEXT("Reel:%d"), I);
         const bool Over = B.Touch(X + 30, Top, W - 60, Pitch - 4, Press).Over;
         if (Over && QuestControls::FScreen::Painting() && QuestControls::FScreen::Painting()->Pointing())

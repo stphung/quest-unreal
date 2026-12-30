@@ -17,6 +17,12 @@ It is one night over one lake. The opening picture of I already holds everything
 | IX | A giant of stars kneels | The night | Hold overhead, turn aside | As tall as the sky | Lit from below |
 | X | The hero hauls the sun | The sun | Tow on foot | Up the open sky | Darkness, then morning |
 
+## In the engine
+
+All ten play live in Unreal with the player's own hero and gear. Each is a Level Sequence, `S_AscensionI` to `S_AscensionX` in `Unreal/Content/Scenes`, with a C++ file of the same name for its set and effects. `AscensionSet` holds what they share: the lake, the sky, the giant, the wings and the feathers.
+
+The lists below are the plan. The story, the lines of text and the last pictures are as planned. The cameras were set again in the engine so that both heroes and tall helmets fit, so the sequence is right wherever a camera or a time differs. II now lasts 23 seconds and IX 30.
+
 ## Rules for all ten
 
 - **One lift each, with its own technique.** The thing resists first. The hero slips, changes something, and tries again. Feet sink in, knees bend, the back works, the breath is heard. After it moves, the hero needs a moment to recover.

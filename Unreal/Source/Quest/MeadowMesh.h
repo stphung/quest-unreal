@@ -281,6 +281,7 @@ class Mesh
     // Clip a moving object against a contained pool by guiding only the
     // parts under its lip into the opening. Submerged points stay under the
     // opaque water, clear of the planks and sides even on a long tail.
+    TConstArrayView<int32> Triangles() const { return Indices; }
     int32 FirstVertex() const { return Points.Num(); }
     TConstArrayView<V> VerticesSince(int32 Start) const
     {
@@ -949,6 +950,7 @@ struct Outfit
     Piece Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring;
     bool HoodDown = false; // A resting cloth pose with the head uncovered.
     Figure Body = Figure::Rowan;
+    int Ascension = 0; // Feathers at each temple, one for every Ascension.
     bool operator==(const Outfit &) const = default;
 };
 class Tunic;

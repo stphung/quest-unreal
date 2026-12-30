@@ -296,7 +296,7 @@ void Score::Growl(double From, double Until, double Start, double End, double Le
     }
 }
 
-void Score::Finish(TArray<int16> &Out)
+void Score::Finish(TArray<int16> &Out, double Drive)
 {
     TArray<Bus> Mixes;
     Mixes.SetNum(Hands);
@@ -351,7 +351,7 @@ void Score::Finish(TArray<int16> &Out)
         }
     }
     Out.SetNumUninitialized(Length * 2);
-    const double Gain = 1.5 / Peak, From = Due(Quiet.Get<0>()), Until = Due(Quiet.Get<1>());
+    const double Gain = Drive / Peak, From = Due(Quiet.Get<0>()), Until = Due(Quiet.Get<1>());
     for (int I = 0; I < Length; ++I)
     {
         const double T = I / double(Rate), Held = FMath::SmoothStep(From, From + .09, T) * (1. - FMath::SmoothStep(Until - .03, Until, T));
