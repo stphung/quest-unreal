@@ -49,7 +49,6 @@ SCOPES: dict[str, tuple[str, ...]] = {
     "CombatReadout.cpp": ("panel", "hits", "fish", "dungeon"),
     "Debug.cpp": ("debug",),
     "Decisions.cpp": ("panel.decision",),
-    "Departure.cpp": ("journal",),
     "Descent.cpp": ("panel.deep",),
     "Exchange.cpp": ("panel.exchange",),
     "Foundry.cpp": (BOARD % "ShardFusion",),

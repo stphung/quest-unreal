@@ -131,69 +131,53 @@ bool AMeadowHUD::ShowNotice() const
 
 void AMeadowHUD::DrawHUD()
 {
-    // A failed game session stops ticking the movie. Release its decoder
-    // before drawing, so a frozen frame cannot cover the session error.
-    if (!PreviewDeparture && !Ready && DeparturePlayer)
-        CloseDeparture();
     if (!Canvas)
         return;
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
     QuestControls::FPainting Painting(Keys ? &Keys->Screen : nullptr, FVector2D(Canvas->SizeX, Canvas->SizeY));
-    if (DepartureVisible || PreviewDeparture)
+    // Let the physical exit and arrival dissolve through shadow. Keep
+    // the HUD and any interactive menu readable throughout the fade. A
+    // scene has a place of its own, whatever happens on the road.
+    if (WorldFade > 0 && Ready && Doorway.IsNone() && Screening < EScreening::Waiting)
+        DrawRect({.0024f,.0045f,.009f,WorldFade}, 0,0, Canvas->SizeX,Canvas->SizeY);
+    if (FilmCovers())
     {
-        DrawDeparture();
-        if (PreviewDeparture)
-            return;
-        // Autosaves continue during an in-game screening. Preserve the
-        // shared save-warning strip above the picture.
+        DrawFilmShade();
+        DrawFilm();
     }
     else
     {
-        // Let the physical exit and arrival dissolve through shadow. Keep
-        // the HUD and any interactive menu readable throughout the fade. A
-        // scene has a place of its own, whatever happens on the road.
-        if (WorldFade > 0 && Ready && Doorway.IsNone() && Screening < EScreening::Waiting)
-            DrawRect({.0024f,.0045f,.009f,WorldFade}, 0,0, Canvas->SizeX,Canvas->SizeY);
-        if (FilmCovers())
-        {
-            DrawFilmShade();
+        // The news waits for its scene, so the road looks as it did.
+        const bool Early = Film ? Screening != EScreening::Held : Shore.Quiet;
+        auto Quiet = [Early](const Trials::View &Frame) {
+            if (!Early || !Frame)
+                return Frame;
+            const Trials::View Copy = MakeShared<FJsonObject>(*Frame);
+            Copy->RemoveField(TEXT("panel"));
+            return Copy;
+        };
+        TGuardValue<Trials::View> Live(Run.Frame, Quiet(Run.Frame)), Shown(ShownFrame, Quiet(ShownFrame));
+        if (Film && Screening == EScreening::Held)
             DrawFilm();
-        }
-        else
-        {
-            // The news waits for its scene, so the road looks as it did.
-            const bool Early = Film ? Screening != EScreening::Held : Shore.Quiet;
-            auto Quiet = [Early](const Trials::View &Frame) {
-                if (!Early || !Frame)
-                    return Frame;
-                const Trials::View Copy = MakeShared<FJsonObject>(*Frame);
-                Copy->RemoveField(TEXT("panel"));
-                return Copy;
-            };
-            TGuardValue<Trials::View> Live(Run.Frame, Quiet(Run.Frame)), Shown(ShownFrame, Quiet(ShownFrame));
-            if (Film && Screening == EScreening::Held)
-                DrawFilm();
-            DrawInterface();
-            DrawGuardian();
-            DrawPassage();
-            DrawFilmShade();
-        }
-        DrawMenu();
-        if (Keys && Keys->Screen.Controller() && !Keys->Screen.Actions().IsEmpty())
-        {
-            Trials::Memory Still;
-            Trials::Board Panel(Canvas, Typeface, Run.Frame, Still, Clock, .1, TEXT("actions"));
-            DrawActions(Panel, Keys->Screen);
-            Panel.Flush();
-        }
-        DrawDepartureFade();
+        DrawInterface();
+        DrawGuardian();
+        DrawPassage();
+        DrawFilmShade();
+    }
+    DrawMenu();
+    if (Keys && Keys->Screen.Controller() && !Keys->Screen.Actions().IsEmpty())
+    {
+        Trials::Memory Still;
+        Trials::Board Panel(Canvas, Typeface, Run.Frame, Still, Clock, .1, TEXT("actions"));
+        DrawActions(Panel, Keys->Screen);
+        Panel.Flush();
     }
     FString Warning;
     if (!Ready || !Run.Frame || !Run.Frame->TryGetStringField(TEXT("saveWarning"), Warning) || Warning.IsEmpty())
         return;
     // The roster has room for the full warning in context. Elsewhere,
     // keep a rejected write visible through panels and HUD hiding.
-    if (const auto Page = Run.Object(TEXT("panel")); Page && !HiddenUI && !DepartureVisible)
+    if (const auto Page = Run.Object(TEXT("panel")); Page && !HiddenUI)
     {
         const Trials::View *Lobby = nullptr;
         FString InlineNotice;

@@ -2,7 +2,7 @@
 
 Quest in Unreal brings [Quest](https://github.com/stphung/quest), a terminal-based incremental RPG, to a 2.5D world. Your hero fights automatically. You choose their gear, decide when to prestige, and send expeditions into the Deep. Along the way, you'll build up Haven and weave the patterns that unlock the Vessel.
 
-**Act I is playable from source on macOS and Windows.** It ends with the Vessel docked. You can also [build and watch the optional finale](Cinematics/Departure-07).
+**Act I is playable from source on macOS and Windows.** It ends with the Vessel docked. Once every launch requirement is met, the game shows how it departs, with your own hero.
 
 For development on Ubuntu, see [terminal setup and experimental editor checks](Unreal/BUILD.md#set-up-ubuntu). To set up Quest and Quest Unreal together, use the [bootstrap skill](.agents/skills/quest-bootstrap/SKILL.md) with `$quest-bootstrap` in Codex or `/quest-bootstrap` in Claude Code.
 

@@ -57,7 +57,7 @@ bool AMeadowHUD::FilmCovers() const
 
 bool AMeadowHUD::FilmInDark() const
 {
-    return Film && Film->OnRoad() && !FilmEncore && (Screening == EScreening::Building || Screening == EScreening::Dimming);
+    return Film && (FilmFromDark || (Film->OnRoad() && !FilmEncore)) && (Screening == EScreening::Building || Screening == EScreening::Dimming);
 }
 
 // Once the card is up, its own keys count again. Without a card, the game keeps
@@ -67,7 +67,7 @@ bool AMeadowHUD::FilmHasKeys() const
     return Film && (FilmCard ? Screening != EScreening::Held : FilmEncore || Screening != EScreening::Building);
 }
 
-void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
+void AMeadowHUD::OpenFilm(const FString &Name, bool Encore, bool Dark)
 {
     FilmBill = Cinema::Find(Name);
     if (!FilmBill)
@@ -113,6 +113,9 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     FilmEncore = Encore;
     FilmCard &= !Encore;
     FilmOnRoad &= !Encore;
+    FilmFromDark = Dark;
+    FilmStalled = false;
+    FilmNext.Reset();
     FilmAt = 0.;
     FilmCut = FilmSky = 0;
     FilmBeat = Clock;
@@ -133,7 +136,7 @@ bool AMeadowHUD::FilmsClosed() const
         FParse::Param(FCommandLine::Get(), TEXT("QuestPackageCheck")))
         return true;
 #endif
-    return PreviewDeparture || DeparturePlayer;
+    return false;
 }
 
 // A prestige takes everything off at once. While its scene is on the way, the
@@ -167,7 +170,10 @@ void AMeadowHUD::TickFilm(float Dt)
     if (!Order.Name.IsEmpty() && !Film)
         OpenFilm(Order.Name, true);
     else if (!Order.Name.IsEmpty() && Order.Hold >= 0. && Screening != EScreening::Building && Screening != EScreening::Dimming)
+    {
         FilmAt = Order.Hold, Screening = EScreening::Rolling;
+        RollFilm(); // A scene that plays stops there.
+    }
     Order.Name.Reset();
 #endif
     if (!Film)
@@ -181,7 +187,7 @@ void AMeadowHUD::TickFilm(float Dt)
         if (!Film)
             return;
     }
-    bool Skip = false, Touched = false;
+    bool Skip = false, Touched = false, Yes = false;
     if (Keys && FilmHasKeys())
     {
         for (const FString &Command : TArray<FString>(MoveTemp(Keys->Commands)))
@@ -202,6 +208,7 @@ void AMeadowHUD::TickFilm(float Dt)
             else if (Screening == EScreening::Rolling)
                 TakeFilmLevel(Command);
             (Command == TEXT("Escape") ? Skip : Touched) = true;
+            Yes |= Command == TEXT("Enter") || Command == TEXT("SpaceBar") || Command == TEXT("Text: ");
         }
         if (Keys->Screen.Pointing() || Touched)
             FilmPrompt = Now + PromptSeconds;
@@ -218,6 +225,12 @@ void AMeadowHUD::TickFilm(float Dt)
         if (!FilmEncore && !Cinema::Heard(Run.Frame, FilmTold))
         {
             StrikeFilm();
+            return;
+        }
+        if (Skip && FilmFromDark)
+        {
+            StrikeFilm();
+            FilmReveal = Clock;
             return;
         }
         if (GameMenu.IsOpen() || (FilmOnRoad && RoadBusy()))
@@ -274,6 +287,10 @@ void AMeadowHUD::TickFilm(float Dt)
             FilmAt = Order.Hold;
         if (Order.Rate > 0)
         {
+            Film->Settle();
+            TArray<int16> Next;
+            while (Film->More(Next))
+                Film->Sound.Append(Next);
             SaveSound(Film->Sound, Order.Folder / TEXT("sound.wav"));
             GAreScreenMessagesEnabled = false;
             Order.Frame = 0;
@@ -297,17 +314,32 @@ void AMeadowHUD::TickFilm(float Dt)
         if (Order.Hold < 0.)
 #endif
         {
+            // The picture waits for a part that is still being made.
+            if (const bool Late = !Film->Ready(FilmAt + .1); Late != FilmStalled)
+            {
+                FilmStalled = Late;
+                if (FilmSound)
+                    FilmSound->SetPaused(Late || FilmPaused);
+                if (Late && FilmReel)
+                    FilmReel->Hold(FilmAt);
+                else if (!FilmPaused)
+                    RollFilm();
+            }
             // The sequence has the time. After its last picture the fire burns on.
             const bool Led = FilmReel && FilmReel->Rolling();
-            FilmAt = Led ? FilmReel->Now() : FilmPaused ? FilmAt : FilmAt + Dt;
+            FilmAt = Led ? FilmReel->Now() : FilmPaused || FilmStalled ? FilmAt : FilmAt + Dt;
+            FeedFilm();
         }
         // The first pictures of a new place are slow behind the dark.
-        if (!FilmPaused && ++FilmFrames > 12)
-            FilmWorst = FMath::Max(FilmWorst, Dt);
+        if (!FilmPaused && ++FilmFrames > 12 && Dt > FilmWorst)
+        {
+            FilmWorst = Dt;
+            FilmWorstAt = FilmAt;
+        }
         if (Screening == EScreening::Rolling && FilmAt >= Film->Length())
         {
-            UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame"), FilmBill->Moment,
-                   FilmFrames / (FPlatformTime::Seconds() - FilmStart), FilmWorst * 1000.);
+            UE_LOG(LogTemp, Display, TEXT("Quest scene %s: %.1f fps, %.0f ms longest frame at %.1f s"), FilmBill->Moment,
+                   FilmFrames / (FPlatformTime::Seconds() - FilmStart), FilmWorst * 1000., FilmWorstAt);
             Screening = Film->Passing() && !FilmCard ? EScreening::Leaving : EScreening::Held;
             FilmBeat = Clock;
             SettleFilm(FilmBill->Moment);
@@ -326,7 +358,10 @@ void AMeadowHUD::TickFilm(float Dt)
     case EScreening::Leaving:
         if (Clock - FilmBeat >= LeaveSeconds)
         {
+            const FString Next = FilmNext;
             StrikeFilm();
+            if (!Next.IsEmpty())
+                OpenFilm(Next, true, true);
             return;
         }
         break;
@@ -340,16 +375,29 @@ void AMeadowHUD::TickFilm(float Dt)
         PauseFilm(false);
         if (FilmSound)
             FilmSound->FadeOut(.35f, 0.f);
-        FilmAt = Film->Length();
-        RollFilm();
         FilmBeat = Clock;
-        Screening = FilmCard ? EScreening::Held : EScreening::Leaving;
+        bool Stays = FilmCard || Film->Ask();
+#if QUEST_DEBUG_MENU
+        Stays &= Order.Hold < 0.; // Nobody answers a picture that is only looked at.
+#endif
+        Screening = Stays ? EScreening::Held : EScreening::Leaving;
+        // What comes up lies over the last picture. Without it, this one goes dark.
+        if (Screening == EScreening::Held)
+        {
+            FilmAt = Film->Length();
+            RollFilm();
+        }
     }
     else if (Screening == EScreening::Held)
     {
-        const bool Over = FilmCard ? Cinema::CardOn(Run.Frame) != FilmBill->Moment : Skip || Touched || Clock - FilmBeat > 3.4;
+        // A key that was meant for the scene must not answer its question.
+        const auto *Asks = Film->Ask();
+        const bool Heard = Asks && Clock - FilmBeat > .6;
+        const bool Over = FilmCard ? Cinema::CardOn(Run.Frame) != FilmBill->Moment : Asks ? Heard && (Skip || Yes) : Skip || Touched || Clock - FilmBeat > 3.4;
         if (Over)
         {
+            if (!FilmCard && Asks && !Skip)
+                FilmNext = Asks->Next;
             if (FilmSound)
                 FilmSound->FadeOut(LeaveSeconds, 0.f);
             Screening = EScreening::Leaving;
@@ -365,6 +413,12 @@ void AMeadowHUD::TickFilm(float Dt)
         {
             Order.Rate = 0;
             FFileHelper::SaveStringToFile(TEXT("done"), *(Order.Folder / TEXT("done")));
+            // Nobody answers the question of a scene that is only filmed.
+            if (Screening == EScreening::Held && Film->Ask())
+            {
+                Screening = EScreening::Leaving;
+                FilmBeat = Clock;
+            }
         }
     }
 #endif
@@ -378,8 +432,8 @@ void AMeadowHUD::PauseFilm(bool Stop)
     FilmPaused = Stop;
     UE_LOG(LogTemp, Display, TEXT("Quest scene %s %s at %.2f s"), FilmBill->Moment, Stop ? TEXT("paused") : TEXT("went on"), FilmAt);
     if (FilmSound)
-        FilmSound->SetPaused(Stop);
-    if (!Stop)
+        FilmSound->SetPaused(Stop || FilmStalled);
+    if (!Stop && !FilmStalled)
         RollFilm();
     else if (FilmReel)
         FilmReel->Hold(FilmAt);
@@ -449,6 +503,15 @@ bool AMeadowHUD::RaiseFilm()
     return true;
 }
 
+// A long scene goes on writing its music while it plays.
+void AMeadowHUD::FeedFilm()
+{
+    auto *Wave = FilmSound ? Cast<USoundWaveProcedural>(FilmSound->Sound) : nullptr;
+    TArray<int16> Next;
+    while (Wave && Film->More(Next))
+        Wave->QueueAudio(reinterpret_cast<const uint8 *>(Next.GetData()), Next.Num() * sizeof(int16));
+}
+
 void AMeadowHUD::StartFilmSound()
 {
     if (!GetWorld()->AllowAudioPlayback() || Film->Sound.IsEmpty())
@@ -456,7 +519,7 @@ void AMeadowHUD::StartFilmSound()
     auto *Wave = NewObject<USoundWaveProcedural>();
     Wave->SetSampleRate(Cinema::SampleRate);
     Wave->NumChannels = 2;
-    Wave->Duration = Film->Sound.Num() / 2. / Cinema::SampleRate;
+    Wave->Duration = FMath::Max(Film->Sound.Num() / 2. / Cinema::SampleRate, Film->Working() ? Film->Length() + 3.3 : 0.);
     Wave->bLooping = false;
     // Somebody may turn it up halfway through.
     Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
@@ -574,8 +637,15 @@ void AMeadowHUD::StrikeFilm(bool Unseen)
 {
     const bool Road = Film && Film->OnRoad();
     const bool Raised = Screening != EScreening::Building && Screening != EScreening::Dimming;
-    if (FilmDraft.IsValid())
-        FilmDraft.Wait();
+    // A scene can go before it is finished. Another thread waits for that, not the game.
+    if (Film && (Film->Working() || (FilmDraft.IsValid() && !FilmDraft.IsReady())))
+        FilmsLeft = Async(EAsyncExecution::Thread, [Gone = MoveTemp(Film), Draft = MoveTemp(FilmDraft), Before = MoveTemp(FilmsLeft)]() mutable {
+            if (Before.IsValid())
+                Before.Wait();
+            if (Draft.IsValid())
+                Draft.Wait();
+            Gone.Reset();
+        });
     FilmDraft = {};
     // The last chord goes on under a picture that does.
     if (FilmSound && Unseen)
@@ -711,6 +781,16 @@ void AMeadowHUD::DrawFilm()
             Spoken(Line.Text, Cinema::Swell(FilmAt, Line.From, Line.From + .7, Line.To - .6, Line.To));
         Name(Stay);
     }
+    if (const auto *Asks = Screening == EScreening::Held ? Film->Ask() : nullptr)
+    {
+        const double On = Smooth((Clock - FilmBeat) / .5);
+        B.Fade(0, 620, 1600, 206, A(Coal, 0), A(Coal, .78 * On));
+        Spoken(Asks->Say, On);
+        if (On > .8)
+            QuestEnamel::Buttons(B, {{TEXT("Enter"), Asks->Yes, true, true}, {TEXT("Esc"), Asks->No}}, 800, 776, 25, Ivory, true);
+        B.Flush();
+        return;
+    }
     B.Flush();
     auto *Screen = QuestControls::FScreen::Painting();
     const double Left = FilmPaused ? 1. : FilmPrompt - FPlatformTime::Seconds();
@@ -719,7 +799,9 @@ void AMeadowHUD::DrawFilm()
         if (Left <= 0. && Screening != EScreening::Waiting)
             Screen->Rest();
         Screen->Offer(TEXT("Escape"));
-        Screen->Offer(TEXT("Enter"));
+        // Anywhere else Confirm pauses, without a list of actions first.
+        if (Screening == EScreening::Waiting)
+            Screen->Offer(TEXT("Enter"));
         if (Screening == EScreening::Rolling)
         {
             Screen->Offer(TEXT("SpaceBar"));

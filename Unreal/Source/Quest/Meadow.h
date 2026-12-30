@@ -155,27 +155,9 @@ class AMeadowHUD : public AHUD
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
   private:
-    // The finale is an optional film. Its only link to the session is the
-    // current Journey eligibility, computed by the original Rust rules.
-    UPROPERTY(Transient) TObjectPtr<class UMediaPlayer> DeparturePlayer;
-    UPROPERTY(Transient) TObjectPtr<class UMediaTexture> DeparturePicture;
-    UPROPERTY(Transient) TObjectPtr<class UMediaSoundComponent> DepartureSound;
-    bool PreviewDeparture = false, DepartureOver = false, DepartureVisible = false;
-    double DepartureFadeAt = -1., DepartureExitAt = 0., DepartureExitSeconds = 0.;
-    FTimespan DeparturePosition = FTimespan::Zero();
-    double DepartureProgress = 0., DepartureErrorUntil = 0., DepartureCheckAt = 0.;
-    bool HasDepartureFile = false, DepartureHeld = false;
-    double DepartureShown = 0.;
-    // Skip, pause and volume, for a moment after any input.
-    void DrawDepartureControls();
+    // The end of Act I plays for whoever asks in Journey. Its only link to the
+    // session is that page, where the original Rust rules say who may.
     bool CanWatchDeparture() const;
-    bool DepartureInstalled();
-    void DrawDepartureFade();
-    void OpenDeparture();
-    void TickDeparture();
-    void DrawDeparture();
-    void CloseDeparture(bool Failed = false);
-    UFUNCTION() void DepartureEnded();
 
     // The scenes for the biggest moments. See Cinema.h. They only read the
     // page that Quest opened, and hold back its card until the last shot.
@@ -200,11 +182,14 @@ class AMeadowHUD : public AHUD
     TSet<int> FilmsDone;                        // Moments that were dealt with, by number.
     bool FilmEncore = false, FilmCard = false;  // Watched again, or followed by a card.
     bool FilmOnRoad = false, FilmPaused = false; // It waits for a free road, or the player stopped it.
+    bool FilmFromDark = false, FilmStalled = false; // It follows another one, or its next part isn't ready.
+    FString FilmNext;                            // The scene that the player said yes to.
+    TFuture<void> FilmsLeft;                     // Scenes that end their work out of the way.
     bool ReelsOpen = false;
     int ReelPick = 0, ReelTop = 0; // The chosen row and the first on screen.
     double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
     int FilmCut = 0, FilmRecapture = 0, FilmFrames = 0;
-    double FilmStart = 0., FilmWorst = 0.;
+    double FilmStart = 0., FilmWorst = 0., FilmWorstAt = 0.;
     double FilmStood = 0.; // Seconds that scenes were paused. Cloth doesn't move then.
     double Swaying() const { return Clock - FilmStood; }
     int FilmSky = 0;
@@ -230,11 +215,13 @@ class AMeadowHUD : public AHUD
     bool TakeReel(const FString &KeyName);
     void DrawReels(Trials::Board &B);
     bool FilmCovers() const, FilmInDark() const;
-    void OpenFilm(const FString &Name, bool Encore);
+    // Dark when the picture before it has already gone.
+    void OpenFilm(const FString &Name, bool Encore, bool Dark = false);
     void TickFilm(float Dt);
     bool RaiseFilm();
     void RollFilm();
     void StartFilmSound();
+    void FeedFilm();
     void ShootFilm();
     void StrikeFilm(bool Unseen = false); // Unseen when the picture stays as it is.
     void DrawFilmShade();
@@ -656,7 +643,6 @@ class AMeadowHUD : public AHUD
     bool StartProbe();
     void MeasureFrameTimes();
     void Probe();
-    void ProbeDeparture();
     TSharedPtr<struct FQuestTrialTour> TrialTour;
     TSharedPtr<struct FQuestFilm> ProbeFilm;
     Trials::View ProbeClaim;

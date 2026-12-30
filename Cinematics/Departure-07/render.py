@@ -167,24 +167,6 @@ def produce(path, recipe, force, source=None):
     remember(path, recipe)
 
 
-def stage_movie(force):
-    target = UE / "Content/Movies" / GAME.name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if target.is_symlink():
-        raise SystemExit(f"Preserving link at {target}.")
-    if target.is_file() and build_art.digest(target) == build_art.digest(GAME):
-        return
-    if target.exists() and not force:
-        raise SystemExit(f"Preserving {target}. Move it aside first, or use --force to replace it.")
-    with TemporaryDirectory(dir=target.parent) as temp:
-        fresh = Path(temp) / GAME.name
-        shutil.copyfile(GAME, fresh)
-        if build_art.digest(fresh) != build_art.digest(GAME):
-            raise SystemExit("Staging copy failed its integrity check.")
-        fresh.replace(target)
-    print(f"Staged {target} for Unreal packaging.")
-
-
 def build(args):
     verify.source()
     for tool in ("ffmpeg", "ffprobe"):
@@ -212,8 +194,6 @@ def build(args):
         if args.master:
             produce(MASTER, recipe, args.force)
         produce(GAME, game_recipe, args.force, MASTER if args.master or have_master else None)
-    if args.stage:
-        stage_movie(args.force)
     print(GAME)
 
 
@@ -222,11 +202,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--prepare", action="store_true", help="Bind hero, test rig and flight, build mix and renderer")
     mode.add_argument("--master", action="store_true", help="Render at 3840 and derive the 1920 game print from it")
-    parser.add_argument("--stage", action="store_true", help="Also stage the game print in Unreal/Content/Movies")
     parser.add_argument("--force", action="store_true", help="Rebuild and replace existing outputs, even if edited")
     args = parser.parse_args()
-    if args.prepare and args.stage:
-        parser.error("--stage requires a movie build")
     CACHE.mkdir(exist_ok=True)
     with (CACHE / "render.lock").open("a") as lock:
         try:

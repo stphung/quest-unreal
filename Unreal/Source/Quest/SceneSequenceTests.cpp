@@ -170,17 +170,13 @@ bool FQuestSceneSequenceTest::RunTest(const FString &Parameters)
     return TestTrue(TEXT("There is a scene to test"), Scenes > 0);
 }
 
-// Every moment that Rust names has a scene, another place that shows it, or an issue
-// that will add one. Without this, a moment nobody shows would pass in silence.
+// Every moment that Rust names has a scene or another place that shows it. Without this, a moment nobody shows would pass in silence.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSceneOwnerTest, "Quest.Scenes.Owners",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FQuestSceneOwnerTest::RunTest(const FString &)
 {
     using namespace Cinema;
-    // Take a name out when its scene lands.
-    static const TMap<FString, int> Planned = {
-        {TEXT("ActOneEnds"), 3}, {TEXT("Departure"), 3}};
     FString Text, Rest;
     if (!TestTrue(TEXT("moments.rs opens"), FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Bridge/src/moments.rs")))) ||
         !TestTrue(TEXT("it lists the moments"), Text.Split(TEXT("\nmoments! {"), nullptr, &Rest) && Rest.Split(TEXT("}"), &Text, nullptr)))
@@ -189,9 +185,7 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
     Text.ParseIntoArrayWS(Names);
     TestTrue(TEXT("there are the 41 films and the opening"), Names.Num() >= 42);
     for (const FString &Name : Names)
-        TestTrue(FString::Printf(TEXT("%s has exactly one owner, or one issue"), *Name), (Owner(Name) == EOwner::Nobody) == Planned.Contains(Name));
-    for (const auto &[Name, Issue] : Planned)
-        TestTrue(FString::Printf(TEXT("%s of #%d is a moment"), *Name, Issue), Names.Contains(Name));
+        TestTrue(FString::Printf(TEXT("%s has an owner"), *Name), Owner(Name) != EOwner::Nobody);
     for (const auto *Bill : Bills())
         if (Bill->Make()->Sequence()) // A study shows no moment.
             TestTrue(FString::Printf(TEXT("The scene %s has a moment"), Bill->Moment), Names.Contains(Bill->Moment));

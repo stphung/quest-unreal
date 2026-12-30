@@ -362,6 +362,8 @@ def finish_mac(made, folder, edition, facts):
 # Player data, editable art, debug files and credentials.
 FORBIDDEN = (".blend", ".fbx", ".uasset", ".umap", ".uproject", ".pdb", ".dsym", ".log", ".json", ".key", ".p8",
              ".p12", ".pem", ".env", ".rs", ".cpp", ".cs", ".py", ".sh")
+# Every scene plays in the engine, so a player's game has no film.
+MOVIES = (".mp4", ".m4v", ".mov", ".avi", ".webm", ".mkv", ".wmv", ".bk2")
 # What Steam carries between computers. cli_save/cloud.rs writes it.
 CLOUD_FILE = "heroes.json"
 PRIVATE = ("questprofiles", ".quest", ".active-account", ".ds_store", "saved", "developers", "progress")
@@ -396,14 +398,17 @@ def check_contents(game, logs, target, app=0):
         raise Problem("missing " + ", ".join(sorted(missing)))
     for path in found:
         parts = [part.lower() for part in path.relative_to(game).parts]
-        if parts[-1].endswith(FORBIDDEN) or set(parts) & set(PRIVATE):
+        if parts[-1].endswith(FORBIDDEN + MOVIES) or set(parts) & set(PRIVATE):
             raise Problem(f"{path.relative_to(game)} must not ship")
     # Unreal lists what it put in its archive, which can't be searched directly.
     archived = {line.split("\t")[0] for line in
                 (logs / f"Manifest_UFSFiles_{target.platform}.txt").read_text(encoding="utf-8-sig").splitlines()}
     for name in archived:
-        if name.startswith("Quest/") and set(name.lower().split("/")) & set(PRIVATE):
+        if name.startswith("Quest/") and set(name.lower().split("/")) & set(PRIVATE) or name.lower().endswith(MOVIES):
             raise Problem(f"{name} must not ship")
+        # Unreal adds a few plain media plugins to every game by itself. This one was only for the film.
+        if "/electraplayer/" in name.lower():
+            raise Problem(f"{name} belongs to a movie player, and no scene needs one")
     models = build_art.figures.names(build_art.TOOLS)
     art = {f"Quest/{path.as_posix()}" for name in models for path in build_art.packages(name)}
     art |= {f"Quest/Content/{name}.uasset" for name in build_art.SURFACES}
@@ -587,7 +592,6 @@ def check(folder):
     facts["checks"] = results
     facts["files"] = {path.relative_to(game).as_posix(): dict(size=path.stat().st_size, sha256=digest(path))
                       for path in files(game) if not path.is_symlink()}
-    facts["film"] = any(name.endswith(".mp4") for name in facts["files"])
     record.write_text(json.dumps(facts, indent=1) + "\n")
     for problem in obstacles(facts):
         print(f"NOT READY TO UPLOAD  {problem}")

@@ -368,7 +368,10 @@ void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
     if (!Staged && (OnLocation ? LastScene : FromScene).Z == 2)
         Wind.Shelter = .62f;
     if (Staged)
+    {
         Wind.Shelter = float(Staged->Gale);
+        Wind.Gust = Meadow::To(Staged->Gust);
+    }
     const bool Mane = Hero().LongHair;
     Cape.Follow(Swaying(), Wearer, Wind, Mane ? Joint(TEXT("Hair2")) : Cloth::Vec());
     if (Mane)

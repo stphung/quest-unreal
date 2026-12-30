@@ -597,14 +597,7 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
         if (!PastScenes().IsEmpty())
             QuestEnamel::Prompts(B, TEXT("[V]   Watch again"), CanWatchDeparture() ? 1131 : 1438, ReplayY, 19, Sun, true, 230);
         if (CanWatchDeparture())
-        {
-            if (!DepartureInstalled())
-                B.Text(TEXT("Departure   /   Film not installed"), 1400, ReplayY, 17, Mute, true, true, 320);
-            else if (FPlatformTime::Seconds() < DepartureErrorUntil)
-                B.Text(TEXT("Could not play Departure"), 1400, ReplayY, 17, Mute, true, true, 320);
-            else
-                QuestEnamel::Prompts(B, TEXT("[F]   Watch Departure"), 1406, ReplayY, 19, Sun, true, 270);
-        }
+            QuestEnamel::Prompts(B, TEXT("[F]   Watch Departure"), 1406, ReplayY, 19, Sun, true, 270);
     }
     else if (Page == 4 && Deep)
         DeepPage(B, **Deep);

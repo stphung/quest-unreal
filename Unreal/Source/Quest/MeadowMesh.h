@@ -99,6 +99,18 @@ class Mesh
     TArray<FColor> Colors;
     TArray<FProcMeshTangent> Tangents;
 
+    int32 CopyVertex(const Mesh &From, int32 I)
+    {
+        Normals.Add(From.Normals[I]);
+        Surface.Add(From.Surface[I]);
+        Emission.Add(From.Emission[I]);
+        LocalXY.Add(From.LocalXY[I]);
+        LocalZ.Add(From.LocalZ[I]);
+        Colors.Add(From.Colors[I]);
+        Tangents.Add(From.Tangents[I]);
+        return Points.Add(From.Points[I]);
+    }
+
     void Vertex(V Point, V Normal, Finish Paint)
     {
         Points.Add(Point);
@@ -245,6 +257,31 @@ class Mesh
                 Surface.Last() = FVector2D(J ? To : From, I);
             }
         Indices.Append({Base, Base + 1, Base + 2, Base + 2, Base + 1, Base + 3});
+    }
+
+    // The moving parts and lamps of a finished room, which alone still need the
+    // Haven material. Whole triangles, with any fixed corners. The rest stays here.
+    Mesh TakeAnimated()
+    {
+        Mesh Still(Detailed), Moving(Detailed);
+        TArray<int32> Fixed, Live;
+        Fixed.Init(INDEX_NONE, Points.Num());
+        Live.Init(INDEX_NONE, Points.Num());
+        auto Animated = [&](int32 I) { return LocalZ[I].Y <= -100. || Emission[I].X > .5; };
+        for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+        {
+            const bool Moves = Animated(Indices[I]) || Animated(Indices[I + 1]) || Animated(Indices[I + 2]);
+            Mesh &Part = Moves ? Moving : Still;
+            for (int32 K = I; K < I + 3; ++K)
+            {
+                int32 &New = (Moves ? Live : Fixed)[Indices[K]];
+                if (New == INDEX_NONE)
+                    New = Part.CopyVertex(*this, Indices[K]);
+                Part.Indices.Add(New);
+            }
+        }
+        *this = MoveTemp(Still);
+        return Moving;
     }
 
     // One piece of a surface that light washes over, from one distance to the

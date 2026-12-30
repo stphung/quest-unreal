@@ -20,8 +20,7 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 REPO = ROOT.parent
 PROJECT = ROOT / "Quest.uproject"
-COMMANDS = ("--build", "--check", "--debug", "--journey", "--screenshots", "--motion", "--departure",
-            "--departure-parts")
+COMMANDS = ("--build", "--check", "--debug", "--journey", "--screenshots", "--motion", "--departure-parts")
 SCENES = ("Pond", "Return", "Entrance", "Escape", "Trail", "Room", "Handoff")
 WINDOW = ("-windowed", "-ResX=1600", "-ResY=900")
 QUIET = ("-RenderOffscreen", "-unattended", "-nosound", "-ForceRes")
@@ -81,7 +80,7 @@ def play(options):
         if option.startswith(("--", "-Quest")):
             raise Stop(2, f"Unknown option {option}. To play: [--native|--smooth] [--import-cli [PATH]]\n"
                           "To build or review, begin with one of: --build --check --debug --screenshots\n"
-                          "--motion --journey [SCENE] --departure --departure-parts")
+                          "--motion --journey [SCENE] --departure-parts")
     scene = None
     if command == "--journey":
         scene = options.pop(0) if options else "Pond"
@@ -93,17 +92,11 @@ def play(options):
     if not host.EDITOR.is_file():
         raise Stop(1, "Set UE_ROOT to your UE_5.9 installation.")
 
-    # The standalone screening and wardrobe export never load a game or save.
-    if command == "--departure":
-        film = "Quest-Departure-07.mp4"
-        if not ((REPO / "Cinematics/Departure-07" / film).is_file() or (ROOT / "Content/Movies" / film).is_file()
-                or any(option.startswith("-QuestDepartureFile=") for option in options)):
-            raise Stop(1, "Film missing. Run bash Cinematics/Departure-07/render.sh from the repository root first.")
-    if command in ("--departure", "--departure-parts"):
+    # The wardrobe export for the reference film never loads a game or save.
+    if command == "--departure-parts":
         compile_game(None)
-        host.become([host.EDITOR, PROJECT, "-game", *(
-            ("-QuestDeparture", "-nosplash", "-nop4", *WINDOW, *options) if command == "--departure" else
-            ("-QuestDepartureParts", "-nullrhi", "-unattended", "-nosplash", "-nosound", "-nop4"))], env)
+        host.become([host.EDITOR, PROJECT, "-game", "-QuestDepartureParts", "-nullrhi", "-unattended", "-nosplash",
+                     "-nosound", "-nop4"], env)
         return
     if not (REPO / "QuestCore/src/lib.rs").is_file():
         raise Stop(1, "QuestCore is missing. From the quest-unreal repository root, run "

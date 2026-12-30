@@ -26,7 +26,7 @@ void AMeadowHUD::TickCores()
         }
         CoreSeen = Paid.Number;
     }
-    const bool Hidden = Film || DeparturePlayer || AtRoster || AtDeep || BoardCoversWorld();
+    const bool Hidden = Film || AtRoster || AtDeep || BoardCoversWorld();
     const bool Quiet = !Hidden && !Sheet && !Run.Object(TEXT("panel")) && !Run.Flag(TEXT("realtime")) && Run.Text(TEXT("enemy")).IsEmpty() && !GateGuard.Coming && OnLocation && Travel >= 1.f && WorldFade < .05f;
     if (CoreDue >= 0. && (Quiet || Clock - CoreDue > PulsePatience))
     {

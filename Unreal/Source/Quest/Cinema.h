@@ -125,6 +125,7 @@ struct Actor
     double Lids = 0.;              // One with the eyes closed.
     double Glance = 0., Raise = 0.; // The eyes to the right and up, as far as they go at one.
     double Gale = 1.;              // How much of the open wind reaches the cloak.
+    V Gust = V::ZeroVector;        // More wind, in cm a second, as when the hero rides on something fast.
     const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
 };
 
@@ -192,6 +193,13 @@ struct Caption
 {
     double From, To;
     const TCHAR *Text;
+};
+
+// What a scene leaves to the player at its end.
+struct Question
+{
+    const TCHAR *Say, *Yes, *No;
+    const TCHAR *Next; // The moment whose scene follows on Yes.
 };
 
 // What a scene may put on its set. Everything it makes is gone afterwards.
@@ -304,6 +312,18 @@ class Film
     virtual bool Passing() const { return false; }
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
+    // A long scene only drafts its beginning, and makes the rest while that
+    // plays. The picture and the sound wait at a time that is not ready yet.
+    virtual bool Ready(double T) const { return true; }
+    // The next samples after Sound, once there are some.
+    virtual bool More(TArray<int16> &Next) { return false; }
+    // Comes back when nothing is left to make.
+    virtual void Settle() {}
+    // True until then. Nobody has to wait for a scene that they have left.
+    virtual bool Working() const { return false; }
+    // With a question, the last picture stays until the player has answered. Yes leads
+    // to the scene that it names. To skip this one leads to the question.
+    virtual const Question *Ask() const { return nullptr; }
 };
 
 class Reel; // Plays a Level Sequence. See Reel.h.

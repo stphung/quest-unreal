@@ -214,11 +214,21 @@ class ContentTests(Folder):
     def test_saves_editable_art_and_debug_files_never_ship(self):
         game = self.game(release.WINDOWS)
         for name in ("Quest/Saved/QuestProfiles/rowan", "Quest/rowan.json", "Quest/Rowan.blend",
-                     "Quest/Quest.pdb", "notary.p8"):
+                     "Quest/Quest.pdb", "notary.p8", "Quest/Content/Movies/Ending.mp4"):
             with self.subTest(name):
                 extra = self.write("game/" + name)
                 self.refuses("must not ship", release.check_contents, *game)
                 extra.unlink()
+
+    def test_a_film_or_a_movie_player_in_the_archive_fails(self):
+        game = self.game(release.WINDOWS)
+        log = self.root / f"logs/Manifest_UFSFiles_{release.WINDOWS.platform}.txt"
+        complete = log.read_text(encoding="utf-8-sig")
+        for name, reason in (("Quest/Content/Movies/Ending.mov", "must not ship"),
+                             ("Engine/Plugins/Media/ElectraPlayer/ElectraPlayer.uplugin", "movie player")):
+            with self.subTest(name):
+                log.write_text(complete.rstrip("\n") + f"\n{name}\t0\n", encoding="utf-8")
+                self.refuses(reason, release.check_contents, *game)
 
     def test_a_model_that_was_not_cooked_fails(self):
         self.manifest(["Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"])

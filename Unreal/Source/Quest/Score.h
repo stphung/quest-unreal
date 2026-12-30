@@ -39,6 +39,9 @@ class Score
     // are the edges of the band in Hz. The level follows the given curve.
     void Wind(double From, double Until, double Low, double High, TFunctionRef<double(double)> Level, double Pan = 0.,
               double Space = .2, int Seed = 1);
+    // The same, but played with the sustained notes. It keeps a copy of the curve.
+    void Air(double From, double Until, double Low, double High, TFunction<double(double)> Level, double Pan = 0., double Space = .2,
+             int Seed = 1);
     void Bird(double At, double Level, double Pan, int Seed);
     void Step(double At, double Level, double Pan, bool Stone, int Seed);
     void Crackle(double From, double Until, double Level, int Seed);
@@ -61,6 +64,11 @@ class Score
     // Adds the room, balances the whole and returns stereo samples. A scene
     // with a few hard blows takes more drive, to be as loud as the others.
     void Finish(TArray<int16> &Out, double Drive = 1.5);
+    // The same for a long scene, a few seconds at a time and in order, so that
+    // the first of them can be heard while the others are still being played.
+    // Nobody knows the loudest moment yet, so the scene gives the gain. Returns
+    // the one that Finish would have used. It ends early once Take says no.
+    double Stream(double Gain, double Seconds, TFunctionRef<bool(TArray<int16> &&)> Take);
 
   private:
     static constexpr int TableSize = 2048;
@@ -70,6 +78,7 @@ class Score
     struct Bus
     {
         TArray<float> Dry[2], Wet[2];
+        int Start = 0; // Its first sample, counted from the start of the scene.
     };
     static constexpr int Hands = 8;
     static thread_local Bus *Desk;
@@ -77,8 +86,25 @@ class Score
     TTuple<double, double, double> Quiet{0., 0., 1.};
     TFunction<double(double)> Due = [](double T) { return T; }, Told = Due;
     Bus Main;
-    TArray<TFunction<void()>> Parts;
-    void Clear(Bus &B) const;
+    // What is heard, and between which seconds.
+    struct Part
+    {
+        double From, Until;
+        TFunction<void()> Play;
+    };
+    TArray<Part> Parts;
+    static void Clear(Bus &B, int Start, int Count);
+    void Pour(const Bus &B);
+    // The room around the orchestra. It remembers what it heard last.
+    struct Hall
+    {
+        TArray<float> Line[8];
+        int At[8] = {};
+        double Dull[8] = {}, Slow[2] = {}, Peak = .0001;
+        Hall();
+        void Ring(Bus &B, int From, int Until);
+    };
+    void Press(TArray<int16> &Out, int First, int Last, double Gain) const;
     static Table Wave(TFunctionRef<double(int)> Harmonic, int Count);
     static float Read(const Table &T, double Phase);
     void Add(int I, double Value, double Pan, double Space);
