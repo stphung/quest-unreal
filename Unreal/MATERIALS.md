@@ -29,6 +29,12 @@ For curved objects, check the silhouette and the highlight separately. Use [Forg
 
 Run `Quest.Environment.TombSurfaces` with the other surface checks. It checks the built arch profile, the broken opening and the materials and triangle budget of all 18 tomb-road views. Use matched Smooth captures, motion and frame timings for visual review.
 
+### Check the playable Haven
+
+Unreal Data Validation follows the shared finish function through both `M_Meadow` and `M_Vision`. The [HavenSurfaces test](Source/Quest/Settlement.cpp) in `make check-engine` also builds the landscape and every supported room tier, including the plans. It checks the actual procedural sections for missing finishes, mixed triangle IDs, incorrect metal classification and non-finite geometry. Include any new room or tier in this test. Use `survey` with the map open to check the live bindings and `visit` to inspect the joints, hardware and cloth from several angles.
+
+Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep the discovery sequence on its approved finishes. The built dock uses a separate section of the same component for `M_Sea`. Its vertex colour holds foam, underwater light, shadow and thinness. Its UVs carry the wave displacement at miniature scale. The gray plan keeps still water on `M_Vision`. Compare the two states and check the camera in motion on Smooth. The automated checks cannot judge the look of the water or whether a silhouette reads well.
+
 ### Select a surface
 
 Use `Finish(Grain::Steel, 0x7191ac)` for a named finish. Optional roughness, metal fraction and emission override its defaults. `Shade` preserves the material. `As` changes the substrate of an existing dye while retaining emission. Plain `Finish(RGB, ...)` keeps older film sources working.

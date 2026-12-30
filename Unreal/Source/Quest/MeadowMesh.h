@@ -133,6 +133,9 @@ class Mesh
     bool Sunlit = true;
     // Keep the specified stem sides on faceted scenery, even for stone and metal.
     bool KeepFacets = false;
+    // Some legacy assemblies mix wood into the ends of every beam, even
+    // metal ones. New assemblies retain the parent metal at cut faces.
+    bool MetalEnds = false;
 
     explicit Mesh(bool HighDetail = true) : Detailed(HighDetail)
     {

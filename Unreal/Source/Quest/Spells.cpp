@@ -451,14 +451,11 @@ static bool CheckLightning(UNiagaraComponent *FX)
             return false;
         const FVector K = (Guard - From).GetSafeNormal(), Side = (FVector::ForwardVector ^ K).GetSafeNormal();
         const FVector Tip = FMath::Lerp(From, Guard, Cue.Y);
-        // Niagara's sine is good to about a thousandth. The zigzag multiplies two of
-        // them by up to 26 cm, so a joint may be half a millimeter off.
-        constexpr double Close = .06;
         auto Stroke = [&](int I, FVector A, FVector B, double Width, int Paint)
         {
             const FVector Start = Positions[I] + Guard;
-            return Dye[I] == Paint && Turns[I].IsNormalized() && Start.Equals(A, Close) &&
-                   (Start + Turns[I].GetAxisX() * Scale[I].X).Equals(B, Close) &&
+            return Dye[I] == Paint && Turns[I].IsNormalized() && Start.Equals(A, .025) &&
+                   (Start + Turns[I].GetAxisX() * Scale[I].X).Equals(B, .025) &&
                    FMath::IsNearlyEqual(Scale[I].Y, Width, .001) && FMath::IsNearlyEqual(Scale[I].Z, Width, .001);
         };
         for (int Sign : {-1, 1})
@@ -469,7 +466,15 @@ static bool CheckLightning(UNiagaraComponent *FX)
             for (int J = 1; J <= 12; ++J)
             {
                 const double U = J / 12.;
-                const double Offset = (17 * sin(J * 11.1 + Cue.X * 142 + Sign) + 9 * Sign) * sin(U * UE_DOUBLE_PI);
+                // Niagara's CPU VM uses VectorSin. On ARM the two sine errors
+                // can compound past the segment tolerance even on a correct bolt.
+                auto VMSin = [](float Angle) { return VectorGetComponent(VectorSin(VectorSetFloat1(Angle)), 0); };
+                const double Phase = J * 11.1 + Cue.X * 142 + Sign;
+                const double Offset = (17 * VMSin(float(Phase)) + 9 * Sign) * VMSin(float(U * UE_DOUBLE_PI));
+                // Also bound the displacement from the original analytic curve.
+                const double Original = (17 * sin(Phase) + 9 * Sign) * sin(U * UE_DOUBLE_PI);
+                if (FMath::Abs(Offset - Original) > .05)
+                    return false;
                 const FVector B = FMath::Lerp(From, Tip, U) + Side * Offset;
                 if (!Stroke(Base + J - 1, A, B, Cue.W, Sign > 0))
                     return false;

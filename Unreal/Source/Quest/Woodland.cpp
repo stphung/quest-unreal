@@ -82,7 +82,9 @@ void FirTree(Mesh &M, V Foot, V Rise, Finish Needles, double Seed, FirDetail Det
         const bool Fine = Detail == FirDetail::Specimen;
         const V Bow = V(.017 * sin(Key), .036 * cos(Key), 0.) * H;
         auto Spine = [&](double T) { return Foot + Rise * T + Bow * (4. * T * (1. - T)); };
-        const Finish Wood = Blend(Finish(0x4e3430, .91, 0., .09), Needles, .34);
+        Finish Wood = Blend(Finish(0x4e3430, .91, 0., .09), Needles, .34);
+        if (Needles.Kind == Grain::Needles)
+            Wood = Wood.As(Grain::Bark);
         // One indexed spine follows the same bow as every joint. The
         // leader widens once more under the last sprays and closes to a point.
         M.Patch(7, 7, [&](int I, int J) -> Mesh::PatchSample {
