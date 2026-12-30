@@ -518,7 +518,11 @@ fn original_keys_create_save_resume_and_leave_the_roster() {
         assert_eq!(back["quit"], false);
         assert_eq!(back["panel"]["lobby"]["heroes"][0]["name"], "Nia");
     }
-    assert_eq!(key(&mut game, "Enter")["hero"], "Nia");
+    // The hero behind the list is not in play. Choosing a new one opens the story.
+    assert_eq!(created["moments"]["told"], json!([]));
+    let begun = key(&mut game, "Enter");
+    assert_eq!(begun["hero"], "Nia");
+    assert_eq!(begun["moments"]["told"][0][1], "Opening");
     for _ in 0..10 {
         unsafe { quest_step(&mut *game) };
     }
@@ -534,6 +538,7 @@ fn original_keys_create_save_resume_and_leave_the_roster() {
     close(game);
     let mut loaded = open();
     let restored = key(&mut loaded, "Enter");
+    assert_eq!(restored["moments"]["told"], json!([]));
     for field in ["hero", "xp", "level", "equipment", "zoneId", "subId"] {
         assert_eq!(restored[field], played[field], "{field}");
     }

@@ -157,6 +157,12 @@ class Film
     virtual TConstArrayView<Caption> Captions() const = 0;
     virtual const TCHAR *Title() const = 0;
     virtual double TitleAt() const = 0;
+    // True when the scene is worth playing by itself for a player who reduced motion.
+    // The others give way to their card and wait in Watch Again.
+    virtual bool Calm() const { return false; }
+    // Set before Draft for a player who reduced motion. The camera already holds
+    // still in the hand. Leave out flashes and shocks as well.
+    bool Gentle = false;
     // Stereo samples, made in Draft.
     TArray<int16> Sound;
 };
@@ -176,6 +182,14 @@ struct Billing
 };
 TConstArrayView<const Billing *> Bills();
 const Billing *Find(const FString &Moment);
+// Who shows a moment: a scene here, another part of the game, or nobody yet.
+enum class EOwner : uint8
+{
+    Nobody,
+    Theater,
+    Elsewhere
+};
+EOwner Owner(const FString &Moment);
 // The moment that the open card tells of, or nothing.
 FString CardOn(const TSharedPtr<FJsonObject> &Frame);
 // True once this picture has reached the moment with that number.

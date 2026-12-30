@@ -210,7 +210,7 @@ impl Session {
             self.encounter_hero.clone_from(&self.state.character_id);
         }
         let panel = self.panel();
-        let moments = self.moments_view();
+        let moments = self.moments_view(&events);
         #[cfg(feature = "viewport-tests")]
         if let Some(probe) = &mut self.probe {
             probe.observe(

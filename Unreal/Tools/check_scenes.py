@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Prove that a review can hold any second of every cinematic, however long its set takes to make.
+"""Prove that a review can hold any second of every cinematic, however long its set takes to make,
+and that a player can pause one, change its volume, and still get it after the game was closed.
 
 A set takes a second on one computer and most of a minute on another. An order that did not wait
 for it once took a picture of the road, and the next order stopped the game.
 """
 from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
+import time
 
+import host
 from playtest import Game, ROOT
 
 
@@ -16,6 +20,54 @@ def check_palm(lines):
     assert misses, "No left hand readings in Haven"
     assert max(misses) <= .5, f"Haven at 12.4 s missed the left palm target by {max(misses):.1f} cm"
     print(f"Haven at 12.4 s: {len(misses)} left palm readings within {max(misses):.1f} cm")
+
+
+def said(game, text, limit=120):
+    """Wait until this run of the game has written a line."""
+    log, end = Path(game.running()["folder"]) / "game.log", time.monotonic() + limit
+    while text not in log.read_text(errors="replace"):
+        assert game.running() and time.monotonic() < end, f"The game never wrote: {text}"
+        time.sleep(.2)
+
+
+def check_player(settings):
+    """The Haven as a player meets it. Settings of its own, because the game must remember."""
+    def owed():
+        found = re.search(r"^Scenes [^=\n]*=(.*)$", settings.read_text(encoding="utf-8"), re.M)
+        return found and found[1]
+
+    game = Game("ScenePlayer")
+    game.start(False, [], settings)
+    try:
+        if game.frame()["panel"]["lobby"]["page"] == "create":
+            game.send(["type Nia", "key Enter"])
+        game.send(["key Enter", "wait 1"])
+        game.do(["jump.haven", "wait 1", "skip.find"])
+        said(game, "Quest scene Haven set up")
+        # Pause. The scene stands still and Quest goes on.
+        game.send(["wait 1", "key SpaceBar", "key Left", "wait 0.2"])
+        said(game, "Quest scene Haven paused at", 5)
+        before = game.frame()["journal"]["time"]
+        game.send(["wait 2.5"])
+        assert game.frame()["journal"]["time"] > before, "Quest stopped with the scene"
+        game.send(["key SpaceBar", "wait 0.5"])
+        text = (Path(game.running()["folder"]) / "game.log").read_text(errors="replace")
+        paused, resumed = (float(re.search(rf"Haven {word} at ([0-9.]+) s", text)[1]) for word in ("paused", "went on"))
+        assert paused == resumed, f"The scene moved from {paused} to {resumed} s in a pause"
+        assert "FilmVolume=95" in settings.read_text(encoding="utf-8"), "The volume did not change during the scene"
+        # The game goes away in the middle of the scene.
+        assert owed() == "Haven", "The scene was not noted before it was seen"
+        host.end(game.running()["pid"])
+        while game.running():
+            time.sleep(.1)
+        game.start(False, [], settings)
+        game.send(["key Enter"])
+        said(game, "Quest scene Haven set up")
+        game.send(["wait 1", "key Escape", "wait 1"])
+        assert owed() == "", "The scene would play again although it was skipped"
+    finally:
+        game.stop()
+    print(f"Haven paused at {paused} s, went on, and came back after the game was closed")
 
 
 names = [name for path in sorted((ROOT / "Source/Quest").glob("*.cpp"))
@@ -45,3 +97,7 @@ try:
 finally:
     game.stop()
 print(f"Held a moment of {len(names)} scenes: {', '.join(names)}")
+with TemporaryDirectory(prefix="quest-scenes-") as folder:
+    settings = Path(folder) / "Settings.ini"
+    settings.touch()
+    check_player(settings)

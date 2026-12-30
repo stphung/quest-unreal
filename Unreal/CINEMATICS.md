@@ -5,7 +5,7 @@
 ## What every scene keeps to
 
 - It plays live with the player's own hero and gear. It never looks like stock footage of somebody else.
-- It plays once per account, can be skipped at any time and can be watched again from Journey. [Theater.cpp](Source/Quest/Theater.cpp) and [Playbill.cpp](Source/Quest/Playbill.cpp) do all of that.
+- It plays once per account and can be watched again from Journey. The player can pause it, skip it and change its volume at any time. [Theater.cpp](Source/Quest/Theater.cpp) and [Playbill.cpp](Source/Quest/Playbill.cpp) do all of that. Moments that come again, such as a later prestige, play each time and aren’t in that list.
 - Quest keeps running underneath. Nothing about timing, rewards or saves changes.
 - One moment has one scene. The card with the numbers comes after it, over the last shot. The five fracture regions and the Gateway already have theirs below ground, where a core wakes or the ring opens. [Descent.cpp](Source/Quest/Descent.cpp) plays them, so don't add a film for the same moment.
 - It has sound from its first draft.
@@ -16,7 +16,7 @@
 
 Unreal’s Sequencer has the time, cameras, cuts, fade, light and hero of a scene. C++ makes the set and the effects, and poses the player’s own hero.
 
-1. **Quest names the moment.** [moments.rs](Bridge/src/moments.rs) already has all of them. It tells Unreal once, on the frame where one happens, and lists those that can be watched again.
+1. **Quest names the moment.** [moments.rs](Bridge/src/moments.rs) already has all of them. It tells Unreal once, on the frame where one happens, and lists those that can be watched again. The test `Quest.Scenes.Owners` holds the issue for each moment without a scene. Take the name out when yours lands.
 2. **A scene is one file of code and one Level Sequence.** The code has a `Cinema::Film` and a `Cinema::Billing` with the same name as the moment. The sequence is in `Content/Scenes`. Nothing else needs to change, so several scenes can be made side by side. Give the billing a name of its own, such as `HavenBilling`.
 3. **`Sequence`** names the Level Sequence. **`Cue`** gets its marks, such as `Touch`, and the way that the hero walks. Take every time for sound and effects from a mark, so that they follow when somebody moves it.
 4. **`Draft`** builds meshes and sound on another thread. It touches only the film's own data. Use `ParallelFor` for the heavy parts.
@@ -24,9 +24,25 @@ Unreal’s Sequencer has the time, cameras, cuts, fade, light and hero of a scen
 6. **`Dress(T, Shot)`** adds hand contact and effects to what the sequence shows at second `T`. It must give the same picture for the same `T`, whatever came before, because a review holds single moments.
 7. **`Set::Skin`** gives the material of a vision, trail or flame, so that `Dress` can drive it.
 
-[Theater.cpp](Source/Quest/Theater.cpp) runs the evening: the dark, the skip, the card and the way back to the game. [Reel.cpp](Source/Quest/Reel.cpp) plays the sequence. If it is missing or lacks a mark, the card comes without a scene and the log has an error.
+[Theater.cpp](Source/Quest/Theater.cpp) runs the evening: the dark, the pause, the skip, the card and the way back to the game. [Reel.cpp](Source/Quest/Reel.cpp) plays the sequence. If it is missing or lacks a mark, the card comes without a scene and the log has an error.
 
 [Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. Move a part there when a second scene wants it, and don't copy it.
+
+## What the player gives a scene
+
+You don’t write any of this for a new scene. Every way out, from the last picture to an error, takes down the set and sound and gives back the camera, light and keys.
+
+| | What happens |
+| --- | --- |
+| **What starts it** | A row in `moments.told`: a number, the name, whether Quest shows a card, whether the player pressed a key for it, and one fact, such as the new rank or the seconds away |
+| **When it starts** | With its card, or at once after a key press. A moment on the road waits for menus, challenges and other pages to close. The game menu holds back every scene |
+| **Several at once** | One after another. News that is on the screen now goes before a moment on the road |
+| **The game closes first** | The scene is noted in the player’s settings file until somebody has seen or skipped it. It plays at the next start, without its card |
+| **Hero, gear and stride** | Whoever is playing when the scene starts, also when it is watched again |
+| **Pause and volume** | Space or Menu pauses the picture, cloth and sound. Quest goes on. Left and right change the volume |
+| **Reduce motion** | The card comes without the scene. When the player asks for the scene, it plays with the camera held still, and `Film::Gentle` is set. Leave out flashes and shocks in `Dress` then. A scene that must always play, such as the ending, returns true from `Calm` |
+
+`Cinema::Owner` tells whether a moment has a scene here, is shown elsewhere, or by nobody yet. Add a moment that another part of the game shows to the list in [Playbill.cpp](Source/Quest/Playbill.cpp).
 
 ## Edit the sequence
 
@@ -57,7 +73,7 @@ python3 -B Unreal/Tools/scene.py pace Haven
 
 The film is only for a review. The game plays the scene live, so never add the video to the game or the repository.
 
-`make check-engine` plays every sequence without a picture. It checks the marks, the cameras, the steps at two strides, the way back to the game and the preview in the editor.
+`make check-engine` plays every sequence without a picture. It checks the marks, the cameras, the steps at two strides, the way back to the game and the preview in the editor. In the real game, it pauses the Haven, changes its volume and closes the game halfway through.
 
 Then trigger it as a player would, from [the jump](PLAYTEST.md#jump-to-any-point-in-act-i) just before its moment. Skip it, watch it again from Journey, and let it play while nobody is there.
 

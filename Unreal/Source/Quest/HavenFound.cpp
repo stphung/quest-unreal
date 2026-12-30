@@ -770,13 +770,14 @@ struct Haven final : Film
         for (const auto &[At, Much] : {TPair<double, double>{0., 1.}, {.1, .55}, {.24, .85}, {.52, .3}})
             if (Age >= At)
                 Power = FMath::Max(Power, Much * exp(-(Age - At) * 9.));
-        return Power;
+        // One soft glow instead of four flashes.
+        return Gentle ? .3 * Swell(T, Strike, Strike + .5, Strike + .7, Strike + 1.8) : Power;
     }
     void Lightning(double T, const Shot &Out)
     {
         Mesh M(false);
         const double Power = Flash(T);
-        if (Power > .02)
+        if (Power > .02 && !Gentle)
         {
             const V Hilt = Places[13].TransformPosition(V(0., 0., 88.)), Sight = Hilt - Out.Camera.Eye;
             const int Stroke = T - Strike < .1 ? 0 : T - Strike < .24 ? 1 : T - Strike < .52 ? 2 : 3;

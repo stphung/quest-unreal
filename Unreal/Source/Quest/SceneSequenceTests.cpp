@@ -10,6 +10,8 @@
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 #include "Subsystems/AssetEditorSubsystem.h"
 
@@ -131,6 +133,43 @@ bool FQuestSceneSequenceTest::RunTest(const FString &Parameters)
             Prove(*this, World, *Bill, Stride);
     }
     return TestTrue(TEXT("There is a scene to test"), Scenes > 0);
+}
+
+// Every moment that Rust names has a scene, another place that shows it, or an issue
+// that will add one. Without this, a moment nobody shows would pass in silence.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSceneOwnerTest, "Quest.Scenes.Owners",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestSceneOwnerTest::RunTest(const FString &)
+{
+    using namespace Cinema;
+    // Take a name out when its scene lands.
+    static const TMap<FString, int> Planned = {
+        {TEXT("Opening"), 342}, {TEXT("NewRegion"), 125}, {TEXT("ZoneBoss"), 125}, {TEXT("ShortReturn"), 125}, {TEXT("LongReturn"), 125},
+        {TEXT("Soulforge"), 125}, {TEXT("Stormglass"), 125}, {TEXT("FirstPrestige"), 119}, {TEXT("NextPrestige"), 119},
+        {TEXT("ChronoSurge"), 127}, {TEXT("Leviathan"), 120}, {TEXT("Stormbreaker"), 120}, {TEXT("StormsEnd"), 120}, {TEXT("Deep"), 121},
+        {TEXT("FirstLoss"), 126}, {TEXT("CorePayout"), 126}, {TEXT("FirstAscension"), 123}, {TEXT("AscensionII"), 123},
+        {TEXT("AscensionIII"), 123}, {TEXT("AscensionIV"), 123}, {TEXT("AscensionV"), 123}, {TEXT("AscensionVI"), 123},
+        {TEXT("AscensionVII"), 123}, {TEXT("AscensionVIII"), 123}, {TEXT("AscensionIX"), 123}, {TEXT("AscensionX"), 123},
+        {TEXT("ThreadWilds"), 122}, {TEXT("WovenFrontier"), 122}, {TEXT("Unraveling"), 122}, {TEXT("GrandDesign"), 122},
+        {TEXT("FinalWeave"), 122}, {TEXT("LastBoss"), 124}, {TEXT("ActOneEnds"), 3}, {TEXT("Departure"), 3}};
+    FString Text, Rest;
+    if (!TestTrue(TEXT("moments.rs opens"), FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Bridge/src/moments.rs")))) ||
+        !TestTrue(TEXT("it lists the moments"), Text.Split(TEXT("\nmoments! {"), nullptr, &Rest) && Rest.Split(TEXT("}"), &Text, nullptr)))
+        return false;
+    TArray<FString> Names;
+    Text.ParseIntoArrayWS(Names);
+    TestTrue(TEXT("there are the 41 films and the opening"), Names.Num() >= 42);
+    for (const FString &Name : Names)
+        TestTrue(FString::Printf(TEXT("%s has exactly one owner, or one issue"), *Name), (Owner(Name) == EOwner::Nobody) == Planned.Contains(Name));
+    for (const auto &[Name, Issue] : Planned)
+        TestTrue(FString::Printf(TEXT("%s of #%d is a moment"), *Name, Issue), Names.Contains(Name));
+    for (const auto *Bill : Bills())
+        if (Bill->Make()->Sequence()) // A study shows no moment.
+            TestTrue(FString::Printf(TEXT("The scene %s has a moment"), Bill->Moment), Names.Contains(Bill->Moment));
+    TestTrue(TEXT("The Deep shows its own regions"), Owner(TEXT("RedFault")) == EOwner::Elsewhere);
+    TestTrue(TEXT("A name that nobody knows has no owner"), Owner(TEXT("Nonsense")) == EOwner::Nobody);
+    return true;
 }
 
 // A sequence that is opened in the editor gets its set, and takes it down again.

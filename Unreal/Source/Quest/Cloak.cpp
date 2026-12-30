@@ -362,13 +362,13 @@ void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
     Wearer.Add(Joint(TEXT("GuardArm")), Joint(TEXT("GuardForearm")), 9.f * Girth);
     Wearer.Add(Joint(TEXT("GuardForearm")), Joint(TEXT("GuardGrip")), 8.f * Girth);
     Cloth::Air Wind;
-    Wind.Seconds = Clock;
+    Wind.Seconds = Swaying();
     Wind.Calm = QuestPreferences::ReducedMotion();
     // A gate and four walls keep out most of the wind, not all of it.
     if (!Staged && (OnLocation ? LastScene : FromScene).Z == 2)
         Wind.Shelter = .62f;
     const bool Mane = Hero().LongHair;
-    Cape.Follow(Clock, Wearer, Wind, Mane ? Joint(TEXT("Hair2")) : Cloth::Vec());
+    Cape.Follow(Swaying(), Wearer, Wind, Mane ? Joint(TEXT("Hair2")) : Cloth::Vec());
     if (Mane)
     {
         // Point the two loose lengths of the hair down its strand.
