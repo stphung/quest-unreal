@@ -74,7 +74,7 @@ The replay uses the board names in the frame. On each turn-based board a held Ba
 | Sudoku | Place and clear all nine digits | Wrap both edges, hold D-pad and stick, change devices |
 | Rune | Enter a rune | Clear the selected slot |
 | RunicLights | Toggle a light | Exactly one move |
-| VaultWarden | Walk into an open cell | Hero reaches the chosen cell |
+| VaultWarden | Walk, or push a crate if every walk is blocked | One press moves the hero one cell and only the pushed crate changes position |
 | ShardFusion | Slide into a gap | Grid changes |
 | Snake | Turn up | Cancel Quit over the paused board, disconnect and reconnect |
 | Jezzball | Turn the wall | No wall placed |
