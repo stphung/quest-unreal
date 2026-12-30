@@ -1,0 +1,26 @@
+// Each bolt has twelve strokes. Three two-stroke forks sprout at joints
+// 2, 7 and 12. The last one follows the tip all the way to the guard.
+float4 cue = User.SpellCue;
+float3 span = -User.SpellSpan;
+float3 forward = span / max(length(span), .0001);
+float3 side = float3(0., -span.z, span.y) / max(length(span.yz), .0001);
+int bolt = ExecIndex() / 18;
+int part = ExecIndex() - bolt * 18;
+float signY = bolt == 0 ? -1. : 1.;
+bool fork = part >= 12;
+int joint = fork ? 2 + 5 * ((part - 12) / 2) : part + 1;
+float2 j = float2(joint - 1, joint);
+float2 u = j / 12.;
+float2 zig = (17. * sin(j * 11.1 + cue.x * 142. + signY) + 9. * signY)
+             * sin(3.14159265 * min(u, 1. - u));
+float3 a = span * (u.x * cue.y - 1.) + side * zig.x;
+float3 b = span * (u.y * cue.y - 1.) + side * zig.y;
+float3 stem = side * (27. * signY) + forward * 8.;
+float3 tip = forward * 14. + side * (16. * signY);
+bool outer = (part & 1) != 0;
+float3 axis = fork ? (outer ? tip : stem) : b - a;
+Tail = fork ? (outer ? b + stem : b) : a;
+Dye = fork ? (outer ? 3 : 2) : bolt;
+float extent = length(axis);
+float width = fork ? 1. : cue.w;
+Stretch = cue.w > 0. ? float3(extent, width, width) : float3(0., 0., 0.);
