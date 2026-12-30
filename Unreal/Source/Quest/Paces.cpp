@@ -141,6 +141,8 @@ double AMeadowHUD::PaceHero(double Cycles, double Walk, double Bear)
     const double Open = Close ? Staged->Gather : 0.;
     const Gait::Spot Rest[2] = {{Hero().RearAnkle.X - 6.1 * Open, -3 - 31 * Drawn, 0},
                                 {Hero().LeadAnkle.X + 1.3 * Open, -3 + 31 * Drawn, 0}};
+    for (int S = 0; S < 2; ++S)
+        AnkleHome[S] = {Rest[S].X, Rest[S].Y};
     const auto Drag = Gait::Stood(WalkBuild, Hands, Hands, Rest), Stood = Gait::Stood(WalkBuild, Bear, Ribs, Rest);
     HandsLate = FVector(Drag.Sway - Stood.Sway, Drag.Ahead - Stood.Ahead, 0) * (1. - Walk);
     if (!Paced)
@@ -191,6 +193,14 @@ double AMeadowHUD::PaceHero(double Cycles, double Walk, double Bear)
             };
         }
     }
+    if (Acting && Staged->Aloft >= 1.)
+    {
+        // In the air the boots belong to the body, and come down below it.
+        const Gait::Spot Under[2] = {M.Now.At + Gait::Turned({Rest[0].X, Rest[0].Y, 0}, M.Now.Yaw), M.Now.At + Gait::Turned({Rest[1].X, Rest[1].Y, 0}, M.Now.Yaw)};
+        const double Ahead[2] = {M.Now.Yaw, M.Now.Yaw};
+        Walker.Hold(M.Now, Under, Ahead);
+        M.Walk = 0;
+    }
     Paces = Walker.Step(WalkBuild, M);
     Paces.Look += HeadTurn;
     return Cycles;
@@ -223,6 +233,12 @@ void AMeadowHUD::PlantedBoot(bool Lead, FVector &Ankle, FQuat &Turn) const
     const auto &Boot = Paces.Feet[Lead ? 1 : 0];
     Ankle = RigMark + Facing.UnrotateVector(To(Boot.At) - RigMark - Travelled);
     Turn = Facing.Inverse() * FRotator(0, Boot.Yaw, 0).Quaternion() * FRotator(0, 0, -Boot.Pitch).Quaternion();
+    if (Staged.IsSet() && Staged->Aloft > 0. && Staged->Aloft < 1.)
+    {
+        const FVector Below = RigMark + FVector(AnkleHome[Lead ? 1 : 0], WalkBuild.Ankle);
+        Ankle = FMath::Lerp(Ankle, Below, Staged->Aloft);
+        Turn = FQuat::Slerp(Turn, FQuat::Identity, Staged->Aloft);
+    }
 }
 
 // The toes stay on the ground while the heel rises. Bend the boot at the ball.

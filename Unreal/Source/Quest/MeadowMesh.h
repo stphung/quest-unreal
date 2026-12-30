@@ -131,6 +131,8 @@ class Mesh
   public:
     // What turns every way, such as a hand, takes no painted light.
     bool Sunlit = true;
+    // Keep the specified stem sides on faceted scenery, even for stone and metal.
+    bool KeepFacets = false;
 
     explicit Mesh(bool HighDetail = true) : Detailed(HighDetail)
     {
@@ -760,7 +762,7 @@ class Mesh
         N.FindBestAxisVectors(U, W);
         const int32 First = FirstVertex();
         const bool Twisted = Paint.Kind == Grain::Cord || Paint.Kind == Grain::Braid;
-        const bool Turned = Sides >= 8 && FMath::Max(R, Tip) >= 11. &&
+        const bool Turned = !KeepFacets && Sides >= 8 && FMath::Max(R, Tip) >= 11. &&
             (Paint.Kind == Grain::Stone || Paint.Kind == Grain::Steel || Paint.Kind == Grain::Iron ||
              Paint.Kind == Grain::Bronze || Paint.Kind == Grain::Gold || Paint.Kind == Grain::WornSteel);
         if (Detailed || Turned)

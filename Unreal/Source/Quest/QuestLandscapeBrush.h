@@ -365,13 +365,14 @@ struct Scene
         Light(Center + Front * R, R * 2., R * 2., Color, .75);
     }
 
-    void Standard(V P, double H, Finish Cloth, bool Tattered)
+    void Standard(V P, double H, Finish Cloth, bool Tattered, Finish Pole = Bark,
+                  Finish Trim = Brass, Finish Foot = Steel)
     {
         const double S = H / 184.;
         const V Tip = P + Up * H;
-        Ground.Stem(P - Up * 20, Tip, 5 * S, 3 * S, Bark, 14);
-        Ground.Stem(Tip - Up * 4 * S, Tip + Up * 13 * S, 7 * S, 5 * S, Brass, 12);
-        Ground.HornCurve(Tip + Up * 11 * S, Tip + Up * 28 * S, Tip + Up * 43 * S, 6 * S, Brass);
+        Ground.Stem(P - Up * 20, Tip, 5 * S, 3 * S, Pole, 14);
+        Ground.Stem(Tip - Up * 4 * S, Tip + Up * 13 * S, 7 * S, 5 * S, Trim, 12);
+        Ground.HornCurve(Tip + Up * 11 * S, Tip + Up * 28 * S, Tip + Up * 43 * S, 6 * S, Trim);
         auto Fabric = [=](double X, double Y) {
             const double F = Y / 18., C = X / 10.;
             const double Tear = Tattered ? (7 * sin(X * 1.4) - 13 * cos(.7 * X)) : 19 * sin(C * UE_DOUBLE_PI);
@@ -399,13 +400,13 @@ struct Scene
                     Ground.Quad(Stitch(X, Y + 3.2), Stitch(X + Side, Y + 4.53), Stitch(X + Side, Y + 5.54),
                                 Stitch(X, Y + 4.21), Gold.Shade(.87), Front);
             }
-        Ground.Stem(P - Up * 4., P + Up * (13. * S), 9. * S, 6. * S, Steel, 13);
-        Ground.Stem(P + Up * (11. * S), P + Up * (15. * S), 7. * S, 7. * S, Brass, 13);
-        Ground.Stem(Tip, Tip + Right * 89 * S, 3.8, 2.8, Brass, 12);
+        Ground.Stem(P - Up * 4., P + Up * (13. * S), 9. * S, 6. * S, Foot, 13);
+        Ground.Stem(P + Up * (11. * S), P + Up * (15. * S), 7. * S, 7. * S, Trim, 13);
+        Ground.Stem(Tip, Tip + Right * 89 * S, 3.8, 2.8, Trim, 12);
         for (int J : {0, 1, 2})
         {
             V At = Tip + Right * S * (6 + 29 * J);
-            Ground.Stem(At - Up * 11 * S, At + Up * 4 * S, 3, 3, Brass);
+            Ground.Stem(At - Up * 11 * S, At + Up * 4 * S, 3, 3, Trim);
         }
     }
 

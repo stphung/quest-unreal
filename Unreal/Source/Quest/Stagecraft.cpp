@@ -2,8 +2,10 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/Scene.h"
+#include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
@@ -124,6 +126,21 @@ UProceduralMeshComponent *Part(AActor &Stage, bool Shadow)
     return Made;
 }
 
+UPoseableMeshComponent *Rig(AActor &Stage)
+{
+    auto *Made = NewObject<UPoseableMeshComponent>(&Stage);
+    Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Made->SetLightingChannels(true, true, false);
+    Made->SetCastShadow(true);
+    Made->SetCastContactShadow(true);
+    Made->RegisterComponent();
+    return Made;
+}
+USkeletalMesh *Body(const Bestiary::Form &Form)
+{
+    return Form.Mesh ? LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Figures/%s.%s"), Form.Mesh, Form.Mesh)) : nullptr;
+}
+
 Set Stock(AActor &Stage, const V &Middle, Props Kept)
 {
     auto Load = [](const TCHAR *Name) { return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/%s.%s"), Name, Name)); };
@@ -151,7 +168,24 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
         Kept.Parts.Add(Piece);
         return Piece;
     };
-    Made.Skin = [](UProceduralMeshComponent *Piece) { return Cast<UMaterialInstanceDynamic>(Piece->GetMaterial(0)); };
+    Made.Creature = [&Stage, Kept, Load](const Bestiary::Form &Form) -> UPoseableMeshComponent * {
+        auto *Shape = Body(Form);
+        if (!Shape)
+            return nullptr;
+        auto *Figure = Rig(Stage);
+        if (Stage.GetRootComponent())
+            Figure->AttachToComponent(Stage.GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+        Figure->SetSkinnedAssetAndUpdate(Shape);
+        // It wears what the beasts of the road do. The cut that burns it away waits far below.
+        auto *Coat = UMaterialInstanceDynamic::Create(Load(TEXT("M_Defeat")), &Stage);
+        Coat->SetScalarParameterValue(TEXT("Height"), -200.f);
+        for (int Slot = 0; Slot < Figure->GetNumMaterials(); ++Slot)
+            Figure->SetMaterial(Slot, Coat);
+        Kept.Coats.Add(Coat);
+        Kept.Parts.Add(Figure);
+        return Figure;
+    };
+    Made.Skin = [](UMeshComponent *Piece) { return Cast<UMaterialInstanceDynamic>(Piece->GetMaterial(0)); };
     Made.Lamp = [&Stage, Kept](V Place, double Radius, FLinearColor Tint, bool Shadow) {
         auto *Lamp = NewObject<UPointLightComponent>(&Stage);
         Lamp->SetMobility(EComponentMobility::Movable);

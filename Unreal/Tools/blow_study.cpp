@@ -253,9 +253,10 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
                  Travel = 1;
     const struct
     {
-        double Lean = 0, Heading = 0, Kneel = 0, Give = 0, Twist = 0, Bank = 0, Breath = 0, Shrug = 0, Clasp = 0;
+        double Lean = 0, Heading = 0, Kneel = 0, Give = 0, Twist = 0, Bank = 0, Breath = 0, Shrug = 0, Clasp = 0, Slide = 0;
         FVector Feet{0, 0, 0}, Hilt{0, 0, 0}, Sway{0, 0, 0};
         FQuat Steel{};
+        FQuat Facing() const { return {}; }
     } Nobody, *Staged = &Nobody;
     const bool Acting = false, AtRoster = false, LedHands = false, IsAspen = std::string(Limbs.Name) == "Aspen";
     // An armed strike has no staged weight transfer or relaxed hand lift.
