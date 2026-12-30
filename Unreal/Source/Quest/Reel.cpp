@@ -221,6 +221,8 @@ TSharedPtr<Reel> Reel::Open(const TCHAR *Path)
             Made->Cuts.Add(Ticks.AsSeconds(Part->GetInclusiveStartFrame()));
     Made->Cuts.Sort();
     const auto Follow = [&](const FGuid &Who, Trek &Way) {
+        if (!Who.IsValid())
+            return; // Nobody of this name. Some sequences only have a camera.
         const auto *Feet = Scene.FindTrack<UMovieScene3DTransformTrack>(Who);
         const auto *Walk = Scene.FindTrack<UMovieSceneDoubleTrack>(Who, TEXT("Walk"));
         TArray<V> Places;
@@ -256,18 +258,33 @@ TSharedPtr<Reel> Reel::Open(const TCHAR *Path)
     return Made;
 }
 
+// What a camera of the sequence shows, seen from the middle of the set.
+static void Read(const UCameraComponent &Eye, const V &Middle, Lens &Out)
+{
+    Out.Eye = Eye.GetComponentLocation() - Middle;
+    Out.Roll = Eye.GetComponentRotation().Roll;
+    Out.View = Eye.FieldOfView;
+    if (const auto *Cine = Cast<UCineCameraComponent>(&Eye))
+    {
+        Out.Focus = Cine->FocusSettings.ManualFocusDistance;
+        Out.Stop = Cine->CurrentAperture;
+    }
+    Out.Target = Out.Eye + Eye.GetForwardVector() * FMath::Max(1., Out.Focus);
+}
+
 Reel::~Reel()
 {
     Stop();
 }
 
-bool Reel::Start(UWorld *World, const FTransform &Origin, double From)
+bool Reel::Seat(UWorld *World, const FTransform &Origin, double From, bool Cut)
 {
     ALevelSequenceActor *Made = nullptr;
     FMovieSceneSequencePlaybackSettings How;
     How.bPauseAtEnd = true;
     // However it ends, the game gets back what the scene took.
     How.FinishCompletionStateOverride = EMovieSceneCompletionModeOverride::ForceRestoreState;
+    How.bDisableCameraCuts = !Cut;
     Player = ULevelSequencePlayer::CreateLevelSequencePlayer(World, Sequence.Get(), How, Made);
     Host = Made;
     if (!Player.IsValid() || !Made)
@@ -277,6 +294,27 @@ bool Reel::Start(UWorld *World, const FTransform &Origin, double From)
     if (auto *Data = Cast<UDefaultLevelSequenceInstanceData>(Made->DefaultInstanceData))
         Data->TransformOrigin = Origin;
     Hold(From);
+    return true;
+}
+
+bool Reel::Lead(UWorld *World, const FTransform &Origin)
+{
+    return Seat(World, Origin, First, false) && Lens();
+}
+
+bool Reel::Look(double T, Cinema::Lens &Out)
+{
+    Hold(T);
+    const auto *Eye = Lens();
+    if (Eye)
+        Read(*Eye, CastChecked<UDefaultLevelSequenceInstanceData>(Host->DefaultInstanceData)->TransformOrigin.GetLocation(), Out);
+    return Eye != nullptr;
+}
+
+bool Reel::Start(UWorld *World, const FTransform &Origin, double From)
+{
+    if (!Seat(World, Origin, From, true))
+        return false;
     const UMovieScene &Scene = *Sequence->GetMovieScene();
     Hero = Bound<AQuestSceneHero>(*Player, Scene, TEXT("Hero"));
     Guest = Bound<AQuestSceneHero>(*Player, Scene, TEXT("Guest"));
@@ -368,17 +406,7 @@ void Reel::See(Shot &Out, double T, const AQuestSceneHero &Who, const AQuestScen
     for (const auto &Dial : TintDials())
         Out.Light.*Dial.Of = Glow.*Dial.On;
     if (Eye)
-    {
-        Out.Camera.Eye = Eye->GetComponentLocation() - Middle;
-        Out.Camera.Roll = Eye->GetComponentRotation().Roll;
-        Out.Camera.View = Eye->FieldOfView;
-        if (const auto *Cine = Cast<UCineCameraComponent>(Eye))
-        {
-            Out.Camera.Focus = Cine->FocusSettings.ManualFocusDistance;
-            Out.Camera.Stop = Cine->CurrentAperture;
-        }
-        Out.Camera.Target = Out.Camera.Eye + Eye->GetForwardVector() * FMath::Max(1., Out.Camera.Focus);
-    }
+        Read(*Eye, Middle, Out.Camera);
 }
 
 void Reel::Steady(Shot &Out) const

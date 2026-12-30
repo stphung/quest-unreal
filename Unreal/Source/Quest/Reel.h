@@ -25,6 +25,10 @@ class Reel
     ~Reel();
     // Puts the cameras and marks into the world and shows this moment.
     bool Start(UWorld *World, const FTransform &Origin, double From);
+    // For a camera that belongs to somebody else. Only takes the sequence's own as a mark.
+    bool Lead(UWorld *World, const FTransform &Origin);
+    // Where that one is at this moment, seen from the origin.
+    bool Look(double T, Cinema::Lens &Out);
     void Roll();
     void Hold(double T);
     bool Rolling() const;
@@ -47,6 +51,7 @@ class Reel
     Trek Way;
 
   private:
+    bool Seat(UWorld *World, const FTransform &Origin, double From, bool Cuts);
     int Angle(double T) const;
     TStrongObjectPtr<ULevelSequence> Sequence;
     TWeakObjectPtr<ALevelSequenceActor> Host;

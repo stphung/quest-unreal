@@ -1,6 +1,8 @@
 #include "Reel.h"
 
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+#include "Beats.h"
+#include "DeepReel.h"
 #include "Camera/CameraComponent.h"
 #include "Editor.h"
 #include "Engine/GameInstance.h"
@@ -183,6 +185,36 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
             TestTrue(FString::Printf(TEXT("The scene %s has a moment"), Bill->Moment), Names.Contains(Bill->Moment));
     TestTrue(TEXT("The Deep shows its own regions"), Owner(TEXT("RedFault")) == EOwner::Elsewhere);
     TestTrue(TEXT("A name that nobody knows has no owner"), Owner(TEXT("Nonsense")) == EOwner::Nobody);
+    return true;
+}
+
+// The scenes that play in the halls of the Deep take their time and camera from a sequence.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestDeepReelTest, "Quest.Scenes.Deep", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestDeepReelTest::RunTest(const FString &)
+{
+    auto *World = GEditor->GetEditorWorldContext().World();
+    const FVector Shaft(1000., 2000., 300.);
+    Descent::FReel Reel;
+    for (const auto &[Kind, Length] : {TPair<EScene, double>{EScene::Core, Beats::Rested}, {EScene::Origin, Beats::Finale}, {EScene::Gate, 13.5}, {EScene::Rank, Beats::Settled}})
+    {
+        const FString Name = Descent::FReel::Path(Kind);
+        Reel.Follow(World, Kind, Shaft);
+        for (double T = 0.; T < Length; T += .25)
+        {
+            Cinema::Lens Seen;
+            const double Was = Reel.Story(T), Next = Reel.Story(T + .25);
+            if (!TestTrue(Name + TEXT(" has a camera"), Reel.See(T, Seen)) || !TestTrue(Name + TEXT(" only goes forward"), Next > Was))
+                break;
+            // Within the hall, on the side that is open.
+            if (!TestTrue(Name + TEXT(" films from the front"), Seen.Eye.X < 0. && Seen.Eye.Size() < 4000. && Seen.Focus > 300.))
+                break;
+        }
+    }
+    Reel.Follow(World, EScene::Ride, Shaft);
+    Cinema::Lens Seen;
+    TestFalse(TEXT("A ride has no sequence"), Reel.See(1., Seen));
+    TestEqual(TEXT("and keeps its own time"), Reel.Story(1.), 1.);
     return true;
 }
 
