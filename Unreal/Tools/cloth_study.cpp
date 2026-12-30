@@ -209,7 +209,8 @@ int main(int Count, char **Words)
 
     // Catch a loose hem, scarf and hair between the hero and a slung
     // weapon. Try both shoulder widths through a complete stride.
-    for (float Shoulder : {29.f, 13.6f})
+    for (const Sling &Strap : {Sling(1.f, 1), Sling(13.6f / 29.f, 1),
+                               Sling(24.f / 29.f, 1, 194.f), Sling(13.6f / 29.f, 1, 181.5f)})
     {
         Fabric Cape = Cut(true);
         float Worst = 0;
@@ -217,7 +218,7 @@ int main(int Count, char **Words)
         {
             const float T = I / 60.f;
             Wearer W = Stand(Walk(T));
-            W.Strap = Sling(Shoulder / 29.f, 1);
+            W.Strap = Strap;
             Air Wind;
             Wind.Seconds = T;
             if (!I)
