@@ -129,7 +129,7 @@ A new color, prop or garment needs no new material. Choose a finish on the mesh 
 | MF_PackedRole | Reads the finish and warp direction from UV3.y, where alpha holds dye or light | Company, Deep, DeepWorks |
 | MF_Finish | Turns the finish, dye and wear into base color, roughness, metal, specular, normal and occlusion for Unreal’s Default Lit model | All seven |
 
-A new parent is only for behavior that no parent has, such as another kind of masking. Place one role function and MF_Finish with `Graph.call`, connect all of their inputs, then add that behavior around them. Keep dye, wind, defeat, sleep, growth and emission in the parent. Add the parent to `SURFACES` in [build_art.py](Tools/build_art.py) and to `PARENTS` in [test_build_art.py](Tools/test_build_art.py), which rejects an open input or a second copy of the shared shading.
+A new parent is only for behavior that no parent has, such as another kind of masking. Place one role function and MF_Finish with `Graph.call`, connect all of their inputs, then add that behavior around them. Keep dye, wind, defeat, sleep, growth and emission in the parent. Add the parent to `SURFACES` in [build_art.py](Tools/build_art.py) and to `PARENTS` in [test_build_art.py](Tools/test_build_art.py), which rejects an open input or a second copy of the shared shading. Register the decoder in `FINISHES` in [validate_scenery.py](Tools/validate_scenery.py) and require the scenery validator for the parent in [check_assets.py](Tools/check_assets.py). This checks the saved graph after Unreal reloads it.
 
 Edit MF_Finish to change a finish everywhere. Edit [Grain.h](Source/Quest/Grain.h) or [grain.cpp](Tools/grain.cpp) to change one finish. An override on the mesh, such as a wear or a repeat scale, stays with that mesh.
 

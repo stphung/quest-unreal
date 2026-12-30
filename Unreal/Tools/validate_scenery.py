@@ -9,6 +9,13 @@ import time
 import unreal as ue
 
 
+# The seven physical surfaces. M_DeepCard and the other effects have their own lighting.
+FINISHES = {f'/Game/M_{name}.M_{name}': decoder
+            for decoder, names in (('MF_VertexRole', ('Meadow', 'Verge', 'Defeat', 'Vision')),
+                                   ('MF_PackedRole', ('Company', 'Deep', 'DeepWorks')))
+            for name in names}
+CHANNELS = dict(BASE_COLOR='BaseColor', METALLIC='Metallic', ROUGHNESS='Roughness',
+                SPECULAR='Specular', NORMAL='Normal', AMBIENT_OCCLUSION='AmbientOcclusion')
 # Scalar and vector parameters set by Halls.cpp and Descent.cpp.
 PARAMETERS = {
     '/Game/M_Deep.M_Deep': (('Heat', 'Sleep', 'Front', 'Blaze'), ('Ember',)),
@@ -73,8 +80,103 @@ def traced(mesh):
         yield 'is missing from ray-traced Lumen. Turn on Support Ray Tracing and reimport'
 
 
+def inputs(material, node):
+    # A node may feed several inputs. UE 5.9 returns these three lists in pin order.
+    lib = ue.MaterialEditingLibrary
+    names = lib.get_material_expression_input_names(node)
+    sources = lib.get_inputs_for_material_expression(material, node)
+    pins = lib.get_input_node_output_names_for_material_expression(node)
+    return dict(zip(names, zip(sources, pins)))
+
+
+def calls(node, name):
+    if not isinstance(node, ue.MaterialExpressionMaterialFunctionCall):
+        return False
+    function = node.get_editor_property('material_function')
+    return function is not None and function.get_path_name() == f'/Game/Functions/{name}.{name}'
+
+
+def uv(node, index):
+    return (isinstance(node, ue.MaterialExpressionTextureCoordinate)
+            and node.get_editor_property('coordinate_index') == index)
+
+
+def uv_y(material, node, index):
+    if not isinstance(node, ue.MaterialExpressionComponentMask):
+        return False
+    channels = ''.join(channel for channel in 'rgba' if node.get_editor_property(channel))
+    sources = ue.MaterialEditingLibrary.get_inputs_for_material_expression(material, node)
+    return channels == 'g' and len(sources) == 1 and uv(sources[0], index)
+
+
+def finish_errors(material):
+    path = material.get_path_name()
+    if material.get_editor_property('shading_model') != ue.MaterialShadingModel.MSM_DEFAULT_LIT:
+        yield 'needs Default Lit shading. Restore the surface model and rebuild Materials'
+    deep = path == '/Game/M_Deep.M_Deep'
+    if material.get_editor_property('tangent_space_normal') == deep:
+        space = 'world' if deep else 'tangent'
+        yield f'needs {space}-space normals. Restore tangent_space_normal and rebuild Materials'
+
+    lib = ue.MaterialEditingLibrary
+    outputs = {}
+    for prop, name in CHANNELS.items():
+        key = getattr(ue.MaterialProperty, 'MP_' + prop)
+        outputs[name] = (lib.get_material_property_input_node(material, key),
+                         lib.get_material_property_input_node_output_name(material, key))
+    finish = outputs['Metallic'][0]
+    if not calls(finish, 'MF_Finish'):
+        yield 'needs Metallic from /Game/Functions/MF_Finish. Restore the function call and rebuild Materials'
+        return
+
+    # Vision adds growth over the finished color. Deep applies world-space
+    # relief to the shared normal. Follow both paths back to the same call.
+    if path == '/Game/M_Vision.M_Vision':
+        growth, pin = outputs.pop('BaseColor')
+        growing = inputs(material, growth) if isinstance(growth, ue.MaterialExpressionCustom) else {}
+        paint = growing.get('Paint', (None, ''))[0]
+        wear = inputs(material, paint) if isinstance(paint, ue.MaterialExpressionAppendVector) else {}
+        if pin != 'Base' or wear.get('A') != (finish, 'BaseColor') or wear.get('B') != (finish, 'Roughness'):
+            yield 'needs MF_Finish BaseColor and Roughness through Paint. Restore vision.py and rebuild Materials'
+    if deep:
+        vault, pin = outputs.pop('Normal')
+        relief = inputs(material, vault) if isinstance(vault, ue.MaterialExpressionCustom) else {}
+        expected = dict(Tilted='Normal', Gradient='Gradient', Strokes='Strokes', Reach='Reach')
+        if pin or any(relief.get(key) != (finish, value) for key, value in expected.items()):
+            yield 'needs Normal through vault relief from MF_Finish. Restore deep_surface.py and rebuild Materials'
+    for name, wire in outputs.items():
+        if wire != (finish, name):
+            yield f'needs {name} from the matching output on the same MF_Finish call. Repair the wiring and rebuild Materials'
+
+    wires = inputs(material, finish)
+    for name, index in (('Finish', 0), ('Light', 1)):
+        if not uv(wires.get(name, (None, ''))[0], index):
+            yield f'needs UV{index} for MF_Finish {name}. Restore the channel and rebuild Materials'
+    for name in ('Dye', 'Amount'):
+        if not wires.get(name, (None, ''))[0]:
+            yield f'has no MF_Finish input for {name}. Restore the connection and rebuild Materials'
+    decoder = FINISHES[path]
+    role = wires.get('Role', (None, ''))[0]
+    if not calls(role, decoder) or any(wires.get(name) != (role, name) for name in ('Role', 'Rest')):
+        yield f'needs Role and Rest from the same {decoder} call. Restore both connections and rebuild Materials'
+    elif decoder == 'MF_PackedRole':
+        packed = inputs(material, role)
+        if not packed.get('Rest', (None, ''))[0]:
+            yield 'has no MF_PackedRole input for Rest. Restore the connection and rebuild Materials'
+        for name, index in (('Code', 3), ('Repeat', 1)):
+            if not uv_y(material, packed.get(name, (None, ''))[0], index):
+                yield f'needs UV{index}.y for MF_PackedRole {name}. Restore the channel and rebuild Materials'
+
+
 def material_errors(material):
-    scalars, vectors = PARAMETERS[material.get_path_name()]
+    path = material.get_path_name()
+    if path in FINISHES:
+        yield from finish_errors(material)
+    if path in USAGES:
+        yield from usage_errors(material)
+    if path not in PARAMETERS:
+        return
+    scalars, vectors = PARAMETERS[path]
     library = ue.MaterialEditingLibrary
     missing = []
     for kind, required, names in (
@@ -225,7 +327,7 @@ class QuestSceneryValidator(ue.EditorValidatorBase):
     def can_validate_asset(self, asset):
         path = asset.get_path_name()
         return ((isinstance(asset, ue.StaticMesh) and folder(asset) == '/Game/Deep')
-                or (isinstance(asset, ue.Material) and path in PARAMETERS)
+                or (isinstance(asset, ue.Material) and (path in PARAMETERS or path in FINISHES))
                 or (isinstance(asset, (ue.Texture2D, ue.Texture2DArray)) and path in TEXTURES))
 
     @ue.ufunction(override=True)
@@ -239,7 +341,8 @@ class QuestSceneryValidator(ue.EditorValidatorBase):
 class QuestEffectValidator(ue.EditorValidatorBase):
     @ue.ufunction(override=True)
     def can_validate_asset(self, asset):
-        return ((isinstance(asset, ue.Material) and asset.get_path_name() in USAGES)
+        path = asset.get_path_name()
+        return ((isinstance(asset, ue.Material) and path in USAGES and path not in FINISHES)
                 or (isinstance(asset, (ue.StaticMesh, ue.NiagaraSystem)) and folder(asset) == '/Game/Impacts'))
 
     @ue.ufunction(override=True)

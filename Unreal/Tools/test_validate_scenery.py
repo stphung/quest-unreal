@@ -28,6 +28,50 @@ class Material(Asset):
     pass
 
 
+class Call(Asset):
+    def __init__(self, name, **inputs):
+        super().__init__('/Node', material_function=Asset('/Game/Functions/' + name), inputs=inputs)
+
+
+class UV(Asset):
+    def __init__(self, index):
+        super().__init__('/UV', coordinate_index=index)
+
+
+class Mask(Asset):
+    def __init__(self, index):
+        super().__init__('/Mask', inputs={'': (UV(index), '')}, r=False, g=True, b=False, a=False)
+
+
+class Custom(Asset):
+    pass
+
+
+class Append(Asset):
+    pass
+
+
+def surface(name, **properties):
+    """Model the editor's saved wires, including multiple outputs from one node."""
+    packed = name in ('M_Deep', 'M_DeepWorks', 'M_Company')
+    source = (Asset('/Data'), '')
+    role = Call('MF_PackedRole', Rest=source, Code=(Mask(3), ''), Repeat=(Mask(1), '')) if packed else Call('MF_VertexRole')
+    finish = Call('MF_Finish', Dye=source, Finish=(UV(0), ''), Light=(UV(1), ''), Amount=source,
+                  Role=(role, 'Role'), Rest=(role, 'Rest'))
+    outputs = {key: (finish, value) for key, value in (
+        ('MP_BASE_COLOR', 'BaseColor'), ('MP_ROUGHNESS', 'Roughness'), ('MP_METALLIC', 'Metallic'),
+        ('MP_SPECULAR', 'Specular'), ('MP_NORMAL', 'Normal'), ('MP_AMBIENT_OCCLUSION', 'AmbientOcclusion'))}
+    if name == 'M_Vision':
+        wear = Append('/Join', inputs=dict(A=(finish, 'BaseColor'), B=(finish, 'Roughness')))
+        outputs['MP_BASE_COLOR'] = Custom('/Growth', inputs=dict(Paint=(wear, ''))), 'Base'
+    if name == 'M_Deep':
+        relief = dict(Tilted=(finish, 'Normal'), Gradient=(finish, 'Gradient'),
+                      Strokes=(finish, 'Strokes'), Reach=(finish, 'Reach'))
+        outputs['MP_NORMAL'] = Custom('/Vault', inputs=relief), ''
+    return Material('/Game/' + name, shading_model='MSM_DEFAULT_LIT', tangent_space_normal=name != 'M_Deep',
+                    outputs=outputs, **properties)
+
+
 class Texture2D(Asset):
     pass
 
@@ -98,7 +142,19 @@ def fake_unreal():
     unreal.MaterialUsage = constants("MATUSAGE_SKELETAL_MESH MATUSAGE_NIAGARA_MESH_PARTICLES")
     unreal.ComponentMobility = constants("STATIC STATIONARY MOVABLE")
     unreal.DynamicGlobalIlluminationMethod = constants("LUMEN SCREEN_SPACE")
+    unreal.MaterialShadingModel = constants("MSM_DEFAULT_LIT MSM_UNLIT")
+    unreal.MaterialProperty = constants("MP_BASE_COLOR MP_ROUGHNESS MP_METALLIC MP_SPECULAR MP_NORMAL MP_AMBIENT_OCCLUSION")
+    unreal.MaterialExpressionMaterialFunctionCall = Call
+    unreal.MaterialExpressionTextureCoordinate = UV
+    unreal.MaterialExpressionComponentMask = Mask
+    unreal.MaterialExpressionCustom = Custom
+    unreal.MaterialExpressionAppendVector = Append
     unreal.MaterialEditingLibrary = SimpleNamespace(
+        get_material_property_input_node=lambda m, prop: m.outputs.get(prop, (None, ''))[0],
+        get_material_property_input_node_output_name=lambda m, prop: m.outputs.get(prop, (None, ''))[1],
+        get_material_expression_input_names=lambda n: list(n.inputs),
+        get_inputs_for_material_expression=lambda m, n: [v for v, pin in n.inputs.values()],
+        get_input_node_output_names_for_material_expression=lambda n: [pin for v, pin in n.inputs.values()],
         get_scalar_parameter_names=named("scalars"), get_vector_parameter_names=named("vectors"),
         has_material_usage=lambda asset, usage: usage in asset.usages)
     unreal.AnimationLibrary = SimpleNamespace(
@@ -225,7 +281,8 @@ class SceneryTest(RuleTest):
                 ('M_Deep', ['Heat', 'Sleep', 'Front', 'Blaze'], ['Ember']),
                 ('M_DeepWorks', ['Heat', 'Stage', 'Drop', 'Rim'], ['Ember']),
                 ('M_DeepCard', ['Paint'], ['Glow'])):
-            mat = Material('/Game/' + name, scalars=scalars, vectors=vectors)
+            mat = (Material('/Game/M_DeepCard', scalars=scalars, vectors=vectors) if name == 'M_DeepCard'
+                   else surface(name, scalars=scalars, vectors=vectors))
             self.check_asset(mat)
             mat.scalars, mat.vectors = vectors, scalars
             self.check_asset(mat, *(f'scalar {key}' for key in scalars),
@@ -267,10 +324,70 @@ class SceneryTest(RuleTest):
                          'slot 0', 'found 1 channels', 'Support Ray Tracing')
 
 
+class FinishTest(RuleTest):
+    def test_all_saved_parents_must_keep_their_material_channels(self):
+        wanted = check_assets.expected()
+        for name in ('M_Meadow', 'M_Verge', 'M_Defeat', 'M_Company', 'M_Vision', 'M_Deep', 'M_DeepWorks'):
+            with self.subTest(name=name):
+                path = f'/Game/{name}.{name}'
+                scalars, vectors = self.rules.PARAMETERS.get(path, ((), ()))
+                mat = surface(name, scalars=scalars, vectors=vectors, usages=self.rules.USAGES.get(path, ()))
+                self.check_asset(mat)
+                self.assertEqual(wanted['/Game/' + name], {check_assets.REFERENCES, 'QuestSceneryValidator'})
+                mat.outputs['MP_METALLIC'] = mat.outputs['MP_ROUGHNESS']
+                self.check_asset(mat, 'Metallic', 'MF_Finish', 'rebuild')
+        self.ignored(Material('/Game/Review/M_Meadow'), Material('/Game/M_Haze'))
+
+    def test_open_and_split_outputs_and_unlit_surfaces(self):
+        mat = surface('M_Verge')
+        del mat.outputs['MP_NORMAL']
+        mat.outputs['MP_BASE_COLOR'] = Call('MF_Finish'), 'BaseColor'
+        mat.shading_model = 'MSM_UNLIT'
+        self.check_asset(mat, 'BaseColor', 'Normal', 'Default Lit')
+        mat = surface('M_Verge')
+        del mat.outputs['MP_METALLIC']
+        self.check_asset(mat, 'Metallic')
+        mat = surface('M_Verge')
+        mat.outputs['MP_METALLIC'][0].material_function = Asset('/Game/Review/MF_Finish')
+        self.check_asset(mat, 'MF_Finish')
+
+    def test_packed_selectors_and_input_connections(self):
+        mat = surface('M_Company', usages=self.rules.USAGES['/Game/M_Company.M_Company'])
+        finish = mat.outputs['MP_ROUGHNESS'][0]
+        role = finish.inputs['Role'][0]
+        role.inputs['Code'][0].r = True
+        self.check_asset(mat, 'Code', 'UV3')
+        role.inputs['Code'] = role.inputs['Repeat']
+        self.check_asset(mat, 'Code', 'UV3')
+        role.inputs['Code'] = None, ''
+        self.check_asset(mat, 'Code', 'MF_PackedRole')
+        role.material_function = Asset('/Game/Functions/MF_VertexRole')
+        finish.inputs['Light'] = None, ''
+        self.check_asset(mat, 'Light', 'MF_PackedRole')
+        mat = surface('M_Verge')
+        finish = mat.outputs['MP_NORMAL'][0]
+        finish.inputs['Finish'] = finish.inputs['Light']
+        self.check_asset(mat, 'Finish', 'UV0')
+        finish.inputs['Role'] = finish.inputs['Rest']
+        self.check_asset(mat, 'Role', 'MF_VertexRole')
+
+    def test_vision_and_deep_still_use_the_same_finish(self):
+        mat = surface('M_Vision')
+        paint = mat.outputs['MP_BASE_COLOR'][0].inputs['Paint'][0]
+        paint.inputs['A'] = paint.inputs['B']
+        self.check_asset(mat, 'BaseColor')
+        mat = surface('M_Deep', scalars=['Heat', 'Sleep', 'Front', 'Blaze'], vectors=['Ember'])
+        normal = mat.outputs['MP_NORMAL'][0]
+        normal.inputs['Tilted'] = normal.inputs['Gradient']
+        mat.tangent_space_normal = True
+        self.check_asset(mat, 'Normal', 'world')
+
+
 class EffectTest(RuleTest):
     def test_materials_keep_the_usages_that_a_cooked_game_needs(self):
         for path, usages in self.rules.USAGES.items():
-            mat = Material(path.split('.')[0], usages=usages)
+            mat = (Material('/Game/M_Flame', usages=usages) if path == '/Game/M_Flame.M_Flame'
+                   else surface(path.split('.')[1], usages=usages))
             self.check_asset(mat)
             mat.usages = usages[1:]
             self.check_asset(mat, usages[0], 'vision.py' if path == '/Game/M_Flame.M_Flame' else 'material.py')
