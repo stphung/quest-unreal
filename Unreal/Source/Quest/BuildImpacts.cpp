@@ -39,7 +39,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Spray };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Spray };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -93,6 +93,15 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Bur
         Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, Index < 7 ? 6 : 7);
     else if (Kind == Burst::Cinder)
         Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, 7);
+    else if (Kind == Burst::Prism && Index < 2)
+        Shape.Stem(FVector::ZeroVector, FVector::ForwardVector, 1.8, 1.8, Dye, 5);
+    else if (Kind == Burst::Prism)
+    {
+        // The two halves meet at the particle origin, on the guard at contact.
+        const double Radius = Index == 2 ? 9. : 14.;
+        Shape.Stem(FVector(-21, 0, 0), FVector::ZeroVector, 0, Radius, Meadow::Finish(0xce64ff, .76, 0, .76), 5);
+        Shape.Stem(FVector::ZeroVector, FVector(19, 0, 0), Radius, 0, Dye, 5);
+    }
     else if (Kind == Burst::Embers)
         Shape.Oval(FVector::ZeroVector, FVector(1, 1, 1.64), Dye, 6);
     else
@@ -215,6 +224,10 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         if (!Paint)
             return;
         auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
+        // The rails are redrawn between two moving endpoints. Reprojecting
+        // each segment as a moving object thickens the trails under TAA.
+        if (Kind == Burst::Prism)
+            Renderer->MotionVectorSetting = ENiagaraRendererMotionVectorSetting::Disable;
         Renderer->Meshes.Reset();
         for (int K = 0; K < Colors.Num(); ++K)
         {
@@ -241,23 +254,16 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
             Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), InputName));
         Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.Glint")));
     }
-    else if (Kind == Burst::Cinder || Kind == Burst::Plumes)
+    else if (Kind == Burst::Plumes)
     {
-        if (Kind == Burst::Plumes)
-        {
-            Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.PlumeNear")));
-            Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.PlumeFar")));
-            Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.PlumeSize")));
-        }
-        else
-        {
-            Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.CinderCue")));
-            Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.CinderSpan")));
-        }
-        auto *Flames = FireCards(E.Emitter, Params, Kind);
-        if (!Flames)
-            return;
-        E.Emitter->AddRenderer(Flames, E.Version);
+        Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.PlumeNear")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.PlumeFar")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.PlumeSize")));
+    }
+    else if (Kind == Burst::Cinder || Kind == Burst::Prism)
+    {
+        Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.SpellCue")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.SpellSpan")));
     }
     else if (Kind == Burst::Embers)
     {
@@ -270,6 +276,13 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.ImpactAngle")));
         Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.ImpactPaint")));
         Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.ImpactSeed")));
+    }
+    if (Kind == Burst::Cinder || Kind == Burst::Plumes)
+    {
+        auto *Flames = FireCards(E.Emitter, Params, Kind);
+        if (!Flames)
+            return;
+        E.Emitter->AddRenderer(Flames, E.Version);
     }
     for (auto Usage : {ENiagaraScriptUsage::ParticleSpawnScript, ENiagaraScriptUsage::ParticleUpdateScript})
         if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code))
@@ -288,6 +301,8 @@ void Build()
                                      {0xff6c29, .65, 0, 3.9}, {0xe97423, .78, 0, 1.49}, {0xd13420, .78, 0, 1.49}};
     const Meadow::Finish Embers[] = {{0xffea72, .93, 0, 3.4}, {0xff9817, .93, 0, 3.4}};
     const Meadow::Finish Cinder[] = {{0xffe163, .89, 0, 4.21}};
+    const Meadow::Finish Violet(0xce64ff, .87, 0, 2.48), Pink(0xffbbff, .89, 0, 4.21);
+    const Meadow::Finish Prism[] = {Violet, Pink, Violet, Pink};
     // Lake foam, five rarity glints, tail, pail foam and moonlight, then the three sheet paints.
     const Meadow::Finish Spray[] = {
         {0xd0fff1, .58, 0, .98}, {0xf9ffe5, .69, 0, 1.06}, {0x85efad, .69, 0, 1.06}, {0x55bfff, .69, 0, 1.06},
@@ -298,6 +313,7 @@ void Build()
     BuildBurst(Burst::Embers, TEXT("NS_Embers"), TEXT("Tools/embers.ush"), 74, TEXT("SM_Ember"), Embers);
     BuildBurst(Burst::Cinder, TEXT("NS_Cinder"), TEXT("Tools/cinder.ush"), 5 + 2, TEXT("SM_Cinder"), Cinder);
     BuildBurst(Burst::Plumes, TEXT("NS_Plumes"), TEXT("Tools/plumes.ush"), 2, nullptr, {});
+    BuildBurst(Burst::Prism, TEXT("NS_Prism"), TEXT("Tools/prism.ush"), 3 * (13 + 1), TEXT("SM_Prism"), Prism);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));
