@@ -466,7 +466,15 @@ static bool CheckLightning(UNiagaraComponent *FX)
             for (int J = 1; J <= 12; ++J)
             {
                 const double U = J / 12.;
-                const double Offset = (17 * sin(J * 11.1 + Cue.X * 142 + Sign) + 9 * Sign) * sin(U * UE_DOUBLE_PI);
+                // Niagara's CPU VM uses VectorSin. On ARM the two sine errors
+                // can compound past the segment tolerance even on a correct bolt.
+                auto VMSin = [](float Angle) { return VectorGetComponent(VectorSin(VectorSetFloat1(Angle)), 0); };
+                const double Phase = J * 11.1 + Cue.X * 142 + Sign;
+                const double Offset = (17 * VMSin(float(Phase)) + 9 * Sign) * VMSin(float(U * UE_DOUBLE_PI));
+                // Also bound the displacement from the original analytic curve.
+                const double Original = (17 * sin(Phase) + 9 * Sign) * sin(U * UE_DOUBLE_PI);
+                if (FMath::Abs(Offset - Original) > .05)
+                    return false;
                 const FVector B = FMath::Lerp(From, Tip, U) + Side * Offset;
                 if (!Stroke(Base + J - 1, A, B, Cue.W, Sign > 0))
                     return false;
