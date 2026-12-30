@@ -110,8 +110,10 @@ class AnswerTests(unittest.TestCase):
 
     def test_survey_names_the_finishes_that_the_meshes_carry(self):
         steel = FINISH["Steel"][0]
-        head = "part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea"
-        rows = "\n".join(f"Anvil\truntime\tM_Meadow\t{finish}\t469\tmetal\t2\t24" for finish in ("Painted", steel, 63))
+        head = "part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea\tlod\tsection\tslot\tbinding\tmaterial\tdecoder"
+        tail = "469\tmetal\t2\t24\t1\t2\t3\toverride\tAnvilSteel\tM_Meadow"
+        states = ["Missing", "Other", "Mixed", "Invalid", "Unavailable", "Unused", "Empty"]
+        rows = "\n".join(f"Anvil\truntime\tM_Meadow\t{finish}\t{tail}" for finish in ("Painted", steel, 63, *states))
         game = playtest.Game("Survey")
         for order in ("survey", "library"):
             game.send = mock.Mock()
@@ -121,8 +123,8 @@ class AnswerTests(unittest.TestCase):
             game.send.assert_called_once_with([f"{order} {game.home / (order + '.txt')}"])
             shown = output.call_args.args[0].splitlines()
             self.assertEqual(shown[0], head)
-            self.assertEqual([row.split("\t")[3] for row in shown[1:]], ["Painted", "Steel", "INVALID 63"])
-            self.assertEqual(shown[2].split("\t")[4:], ["469", "metal", "2", "24"])
+            self.assertEqual([row.split("\t")[3] for row in shown[1:]], ["Painted", "Steel", "INVALID 63", *states])
+            self.assertEqual(shown[2].split("\t")[4:], tail.split("\t"))
 
     def test_answer_and_frame_survive_temporary_locks_and_non_ascii_text(self):
         # Exercise the command path even on hosts where UTF-8 is the default.

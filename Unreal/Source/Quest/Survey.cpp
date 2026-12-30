@@ -46,111 +46,182 @@ bool IsSurface(const FString &Parent)
     return IsPacked(Parent) || Parents.Contains(Parent);
 }
 
-template <typename Buffers> FCorner Read(const Buffers &Data, uint32 I)
+FCorner Read(const FStaticMeshVertexBuffers &Data, uint32 I)
 {
     const auto &Flat = Data.StaticMeshVertexBuffer;
     const auto UV = [&](uint32 Channel) {
         return Channel < Flat.GetNumTexCoords() ? FVector2D(Flat.GetVertexUV(I, Channel)) : FVector2D::ZeroVector;
     };
     const auto &Dyes = Data.ColorVertexBuffer;
-    return {FVector(Data.PositionVertexBuffer.VertexPosition(I)), I < Dyes.GetNumVertices() ? Dyes.VertexColor(I) : FColor::White,
-            UV(0), UV(1), UV(3).Y};
+    const FColor Dye = I < Dyes.GetNumVertices() && Dyes.GetVertexData() ? Dyes.VertexColor(I) : FColor::White;
+    return {FVector(Data.PositionVertexBuffer.VertexPosition(I)), Dye,
+            UV(0), UV(1), Flat.GetNumTexCoords() > 3 ? UV(3).Y : -1.};
 }
+
+// UV1.y separates paint from a named finish, including Steel (index zero).
+// Check the whole packed selector before discarding the axis bits.
+constexpr int32 InvalidRole = -2, PlainPaint = -1;
+int32 Selector(const FCorner &P, bool Packed)
+{
+    if (!FMath::IsFinite(P.Light.Y))
+        return InvalidRole;
+    if (P.Light.Y >= 0.)
+        return PlainPaint;
+    const double Code = Packed ? P.Code : double(P.Dye.A);
+    if (!(Code >= 0. && Code < (Packed ? 192. : 64.)) || Code != FMath::FloorToDouble(Code))
+        return InvalidRole;
+    return int32(Code) % 64 < int32(Meadow::Grain::Count) ? int32(Code) : InvalidRole;
+}
+
+FString PatchName(const FCorner &A, const FCorner &B, const FCorner &C, bool Packed)
+{
+    const int32 X = Selector(A, Packed), Y = Selector(B, Packed), Z = Selector(C, Packed);
+    FString Finish;
+    if (X == InvalidRole || Y == InvalidRole || Z == InvalidRole)
+        Finish = TEXT("Invalid");
+    else if (X != Y || X != Z)
+        Finish = TEXT("Mixed");
+    else
+        Finish = X == PlainPaint ? FString(TEXT("Painted")) : FString::FromInt(X % 64);
+    const TCHAR *Look = A.Light.X > .3 ? TEXT("lit") : A.Finish.Y > .15 ? TEXT("metal") : TEXT("matt");
+    const FColor Dye = A.Dye.ReinterpretAsLinear().ToFColorSRGB();
+    return FString::Printf(TEXT("%s\t%x%x%x\t%s"), *Finish, Dye.R >> 4, Dye.G >> 4, Dye.B >> 4, Look);
+}
+
+struct FSurveySections
+{
+    TArray<FString> &Lines;
+    FString Part, Asset;
+    const UMeshComponent *Component;
+    FString LibraryDecoder;
+    TSet<int32> Used;
+
+    // Keep each section separate even when its material matches its neighbour.
+    // The asset's saved material and the decoder inferred for the library can differ.
+    template <typename Corner>
+    void Section(int32 LOD, int32 Index, int32 Slot, const UMaterialInterface *Saved, int32 Faces, Corner ReadCorner,
+                 const TCHAR *Status = nullptr)
+    {
+        Used.Add(Slot);
+        const auto *Skin = Component && Slot >= 0 ? Component->GetMaterial(Slot) : Saved;
+        const FString Parent = GetNameSafe(Skin ? Skin->GetMaterial() : nullptr);
+        const bool Override = Component && Component->OverrideMaterials.IsValidIndex(Slot) && Component->OverrideMaterials[Slot];
+        const TCHAR *Binding = !Component ? TEXT("asset") : Override ? TEXT("override") : TEXT("component");
+        const FString Decoder = !LibraryDecoder.IsEmpty() ? LibraryDecoder : IsSurface(Parent) ? Parent : FString();
+        const FString Fallback = Skin ? TEXT("Other\t-\t-") : TEXT("Missing\t-\t-");
+        const bool Packed = IsPacked(Decoder);
+        const FTransform Place = Component ? Component->GetComponentTransform() : FTransform::Identity;
+        TMap<FString, FPatch> Found;
+        if (Status || !Faces)
+            Found.Add(FString::Printf(TEXT("%s\t-\t-"), Status ? Status : TEXT("Empty")), {Faces, 0.});
+        for (int32 I = 0; !Status && I < Faces; ++I)
+        {
+            const FCorner A = ReadCorner(3 * I), B = ReadCorner(3 * I + 1), C = ReadCorner(3 * I + 2);
+            FPatch &Patch = Found.FindOrAdd(Decoder.IsEmpty() ? Fallback : PatchName(A, B, C, Packed));
+            ++Patch.Faces;
+            Patch.Area += .5 * (Place.TransformVector(B.At - A.At) ^ Place.TransformVector(C.At - A.At)).Size();
+        }
+        for (const auto &[Key, Patch] : Found)
+            Lines.Add(FString::Printf(TEXT("%s\t%s\t%s\t%s\t%d\t%.0f\t%d\t%d\t%d\t%s\t%s\t%s"),
+                *Part, *Asset, *Parent, *Key, Patch.Faces, Patch.Area, LOD, Index, Slot, Binding, *GetNameSafe(Skin),
+                Decoder.IsEmpty() ? TEXT("-") : *Decoder));
+    }
+
+    template <typename Order>
+    void Imported(int32 LOD, int32 Index, int32 Slot, const UMaterialInterface *Saved,
+                  const FStaticMeshVertexBuffers &Data, const Order &Indices, uint32 First, uint32 Faces)
+    {
+        const auto &Flat = Data.StaticMeshVertexBuffer;
+        const bool Readable = First + 3ull * Faces <= uint64(Indices.Num()) && Data.PositionVertexBuffer.GetVertexData()
+                              && Flat.GetTexCoordData() && Flat.GetNumTexCoords() >= 2;
+        Section(LOD, Index, Slot, Saved, Faces, [&](int32 I) { return Read(Data, Indices[First + I]); },
+                !Faces || Readable ? nullptr : TEXT("Unavailable"));
+    }
+
+    void Unused(int32 Count, TFunctionRef<const UMaterialInterface *(int32)> Saved)
+    {
+        const auto NoCorner = [](int32) { return FCorner{}; };
+        if (Used.IsEmpty())
+            Section(-1, -1, -1, nullptr, 0, NoCorner, TEXT("Unavailable"));
+        for (int32 Slot = 0; Slot < Count; ++Slot)
+            if (!Used.Contains(Slot))
+                Section(-1, -1, Slot, Saved(Slot), 0, NoCorner, TEXT("Unused"));
+    }
+
+    void Mesh(const UStaticMesh &Mesh)
+    {
+        if (const auto *Data = Mesh.GetRenderData())
+            for (int32 LOD = 0; LOD < Data->LODResources.Num(); ++LOD)
+            {
+                const auto &Level = Data->LODResources[LOD];
+                const auto Order = Level.IndexBuffer.GetArrayView();
+                for (int32 Index = 0; Index < Level.Sections.Num(); ++Index)
+                {
+                    const auto &S = Level.Sections[Index];
+                    Imported(LOD, Index, S.MaterialIndex, Mesh.GetMaterial(S.MaterialIndex), Level.VertexBuffers,
+                             Order, S.FirstIndex, S.NumTriangles);
+                }
+            }
+        Unused(Mesh.GetStaticMaterials().Num(), [&](int32 Slot) { return Mesh.GetMaterial(Slot); });
+    }
+
+    void Mesh(const USkinnedAsset &Mesh)
+    {
+        const auto Saved = [&](int32 Slot) -> const UMaterialInterface * {
+            return Mesh.IsValidMaterialIndex(Slot) ? Mesh.GetMaterials()[Slot].MaterialInterface.Get() : nullptr;
+        };
+        if (const auto *Data = Mesh.GetResourceForRendering())
+            for (int32 LOD = 0; LOD < Data->LODRenderData.Num(); ++LOD)
+            {
+                const auto &Level = Data->LODRenderData[LOD];
+                const auto *Info = Mesh.GetLODInfo(LOD);
+                TArray<uint32> Order;
+                if (Level.MultiSizeIndexContainer.IsIndexBufferValid())
+                    Level.MultiSizeIndexContainer.GetIndexBuffer(Order);
+                for (int32 Index = 0; Index < Level.RenderSections.Num(); ++Index)
+                {
+                    const auto &S = Level.RenderSections[Index];
+                    int32 Slot = S.MaterialIndex;
+                    // Use the same per-section remap as FSkeletalMeshSceneProxy.
+                    if (Info && Info->LODMaterialMap.IsValidIndex(Index) && Mesh.IsValidMaterialIndex(Info->LODMaterialMap[Index]))
+                        Slot = Info->LODMaterialMap[Index];
+                    Imported(LOD, Index, Slot, Saved(Slot), Level.StaticVertexBuffers, Order, S.BaseIndex, S.NumTriangles);
+                }
+            }
+        Unused(Mesh.GetNumMaterials(), Saved);
+    }
+};
 
 struct FTally
 {
-    TArray<FString> Lines = {TEXT("part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea")};
-    TMap<FString, FPatch> Found;
-    FTransform Place;
-
-    void Face(const FString &Parent, const FCorner &A, const FCorner &B, const FCorner &C)
-    {
-        const int32 Role = IsPacked(Parent) ? FMath::RoundToInt(A.Code) % 64 : int32(A.Dye.A);
-        // A negative repeat is what marks a named finish.
-        const FString Finish = A.Light.Y < 0. ? FString::FromInt(Role) : FString(TEXT("Painted"));
-        const TCHAR *Look = A.Light.X > .3 ? TEXT("lit") : A.Finish.Y > .15 ? TEXT("metal") : TEXT("matt");
-        // Show dyes the way a palette writes them. Four bits a channel join the shades of one.
-        const FColor Dye = A.Dye.ReinterpretAsLinear().ToFColorSRGB();
-        FPatch &Patch = Found.FindOrAdd(
-            FString::Printf(TEXT("%s\t%s\t%x%x%x\t%s"), *Parent, *Finish, Dye.R >> 4, Dye.G >> 4, Dye.B >> 4, Look));
-        ++Patch.Faces;
-        const FVector Corner = Place.TransformPosition(A.At);
-        Patch.Area += .5 * ((Place.TransformPosition(B.At) - Corner) ^ (Place.TransformPosition(C.At) - Corner)).Size();
-    }
-
-    template <typename Buffers, typename Order>
-    void Section(const FString &Parent, const Buffers &Data, const Order &Indices, uint32 First, uint32 Faces)
-    {
-        if (IsSurface(Parent))
-            for (uint32 I = First; I < First + Faces * 3; I += 3)
-                Face(Parent, Read(Data, Indices[I]), Read(Data, Indices[I + 1]), Read(Data, Indices[I + 2]));
-    }
-
-    void Mesh(const UStaticMesh &Mesh, TFunctionRef<FString(int32)> Parent)
-    {
-        if (const auto *Data = Mesh.GetRenderData())
-        {
-            const auto &Level = Data->LODResources[0];
-            const auto Order = Level.IndexBuffer.GetArrayView();
-            for (const auto &S : Level.Sections)
-                Section(Parent(S.MaterialIndex), Level.VertexBuffers, Order, S.FirstIndex, S.NumTriangles);
-        }
-    }
-
-    void Mesh(const USkinnedAsset &Mesh, TFunctionRef<FString(int32)> Parent)
-    {
-        if (const auto *Data = Mesh.GetResourceForRendering())
-        {
-            const auto &Level = Data->LODRenderData[0];
-            TArray<uint32> Order;
-            Level.MultiSizeIndexContainer.GetIndexBuffer(Order);
-            for (const auto &S : Level.RenderSections)
-                Section(Parent(S.MaterialIndex), Level.StaticVertexBuffers, Order, S.BaseIndex, S.NumTriangles);
-        }
-    }
-
-    void Close(const FString &Part, const FString &Asset)
-    {
-        for (const auto &[Key, Patch] : Found)
-            Lines.Add(FString::Printf(TEXT("%s\t%s\t%s\t%d\t%.0f"), *Part, *Asset, *Key, Patch.Faces, Patch.Area));
-        Found.Reset();
-    }
+    TArray<FString> Lines = {TEXT("part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea\tlod\tsection\tslot\tbinding\tmaterial\tdecoder")};
 
     void Part(UMeshComponent &Part, const FString &Name)
     {
-        Place = Part.GetComponentTransform();
-        const auto Parent = [&](int32 Slot) {
-            const auto *Skin = Part.GetMaterial(Slot);
-            return Skin && Skin->GetMaterial() ? Skin->GetMaterial()->GetName() : FString(TEXT("None"));
-        };
-        FString Asset = TEXT("runtime");
         if (auto *Made = Cast<UProceduralMeshComponent>(&Part))
         {
+            FSurveySections Report{Lines, Name, TEXT("runtime"), Made, {}, {}};
             for (int32 S = 0; S < Made->GetNumSections(); ++S)
             {
                 const auto *Section = Made->GetProcMeshSection(S);
-                const FString Coat = Parent(S);
-                if (!Section || !Section->bSectionVisible || !IsSurface(Coat))
+                if (!Section || !Section->bSectionVisible)
                     continue;
-                const auto Corner = [&](uint32 I) -> FCorner {
+                Report.Section(0, S, S, nullptr, Section->ProcIndexBuffer.Num() / 3, [&](int32 I) {
                     const auto &P = Section->ProcVertexBuffer[Section->ProcIndexBuffer[I]];
-                    return {P.Position, P.Color, P.UV0, P.UV1, P.UV3.Y};
-                };
-                for (int32 I = 0; I + 2 < Section->ProcIndexBuffer.Num(); I += 3)
-                    Face(Coat, Corner(I), Corner(I + 1), Corner(I + 2));
+                    return FCorner{P.Position, P.Color, P.UV0, P.UV1, P.UV3.Y};
+                });
             }
         }
         else if (auto *Still = Cast<UStaticMeshComponent>(&Part); Still && Still->GetStaticMesh())
         {
-            Asset = Still->GetStaticMesh()->GetName();
-            Mesh(*Still->GetStaticMesh(), Parent);
+            const UStaticMesh *Mesh = Still->GetStaticMesh();
+            FSurveySections{Lines, Name, Mesh->GetName(), Still, {}, {}}.Mesh(*Mesh);
         }
         else if (auto *Body = Cast<USkinnedMeshComponent>(&Part); Body && Body->GetSkinnedAsset())
         {
-            Asset = Body->GetSkinnedAsset()->GetName();
-            Mesh(*Body->GetSkinnedAsset(), Parent);
+            const auto *Mesh = Body->GetSkinnedAsset();
+            FSurveySections{Lines, Name, Mesh->GetName(), Body, {}, {}}.Mesh(*Mesh);
         }
-        Close(Name, Asset);
     }
 };
 
@@ -191,25 +262,27 @@ void Library(FTally &Tally)
 {
     const auto &Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     TArray<FAssetData> Models;
-    const FName Deep(TEXT("/Game/Deep"));
-    for (const FName Folder : {FName(TEXT("/Game/Figures")), FName(TEXT("/Game/Legends")), Deep})
+    const FName Deep(TEXT("/Game/Deep")), Impacts(TEXT("/Game/Impacts")), LightCard(TEXT("/Game/Deep/DeepCard"));
+    for (const FName Folder : {FName(TEXT("/Game/Figures")), FName(TEXT("/Game/Legends")), Deep, Impacts})
         Registry.GetAssetsByPath(Folder, Models);
     for (const auto &Model : Models)
     {
         const FString Name = Model.AssetName.ToString();
-        // The game chooses the parent, so the import cannot say. See Descent.cpp and Halls.cpp.
+        // Infer the exported layout, never the live binding. Niagara meshes
+        // carry their own materials. DeepCard is a light, outside MF_Finish.
         FString Coat = TEXT("M_Meadow");
-        if (Model.PackagePath == Deep)
+        if (Model.PackagePath == Impacts || Model.PackageName == LightCard)
+            Coat.Reset();
+        else if (Model.PackagePath == Deep)
             Coat = TEXT("M_Deep");
         else if (Name.StartsWith(TEXT("Merc")))
             Coat = TEXT("M_Company");
-        const auto Parent = [&](int32) { return Coat; };
+        FSurveySections Report{Tally.Lines, Model.PackagePath.ToString().RightChop(6), Name, nullptr, Coat, {}};
         const auto *Asset = Model.GetAsset();
         if (const auto *Still = Cast<UStaticMesh>(Asset))
-            Tally.Mesh(*Still, Parent);
+            Report.Mesh(*Still);
         else if (const auto *Body = Cast<USkinnedAsset>(Asset))
-            Tally.Mesh(*Body, Parent);
-        Tally.Close(Model.PackagePath.ToString().RightChop(6), Name);
+            Report.Mesh(*Body);
     }
 }
 } // namespace
@@ -251,14 +324,81 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     FTally Tally;
     Tally.Part(*Part, TEXT("Cards"));
     const FString Head = TEXT("Cards\truntime\tM_Meadow\t");
+    const auto Has = [&](const FString &Prefix) {
+        return Tally.Lines.ContainsByPredicate([&](const FString &Row) { return Row.StartsWith(Prefix); });
+    };
     for (const TCHAR *Look : {TEXT("metal"), TEXT("matt"), TEXT("lit")})
         TestTrue(FString::Printf(TEXT("Plain paint that looks %s"), Look),
-                 Tally.Lines.Contains(FString::Printf(TEXT("%sPainted\t469\t%s\t2\t24"), *Head, Look)));
+                 Has(FString::Printf(TEXT("%sPainted\t469\t%s\t2\t24\t0\t0\t0\toverride\tM_Meadow\tM_Meadow"), *Head, Look)));
     TestTrue(TEXT("A named finish keeps its number"),
-             Tally.Lines.Contains(FString::Printf(TEXT("%s%d\t469\tmetal\t2\t24"), *Head, int32(Grain::Steel))));
+             Has(FString::Printf(TEXT("%s%d\t469\tmetal\t2\t24\t0\t0\t0\toverride\tM_Meadow\tM_Meadow"), *Head, int32(Grain::Steel))));
     if (!TestEqual(TEXT("One row for each finish and look"), Tally.Lines.Num(), 5))
         for (const FString &Line : Tally.Lines)
             AddInfo(Line);
+
+    // A missing override and an unrelated material used to vanish from the report.
+    FProcMeshSection Copy = *Part->GetProcMeshSection(0);
+    Part->SetProcMeshSection(1, Copy);
+    Part->SetMaterial(0, nullptr);
+    Part->SetMaterial(1, NewObject<UMaterial>(GetTransientPackage(), TEXT("SurveyOther")));
+    Tally.Part(*Part, TEXT("Overrides"));
+    TestTrue(TEXT("Missing material keeps its eight faces and slot"),
+             Has(TEXT("Overrides\truntime\tNone\tMissing\t-\t-\t8\t96\t0\t0\t0\t")));
+    TestTrue(TEXT("Unknown parent is visible without guessing its finish"),
+             Has(TEXT("Overrides\truntime\tSurveyOther\tOther\t-\t-\t8\t96\t0\t1\t1\t")));
+    TestEqual(TEXT("Do not decode an unfamiliar material as paint"), Tally.Lines.Num(), 7);
+
+    // Codes with a different warp axis still name the same finish. A single
+    // disagreeing or invalid corner must not silently become Steel.
+    for (auto &Vertex : Copy.ProcVertexBuffer)
+    {
+        Vertex.UV1.Y = -38.;
+        Vertex.UV3.Y = 128.;
+    }
+    Copy.ProcVertexBuffer[Copy.ProcIndexBuffer[1]].UV3.Y = 64.;
+    Copy.ProcVertexBuffer[Copy.ProcIndexBuffer[7]].UV3.Y = 192.;
+    Part->SetProcMeshSection(0, Copy);
+    Part->SetMaterial(0, NewObject<UMaterial>(GetTransientPackage(), TEXT("M_Company")));
+    Tally.Part(*Part, TEXT("Packed"));
+    TestTrue(TEXT("A change of axis across a face is visible"), Has(TEXT("Packed\truntime\tM_Company\tMixed\t")));
+    TestTrue(TEXT("An invalid axis cannot wrap to Steel"), Has(TEXT("Packed\truntime\tM_Company\tInvalid\t")));
+    TestTrue(TEXT("The last valid axis can carry Steel"), Has(TEXT("Packed\truntime\tM_Company\t0\t")));
+
+    // Exercise the asset path without loading art. Both LODs use section
+    // zero but different slots. The third slot is not referenced by either.
+    auto *Model = NewObject<UStaticMesh>();
+    for (int32 Slot = 0; Slot < 3; ++Slot)
+        Model->GetStaticMaterials().Add(FStaticMaterial(Paint));
+    auto Data = MakeUnique<FStaticMeshRenderData>();
+    Data->AllocateLODResources(2);
+    for (int32 LOD = 0; LOD < 2; ++LOD)
+    {
+        auto &Level = Data->LODResources[LOD];
+        auto &Section = Level.Sections.AddDefaulted_GetRef();
+        Section.MaterialIndex = 1 - LOD;
+        Section.NumTriangles = 1;
+        Section.FirstIndex = 0;
+        if (LOD == 0)
+            continue; // Unreadable index data must still leave a row.
+        Level.IndexBuffer.SetIndices({0, 1, 2}, EIndexBufferStride::AutoDetect);
+        Level.VertexBuffers.PositionVertexBuffer.Init(TArray<FVector3f>{{0, 0, 0}, {2, 0, 0}, {0, 3, 0}});
+        auto &Flat = Level.VertexBuffers.StaticMeshVertexBuffer;
+        Flat.Init(3, 2);
+        for (int32 I = 0; I < 3; ++I)
+        {
+            Flat.SetVertexUV(I, 0, FVector2f::ZeroVector);
+            Flat.SetVertexUV(I, 1, FVector2f(0, -38));
+        }
+    }
+    Model->SetRenderData(MoveTemp(Data));
+    FSurveySections{Tally.Lines, TEXT("Figures"), TEXT("Example"), nullptr, TEXT("M_Company"), {}}.Mesh(*Model);
+    TestTrue(TEXT("Unavailable geometry keeps its LOD and slot"),
+             Has(TEXT("Figures\tExample\tM_Meadow\tUnavailable\t-\t-\t1\t0\t0\t0\t1\tasset")));
+    TestTrue(TEXT("Missing UV3 on LOD 1 flags an invalid packed role despite the saved Meadow material"),
+             Has(TEXT("Figures\tExample\tM_Meadow\tInvalid\tfff\tmatt\t1\t3\t1\t0\t0\tasset\tM_Meadow\tM_Company")));
+    TestTrue(TEXT("An unreferenced slot has no section or faces"),
+             Has(TEXT("Figures\tExample\tM_Meadow\tUnused\t-\t-\t0\t0\t-1\t-1\t2\tasset")));
+
     return true;
 }
 #endif
