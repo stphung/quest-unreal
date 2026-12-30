@@ -41,7 +41,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Pollen, Drift };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -89,7 +89,14 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Burst Kind, int Index)
 {
     Meadow::Mesh Shape(Kind == Burst::Spray);
-    if (Kind == Burst::Drift && Index == 3)
+    if (Kind == Burst::Earth)
+    {
+        // One broken lump. Its corners are uneven, so it shows how it tumbles.
+        const FVector Corner[] = {{1, 0, -.5}, {-.6, .8, -.4}, {-.5, -.9, -.3}, {0, 0, .8}};
+        for (const auto &F : {FIntVector(0, 1, 2), FIntVector(0, 1, 3), FIntVector(1, 2, 3), FIntVector(2, 0, 3)})
+            Shape.Tri(Corner[F.X], Corner[F.Y], Corner[F.Z], Dye, Corner[F.X] + Corner[F.Y] + Corner[F.Z]);
+    }
+    else if (Kind == Burst::Drift && Index == 3)
     {
         Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, 8, true);
         Shape.Oval(FVector(-.6, .4, .45), FVector(.41), Meadow::Finish(0x5cead6, 1, 0, 2.6), 6, true);
@@ -153,13 +160,18 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
 }
 // The stack editor's single-expression helper isn't exported. Author a
 // multi-output Niagara function so all four bindings share one evaluation.
-bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *Samples)
+bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *Samples, bool Toned)
 {
-    const TArray<FNiagaraVariable> Attributes = {{Ty::GetPositionDef(), TEXT("Particles.Position")},
+    TArray<FNiagaraVariable> Attributes = {{Ty::GetPositionDef(), TEXT("Particles.Position")},
                                                  {Ty::GetVec3Def(), TEXT("Particles.Scale")},
                                                  {Ty::GetQuatDef(), TEXT("Particles.MeshOrientation")},
                                                  {Ty::GetIntDef(), TEXT("Particles.MeshIndex")}};
-    auto *Set = G::AddParameterModuleToStack(Attributes, Output, INDEX_NONE, {TEXT(""), TEXT(""), TEXT(""), TEXT("")});
+    // Only dust thins out and has the color of its land. The material reads both here.
+    if (Toned)
+        Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
+    TArray<FString> Blank;
+    Blank.SetNum(Attributes.Num());
+    auto *Set = G::AddParameterModuleToStack(Attributes, Output, INDEX_NONE, Blank);
     TArray<UEdGraphPin *> Pins;
     for (const auto &Attribute : Attributes)
         Pins.Add(&Input(Set, Attribute.GetName().ToString(), Attribute.GetType()));
@@ -169,7 +181,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Node->Signature.Inputs.Emplace(Ty::GetParameterMapDef(), TEXT("Map"));
     if (Samples)
         Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
-    const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye")};
+    const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye"), TEXT("Tone")};
     for (int I = 0; I < Pins.Num(); ++I)
         Node->Signature.Outputs.Emplace(Attributes[I].GetType(), Names[I]);
     auto *Source = FindFProperty<FStrProperty>(Node->GetClass(), TEXT("CustomHlsl"));
@@ -227,6 +239,30 @@ UNiagaraMeshRendererProperties *FireCards(UObject *Owner, FNiagaraUserRedirectio
     Renderer->bOverrideMaterials = true;
     auto &Use = Renderer->OverrideMaterials.AddDefaulted_GetRef();
     Use.ExplicitMat = Fire;
+    Use.UserParamBinding.Parameter = Lent;
+    return Renderer;
+}
+
+// Dust takes the game's smoke, lit by the land it rises from.
+UNiagaraMeshRendererProperties *DustCard(UObject *Owner, FNiagaraUserRedirectionParameterStore &Params)
+{
+    auto *Smoke = LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
+    if (!Smoke)
+        return nullptr;
+    Meadow::Mesh Card(false);
+    Card.Puff(FVector::ZeroVector, FVector::RightVector, FVector::UpVector, FLinearColor::White, 1.f, 3.7f);
+    auto *M = PaintedMesh(TEXT("SM_Dust"), Card, Smoke);
+    if (!M)
+        return nullptr;
+    auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(Owner);
+    Renderer->Meshes.Reset();
+    Renderer->Meshes.AddDefaulted(2); // The clods.
+    Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
+    const FNiagaraVariable Lent(Ty::GetUMaterialDef(), TEXT("User.EarthSmoke"));
+    Params.AddParameter(Lent);
+    Renderer->bOverrideMaterials = true;
+    auto &Use = Renderer->OverrideMaterials.AddDefaulted_GetRef();
+    Use.ExplicitMat = Smoke;
     Use.UserParamBinding.Parameter = Lent;
     return Renderer;
 }
@@ -357,6 +393,19 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         if (Kind == Burst::Strands)
             Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.StrandShape")));
     }
+    else if (Kind == Burst::Earth)
+    {
+        for (const TCHAR *InputName : {TEXT("User.EarthCue"), TEXT("User.EarthDye")})
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), InputName));
+        for (const TCHAR *InputName : {TEXT("User.EarthAge"), TEXT("User.EarthBody")})
+            Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), InputName));
+        Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.EarthEye")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.EarthSeed")));
+        auto *Dust = DustCard(E.Emitter, Params);
+        if (!Dust)
+            return;
+        E.Emitter->AddRenderer(Dust, E.Version);
+    }
     else if (Kind == Burst::Embers)
     {
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.EmberAge")));
@@ -377,7 +426,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         E.Emitter->AddRenderer(Flames, E.Version);
     }
     for (auto Usage : {ENiagaraScriptUsage::ParticleSpawnScript, ENiagaraScriptUsage::ParticleUpdateScript})
-        if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code, Samples))
+        if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code, Samples, Kind == Burst::Earth))
             return;
     Sys->RequestCompile(true);
     Sys->WaitForCompilationComplete();
@@ -403,6 +452,8 @@ void Build()
                                       Front, {0xffe2ab, .89, 0, 4.21}};
     const Meadow::Finish Origin[] = {{0xff782c, .77, 0, 2.21}, {0x60d9ff, .77, 0, 2.21}, {0xc494ff, .77, 0, 2.21},
                                      {0xff8591, .77, 0, 2.21}, {0x6bffcb, .77, 0, 2.21}, {0xffdb56, .77, 0, 2.21}};
+    // A lump of soil, and a spark where the ground burns.
+    const Meadow::Finish Clods[] = {{0x4a3524, .94, 0, .02}, {0xff7a24, .8, 0, 5.}};
     // Lake foam, five rarity glints, tail, pail foam and moonlight, then the three sheet paints.
     const Meadow::Finish Spray[] = {
         {0xd0fff1, .58, 0, .98}, {0xf9ffe5, .69, 0, 1.06}, {0x85efad, .69, 0, 1.06}, {0x55bfff, .69, 0, 1.06},
@@ -419,6 +470,7 @@ void Build()
                TEXT("SM_Lightning"), Lightning);
     BuildBurst(Burst::Origin, TEXT("NS_Origin"), TEXT("Tools/origin.ush"), 6 * 19, TEXT("SM_Origin"), Origin);
     BuildBurst(Burst::Strands, TEXT("NS_Strands"), TEXT("Tools/strands.ush"), 3 * 20, TEXT("SM_Strands"), Strands);
+    BuildBurst(Burst::Earth, TEXT("NS_Earth"), TEXT("Tools/earth.ush"), 26 + 14, TEXT("SM_Clod"), Clods);
 
     // Bake the meadow's independent random stream once. Rejected points
     // never drew a radius. Keep that sequence and the original argument order.

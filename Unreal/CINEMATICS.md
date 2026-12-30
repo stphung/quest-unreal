@@ -9,6 +9,7 @@
 - It works for any hero, because players will shape their own. Take the body from `Cast` and ask `Measure` how tall and broad it is and how long the arms are, instead of asking which of the two heroes it is.
 - Quest keeps running underneath. Nothing about timing, rewards or saves changes.
 - One moment has one scene. The card with the numbers comes after it, over the last shot. The five fracture regions and the Gateway already have theirs below ground, where a core wakes or the ring opens. [Descent.cpp](Source/Quest/Descent.cpp) plays them, so don't add a film for the same moment. They and the guild's new rank take their time and camera from `S_DeepCore`, `S_DeepOrigin`, `S_DeepGate` and `S_DeepRank`, through [DeepReel.h](Source/Quest/DeepReel.h). All five regions share the first. Zero in those sequences is the shaft on the floor where the scene begins, and the code moves that floor along with the hoist or the fire. The lens stays at 34 degrees. Players see these again from the Deep's own list of layers, not from Journey.
+- Two moments stay in the ordinary view of the road: the last guardian of a zone arrives, and the hero sets foot in a new land. [Arrivals.cpp](Source/Quest/Arrivals.cpp) plays them, with the time and camera from `S_ZoneBoss` and `S_NewRegion`. The guardian comes while the hero rests, and the sequence runs faster or slower so that it ends as the first blow falls. The fight never waits for it. Both sequences end at the road's own camera, so any key can send the picture home at once.
 - It has sound from its first draft.
 - It takes 10 to 30 seconds, and longer where it needs room to breathe. The Gateway and the last boss may take up to a minute.
 - It gives nothing away about what follows Act I.
@@ -23,7 +24,7 @@ Unreal’s Sequencer has the time, cameras, cuts, fade, light and hero of a scen
 4. **`Draft`** builds meshes and sound on another thread. It touches only the film's own data. Use `ParallelFor` for the heavy parts.
 5. **`Raise`** puts the finished meshes and lamps on the set behind a dark picture.
 6. **`Dress(T, Shot)`** adds hand contact and effects to what the sequence shows at second `T`. It must give the same picture for the same `T`, whatever came before, because a review holds single moments.
-7. **`Set::Skin`** gives the material of a vision, trail or flame, so that `Dress` can drive it.
+7. **`Set::Skin`** gives the material of a vision, trail or flame, so that `Dress` can drive it. A vision grows out of gold light, and `Tint` gives it another color.
 
 [Theater.cpp](Source/Quest/Theater.cpp) runs the evening: the dark, the pause, the skip, the card and the way back to the game. [Reel.cpp](Source/Quest/Reel.cpp) plays the sequence. If it is missing or lacks a mark, the card comes without a scene and the log has an error.
 
@@ -43,7 +44,7 @@ Some scenes need more than that:
 - **Far country.** `Mountains` and `Firmament` paint worn mountains and a sky in the light of one hour, from [Highland.h](Source/Quest/Highland.h). Give each range its own seed and look at several before you choose. Keep the bottom of the nearest one behind a hill or trees.
 - **Something that changes hands.** A thing that has never been drawn is gray for one picture. Draw it once behind the black first picture. Then it can take the place of what the hand held within one picture.
 - **Another time of day.** Give each sky its own `Shot::Sky` number, so that its light reaches the set.
-- **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
+- **A moment that comes again.** A film that is `Passing` is a short transition. It has no bars, never waits, any key ends it, and it stays away with reduced motion. If Quest has a card for it, such as the report after hours away, the card comes up over its last picture. [FirstPrestige.cpp](Source/Quest/FirstPrestige.cpp) makes the film of the first prestige and the few seconds of every later one from the same set.
 
 [Cinema.h](Source/Quest/Cinema.h) describes each part. [Scenery.h](Source/Quest/Scenery.h) has trees, stones, marks and mountains. [QuestTerrainArt.h](Source/Quest/QuestTerrainArt.h) has the rocks and plants of the zones, and [Score.h](Source/Quest/Score.h) the instruments. Move a part there when a second scene wants it, and don't copy it.
 

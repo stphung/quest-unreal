@@ -1,3 +1,4 @@
+#include "Smithy.h"
 #include "Meadow.h"
 #include "Forging.h"
 #include "CarvedArch.h"
@@ -15,7 +16,6 @@ using Meadow::Grain;
 using Meadow::Mesh;
 using Meadow::V;
 const V Up(0, 0, 1), Right(0, 1, 0), Face(-1, 0, 0), Center(0, 52400, 0);
-const V Pivot(0, 216, 97);
 using Meadow::Forging::BlueSteel;
 using Meadow::Forging::Brass;
 using Meadow::Forging::Flat;
@@ -132,11 +132,45 @@ void Collar(Mesh &M, V O, double R)
     }
 }
 
-void Hall(Mesh &M)
+V Arch(int I, double &Radius)
+{
+    Radius = I == 1 ? 193 : 153;
+    return V(431, -462. + I * 462, 7);
+}
+
+// The glow of the brick behind the bars, and the coals before them.
+void Embers(Mesh &M, int I, bool Hot)
+{
+    const Finish Throat(Grain::Brick, Hot ? 0x6c2019 : 0x3a201d, .87, 0, Hot ? .42 : 0.);
+    double R;
+    const V O = Arch(I, R);
+    M.Block(O + V(23, 0, -96), {18, R, 144}, Throat);
+    M.Stem(O - Face * 30, O + Face * 4, R, R, Throat, 32);
+    FRandomStream Dice(9548 + I);
+    for (int J = 0; J < 48; ++J)
+    {
+        const V P = O + Face * 89 + Right * Dice.FRandRange(-R, R) - Up * 208;
+        M.Oval(P, {Dice.FRandRange(15., 40.), Dice.FRandRange(17., 36.), Dice.FRandRange(12., 34.)},
+               J % 3 || !Hot ? Coal : Core, 10);
+    }
+}
+// Inside the recess, between the brick throat and the iron bars.
+void Flames(Mesh &M, int I)
+{
+    double R;
+    const V O = Arch(I, R);
+    for (int K = -2; K <= 2; ++K)
+    {
+        const double H = 356. - 35. * FMath::Abs(K) + 28. * sin(I * 2.6 + K * 4.1);
+        M.Burn(O + Face * 7 + Right * (R * .34 * K) - Up * 119, Right * (R * .54), Up * H,
+               Mesh::Fuel::Wood, I * 4.7 + K * 2.3, .89);
+    }
+}
+
+void Hall(Mesh &M, bool Burning)
 {
     // A coal-fired horseshoe arch and two chained chimneys. Everything
     // behind the work surface is lit separately from the cold steel.
-    const Finish Throat(Grain::Brick, 0x6c2019, .87, 0, .42);
     FRandomStream Dice(9547);
     M.Block({0, 0, -275}, {1240, 1260, 40}, Oxide);
     for (int J = -9; J < 8; J++)
@@ -153,27 +187,15 @@ void Hall(Mesh &M)
         }
     for (int I = 0; I < 3; I++)
     {
-        const V O(431, -462. + I * 462, 7);
-        const double R = I == 1 ? 193 : 153;
-        M.Block(O + V(23, 0, -96), {18, R, 144}, Throat);
-        M.Stem(O - Face * 30, O + Face * 4, R, R, Throat, 32);
+        double R;
+        const V O = Arch(I, R);
+        Embers(M, I, Burning);
         // Leave the bars behind the stone face and keep the coals inside the reveal.
         const Meadow::CarvedArch Arch{Ash.Shade(1.12), Granite, Oxide, Iron, Brass, Gilt};
         Arch.Build(M, O + Face * 18., R + 25.);
-        // Inside the recess, between the brick throat and the iron bars.
-        for (int K = -2; K <= 2; ++K)
-        {
-            const double H = 356. - 35. * FMath::Abs(K) + 28. * sin(I * 2.6 + K * 4.1);
-            M.Burn(O + Face * 7 + Right * (R * .34 * K) - Up * 119, Right * (R * .54), Up * H,
-                   Mesh::Fuel::Wood, I * 4.7 + K * 2.3, .89);
-        }
+        if (Burning)
+            Flames(M, I);
         Grate(M, O, R);
-        for (int J = 0; J < 48; ++J)
-        {
-            const V P = O + Face * 89 + Right * Dice.FRandRange(-R, R) - Up * 208;
-            M.Oval(P, {Dice.FRandRange(15., 40.), Dice.FRandRange(17., 36.), Dice.FRandRange(12., 34.)},
-                   J % 3 ? Coal : Core, 10);
-        }
     }
     for (int S : {-1, 1})
     {
@@ -209,7 +231,7 @@ void Hall(Mesh &M)
     {
         double A = K * Trials::Tau / 36.;
         V Dir(cos(A), sin(A), 0);
-        M.Block(Dir * 199 - Up * 182, {16, 13, 5}, K % 3 ? Gilt : Core,
+        M.Block(Dir * 199 - Up * 182, {16, 13, 5}, K % 3 || !Burning ? Gilt : Core,
                 FRotator(0, FMath::RadiansToDegrees(A), 0));
         M.Oval(Dir * 279 - Up * 216, {9, 9, 8}, K % 2 ? Steel : Gold, 10);
     }
@@ -274,7 +296,7 @@ void AnvilFace(Mesh &M)
         {99., 9., 1.29, Polish}, {108., 3., 1.14, Polish}}, V(0, -115, -24));
 }
 
-void Anvil(Mesh &M)
+void Anvil(Mesh &M, bool Hot)
 {
     M.Stem({0, 0, -187}, {0, 0, -147}, 179, 151, Oxide, 32);
     M.Stem({0, 0, -176}, {0, 0, -163}, 171, 169, Edge, 32);
@@ -313,6 +335,8 @@ void Anvil(Mesh &M)
     Inlay(M, {-85, 0, -52}, 24, Ice);
     M.Stem({-86, 0, -66}, {-86, 0, -38}, 3, 3, White);
     // The incandescent billet symbolizes the permanent slot.
+    if (!Hot)
+        return;
     M.Block({-3, -6, 7}, {34, 99, 6}, Brass);
     M.Block({-3, -6, 12}, {33, 99, 6}, Core);
     M.Block({-37, -6, 13}, {2, 84, 2}, White);
@@ -426,6 +450,11 @@ void Axle(Mesh &M)
         }
         M.Quad(Corner(0, 8., 2.), Corner(1, 8., 2.), Corner(2, 8., 2.), Corner(3, 8., 2.), Edge, Face);
     }
+}
+FTransform Raised(double Degrees)
+{
+    const FQuat Turned(V(1, 0, 0), -FMath::DegreesToRadians(Degrees));
+    return FTransform(Turned, Pivot - Turned.RotateVector(V(0, 216, 79)));
 }
 } // namespace Temper
 
@@ -553,9 +582,7 @@ void AMeadowHUD::ForgeScene()
         Lift = 11. + 19. * Trials::Smooth((Beat + Fraction) / 4.);
         Glow = Good ? .67 + .32 * sin(Clock * 4.) : .12;
     }
-    const double Angle = FMath::DegreesToRadians(Lift);
-    const FQuat Turn(V(1, 0, 0), -Angle);
-    ForgeParts[2]->SetWorldTransform(FTransform(Turn, Center + Pivot - Turn.RotateVector(V(0, 216, 79))));
+    ForgeParts[2]->SetWorldTransform(Raised(Lift) * FTransform(Center));
     ForgeLights[0]->SetLightColor(Good ? FLinearColor(.24, 1, .73) : FLinearColor(1, .39, .123));
     ForgeLights[0]->SetIntensity(2110 + Glow * 16923);
     ForgeLights[1]->SetIntensity(21104 + (QuestPreferences::ReducedMotion() ? 0. : 1545 * sin(Clock * 4.6) + 928 * cos(Clock * 6.91)));
@@ -601,11 +628,11 @@ bool FQuestSoulforgeTest::RunTest(const FString &Parameters)
         for (Grain Role : Required)
             TestTrue(FString::Printf(TEXT("%s carries finish %d"), Name, int32(Role)), Found.Contains(Role));
     };
-    Check(TEXT("Hall"), false, Temper::Hall,
+    Check(TEXT("Hall"), false, [](Mesh &M) { Temper::Hall(M); },
           {Grain::Stone, Grain::Brick, Grain::Rock, Grain::Iron, Grain::Bronze, Grain::Gold, Grain::Crystal});
     Check(TEXT("Axle"), false, Temper::Axle,
           {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Bronze, Grain::Gold});
-    Check(TEXT("Anvil"), true, Temper::Anvil, {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Gold, Grain::Crystal});
+    Check(TEXT("Anvil"), true, [](Mesh &M) { Temper::Anvil(M); }, {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Gold, Grain::Crystal});
     Check(TEXT("Hammer"), true, Temper::Hammer,
           {Grain::Steel, Grain::WornSteel, Grain::Iron, Grain::Bronze, Grain::Gold, Grain::Braid, Grain::Rune, Grain::Crystal});
     return true;

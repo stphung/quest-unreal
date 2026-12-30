@@ -27,7 +27,7 @@ struct Grain
 float3 p = (Point - Origin.xyz) * Detail;
 float broad = grain.soft(p * .011), fine = grain.soft(p * .05 + 7.);
 float cut = (Height - Point.z) * Detail + (broad - .5) * 110. + (fine - .5) * 26.;
-float3 gold = float3(1., .43, .075);
+float3 gold = Tint.rgb; // Gold, unless a scene gives it another light.
 // Round grains of light run ahead of the edge and thin out upward.
 float3 cell = p / 9.;
 float chance = grain.hash(floor(cell));

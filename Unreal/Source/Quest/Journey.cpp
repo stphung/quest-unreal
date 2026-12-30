@@ -145,6 +145,7 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
             }
             WalkPath = {};
             TravelDuration = 1;
+            const bool NewLand = Live && EntersNewLand(Scene);
             if (Live)
             {
                 // Strides run through the edit. A direction is the yaw from
@@ -182,12 +183,21 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
                     WalkPath = {0, 1, .49f, -14.f + Bend, 26.f - Bend, Swift ? 1.f : 2.f};
                     TravelDuration = Swift ? .89f : 1.55f;
                 }
+                else if (NewLand)
+                {
+                    // In past the lens and away from it, with the whole land
+                    // ahead. Be there before the first blow can fall.
+                    const double Free = GateGuard.Rested + Run.Frame->GetNumberField(TEXT("swingSeconds")) - .3;
+                    WalkPath = {0, 1, .23f, Bend, -71.f - Bend, 4};
+                    TravelDuration = float(FMath::Clamp(Free, 2.5, 3.1));
+                }
                 else
                 {
                     WalkPath = {0, 1, .50f, Bend, float(Pace.FRandRange(-6.f, 8.f)), 3};
                     TravelDuration = 2.37f;
                 }
-                TravelDuration *= Pace.FRandRange(.977f, LongestRoute);
+                if (!NewLand)
+                    TravelDuration *= Pace.FRandRange(.977f, LongestRoute);
                 WalkPath.Far = 124 * WalkPath.Strides;
                 WalkPath.Fit(TravelDuration, WalkBuild.Leg());
             }
@@ -212,6 +222,8 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
             OnLocation = false;
             Retreat = Retreating;
             LeftBoss = LeavingBoss && (Lost || Encounter != LastEncounter);
+            if (NewLand)
+                ReachLand(Scene);
         }
     }
     TravelPose();
@@ -286,7 +298,7 @@ void AMeadowHUD::TravelPose()
     // Follow the visible backdrop through the cut, including returns from fishing.
     SampleWeather(Here, QuestPreferences::ReducedMotion(), Clock);
     if (LandscapeSurface)
-        LandscapeSurface->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
+        LandscapeSurface->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock + Gusts);
     const bool Sea = Here.Z == 0 && (Here.X == 8 || Here.X == 24);
     const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
     if (Here.Z == 1)

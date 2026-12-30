@@ -56,9 +56,10 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact
             "Impacts/NS_Spray",
             "Impacts/SM_Spray0", "Impacts/SM_Spray1", "Impacts/SM_Spray2", "Impacts/SM_Spray3",
             "Impacts/SM_Spray4", "Impacts/SM_Spray5", "Impacts/SM_Spray6", "Impacts/SM_Spray7",
-            "Impacts/SM_Spray8", "Impacts/SM_Spray9", "Impacts/SM_Spray10", "Impacts/SM_Spray11")
+            "Impacts/SM_Spray8", "Impacts/SM_Spray9", "Impacts/SM_Spray10", "Impacts/SM_Spray11",
+            "Impacts/NS_Earth", "Impacts/SM_Clod0", "Impacts/SM_Clod1", "Impacts/SM_Dust")
 PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
-SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "prism.ush", "spray.ush", "named.ush", "painted.ush",
+SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "prism.ush", "spray.ush", "earth.ush", "named.ush", "painted.ush",
            "wind.ush", "lightning.ush", "origin.ush", "strands.ush", "trail_axis.ush", "vault.ush", "breeze.ush", "light.ush",
            "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush",
            "sea.ush", "wet.ush", "squall.ush", "swell.ush", "spume.ush", "tempest.ush",

@@ -686,7 +686,7 @@ void AMeadowHUD::Pose()
     TGuardValue<Trials::View> Presentation(Run.Frame, ShownFrame);
     // Track sideways to frame the hero in the open half of a decision or
     // roster. The perspective change happens entirely in presentation time.
-    const auto Page = Run.Object(TEXT("panel"));
+    const auto Page = Shore.Quiet ? nullptr : Run.Object(TEXT("panel"));
     const Trials::View *Story = nullptr;
     const bool Dialogue = Page && Page->TryGetObjectField(TEXT("decision"),Story) && !Film;
     // A roster link replaces the panel, but the world behind it still belongs
@@ -746,6 +746,7 @@ void AMeadowHUD::Pose()
         }
     }
 #endif
+    AwaitGuardian();
     // In a scene the hero stands apart from the road, with no blow, walk or
     // catch of the running game in the pose. All of that goes on afterwards.
     const bool Acting = Staged.IsSet();
@@ -761,7 +762,10 @@ void AMeadowHUD::Pose()
     const auto Fish = OnLocation && !Acting ? FishingNow : nullptr;
     const bool Boss =
         Run.Flag(TEXT("boss")) || (Dungeon && Dungeon->GetStringField(TEXT("room")) == TEXT("Boss"));
-    const FString Name = Roster || Fish || !OnLocation || WaitingRoom ? FString() : Run.Text(TEXT("enemy"));
+    FString Name = Roster || Fish || !OnLocation || WaitingRoom ? FString() : Run.Text(TEXT("enemy"));
+    // Quest has named the last guardian of the zone. It comes while the hero rests.
+    if (Name.IsEmpty() && GateGuard.Coming)
+        Name = GateGuard.Name;
     USkeletalMesh *Beast = OpponentMesh;
     int32 Encounter = LastEncounter;
     Run.Frame->TryGetNumberField(TEXT("encounter"), Encounter);
@@ -785,6 +789,7 @@ void AMeadowHUD::Pose()
             {
                 BeastRig->SetSkinnedAssetAndUpdate(Beast);
                 EnemySkin->SetScalarParameterValue(TEXT("Height"), -200.f);
+                EnemySkin->SetVectorParameterValue(TEXT("Burn"), FLinearColor(4.f, 1.27f, .14f));
                 // All the paint is on the vertices. Interchange may retain
                 // an unused first slot when the same FBX is reimported.
                 UMaterialInstanceDynamic *Skin = EnemySkin;
@@ -873,6 +878,8 @@ void AMeadowHUD::Pose()
         if (Until > 0 && Until < ArrivalDuration - SpawnTime)
             Arrive *= FMath::SmoothStep(0., double(ContactTime), Until);
     }
+    if (GateGuard.Coming)
+        Arrive = GateGuard.Approach();
     const bool BladeInRange = HitTime / SwingRate <= SpawnTime + .0001;
     const bool ClawsInRange = HurtTime <= SpawnTime + .0001;
     if (BladeInRange || ClawsInRange)
@@ -890,9 +897,24 @@ void AMeadowHUD::Pose()
     if (Beast)
     {
         LiveCue = {Clock, HurtTime, HitTime, Arrive, ApproachStride, BeastPhase, EnemyMark, Size};
+        if (GateGuard.Coming && HurtTime > 1.)
+            LiveCue.HurtTime = GateGuard.Rear();
         const auto Tip = Bestiary::Animate(BeastRig, Shape, LiveCue);
         MonsterTrace.Trace(HurtTime, Tip);
+        if (GateGuard.Coming)
+        {
+            BeastRig->AddWorldOffset(GateGuard.Off());
+            if (GateGuard.Who.Manner == Arrival::EManner::Gather)
+            {
+                EnemySkin->SetVectorParameterValue(TEXT("Burn"), FLinearColor(.5f, 1.7f, 2.9f));
+                EnemySkin->SetScalarParameterValue(TEXT("Height"), FMath::Lerp(GateGuard.Who.Tall + 60., -60., FMath::SmoothStep(1.15, 2.5, GateGuard.Beat)));
+            }
+        }
+        else if (GateGuard.Present)
+            EnemySkin->SetScalarParameterValue(TEXT("Height"), -200.f);
     }
+    GuardianSteps(Beast != nullptr);
+    TickCores();
     const auto &Weapon = Appearance->Weapon;
     const bool Great = Weapon.Is(TEXT("Greatsword"));
     const bool Heavy = Weapon.Is(TEXT("Mace")) || Weapon.Is(TEXT("Axe")) || Great;
@@ -912,8 +934,24 @@ void AMeadowHUD::Pose()
     auto K = NativeGuard ? Rowan::Key{} : Rowan::Strike(HitTime, Kit, Gesture);
     const double Guard = 1 - FMath::SmoothStep(.0, .136, double(HitTime)) +
                          FMath::SmoothStep(Short ? .68 : .74, Short ? .846 : 1., double(HitTime));
-    const bool AwayFromCombat = !Studying && (!Reviewing || AnimatedReview) && !AtRoster && !Beast &&
+    const bool AwayFromCombat = !Studying && (!Reviewing || AnimatedReview) && !AtRoster && !Beast && !GateGuard.Coming &&
                                 !FishingNow && !(FromScene.Z == 1 && !OnLocation);
+    if (const double Set = NativeGuard ? 0. : GateGuard.Brace(); Set > 0.)
+    {
+        // Lower and wider, with the weight back. The free arm comes up
+        // before the face when the breath of the thing arrives.
+        const double Up = GateGuard.Shield(), Dip = GateGuard.Jolt * exp(-6. * (Clock - GateGuard.JoltAt));
+        K.Sink -= 8.5 * Set + 1.1 * Dip + 3. * Up;
+        K.Shift -= 9. * Set + 7. * Up;
+        K.Lean += 5. * Set - 9. * Up;
+        K.Twist += 6. * Set + 7. * Up;
+        K.Hilt += FVector(0, -5, 4) * Set + FVector(0, -9, 5) * Up;
+        K.Free = FMath::Lerp(K.Free, FVector(17, 47, 172), Up);
+    }
+    // Somebody who sees a new land for the first time fills their chest.
+    const double Awe = Acting || AtRoster || Beast ? 0. : Shore.Breath(Clock);
+    K.Sink += 2.6 * Awe;
+    K.Lean -= 4.5 * Awe;
     const double RestPose =
         Attention.Settle(K, Clock, AwayFromCombat, HitTime, HurtTime, Great, Spear);
 
@@ -1505,7 +1543,7 @@ void AMeadowHUD::Pose()
     const double Nod = 18 * Inspect + 17. * Stooping + 12. * InspectCoffer +
                        FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
                        WatchRoad * (2.8 + 2.1 * Gait::After([](double T) { return cos(T * 1.51); }, Clock, Gait::Part::Head)) + (Acting ? Staged->Nod : 0.);
-    const double Survey = Acting ? Staged->Look - 7. : AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : 0.;
+    const double Survey = Acting ? Staged->Look - 7. : AtRoster ? 10. + 11. * cos(Clock * .83) + 4. * sin(Clock * 1.56) : OnLocation ? Shore.Look(Clock) : 0.;
     const auto Look = FRotator(-.32 * ActionWeight * Action.Bank + (Acting ? Staged->Tip : 0.), Survey + FMath::Lerp(FMath::Lerp(15., 7., Grip), Acting ? 7. : 3., Walk) + .20 * (Twist - 15 * (1 - Walk)) + Paces.Look + 29 * TurnLead + 48 * Glance +
                                    WatchRoad * 5.7 * sin(.97 * Clock),
                                1 + .35 * Tilt + ActionWeight * (.28 * Action.Hinge + Action.Head) + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod + 11 * Wound - 10 * Glance)
@@ -2635,7 +2673,9 @@ void AMeadowHUD::Tick(float Dt)
     HitTime += Dt * SwingRate;
     HurtTime += Dt;
     SpawnTime += Dt;
-    NoticeTime += Dt;
+    // The name of a new land has the sky to itself.
+    if (NoticeTime >= 4. || !NamesLand())
+        NoticeTime += Dt;
 
     auto *Viewport = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
     if (Viewport)
@@ -2673,6 +2713,7 @@ void AMeadowHUD::Tick(float Dt)
         CheckPackage(*Viewport);
 #endif
     TickFilm(Dt);
+    HoldNews();
     TArray<FString> Pending;
     // Consume controls during the film, keeping the same simulation clock.
     if (DeparturePlayer)
@@ -2729,7 +2770,10 @@ void AMeadowHUD::Tick(float Dt)
     const bool WasRealtime = Run.Flag(TEXT("realtime"));
     // A key through a scene change always takes effect on the new screen.
     if (!Pending.IsEmpty())
+    {
         PassageAt = -10;
+        GuardianHurry = Clock;
+    }
     bool Resumed = false;
     auto CheckWake = [&]() {
         if (!Run.Flag(TEXT("resumed")) && !DeepWoke)

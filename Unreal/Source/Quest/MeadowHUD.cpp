@@ -119,7 +119,7 @@ FString Ratio(double N, double Total)
 bool AMeadowHUD::ShowNotice() const
 {
     using QuestCombat::ENoticeExit;
-    if (NoticeTime < 0 || NoticeTime >= 4 || Sheet || !ShownFrame)
+    if (NoticeTime < 0 || NoticeTime >= 4 || Sheet || !ShownFrame || NamesLand())
         return false;
     const Trials::View *Fishing = nullptr;
     if (ShownFrame->TryGetObjectField(TEXT("fish"), Fishing))
@@ -162,7 +162,7 @@ void AMeadowHUD::DrawHUD()
         else
         {
             // The news waits for its scene, so the road looks as it did.
-            const bool Early = Film && Screening != EScreening::Held;
+            const bool Early = Film ? Screening != EScreening::Held : Shore.Quiet;
             auto Quiet = [Early](const Trials::View &Frame) {
                 if (!Early || !Frame)
                     return Frame;
@@ -174,6 +174,7 @@ void AMeadowHUD::DrawHUD()
             if (Film && Screening == EScreening::Held)
                 DrawFilm();
             DrawInterface();
+            DrawGuardian();
             DrawPassage();
             DrawFilmShade();
         }
@@ -917,6 +918,10 @@ void AMeadowHUD::DrawInterface()
             // Keep the floating numbers below the objective, even on stacked hits.
             if (RibbonRight && Point.X - (Win ? 145 : 84) < RibbonRight)
                 Point.Y = FMath::Max(Point.Y, 226.);
+            // The name of a new land keeps its place in the sky. Numbers that
+            // appear with it rise below it, and what was won stays below those.
+            if (Shore.Zone == LastScene.X && LastScene.Z == 0 && Shore.Named(Clock - Age))
+                Point.Y += Win ? 279. : 160.;
             const double Size = Win || Guard || Deflect ? 26 : Big ? 43 : 34;
             Label(Caption, Point.X, Point.Y, Fit(Caption, Size * (1 + .157 * Jump), Win ? 290 : 168),
                   Dye, true, true, 0, true);

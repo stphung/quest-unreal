@@ -438,4 +438,16 @@ void Reel::Stop()
     Guest.Reset();
     Light.Reset();
 }
+
+bool Guide::Open(UWorld *World, const TCHAR *Path, const V &Origin)
+{
+    Read = Written;
+    Shown = Reel::Open(Path);
+    if (Shown && Read.Read(Shown->Marks) && Shown->Lead(World, FTransform(Origin)))
+        return true;
+    UE_LOG(LogTemp, Error, TEXT("Quest: %s is missing or lacks a mark or a camera. The scene plays without it"), Path);
+    Shown.Reset();
+    Read = Written;
+    return false;
+}
 } // namespace Cinema

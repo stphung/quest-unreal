@@ -1,0 +1,69 @@
+// Dust and clods that something heavy leaves on the road, counted from where it
+// struck. Quest gives the age, so a held picture and a running one show the same.
+// EarthCue is what happens, how hard, and how many puffs and clods there are.
+// What happens: 0 throws the dust out in a ring, 1 blows it past the hero, 2 draws
+// it in toward a body that forms and 3 lets sparks of light seep up.
+int slot = ExecIndex();
+float kind = User.EarthCue.x, power = User.EarthCue.y;
+bool clod = slot >= 26;
+float place = float(clod ? slot - 26 : slot);
+float count = clod ? User.EarthCue.w : User.EarthCue.z;
+float4 wave = float(slot) * 12.9898 + float(User.EarthSeed) * 3.17;
+// Niagara's processor code keeps the sign in frac(), so take the floor off instead.
+float4 a = sin(wave + float4(78.233, 156.466, 234.699, 312.932)) * 43758.5453;
+float4 b = sin(wave + float4(391.165, 469.398, 547.631, 625.864)) * 43758.5453;
+a = a - floor(a);
+b = b - floor(b);
+bool ring = kind < .5, breath = kind > .5 && kind < 1.5, seep = kind > 2.5;
+float third = fmod(place, 11.), ninth = fmod(place, 9.);
+
+float age = User.EarthAge - (breath ? .012 * place : seep ? .042 * third : 0.);
+float life = clod ? lerp(.5, .95, a.w) : ring ? lerp(.7, 1.35, a.w) : seep ? 1.05 + .06 * fmod(place, 7.) : 1.05;
+float part = saturate(age / life);
+// Smooth steps, spelled out because Niagara's processor code has none of its own.
+float rest = saturate((part - .8) * 5.), early = saturate(part * 10.);
+float settled = rest * rest * (3. - 2. * rest), gathered = early * early * (3. - 2. * early);
+bool shown = place < count && age > 0. && age < life;
+float angle = seep ? 2.4 * place : 6.2831853 * (clod ? a.x : (place + a.x) / max(1., count));
+float3 way = float3(cos(angle), sin(angle), 0.);
+float root = sqrt(max(0., power));
+
+// Dust is thrown out fast and then hangs.
+float gone = (1. - exp(-3.4 * age)) / 3.4;
+float wide = lerp(150., 260., a.y);
+float3 start = ring ? way * (14. * power) + float3(0., 0., 5.)
+             : breath ? float3(lerp(-90., 90., a.x), 0., lerp(4., 40., a.y))
+                      : way * wide + float3(0., 0., lerp(10., 230., b.x));
+float3 speed = ring ? way * (lerp(70., 165., a.y) * power) + float3(0., 0., lerp(12., 46., a.z))
+             : breath ? float3(lerp(-60., 60., a.z), lerp(-620., -330., b.x), lerp(4., 40., b.y))
+                      : way * (-2.6 * wide);
+float rise = 3.14159265 * part;
+float3 cloud = seep ? way * (26. + 7. * ninth + 19. * User.EarthAge) + float3(0., 0., 6. + 105. * part * (.6 + .05 * ninth))
+                    : start + speed * float3(gone, gone, .45 * gone + .55 * age);
+float size = ring ? lerp(13., 25., b.x) * root : breath ? 16. : 11.;
+float puff = seep ? 2.2 + 1.6 * sin(rise) : size * (1. + 1.7 * (1. - exp(-2.6 * age)));
+
+// Clods fly, tumble and come to rest on the ground.
+float fling = lerp(30., 150., a.y) * root * age + 12.;
+float height = max(-2., 2.4 + lerp(110., 290., a.z) * root * age - 345. * age * age);
+float3 flown = float3(way.x * fling, way.y * fling, height);
+float lump = lerp(1.1, 3.3, b.x) * root * (1. - settled);
+float3 axis = b.yzw - .5;
+axis = axis / max(.05, length(axis));
+float turn = 4.6 * age + 6. * a.x;
+
+// Every puff faces the lens. Its width stays level.
+float3 sight = cloud - User.EarthEye;
+sight = sight / max(.0001, length(sight));
+float level = max(.0001, length(sight.xy));
+float2 yaw = sqrt(saturate(.5 + .5 * float2(sight.x, -sight.x) / level)) * float2(1., sight.y < 0. ? -1. : 1.);
+float2 pitch = sqrt(saturate(.5 + .5 * float2(level, -level))) * float2(1., sight.z < 0. ? -1. : 1.);
+float4 facing = float4(yaw.y * pitch.y, -yaw.x * pitch.y, pitch.x * yaw.y, yaw.x * pitch.x);
+
+Tail = clod ? flown : cloud;
+Stretch = !shown ? float3(0., 0., 0.) : clod ? float3(lump, lump, lump) : float3(1., puff, puff * .82);
+Rotation = clod ? normalize(float4(axis * sin(turn), cos(turn))) : normalize(facing);
+Dye = !clod ? 2 : b.w < User.EarthDye.w * .5 ? 1 : 0;
+// How thick it still is, and its color.
+float body = User.EarthBody * (seep ? sin(rise) : gathered * (1. - part) * (1. - part));
+Tone = float4(body, User.EarthDye.xyz * lerp(.82, 1.14, b.z));

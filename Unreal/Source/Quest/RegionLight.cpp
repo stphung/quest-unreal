@@ -126,6 +126,15 @@ LightStudy ColorKey(FIntVector Locale, const FString &Name)
 }
 } // namespace
 
+Arrival::Soil Arrival::Ground(FIntVector Place, const FString &Name)
+{
+    const LightStudy Here = ColorKey(Place, Name);
+    const FLinearColor Floor = Trials::Dye(Here.Ground), Air = Trials::Dye(Here.Air);
+    // Trodden earth, with a breath of the color that the land throws back.
+    const FLinearColor Earth = FMath::Lerp(FLinearColor(.36f, .27f, .19f), FMath::Lerp(Floor, Air, .5f), .42f);
+    return {Earth * .62f, Trials::Dye(Here.Day), Trials::Dye(Here.Edge), Here.Flame, Place.X == 8 || Place.X == 24};
+}
+
 void AMeadowHUD::LightJourney(float Blend, float Door)
 {
     const LightStudy A = ColorKey(FromScene, Departed), B = ColorKey(LastScene, Destination);

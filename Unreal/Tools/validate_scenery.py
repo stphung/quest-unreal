@@ -37,6 +37,7 @@ TEXTURES = {
 USAGES = {
     '/Game/M_Meadow.M_Meadow': ('MATUSAGE_SKELETAL_MESH', 'MATUSAGE_NIAGARA_MESH_PARTICLES'),
     '/Game/M_Flame.M_Flame': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
+    '/Game/M_Smoke.M_Smoke': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Defeat.M_Defeat': ('MATUSAGE_SKELETAL_MESH',),
     '/Game/M_Hide.M_Hide': ('MATUSAGE_SKELETAL_MESH',),
     '/Game/M_Squall.M_Squall': ('MATUSAGE_SKELETAL_MESH',),
@@ -223,14 +224,17 @@ def usage_errors(material):
     missing = [name for name in USAGES[material.get_path_name()]
                if not ue.MaterialEditingLibrary.has_material_usage(material, getattr(ue.MaterialUsage, name))]
     if missing:
-        script = 'vision.py' if material.get_path_name() in ('/Game/M_Flame.M_Flame', '/Game/M_Hide.M_Hide', '/Game/M_Squall.M_Squall') else 'material.py'
+        effects = ('/Game/M_Flame.M_Flame', '/Game/M_Smoke.M_Smoke', '/Game/M_Hide.M_Hide', '/Game/M_Squall.M_Squall')
+        script = 'vision.py' if material.get_path_name() in effects else 'material.py'
         yield f"needs {' and '.join(missing)}. Restore it in {script} and rebuild Materials"
 
 
 def particle_errors(mesh):
-    # The trail and shoulder cards use the live instance of M_Flame. SM_Cinder0 is a painted spark.
+    # The trail and shoulder cards use the live instance of M_Flame, and dust that of M_Smoke.
+    # SM_Cinder0 is a painted spark.
     name = mesh.get_path_name().rsplit('.', 1)[-1]
-    paint = 'M_Flame' if name in ('SM_Cinder1', 'SM_Cinder2', 'SM_Plume0', 'SM_Plume1') else 'M_Meadow'
+    fire = name in ('SM_Cinder1', 'SM_Cinder2', 'SM_Plume0', 'SM_Plume1')
+    paint = 'M_Flame' if fire else 'M_Smoke' if name == 'SM_Dust' else 'M_Meadow'
     slots = [slot.material_interface for slot in mesh.get_editor_property('static_materials')]
     names = [slot.get_path_name() if slot else 'nothing' for slot in slots]
     if names != [f'/Game/{paint}.{paint}']:
