@@ -229,14 +229,14 @@ class AMeadowHUD : public AHUD
     TArray<const Cinema::Billing *> PastScenes() const;
     bool TakeReel(const FString &KeyName);
     void DrawReels(Trials::Board &B);
-    bool FilmCovers() const;
+    bool FilmCovers() const, FilmInDark() const;
     void OpenFilm(const FString &Name, bool Encore);
     void TickFilm(float Dt);
     bool RaiseFilm();
     void RollFilm();
     void StartFilmSound();
     void ShootFilm();
-    void StrikeFilm();
+    void StrikeFilm(bool Unseen = false); // Unseen when the picture stays as it is.
     void DrawFilmShade();
     void DrawFilm();
 
@@ -338,6 +338,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> GroundPart;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> VistaPart;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> MistPart;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> SunPart; // The light around the sun of the first road.
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> PailPart;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> BailPart;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> PailContact;

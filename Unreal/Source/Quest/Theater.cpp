@@ -47,11 +47,17 @@ Cinema::Rehearsal &Cinema::Direction()
 }
 #endif
 
-// True while the scene has the whole picture, without the card.
+// True while the scene has the whole picture, without the card. One on the road
+// begins in the dark, so that nobody sees the fight before they are introduced.
 bool AMeadowHUD::FilmCovers() const
 {
-    return Film && (Screening == EScreening::Waiting || Screening == EScreening::Rolling || Screening == EScreening::Leaving ||
+    return Film && (FilmInDark() || Screening == EScreening::Waiting || Screening == EScreening::Rolling || Screening == EScreening::Leaving ||
                     (Screening == EScreening::Held && !FilmCard));
+}
+
+bool AMeadowHUD::FilmInDark() const
+{
+    return Film && Film->OnRoad() && !FilmEncore && (Screening == EScreening::Building || Screening == EScreening::Dimming);
 }
 
 // Once the card is up, its own keys count again. Without a card, the game keeps
@@ -80,6 +86,7 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore)
     Cinema::Role Hero;
     Hero.Now = Loadout();
     Hero.Before = Appearance.Get(Hero.Now);
+    Hero.Name = Run.Text(TEXT("hero"));
     Hero.Rank = Run.Frame->GetNumberField(TEXT("prestige"));
     Hero.Again = Encore;
     if (!Encore && !(Hero.Before == Hero.Now))
@@ -201,6 +208,9 @@ void AMeadowHUD::TickFilm(float Dt)
     }
     if (FilmSound)
         FilmSound->SetVolumeMultiplier(QuestPreferences::Volume(QuestPreferences::ESound::Film));
+    // A scene on the first road has nothing to show when the hero has gone somewhere else.
+    const bool Astray = Film->OnRoad() && LastScene != FIntVector(1, 1, 0);
+    Skip |= Astray;
     switch (Screening)
     {
     case EScreening::Building:
@@ -227,8 +237,14 @@ void AMeadowHUD::TickFilm(float Dt)
             FilmReveal = Clock;
             return;
         }
-        if (Clock - FilmBeat < (Film->Passing() ? LeaveSeconds : DimSeconds))
+        if (!FilmInDark() && Clock - FilmBeat < (Film->Passing() ? LeaveSeconds : DimSeconds))
             break;
+        if (Astray)
+        {
+            SettleFilm(FilmBill->Moment);
+            StrikeFilm();
+            return;
+        }
     {
         const double Start = FPlatformTime::Seconds();
         if (!RaiseFilm())
@@ -295,6 +311,16 @@ void AMeadowHUD::TickFilm(float Dt)
             Screening = Film->Passing() && !FilmCard ? EScreening::Leaving : EScreening::Held;
             FilmBeat = Clock;
             SettleFilm(FilmBill->Moment);
+            bool Kept = false;
+#if QUEST_DEBUG_MENU
+            Kept = Order.Rate > 0; // A review saves its last pictures first.
+#endif
+            if (Film->OnRoad() && !Kept)
+            {
+                // The road already stands there. Nobody should see where one ends.
+                StrikeFilm(true);
+                return;
+            }
         }
         break;
     case EScreening::Leaving:
@@ -397,21 +423,25 @@ bool AMeadowHUD::RaiseFilm()
         Lens->SetAspectRatio(16.f / 9);
         Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
     }
-    auto Stock = Cinema::Stock(*Stage, Cinema::District, {FilmParts, FilmLamps, FilmCoats, LandscapeSurface, WorldFire});
+    const FVector Middle = Film->OnRoad() ? FVector::ZeroVector : Cinema::District;
+    auto Stock = Cinema::Stock(*Stage, Middle, {FilmParts, FilmLamps, FilmCoats, LandscapeSurface, WorldFire});
     Film->Raise(Stock);
     // Light belongs to the place that the camera is in. Keep what was there.
     House = {KeyLight->GetComponentRotation(), FillLight->GetComponentRotation(), FaceLight->GetComponentRotation(),
              RimLight->GetComponentRotation(), BounceLight->GetComponentRotation(), Sky->GetComponentLocation(),
              KeyLight->DynamicShadowDistanceMovableLight, AirVeil->StartDistance, Sky->Intensity, FaceLight->Intensity,
              FillLight->Intensity, Sky->SkyDistanceThreshold};
-    KeyLight->SetLightFunctionMaterial(nullptr);
-    bProjectedSun = false;
-    Sky->SetWorldLocation(Cinema::District + FVector(0., 0., 420.));
-    FilmRecapture = 3;
+    if (!Film->OnRoad())
+    {
+        KeyLight->SetLightFunctionMaterial(nullptr);
+        bProjectedSun = false;
+        Sky->SetWorldLocation(Cinema::District + FVector(0., 0., 420.));
+        FilmRecapture = 3;
+    }
     FilmLens.Reset();
     // The sequence takes over from this camera and gives the view back to it.
     SwitchSetCamera(FilmCamera);
-    if (FilmReel && !FilmReel->Start(World, FTransform(Cinema::District), 0.))
+    if (FilmReel && !FilmReel->Start(World, FTransform(Middle), 0.))
     {
         UE_LOG(LogTemp, Error, TEXT("Quest scene %s could not start its sequence"), FilmBill->Moment);
         return false;
@@ -447,7 +477,7 @@ void AMeadowHUD::ShootFilm()
         Shot.Body = Appearance->Body;
     const bool Alone = Screening == EScreening::Waiting;
     const double At = Alone ? -FMath::Max(.001, double(Clock - FilmBeat)) : FilmAt;
-    bool Moved = false; // The camera is no longer where the sequence has it.
+    bool Moved = false, Zoomed = false; // The camera is no longer where the sequence has it.
     if (FilmReel)
     {
         // The picture while nobody is there lies before the start.
@@ -459,18 +489,25 @@ void AMeadowHUD::ShootFilm()
         if (Film->Gentle)
             FilmReel->Steady(Shot);
         const Cinema::V Eye = Shot.Camera.Eye, Aim = Shot.Camera.Target;
+        const double Wide = Shot.Camera.View;
         Film->Dress(At, Shot);
         Moved = Film->Gentle || Shot.Camera.Eye != Eye || Shot.Camera.Target != Aim;
+        Zoomed = Shot.Camera.View != Wide;
     }
     else
         Film->Play(At, Shot);
-    Staged = Shot.Hero;
-    Staged->Feet += Cinema::District;
-    Staged->Palm += Cinema::District;
-    Staged->Hilt += Cinema::District;
+    const bool Road = Film->OnRoad();
+    const FVector Middle = Road ? FVector::ZeroVector : Cinema::District;
+    if (!Road || !Film->Live(At))
+    {
+        Staged = Shot.Hero;
+        Staged->Feet += Middle;
+        Staged->Palm += Middle;
+        Staged->Hilt += Middle;
+    }
     FilmDark = Shot.Dark;
     const auto &View = Shot.Camera;
-    const FVector Eye = Cinema::District + View.Eye + View.Jolt, Aim = Cinema::District + View.Target;
+    const FVector Eye = Middle + View.Eye + View.Jolt, Aim = Middle + View.Target;
     FRotator Turn = (Aim - Eye).Rotation();
     const double Yaw = Turn.Yaw;
     Turn.Roll = View.Roll;
@@ -485,6 +522,8 @@ void AMeadowHUD::ShootFilm()
         FilmLens = Lens;
         if (Moved)
             Lens->GetOwner()->SetActorLocationAndRotation(Eye, Turn);
+        if (Zoomed)
+            Lens->SetFieldOfView(View.View);
     }
     else
     {
@@ -496,6 +535,20 @@ void AMeadowHUD::ShootFilm()
     Look.DepthOfFieldFstop = View.Stop;
     Look.DepthOfFieldSensorWidth = 85;
     const auto &Mood = Shot.Light;
+    if (Shot.Cut != FilmCut)
+    {
+        FilmCut = Shot.Cut;
+        PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
+        Cape.Hang();
+    }
+    if (Road)
+    {
+        // It is in its place again when the camera is.
+        SunPart->SetRelativeLocation((Eye - RoadCamera->GetActorLocation()) * .67);
+        KeyLight->SetIntensity(KeyLight->Intensity * Mood.Sun);
+        Sky->SetIntensity(Sky->Intensity * Mood.Sky);
+        return;
+    }
     Look.BloomIntensity = Mood.Bloom;
     Look.VignetteIntensity = Mood.Vignette;
     Look.bOverride_ScreenSpaceReflectionIntensity = true;
@@ -504,12 +557,6 @@ void AMeadowHUD::ShootFilm()
     {
         FilmSky = Shot.Sky;
         FilmRecapture = FMath::Max(FilmRecapture, 2);
-    }
-    if (Shot.Cut != FilmCut)
-    {
-        FilmCut = Shot.Cut;
-        PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
-        Cape.Hang();
     }
     // Over an open sea the camera sees as far as the road, which goes on without it.
     PlayerOwner->HiddenPrimitiveComponents.Reset();
@@ -523,15 +570,21 @@ void AMeadowHUD::ShootFilm()
         Sky->RecaptureSky();
 }
 
-void AMeadowHUD::StrikeFilm()
+void AMeadowHUD::StrikeFilm(bool Unseen)
 {
+    const bool Road = Film && Film->OnRoad();
     const bool Raised = Screening != EScreening::Building && Screening != EScreening::Dimming;
     if (FilmDraft.IsValid())
         FilmDraft.Wait();
     FilmDraft = {};
-    if (FilmSound)
+    // The last chord goes on under a picture that does.
+    if (FilmSound && Unseen)
+        FilmSound->FadeOut(1.8f, 0.f);
+    else if (FilmSound)
+    {
         FilmSound->Stop();
-    FilmSound = nullptr;
+        FilmSound = nullptr;
+    }
     for (auto &Part : FilmParts)
         Part->DestroyComponent();
     for (auto &Lamp : FilmLamps)
@@ -545,23 +598,31 @@ void AMeadowHUD::StrikeFilm()
     Staged.Reset();
     if (Raised && Screening != EScreening::None)
     {
-        KeyLight->SetWorldRotation(House.Key);
-        KeyLight->SetDynamicShadowDistanceMovableLight(House.Shadows);
-        FillLight->SetWorldRotation(House.Fill);
-        FaceLight->SetWorldRotation(House.Face);
-        RimLight->SetWorldRotation(House.Rim);
-        BounceLight->SetWorldRotation(House.Bounce);
-        FaceLight->SetIntensity(House.FacePower);
-        FillLight->SetIntensity(House.FillPower);
-        AirVeil->SetStartDistance(House.Veil);
-        AirVeil->SetFogCutoffDistance(0.f);
-        Sky->SetIntensity(House.SkyPower);
-        Sky->SetWorldLocation(House.SkyPlace);
-        Sky->RecaptureSky();
+        if (Road)
+            SunPart->SetRelativeLocation(FVector::ZeroVector);
+        else
+        {
+            KeyLight->SetWorldRotation(House.Key);
+            KeyLight->SetDynamicShadowDistanceMovableLight(House.Shadows);
+            FillLight->SetWorldRotation(House.Fill);
+            FaceLight->SetWorldRotation(House.Face);
+            RimLight->SetWorldRotation(House.Rim);
+            BounceLight->SetWorldRotation(House.Bounce);
+            FaceLight->SetIntensity(House.FacePower);
+            FillLight->SetIntensity(House.FillPower);
+            AirVeil->SetStartDistance(House.Veil);
+            AirVeil->SetFogCutoffDistance(0.f);
+            Sky->SetIntensity(House.SkyPower);
+            Sky->SetWorldLocation(House.SkyPlace);
+            Sky->RecaptureSky();
+        }
         PlayerOwner->HiddenPrimitiveComponents.Reset();
         SwitchSetCamera(RoadCamera);
-        PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
-        FilmReveal = Clock;
+        if (!Unseen)
+        {
+            PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
+            FilmReveal = Clock;
+        }
     }
     Screening = EScreening::None;
 #if QUEST_DEBUG_MENU
@@ -573,7 +634,9 @@ void AMeadowHUD::StrikeFilm()
 void AMeadowHUD::DrawFilmShade()
 {
     double Shade = 1. - Trials::Smooth((Clock - FilmReveal) / RevealSeconds);
-    if (Screening == EScreening::Dimming)
+    if (FilmInDark())
+        Shade = 1.;
+    else if (Screening == EScreening::Dimming)
         Shade = Trials::Smooth((Clock - FilmBeat) / (Film->Passing() ? LeaveSeconds : DimSeconds));
     else if (Screening == EScreening::Leaving)
         Shade = Trials::Smooth((Clock - FilmBeat) / LeaveSeconds);
@@ -594,13 +657,17 @@ void AMeadowHUD::DrawFilm()
     const bool Card = Screening == EScreening::Held && FilmCard;
     // Bars that say that this is a film. They leave when the card comes.
     const double In = Screening == EScreening::Waiting ? Smooth((Clock - FilmBeat) / 1.2) : 1.;
-    const double Bar = (Film->Passing() ? 0. : 74.) * In * (Card ? 1. - Smooth((Clock - FilmBeat) / .5) : 1.);
-    if (Bar > .1)
+    // On the road the bars and the name are gone before the game goes on.
+    const double Stay = Film->OnRoad() ? 1. - Smooth((FilmAt - Film->Length() + 1.7) / 1.) : 1.;
+    const double Bar = (Film->Passing() ? 0. : 74.) * In * Stay * (Card ? 1. - Smooth((Clock - FilmBeat) / .5) : 1.);
+    const double Low = !Film->OnRoad() ? Bar : In * FMath::Lerp(74., 132., Film->Gentle ? Film->Live(FilmAt) : Smooth((FilmAt - Film->Length() + 3.) / 1.5));
+    if (FMath::Max(Bar, Low) > .1)
     {
         const double Extra = Canvas->SizeY;
         const FLinearColor Black(.0004f, .0006f, .001f);
         B.Box(-4000, -Extra, 10000, Extra + Bar, Black);
-        B.Box(-4000, 900 - Bar, 10000, Extra + Bar, Black);
+        // On the road the lower one grows to where the panel of the hero will be.
+        B.Box(-4000, 900 - Low, 10000, Extra + Low, Black);
     }
     auto Name = [&](double Left) {
         const double T = FilmAt - Film->TitleAt();
@@ -642,7 +709,7 @@ void AMeadowHUD::DrawFilm()
     {
         for (const auto &Line : Film->Captions())
             Spoken(Line.Text, Cinema::Swell(FilmAt, Line.From, Line.From + .7, Line.To - .6, Line.To));
-        Name(1.);
+        Name(Stay);
     }
     B.Flush();
     auto *Screen = QuestControls::FScreen::Painting();
