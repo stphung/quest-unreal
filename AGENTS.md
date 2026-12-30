@@ -6,6 +6,14 @@
 2. On a new machine or worktree, follow [quest-bootstrap](.agents/skills/quest-bootstrap/SKILL.md). Run `make setup` even with QuestCore present. It installs hooks and fixes Windows line endings. Use Bash or Git Bash.
 3. Read the relevant [GitHub issue](https://github.com/stphung/quest-unreal/issues) and trace the behavior in code. Open only the guide section for the task. Keep current decisions and evidence in the issue or PR. Update an existing guide when a lasting rule changes. Avoid duplicating instructions or adding a document for each investigation.
 
+## Work in the editor through Unreal MCP
+
+Prefer [Epic’s Unreal MCP](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) for live editor inspection, edits and verification. Keep reproducible changes in the source assets and generators. Run the required checks and playtests below.
+
+1. Open this worktree’s `Unreal/Quest.uproject` in UE 5.9. In **Edit > Plugins**, verify **Unreal MCP** (`ModelContextProtocol`) and **All Toolsets** (`AllToolsets`) are enabled. Enable any missing selection and restart the editor if prompted.
+2. Under **Editor Preferences > Agentic Workflows > Model Context Protocol**, enable **Auto Start Server**. Use **Generate Client Config** for Claude Code (`.mcp.json`) and Codex (`.codex/config.toml`). Merge only the Unreal entry into the config each client reads from the repository root. Preserve existing settings, use the editor’s actual loopback URL and keep local configs out of Git.
+3. After opening or restarting Quest, reconnect the active client, list tools and make a read-only call to confirm the project path matches this worktree before editing. Verify the result in the editor. If MCP is unavailable or lacks a tool, report the gap and use the existing project scripts or native editor tools.
+
 ## Design for Unreal from the start
 
 **Reuse first, for every feature, fix, asset and tool.** Use as much supported, native Unreal Engine 5.9 functionality as possible and keep custom infrastructure to a minimum. Ask **How would we build this today in a new Unreal project?** Start with what the player should see, hear and control, the facts QuestCore supplies, and the behavior that must remain correct. Treat existing code, poses and screenshots as evidence. They do not dictate the architecture or require an exact copy.
