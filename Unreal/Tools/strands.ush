@@ -1,0 +1,20 @@
+// Beam, Thread and Void share three strands. The guard is the local origin.
+// The first point stays on the clipped path while the rest twist around it.
+float4 cue = User.SpellCue;
+float4 shape = User.StrandShape;
+int lane = ExecIndex() / 20;
+int part = ExecIndex() - lane * 20;
+float2 u = lerp(cue.z, cue.y, float2(part, part + 1) / 20.);
+float2 arc = sin(3.14159265 * min(u, 1. - u));
+float2 angle = cue.w + shape.x * u;
+float2 rise = shape.y * arc * float2(part == 0 ? 0. : 1., 1.);
+float2 dx = cos(angle) * float(lane - 1) * rise;
+float2 dz = (.63 + sin(angle) * float(lane - 1)) * rise - shape.z * arc;
+float3 a = User.SpellSpan * (1. - u.x) + float3(dx.x, 0., dz.x);
+float3 b = User.SpellSpan * (1. - u.y) + float3(dx.y, 0., dz.y);
+float3 axis = b - a;
+float extent = length(axis);
+Tail = a;
+Stretch = cue.y > 0. ? float3(extent, 1., 1.) : float3(0., 0., 0.);
+int paint = int(shape.w);
+Dye = lane == 1 ? (paint == 1 ? 4 : 3) : paint;
