@@ -1657,8 +1657,11 @@ bool FQuestLoomSurfaceTest::RunTest(const FString &Parameters)
         {
             const FString Place = FString::Printf(TEXT("Loom %d.%d"), Zone, Sub);
             Mesh Ground(false), Vista(false), Dust(false), Mist(false);
-            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub)))
+            DriftCue Weather;
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub, &Weather)))
                 return false;
+            TestTrue(Place + TEXT(" flurry"), Weather.Layer == DriftLayer::Flurry && Weather.FirstCount == 88 &&
+                     Weather.First.A == 1.22f && !Weather.SecondCount);
 
             int32 Faces = 0;
             for (Mesh *Layer : {&Ground, &Vista})

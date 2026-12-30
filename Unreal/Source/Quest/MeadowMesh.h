@@ -914,12 +914,15 @@ class Mesh
     }
 };
 
-// The final scenery seed starts the Niagara layer. Values match drift.ush.
-enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, None };
+// The scenery seed at the first particle starts Niagara. Values match drift.ush.
+enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, Flurry, None };
 struct DriftCue
 {
     DriftLayer Layer = DriftLayer::None;
     int32 Seed = 0;
+    // Furnace and Verge each have two consecutive flurries with different finishes.
+    int32 FirstCount = 0, SecondCount = 0;
+    FLinearColor First = FLinearColor::White, Second = FLinearColor::White;
 };
 // The light around the sun goes into Sun when there is one. It hangs much nearer than
 // the sun does, so another camera has to move it.

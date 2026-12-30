@@ -32,10 +32,10 @@ def rebuild():
     assert ue.EditorAssetLibrary.save_loaded_asset(grain, False)
     # Every surface below calls these functions, so they come first.
     finish_graph.rebuild()
-    flags = ("QUEST_BUILD_DEFEAT", "QUEST_BUILD_SCENERY", "QUEST_BUILD_COMPANY")
+    flags = ("QUEST_BUILD_SCENERY", "QUEST_BUILD_DEFEAT", "QUEST_BUILD_COMPANY", "QUEST_BUILD_FLURRY")
     saved = {flag: os.environ.get(flag) for flag in flags}
     try:
-        for mode in (None, "QUEST_BUILD_SCENERY", "QUEST_BUILD_DEFEAT", "QUEST_BUILD_COMPANY"):
+        for mode in (None, *flags):
             for flag in flags:
                 os.environ[flag] = "1" if mode == flag else "0"
             runpy.run_path(str(tools / "material.py"))
@@ -49,7 +49,7 @@ def rebuild():
     runpy.run_path(str(tools / "vision.py"))
     runpy.run_path(str(tools / "import_armory.py"))
     runpy.run_path(str(tools / "deep_surface.py"))
-    for name in ("T_Fieldwork", "T_Sunbreak", "T_Armory", "M_Meadow", "M_Verge",
+    for name in ("T_Fieldwork", "T_Sunbreak", "T_Armory", "M_Meadow", "M_Verge", "M_Flurry",
                  "M_Defeat", "M_Company", "M_Silk", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke", "M_Flame",
                  "M_Sea", "M_Hide", "M_Squall", "M_Spume", "M_Tempest", "M_Deep", "M_DeepWorks", "M_DeepCard"):
         expected = ue.Texture2D if name.startswith("T_") else ue.Material

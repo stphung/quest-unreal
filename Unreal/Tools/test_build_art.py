@@ -757,7 +757,7 @@ class SourceTests(unittest.TestCase):
 
         engine.load_asset.side_effect = load
         # Name each class after itself so a test can ask for a kind of node.
-        for kind in ("Custom", "MaterialFunctionCall", "FunctionInput", "FunctionOutput", "ScalarParameter"):
+        for kind in ("Custom", "MaterialFunctionCall", "FunctionInput", "FunctionOutput", "ScalarParameter", "ParticleColor"):
             setattr(engine, "MaterialExpression" + kind, kind)
         library = engine.MaterialEditingLibrary
         library.create_material_expression.side_effect = create
@@ -772,7 +772,7 @@ class SourceTests(unittest.TestCase):
             import finish_graph
             finish_graph.rebuild()
             for flag, name in ((None, "M_Meadow"), ("QUEST_BUILD_SCENERY", "M_Verge"), ("QUEST_BUILD_DEFEAT", "M_Defeat"),
-                               ("QUEST_BUILD_COMPANY", "M_Company")):
+                               ("QUEST_BUILD_COMPANY", "M_Company"), ("QUEST_BUILD_FLURRY", "M_Flurry")):
                 with patch.dict(os.environ, {flag: "1"} if flag else {}):
                     runpy.run_path(str(art.TOOLS / "material.py"))
             runpy.run_path(str(art.TOOLS / "vision.py"))
@@ -794,9 +794,16 @@ class SourceTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    PARENTS = {"M_Meadow": "MF_VertexRole", "M_Verge": "MF_VertexRole", "M_Defeat": "MF_VertexRole",
+    PARENTS = {"M_Meadow": "MF_VertexRole", "M_Verge": "MF_VertexRole", "M_Defeat": "MF_VertexRole", "M_Flurry": "MF_VertexRole",
                "M_Vision": "MF_VertexRole", "M_Company": "MF_PackedRole", "M_Deep": "MF_PackedRole",
                "M_DeepWorks": "MF_PackedRole", "M_Hide": "MF_PackedRole", "M_Squall": "MF_VertexRole"}
+
+    def test_flurries_take_dye_and_emission_from_the_particle(self):
+        built = self.surfaces()
+        color, = (n for n in built.graphs["M_Flurry"] if n.kind == "ParticleColor")
+        finish, = (n for n in built.graphs["M_Flurry"] if n.function is built.assets["/Game/Functions/MF_Finish"])
+        self.assertEqual(built.wires[id(finish), "Dye"], (color, "RGB"))
+        self.assertEqual([pin for source, pin in built.wires.values() if source is color and pin == "A"], ["A"])
 
     def test_every_surface_shares_one_finish_function(self):
         # A pin that the importer leaves open still saves in the headless

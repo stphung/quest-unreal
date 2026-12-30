@@ -7,19 +7,20 @@ import finish_graph as shared
 lib = ue.MaterialEditingLibrary
 defeat = os.environ.get("QUEST_BUILD_DEFEAT") == "1"
 scenery = os.environ.get("QUEST_BUILD_SCENERY") == "1"
+flurry = os.environ.get("QUEST_BUILD_FLURRY") == "1"
 # The people of the Deep share their models. Hair and cloth are gray there, and each of them brings their own.
 company = os.environ.get("QUEST_BUILD_COMPANY") == "1"
-if scenery + defeat + company > 1:
-    raise ValueError("Build one of the landscape, dissolving and company materials per invocation")
-name = "M_Defeat" if defeat else "M_Verge" if scenery else "M_Company" if company else "M_Meadow"
+if scenery + defeat + company + flurry > 1:
+    raise ValueError("Build one material variant per invocation")
+name = "M_Defeat" if defeat else "M_Verge" if scenery else "M_Company" if company else "M_Flurry" if flurry else "M_Meadow"
 tools = Path(__file__).resolve().parent
 mat = ue.load_asset("/Game/"+name) if ue.EditorAssetLibrary.does_asset_exist("/Game/"+name) else (
     ue.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game", ue.Material, ue.MaterialFactoryNew()))
 lib.delete_all_material_expressions(mat)
 mat.set_editor_property("two_sided", True)
-if name == "M_Meadow":
+if name == "M_Meadow" or flurry:
     lib.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_NIAGARA_MESH_PARTICLES)
-if not scenery:
+if not (scenery or flurry):
     lib.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
 
 
@@ -45,7 +46,7 @@ def mask(src, channels, x, y):
     return comp
 
 
-color = node(ue.MaterialExpressionVertexColor, -900, -220)
+color = node(ue.MaterialExpressionParticleColor if flurry else ue.MaterialExpressionVertexColor, -900, -220)
 if company:
     # Alpha names the zone: 1 is left alone, .66 is hair and .33 is cloth. Hair fades into
     # skin along a brow, so its weight is a slope. Descent.h sends both colors.
@@ -74,7 +75,7 @@ if company:
     color = dyed
 graph = shared.Graph(mat)
 light, xy, z = (uv(i) for i in (1, 2, 3))
-dye = shared.Pin(graph, color)
+dye = shared.Pin(graph, color, "RGB" if flurry else "")
 bend = graph.uv(3).part("y")
 if company:
     # Recruits need vertex alpha for personal dye.
@@ -82,13 +83,13 @@ if company:
                                         "Repeat": graph.uv(1).part("y")})
 else:
     role = graph.call("MF_VertexRole", {})
-amount = bend
+amount = graph.pin(.26) if flurry else bend
 if scenery:
     # Wind and drift share this channel with the brushwork.
     amount = graph.below(bend, 0., .56, graph.below(2., bend, .26, bend))
 coat = graph.call("MF_Finish", {"Dye": dye, "Finish": graph.uv(0), "Light": graph.uv(1), "Rest": role("Rest"),
                                 "Role": role("Role"), "Amount": amount})
-glow = dye * graph.uv(1).part("x")
+glow = dye * (shared.Pin(graph, color, "A") if flurry else graph.uv(1).part("x"))
 for prop, source in (("BASE_COLOR", coat("BaseColor")), ("ROUGHNESS", coat("Roughness")), ("METALLIC", coat("Metallic")),
                      ("SPECULAR", coat("Specular")), ("NORMAL", coat("Normal")),
                      ("AMBIENT_OCCLUSION", coat("AmbientOcclusion")), ("EMISSIVE_COLOR", glow)):
@@ -151,7 +152,7 @@ if defeat:
 assert ue.EditorAssetLibrary.save_loaded_asset(mat, False)
 
 ue.log(f"Quest surfaces {mat.get_name()}")
-if not (defeat or scenery or company):
+if not (defeat or scenery or company or flurry):
     # Soft discs in world space, depth-tested against the landscape.
     mat = (ue.load_asset("/Game/M_Haze") if ue.EditorAssetLibrary.does_asset_exist("/Game/M_Haze")
            else ue.AssetToolsHelpers.get_asset_tools().create_asset(

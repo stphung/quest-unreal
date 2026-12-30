@@ -29,6 +29,10 @@ For curved objects, check the silhouette and the highlight separately. Use [Forg
 
 Run `Quest.Environment.TombSurfaces` with the other surface checks. It checks the built arch profile, the broken opening and the materials and triangle budget of all 18 tomb-road views. Use matched Smooth captures, motion and frame timings for visual review.
 
+### Road flurries
+
+`NS_Drift` uses `SM_Drift4` for snow, ash and other flurry diamonds. Its opaque `M_Flurry` takes linear dye from Niagara particle RGB and emission strength from alpha. Keep wind off this material. Niagara moves each diamond once at its center. The furnace and the Verge use two consecutive layers with independent foreground clearance. Run `Quest.Environment.FlurryStream` to check that later scenery draws stay in sync with the cinematic sets.
+
 ### Check the playable Haven
 
 Unreal Data Validation follows the shared finish function through both `M_Meadow` and `M_Vision`. The [HavenSurfaces test](Source/Quest/Settlement.cpp) in `make check-engine` also builds the landscape and every supported room tier, including the plans. It checks the actual procedural sections for missing finishes, mixed triangle IDs, incorrect metal classification and non-finite geometry. Include any new room or tier in this test. Use `survey` with the map open to check the live bindings and `visit` to inspect the joints, hardware and cloth from several angles.
