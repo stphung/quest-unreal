@@ -323,7 +323,8 @@ struct ActOneEnds final : Film, HavenLand
         };
         Still(Stage.Put(Earth, EPaint::Living, true, Here));
         Stage.Put(Grass, EPaint::Living, false, Here);
-        Trees = Stage.Put(Wood, EPaint::Living, true, Here);
+        // Their shadows cost a sixth of the picture, and nobody sees them at dusk.
+        Trees = Stage.Put(Wood, EPaint::Living, false, Here);
         Stage.Put(Fringe, EPaint::Living, false, Here);
         Stage.Put(Backwood, EPaint::Living, false, Here);
         Still(Stage.Put(Rock, EPaint::Solid, true, Here));
