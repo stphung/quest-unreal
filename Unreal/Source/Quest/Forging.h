@@ -20,12 +20,15 @@ struct Course
 // A lathe profile in the local coordinates of the haft. The spear's
 // compressed cross section is normal to its cant, but the stations use
 // the original, unnormalised axis so the guide hand still sits on it.
-inline void Turn(Mesh &M, V Axis, std::initializer_list<Course> Shape, V Root = V::ZeroVector, double Flute = 0.)
+inline void Turn(Mesh &M, V Axis, std::initializer_list<Course> Shape, V Root = V::ZeroVector,
+                 double Flute = 0., int Sides = 32)
 {
     const V N = Axis.GetSafeNormal();
     const V U = FMath::Abs(N.Y) < .9 ? V::RightVector : V::UpVector;
     const V W = (N ^ U).GetSafeNormal(), Along = W ^ N;
-    const int Rows = int(Shape.size()), Sides = Flute > 0. ? 42 : 32;
+    const int Rows = int(Shape.size());
+    if (Flute > 0.)
+        Sides = FMath::Max(Sides, 42);
     auto Sample = [&](int I, double A) {
         const Course &C = Shape.begin()[FMath::Clamp(I, 0, Rows - 1)];
         const double Radius = C.Radius * (1. - Flute * (.5 - .5 * cos(6. * A)));

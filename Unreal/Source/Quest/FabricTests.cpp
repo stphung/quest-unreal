@@ -106,6 +106,24 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
                 TestTrue(TEXT("No bare threads on brass"), P.UV0.Y == Profile(Grain::Bronze).Metal);
         }
     }
+    // The same split occurs on metal sockets set into masonry. Neither
+    // side has textile nap, and the trim has a custom polish.
+    Mesh Socket(false);
+    const Finish Stone(Grain::Stone, 0x453854), Trim(Grain::Bronze, 0xc7a156, .25f, .98f);
+    Socket.Patch(2, 2, [&](int I, int J) -> Mesh::PatchSample {
+        return {V(0, I, J), V(-1, 0, 0), I ? Trim : Stone};
+    });
+    Socket.Apply(Part, nullptr);
+    const auto *Joint = Part->GetProcMeshSection(0);
+    if (!TestNotNull(TEXT("Socket emitted a section"), Joint))
+        return false;
+    TestEqual(TEXT("Two split corners"), Joint->ProcVertexBuffer.Num(), 6);
+    for (const auto &P : Joint->ProcVertexBuffer)
+    {
+        const Finish &Expected = P.Color.A == uint8(Grain::Bronze) ? Trim : Stone;
+        TestTrue(TEXT("Metal and stone retain their own response"),
+                 P.UV0.Equals(FVector2D(Expected.Roughness, Expected.Metal)));
+    }
     // The cloth solver indexes the main panel followed by one or two tails.
     // Even the gold-coloured embroidery has to stay on those same vertices.
     // The two front corners added by the fitted coat must keep their own

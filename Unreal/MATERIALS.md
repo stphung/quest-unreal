@@ -17,6 +17,20 @@ The starting point for [issue 76](https://github.com/stphung/quest-unreal/issues
 
 ## Author a finish
 
+### Match the Hollow Throne
+
+Use the Antechamber of Echoes (zone 23, part 1) as the detail reference. Check the full gameplay camera first. The silhouette, changes in depth and light on the edges should explain how the object is built. At close range, check that the grain follows the surface and that seams, joints and fasteners have a reason to be there. Keep each location's own palette and symbols.
+
+Reuse [CarvedArch](Source/Quest/CarvedArch.cpp) for fitted blocks with real returns, recessed faces and rounded mouldings. Set the stone, bed, groove and metal finishes at the call site. Keep the opening clear on ruined spans. The [court](Source/Quest/QuestLandscape.cpp) separates stair treads from risers and wraps the carpet over each edge. Both royal seats use [TuftedBack](Source/Quest/QuestLandscapeBrush.h) for the fabric relief and brass tacks. Check side light and a grayscale view at normal scale before adding small ornaments.
+
+Use the shared [finish function](Tools/finish_graph.py) and the [grain catalogue](Source/Quest/Grain.h) for these surfaces. When two finishes meet on a patch, keep each triangle on one array layer. At a metal-to-stone or cloth boundary, copy the matching roughness and metal fraction to the split corner. `Quest.Environment.Fabrics` exercises both seams.
+
+For curved objects, check the silhouette and the highlight separately. Use [Forging::Turn](Source/Quest/Forging.h) for a stepped profile or smooth normals on a stem with a fixed side count. Place cloth trim on the same folds as the cloth. Use the rest coordinates to set the weave direction. The Loom wraps three repeats across and two back on the shared cord tile to follow the bobbin without a separate cylinder for each strand.
+
+Run `Quest.Environment.TombSurfaces` with the other surface checks. It checks the built arch profile, the broken opening and the materials and triangle budget of all 18 tomb-road views. Use matched Smooth captures, motion and frame timings for visual review.
+
+### Select a surface
+
 Use `Finish(Grain::Steel, 0x7191ac)` for a named finish. Optional roughness, metal fraction and emission override its defaults. `Shade` preserves the material. `As` changes the substrate of an existing dye while retaining emission. Plain `Finish(RGB, ...)` keeps older film sources working.
 
 On the 3D Loom, use [the weapon finishes](Source/Quest/Forging.h) for shared alloys. Keep luminous filaments separate from the metal that supports them. Large metal and stone stems normally turn into smooth cylinders. [Weaving](Source/Quest/QuestLandscapeLoom.cpp) preserves the authored sides on its ground and background meshes. The `Quest.Environment.LoomSurfaces` test checks the built sections across zones 31–50.

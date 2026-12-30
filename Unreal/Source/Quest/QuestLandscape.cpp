@@ -1,10 +1,283 @@
 #include "QuestLandscape.h"
+#include "Forging.h"
+#include "CarvedArch.h"
 #include "QuestLandscapeBrush.h"
 
 namespace Meadow::Country
 {
 namespace
 {
+// The court is built in the same ground, vista and light sections as the rest of the road.
+struct Court
+{
+    const Finish Stone;
+    Scene &Road;
+    Mesh &Ground, &Vista;
+
+    Court(Scene &Setting, Finish Base)
+        : Stone(Base), Road(Setting), Ground(Setting.Ground), Vista(Setting.Vista) {}
+
+    const Finish Dark{Grain::Iron, 0x171629, .48}, Steel = Forging::BlueSteel;
+    const Finish Gilt{Grain::Gold, 0xffbc57, .33, .97, .055}, Gold{Grain::Gold, 0xffdb82, .26, .99, .075};
+    const Finish Bronze{Grain::Bronze, 0xb46534, .43}, Ashlar{Grain::Stone, 0x77677a, .61};
+    const Finish Garnet{Grain::Crystal, 0xc90838, .18, 0., .18};
+    const Finish Velvet = Finish(0xae173c, .8, 0., .066).Woven(Grain::CutVelvet);
+
+    void Gem(V P, double W, double H, Finish Paint)
+    {
+        const V Corners[] = {Up * H, Right * W, -Up * H, -Right * W, Up * H};
+        for (int I = 0; I < 4; ++I)
+        {
+            const V A = Corners[I], B = Corners[I + 1];
+            Vista.Quad(P + A, P + B, P + B * .74 + Front * 3., P + A * .74 + Front * 3., I % 2 ? Gilt : Gold, Front);
+            Vista.Tri(P + A * .74 + Front * 3., P + B * .74 + Front * 3., P + Front * (W * .5 + 4.),
+                      Paint.Shade(1. - .17 * I), Front);
+        }
+    }
+
+    static V Hanging(V B, double T, double U, bool Pleated = false)
+    {
+        if (Pleated)
+            return B + V(-62. + 5.6 * cos(16. * T + U * 1.8) + 1.9 * sin(32. * T - U * 2.4),
+                         97. * (T - .5) + 2.4 * U * sin(6. * U),
+                         411. - U * (269. + 41. * sin(T * UE_DOUBLE_PI) + 2.2 * cos(T * 17.)));
+        return B + V(-61. + 4. * cos(11. * T + 1.4 * U), 97. * (T - .5),
+                     411. - U * (269. + 41. * sin(T * UE_DOUBLE_PI)));
+    }
+
+    void Standards()
+    {
+        // Narrow braid follows the existing folded velvet, with a deeper border at the point.
+        for (int S : {-1, 1})
+        {
+            const V B(254., S * 472., -4.);
+            const Finish Thread = Finish(0xffba54, .5, 0, .17).Woven(Grain::Braid);
+            auto Hem = [&](double T, double U) { return Hanging(B, T, U, Road.Sub == 2) + Front; };
+            for (double Margin : {.04, .094})
+            {
+                for (double Surface : {Margin, 1. - Margin})
+                    Ground.Patch(2, 20, [&](int I, int J) -> Mesh::PatchSample {
+                        return {Hem(Surface + .017 * I, .04 + J * (.96 - Margin * .58) / 19.), Front, Thread};
+                    });
+                Ground.Patch(24, 2, [&](int I, int J) -> Mesh::PatchSample {
+                    return {Hem(Margin + I / 23. * (1. - 2. * Margin), 1. - Margin * .58 + .007 * J), Front, Thread};
+                });
+            }
+            for (int K = -3; K <= 3; ++K)
+            {
+                const V N = Front * cos(K * .42) + Right * sin(K * .42);
+                const V Foot = B + N * 38.;
+                Ground.Stem(Foot + Up * 37., Foot + Up * 126., 4., 4., Ashlar.Shade(.63), 9);
+                Ground.Stem(Foot + Up * 37., Foot + Up * 43., 5., 4., Gilt, 8);
+            }
+            Ground.Stem(B + Up * 29., B + Up * 36., 47., 44., Steel, 26);
+            Ground.Stem(B + Up * 36., B + Up * 39., 45., 43., Gold, 26);
+        }
+    }
+
+    void Arcade()
+    {
+        // Recessed joints and projecting keystones on three receding archivolts.
+        for (int Bay = 0; Bay < 3; ++Bay)
+        {
+            const double Radius = 308. - 33. * Bay, W = Radius * .115;
+            const V Base(837. + Bay * 428., 0., -19.), Spring = Base + Up * 214.;
+            for (int S : {-1, 1})
+            {
+                const V A = Base + Right * (Radius * S);
+                for (int J = 0; J < 6; ++J)
+                {
+                    const V B = A + Up * (35.66 * J);
+                    Vista.Stem(B, B + Up * 35., W * 1.32, W * 1.3, Ashlar.Shade(Road.Pick(.46, .70)), 22);
+                }
+                for (int K = -4; K <= 4; ++K)
+                {
+                    const V N = Front * cos(K * .35) + Right * sin(K * .35);
+                    V B = A + N * W * 1.31;
+                    Vista.Stem(B + Up * 49., B + Up * 173., 5., 5., K % 2 ? Stone : Ashlar, 9);
+                    for (int Z : {49, 166})
+                        Vista.Stem(B + Up * Z, B + Up * (Z + 7.), 6.5, 6.5, Gilt, 8);
+                }
+                for (int Cap : {0, 1})
+                {
+                    const V P = A + Up * (Cap ? 214. : 0.);
+                    double Last = 1.9, Z = 0.;
+                    for (double Size : {1.9, 1.78, 1.8, 1.58, 1.57, 1.44, 1.49, 1.35})
+                    {
+                        double End = Z + (Cap ? -1. : 1.) * (Size == 1.58 ? 11. : 5.);
+                        Vista.Stem(P + Up * Z, P + Up * End, W * Last, W * Size,
+                                   Size == 1.8 || Size == 1.49 ? Gold : Size == 1.58 ? Steel : Ashlar, 24);
+                        Last = Size;
+                        Z = End;
+                    }
+                }
+            }
+            const CarvedArch Arch{Ashlar.Shade(Bay ? .53 : 1.36), Stone.Shade(Bay ? .12 : .19),
+                                  Dark, Bronze, Bay ? Bronze : Gilt, Bay ? Bronze : Gold};
+            Arch.Build(Vista, Spring, Radius, Bay);
+        }
+    }
+
+    void Steps(bool Carpet)
+    {
+        // Cut treads have separate bullnoses, inset risers and staggered joints.
+        const Finish Runner = Finish(0xa52138, .83, 0., .095).Woven(Grain::MilledWool, .88, .51);
+        const Finish Braid = Finish(0xf5ba59, .7, 0., .12).Woven(Grain::Braid);
+        for (int I = 0; I < 11; ++I)
+        {
+            const double Half = 276. - I * 8.;
+            const V Step(480. + I * 39., 0., I * 13.);
+            Vista.Block(Step - Up * 2., {20., Half, 7.}, Stone.Shade(.52));
+            for (int S : {-1, 1})
+            {
+                double Y = Carpet ? 73. : 0.;
+                for (int Slab = 0; Y < Half; ++Slab)
+                {
+                    const double End = FMath::Min(Half, Y + (Slab || I % 2 ? 54. : 33.));
+                    const V P = Step + Right * (S * .5 * (Y + End));
+                    const double W = (End - Y) * .5 - .45;
+                    const Finish Dye = Ashlar.Shade(.79 + .24 * cos(2.36 * I + 5.73 * Slab + S));
+                    Vista.Block(P, {19., W, 6.}, Dye.Shade(.61));
+                    Vista.Block(P + Up * 6., {21., W, 2.6}, Dye);
+                    Vista.Block(P + Up * 7.7 + Front * 21., {1., W, .9}, Dye.Shade(1.5));
+                    Y = End;
+                }
+                const V Cap = Step + Right * (S * (Half - 10.));
+                Vista.Block(Cap + Up * 10., {20., 14., 9.}, Stone);
+                Vista.Block(Cap + Up * 19., {21., 15.5, 2.}, Ashlar);
+                Vista.Block(Cap + Up * 15., {20.5, 15., 1.1}, Bronze);
+                Vista.Block(Cap + Up * 6. + Front * 20., {1., 10., 5.}, Steel);
+                Vista.Oval(Cap + Up * 6. + Front * 22., V(2.), Gilt, 7, true);
+                if (Carpet && (I == 1 || I == 8))
+                {
+                    V Post = Cap + Up * 22.;
+                    Vista.Block(Post + Up * 13., {21., 21., 17.}, Steel);
+                    Vista.Block(Post + Up * 29., {23., 23., 2.5}, Gilt);
+                    Gem(Post + Front * 22. + Up * 12., 7., 11., Garnet);
+                    Vista.Stem(Post + Up * 31., Post + Up * 45., 18., 27., Bronze, 24);
+                    Vista.Stem(Post + Up * 44., Post + Up * 48., 28., 28., Gold, 24);
+                    V Heart = Post + Up * 52.;
+                    Vista.Oval(Heart + Up * 8., {13., 13., 17.}, Finish(Grain::Crystal, 0xff7932, .22, 0, 1.75), 20, true);
+                    for (int K = 0; K < 8; ++K)
+                    {
+                        const V Ray = Front * cos(Circle * K / 8.) + Right * sin(Circle * K / 8.);
+                        const V Rim = Heart + Ray * 18.;
+                        Vista.Stem(Rim - Up * 6., Rim + Up * 25., 2., 1.45, Steel, 8);
+                        Vista.Stem(Rim + Up * 22., Rim + Up * 35., 3., .3, Gilt, 7);
+                    }
+                    Vista.Stem(Heart + Up * 21., Heart + Up * 24., 21., 21., Gold, 22);
+                    Vista.Stem(Heart + Up * 24., Heart + Up * 35., 19., 3., Bronze, 22);
+                    Vista.Oval(Heart + Up * 37., V(4.), Gold, 9, true);
+                    Road.Light(Heart + Front * 23., 62., 83., 0xff761d, .51);
+                }
+            }
+            if (!Carpet)
+                continue;
+            // Follow the fold around each nosing so the carpet continues down the riser.
+            auto Weave = [&](double Y, double W, double Height, Finish Dye) {
+                V P = Step + Right * Y + Up * Height;
+                Vista.Block(P + Up * 9.2, {20.5, W, 1.}, Dye);
+                Vista.Block(P + Front * (20. + Height) + Up * 3., {.85, W, 6.8}, Dye.Shade(1.33));
+            };
+            Weave(0., 80., 0., Runner);
+            const Finish Brocade = Runner.Shade(1.49);
+            const V Center = Step + Up * 10.29;
+            for (int S : {-1, 1})
+                for (int T : {-1, 1})
+                {
+                    const V A = Center + Right * (S * 24.), B = Center + Front * (T * 19.);
+                    Vista.Quad(A, B, B - Front * (T * 3.), A - Right * (S * 4.), Brocade, Up);
+                }
+            for (int S : {-1, 1})
+            {
+                Weave(S * 77., 1.7, .42, Braid);
+                Weave(S * 66., 1., .51, Braid);
+                const V Knot = Step + V(-12., S * 71.5, 10.8);
+                Vista.Quad(Knot + Front * 6., Knot + Right * 3.5, Knot - Front * 6., Knot - Right * 3.5, Braid, Up);
+                Vista.Stem(Step + V(-19., S * 64., -1.), Step + V(-19., S * 83., -1.), 1.1, 1.1, Gold, 6);
+                Vista.Oval(Step + V(-21., S * 81., .2), {2., 2., 2.}, Gold, 7, true);
+            }
+        }
+    }
+
+    void Throne()
+    {
+        // Velvet, deeply recessed in a pointed frame. The crown rises behind the sitter.
+        const V Seat(965., 0., 162.);
+        Vista.Block(Seat - Up * 14., {103., 152., 11.}, Stone);
+        Vista.Block(Seat - Up * 4., {99., 145., 3.}, Gold);
+        Vista.Block(Seat + Up * 12., {91., 134., 15.}, Dark);
+        Vista.Block(Seat + Up * 26., {93., 135., 3.}, Bronze);
+        Vista.Block(Seat + Up * 31., {86., 116., 4.}, Gilt);
+        Vista.Block(Seat + Up * 39., {80., 94., 8.}, Velvet.Shade(.43));
+        Vista.Stem(Seat + Front * 80. + Up * 38. - Right * 94., Seat + Front * 80. + Up * 38. + Right * 94., 1.3, 1.3, Gilt, 8);
+        Vista.Oval(Seat + Up * 47., {89., 104., 12.}, Velvet, 36, true);
+        for (int Z : {3, 20})
+            Vista.Block(Seat + V(-91., 0., Z), {2., 125., 1.55}, Gold);
+        for (int I = -5; I <= 5; ++I)
+            Gem(Seat + V(-94., 20. * I, 12.), 4., 7., I % 2 ? Steel : Bronze);
+        const V Back = Seat + V(49., 0., 42.);
+        Road.TuftedBack(Back, Velvet, Gilt, 1., 187., 1.);
+        for (int S : {-1, 1})
+        {
+            // Twin mouldings and rising shoulders meet at a single high finial.
+            for (int K = 0; K < 3; ++K)
+            {
+                const V Start = Back + V(-10., S * (73. + K * 10.), 0.);
+                const V Elbow = Start + Up * (102. + K * 4.);
+                const V Tip = Back + V(-10., 0., 169. + K * 14.);
+                const Finish Trim = K == 0 ? Gold : K == 1 ? Steel : Gilt;
+                const double Width = K == 0 ? 3. : K == 1 ? 8. : 6.;
+                Vista.Stem(Start, Elbow, Width, Width, Trim, 12);
+                Vista.Stem(Elbow, Tip, Width, Width, Trim, 12);
+            }
+            for (int K = 0; K < 3; ++K)
+            {
+                V Shaft = Seat + V(63., S * (100. + K * 15.), 23.);
+                double H = 192. - 32. * K;
+                Vista.Stem(Shaft, Shaft + Up * H, 13., 8., K % 2 ? Bronze : Steel, 14);
+                for (double Z : {H - 10., H})
+                    Vista.Stem(Shaft + Up * Z, Shaft + Up * (Z + 4.), 13., 13., Gold, 16);
+                Vista.Stem(Shaft + Up * H, Shaft + Up * (H + 46.), 12., .6, Gilt, 14);
+                Gem(Shaft + Front * 13. + Up * (H - 5.), 6., 13., Garnet);
+            }
+            const V Arm = Seat + Right * (S * 104.) + Up * 61.;
+            Vista.Block(Arm, {73., 16., 26.}, Steel);
+            Vista.Block(Arm + Up * 24., {77., 20., 6.}, Gilt);
+            Vista.Stem(Arm - Front * 69. + Up * 29., Arm + Front * 79. + Up * 29., 15., 15., Velvet, 22);
+            const V Post = Arm + Front * 108.;
+            Vista.Stem(Arm + Front * 64. + Up * 29., Post + Up * 29., 17., 20., Gold, 20);
+            Vista.Stem(Post - Up * 61., Post - Up * 37., 22., 13., Steel, 20);
+            Vista.Stem(Post - Up * 37., Post - Up * 19., 13., 20., Gilt, 20);
+            Vista.Stem(Post - Up * 57., Post - Up * 52., 25., 23., Gold, 20);
+            Vista.Stem(Post - Up * 32., Post + Up * 27., 20., 16., Bronze, 20);
+            for (double Z : {-26., -20., 11., 19.})
+                Vista.Stem(Post + Up * Z, Post + Up * (Z + 4.), 23., 22., Gold, 20);
+            Gem(Post + Front * 21. - Up * 3., 12., 15., Garnet);
+            V Medallion = Post + Up * 34.;
+            Vista.Stem(Medallion, Medallion + Front * 16., 22., 21., Dark, 32);
+            Road.Halo(Vista, Medallion + Front * 17., 19., 3., Gold);
+            Gem(Medallion + Front * 18., 11., 16., Garnet);
+            for (int I = 0; I < 3; ++I)
+            {
+                const V B = Back + V(4., S * (24. + 28. * I), 162. - 26. * I);
+                Vista.HornCurve(B, B + V(0., 17. * S, 24.), B + V(0., 9. * S, 64.), 12., Gilt);
+            }
+        }
+        const V Crown = Back + V(-21., 0., 177.);
+        Gem(Crown, 23., 42., Garnet);
+        const V Heart = Back + V(-17., 0., 105.);
+        for (int I = 0; I < 16; ++I)
+        {
+            const V Ray(0., cos(I * Circle / 16.), sin(I * Circle / 16.)), Side = Ray ^ Front;
+            Vista.Tri(Heart + Ray * 23. - Side * 5., Heart + Ray * 23. + Side * 5.,
+                      Heart + Ray * (I % 2 ? 29. : 40.), I % 2 ? Bronze : Gilt, Front);
+        }
+        Road.Halo(Vista, Heart, 24., 2.5, Gold);
+        Gem(Heart + Front * 4., 14., 26., Garnet);
+    }
+};
+
 struct Realm : Scene
 {
     void Pine(V P, double H, bool Snow)
@@ -1076,11 +1349,11 @@ struct Realm : Scene
     // source and makes the silhouettes between the distant columns legible.
     void Apse(Finish Rock, Finish Trim, uint32 Hue, bool Flanking)
     {
-        const Finish Lead = Mix(Rock, 0x171a32, .62);
-        const Finish Glass = Mix(Finish(Hue, .87, 0., 1.04), Finish(0x88adcf, .93, 0., .47), .27);
-        const Finish Honey = Mix(Finish(0xe7bd6e, .91, 0., .72), Glass, .29);
+        const Finish Wall = Mix(Rock, 0x171a32, .62), Lead(Grain::Iron, 0x33334a, .56);
+        const Finish Glass = Mix(Finish(Grain::Crystal, Hue, .34, 0., 1.04), Finish(0x88adcf, .93, 0., .47), .27);
+        const Finish Honey = Mix(Finish(Grain::Crystal, 0xe7bd6e, .37, 0., .72), Glass, .29);
         const V End(2347., 0., 0.);
-        Vista.Block(End + V(39., 0., 226.), {33., 1566., 434.}, Lead);
+        Vista.Block(End + V(39., 0., 226.), {33., 1566., 434.}, Wall);
         for (int I = -6; I <= 6; ++I)
         {
             const V Base = End + V(-11., 198. * I, -15.);
@@ -1104,15 +1377,20 @@ struct Realm : Scene
                 continue;
             const V C = End + V(-89., Flanking ? S * 491. : 0., Flanking ? 278. : 243.);
             const double R = Flanking ? 106. : 158.;
-            constexpr double Rings[] = {.01, .16, .21, .41, .69, .78, .87, .96};
-            Vista.Patch(81, 8, [&](int I, int J) -> Mesh::PatchSample {
-                const double A = Circle * I / 80.;
-                const V Ray(0., cos(A), sin(A));
-                const double Petal = .5 - .5 * cos(A * 8.);
-                const double Radius = Rings[J] * (J == 4 ? .79 + .21 * Petal : 1.);
-                const Finish Dye = J < 2 || J == 6 ? Honey : (J == 2 || J == 5) ? Lead : Glass;
-                return {C + Ray * (R * Radius), Front, Dye.Shade(.64 + .36 * Petal)};
-            });
+            // Each lead rim needs its own vertices so its metal response ends at the glass.
+            constexpr double Rings[] = {.01, .16, .21, .41, .69, .78, .81, .87, .96};
+            for (int Band = 0; Band < 8; ++Band)
+            {
+                const Finish Dye = Band == 1 || Band == 5 ? Lead : Band == 0 || Band == 6 ? Honey : Glass;
+                Vista.Patch(81, 2, [&](int I, int Row) -> Mesh::PatchSample {
+                    const int J = Band + Row;
+                    const double A = Circle * I / 80.;
+                    const V Ray(0., cos(A), sin(A));
+                    const double Petal = .5 - .5 * cos(A * 8.);
+                    const double Radius = Rings[J] * (J == 4 ? .79 + .21 * Petal : 1.);
+                    return {C + Ray * (R * Radius), Front, Dye.Shade(.64 + .36 * Petal)};
+                });
+            }
             for (int J = 0; J < 8; ++J)
             {
                 const double A = Circle * J / 8.;
@@ -1144,10 +1422,20 @@ struct Realm : Scene
     {
         const bool Ruin = Zone == 4, Hall = Zone == 21, Books = Zone == 22, Throne = Zone == 23;
         const uint32 Hue = Ruin ? 0xbb93e7 : Hall ? 0xffaa36 : Books ? 0xe3f2df : 0xe3597f;
-        const Finish Beacon(Hue, .75, 0, 1.33), Stone(Hall ? 0x774339 : Books ? 0x92909a : 0x4a4357);
-        const Finish Metal(Hall ? 0xc78339 : Books ? 0xdcc9a9 : 0xb6803f, .54, .38);
+        TGuardValue<bool> KeepGround(Ground.KeepFacets, true), KeepVista(Vista.KeepFacets, true);
+        const Finish Beacon(Grain::Crystal, Hue, .27, 0, 1.33);
+        const Finish Stone(Grain::Stone, Hall ? 0x774339 : Books ? 0x92909a : 0x4a4357);
+        const Finish Gilt(Grain::Gold, 0xffc364, .32, .98, .07);
+        const Finish Brasswork(Grain::Bronze, 0xe79c55, .39, .94);
+        const Finish Glass(Grain::Crystal, Hue, .24, 0., .81);
+        // Use the fine, matte ivory profile for wax, separate from the cord and flame.
+        const Finish Wax(Grain::Bone, 0xe4c99c, .52);
+        const Finish Leather(Grain::Rawhide, 0xebe0c5, .74);
+        const Finish Metal = Hall ? Brasswork : Books ? Finish(Grain::Steel, 0xc7d5dd, .38, .93, .17) : Gilt;
+        Finish Paving(Grain::Stone, Hall ? 0x93644e : Books ? 0x908e98 : 0x665e76, .48);
+        Paving.RepeatScale = 1.34;
         Sky(Hall ? 0x793d37 : Ruin ? 0x483d70 : 0x3d2c60, 0x1c1a37, .43);
-        Path(Hall ? 0x8e6652 : Books ? 0x918d89 : 0x68576b, Stone.Shade(.67), true, !Books);
+        Path(Paving, Stone.As(Grain::Rock).Shade(.67), true, !Books);
         Apse(Stone, Metal, Hue, Throne || (Ruin && Sub == 3));
         Light({1180, 5, 203}, 594., 413., Hue, Books ? .21 : .29);
         // Carry the paved aisle right through the arch to anchor the
@@ -1179,12 +1467,12 @@ struct Realm : Scene
         }
         if (Ruin && Sub == 2)
         {
-            Vista.Block({929, 0, -31}, {731, 1013, 18}, Finish(0x155672, .37, .04, .15));
+            Vista.Block({929, 0, -31}, {731, 1013, 18}, Finish(Grain::Water, 0x155672, .21, 0, .15));
             for (int I = 0; I < 127; ++I)
             {
                 V P(Pick(508., 1318.), Pick(-868., 868.), -11.);
                 Vista.Quad(P - Right * 54, P - Front * 4, P + Right * 31, P + Front * 6,
-                           Finish(0x68b68f, .61, .04, .18), Up);
+                           Finish(Grain::Water, 0x68b68f, .29, 0, .18), Up);
             }
         }
         for (int S : {-1, 1})
@@ -1211,13 +1499,13 @@ struct Realm : Scene
                 if (Hall)
                 {
                     Crystal(Vista, P + V(-81., -37. * S, 17.), P + V(-64., 42. * S, 436.), 84.,
-                            Finish(0x8c431b, .61, .21, .29), Beacon);
+                            Finish(Grain::Crystal, 0x8c431b, .31, 0, .29), Beacon);
                     Light(P + V(-113., 0., 203.), 179., 331., Hue, .32);
                 }
                 if (J < 4 && (Hall || Throne || (Ruin && Sub <= 2)))
                 {
                     V A = P + V(-93., -112. * S, 0.);
-                    Vigil(A, 1.07 + .16 * J, Stone.Shade(.71), Beacon);
+                    Vigil(A, 1.07 + .16 * J, Stone.Shade(.71), Beacon, Brasswork);
                     Light(A + V(-68., 0., 121. + 13. * J), 93., 142., Hue, .31);
                 }
             }
@@ -1242,7 +1530,12 @@ struct Realm : Scene
                     Vista.Stem(Lantern - Up * 39., Lantern + Up * 4., 6., 11., Metal, 11);
                     Vista.Stem(Edge + Up * 129., Lantern - Up * 14., 9., 13., Metal, 9);
                     Vista.Stem(Edge + Up * 184., Lantern, 7., 9., Metal, 9);
-                    Vista.Stem(Lantern - Up * 14., Lantern + Up * 12., 18., 38., Metal, 11);
+                    if (Ruin)
+                        Forging::Turn(Vista, Up, {{-17., 11., .67, Brasswork}, {-12., 19., 1., Metal},
+                                                   {-9., 19., .82, Brasswork}, {4., 34., 1., Forging::BlueSteel},
+                                                   {7., 37., 1., Metal}, {12., 38., 1.21, Metal}}, Lantern);
+                    else
+                        Vista.Stem(Lantern - Up * 14., Lantern + Up * 12., 18., 38., Metal, 11);
                     WickFire(Lantern + Up * 11., 66., 15., Beacon, S * .92 + J);
                     Light(Lantern + Front * 18., 97., 127., Hue, .39);
                 }
@@ -1254,16 +1547,25 @@ struct Realm : Scene
                     {
                         double Y = S * (249. + 81. * I + 17. * (J % 2));
                         V Q(1210. - I * 69., Y, 41. + J * 79.);
-                        Vista.Block(Q, {57., 39., 39.}, 0x1c2036);
+                        const Finish Oak(Grain::Wood, 0x614133), Ebony(Grain::Wood, 0x291e2b);
+                        Vista.Block(Q, {57., 39., 39.}, Ebony);
                         for (double K : {-1., 1.})
                         {
-                            Vista.Block(Q + V(-62., 0., K * 37.), {11., 44., 4.}, Metal);
-                            Vista.Block(Q + V(-62., K * 37., 0.), {9., 3., 35.}, Stone);
+                            const V Ledge = Q + V(-62., 0., K * 37.);
+                            const int Shelf = Vista.FirstVertex();
+                            Vista.Block(Ledge, {14., 42., 4.}, Oak);
+                            Vista.AlongTimber(Shelf, Right);
+                            Vista.Block(Ledge + V(-14., 0., K * 2.), {1., 41., .89}, Brasswork);
+                            const V Post = Q + V(-67., K * 37., 0.);
+                            Vista.Block(Post, {9., 3.5, 35.}, Oak.Shade(1.4));
+                            Vista.Block(Post + Front * 9., {1., 1.2, 32.}, Ebony);
+                            for (int End : {-1, 1})
+                                Vista.Block(Post + Up * (End * 30.), {10., 4.3, 2.}, Brasswork);
                         }
                         if ((J * 8 + I + Sub) % 7 != 0)
                         {
                             const int Index = (19 * I + 3 * J + S + 5 + Sub) % 11;
-                            const Finish Vellum = Mix(Stone, Beacon, Pick(.07, .32));
+                            const Finish Vellum = Mix(Leather, Beacon, Pick(.07, .32));
                             if (Index < 6)
                             {
                                 // Stitched spines, grouped and banded below the
@@ -1275,12 +1577,25 @@ struct Realm : Scene
                                         break;
                                     const double H = 43. + 7. * cos(4.7 * K + J) + 4. * sin(5.3 * I - K);
                                     const V Foot = Q + V(-62., K * 11.4, -32.);
-                                    const Finish Cover = Mix(Hide[(Index + K + 2) % 5], Vellum, .1);
-                                    Vista.Block(Foot + Up * (H * .5), {7., 5.16, H * .5}, Cover);
-                                    for (double Band : {6., H - 9.})
-                                        Vista.Quad(Foot + V(-7.5, -5., Band), Foot + V(-7.5, 5., Band),
-                                                   Foot + V(-7.5, 5., Band + 2.), Foot + V(-7.5, -5., Band + 2.),
-                                                   Metal, Front);
+                                    const Finish Cover = Mix(Finish(Grain::Leather, Hide[(Index + K + 2) % 5]), Vellum, .1);
+                                    Vista.Block(Foot + Up * (H * .5), {6., 5.16, H * .5}, Cover);
+                                    auto Spine = [&](double Angle, double Z, double Rise) {
+                                        return Foot + V(-6. - (3. + Rise) * cos(Angle), (5.16 + Rise) * sin(Angle), Z);
+                                    };
+                                    auto Binding = [&](double Bottom, double Top, double Rise, Finish Dye) {
+                                        Vista.Patch(7, 2, [&](int L, int Row) -> Mesh::PatchSample {
+                                            const double Angle = (L - 3.) * UE_DOUBLE_PI / 6.;
+                                            const V N(-5.16 * cos(Angle), 3. * sin(Angle), 0.);
+                                            return {Spine(Angle, Row ? Top : Bottom, Rise), N.GetSafeNormal(), Dye};
+                                        });
+                                    };
+                                    Binding(0., H, 0., Cover);
+                                    for (double Band : {5., H - 11., H - 6.})
+                                        Binding(Band, Band + 1.68, .48, Gilt);
+                                    const V Label = Foot + V(-9., 0., H * .54);
+                                    Vista.Block(Label, {.44, 3.32, 4.}, Cover.Shade(.42));
+                                    Vista.Block(Label + Front * .59, {.32, 2., .85}, Gilt);
+                                    Vista.Block(Foot + Up * H, {5., 4., .48}, Leather);
                                 }
                             }
                             else
@@ -1288,17 +1603,24 @@ struct Realm : Scene
                                 // A gilt seal closes the hanging tablet. The
                                 // inscription stays quieter than the HUD.
                                 const V Center = Q + V(-65., 0., -3.);
-                                Vista.Block(Center, {5., 21., 28.}, Vellum);
+                                Vista.Block(Center, {5., 21., 28.}, Vellum.Shade(.81));
+                                for (int End : {-1, 1})
+                                {
+                                    const V Rod = Center + Up * (End * 26.) + Front * 4.;
+                                    Vista.Stem(Rod - Right * 24., Rod + Right * 24., 2.8, 2.8, Oak, 9, true);
+                                    for (int Side : {-1, 1})
+                                        Vista.Oval(Rod + Right * (Side * 24.), V(3.44), Brasswork, 6, true);
+                                }
                                 for (int K = 0; K < 4; ++K)
                                 {
                                     const V Mark = Center + V(-6., -13., 17. - K * 6.);
                                     const V StrokeEnd = Mark + Right * Pick(10., 26.);
                                     Vista.Quad(Mark, Mark + Up * 1.6, StrokeEnd + Up * 1.6, StrokeEnd,
-                                               0x494258, Front);
+                                               Finish(Grain::Rawhide, 0x494258), Front);
                                 }
                                 const V Seal = Center + V(-7., 0., -14.);
-                                Vista.Quad(Seal - Up * 7., Seal + Right * 5., Seal + Up * 7.,
-                                           Seal - Right * 5., Metal, Front);
+                                Vista.Oval(Seal, {2., 6., 6.}, Finish(Grain::Rawhide, 0x962d38), 10, true);
+                                Vista.Oval(Seal + Front * 2., {1., 3., 3.}, Gilt, 8, true);
                             }
                         }
                     }
@@ -1311,39 +1633,76 @@ struct Realm : Scene
                 Ground.Stem(B + Up * 19., B + Up * 36., 42., 38., Stone, 24);
                 Ground.Stem(B + Up * 127., B + Up * 143., 52, 48, Metal, 20);
                 Ground.Stem(B + Up * 405., B + Up * 424., 53, 57, Metal, 20);
-                Ground.Cloth(
-                    [=](double X, double Y) {
-                        double T = X / 17., U = Y / 29.;
-                        return B + V(-61. + 4. * cos(11. * T + 1.4 * U), 97. * (T - .5),
-                                     411. - U * (269. + 41. * sin(T * UE_DOUBLE_PI)));
-                    },
-                    17, 29, Finish(Throne ? 0x831f40 : 0x29496a).Woven(Throne ? Grain::CutVelvet : Grain::MilledWool));
+                const Finish Fabric = Finish(Throne ? 0x831f40 : 0x29496a)
+                                          .Woven(Throne ? Grain::CutVelvet : Grain::MilledWool);
+                if (Books || Sub == 2)
+                {
+                    auto Fold = [&](double T, double U) { return Court::Hanging(B, T, U, true); };
+                    Drape(Fold, 42, 34, 97., 310., Fabric);
+                    if (Books)
+                    {
+                        const Finish Binding = Finish(0xe2c890, .6, 0., .13).Woven(Grain::Braid);
+                        for (double Edge : {.04, .09, .91, .96})
+                            Stroke(Ground, [&](double U) { return Fold(Edge, U) + Front; }, Binding, .84, 28);
+                        for (double Edge : {.94, .977})
+                            Stroke(Ground, [&](double T) { return Fold(T, Edge) + Front; }, Binding, 1.12, 42);
+                    }
+                }
+                else
+                    Ground.Cloth([=](double X, double Y) { return Court::Hanging(B, X / 17., Y / 29.); },
+                                 17, 29, Fabric);
                 V Crest = B + V(-71., 0., 264.);
                 for (int I : {-1, 1})
                     for (int J : {-1, 1})
                         Ground.Stem(Crest + Right * I * 26., Crest + Up * J * 49., 2., 2., Metal, 7);
-                Ground.Oval(Crest, {4., 9., 17.}, Beacon, 13, true);
+                Ground.Oval(Crest, {4., 9., 17.}, Glass, 13, true);
+                // A second narrow inlay frames the existing cut stone on the hanging banner.
+                for (int Slope : {-1, 1})
+                {
+                    const V Corner = Crest + Right * (Slope * 31.);
+                    for (int End : {-1, 1})
+                        Ground.Stem(Corner, Crest + Up * (End * 59.), 1.4, 1.4, Gilt, 6);
+                    Ground.Oval(Corner, {2., 4., 4.}, Gilt, 9, true);
+                    Ground.Stem(B + Up * (Slope * 5. + 134.), B + Up * (Slope * 5. + 137.), 53., 54., Gilt, 20);
+                }
                 Light(Crest + Front * 11., 54., 101., Hue, .38);
             }
         }
-        for (int J = 0; J < 3; ++J)
+        if (Throne)
         {
-            V B(837. + 428. * J, 0., -19.);
-            double W = Ruin ? 229. : 308. - J * 33.;
-            Portal(Vista, B, W, Ruin ? 151. : 214., Stone, Metal, Ruin && Sub == 1);
+            Court Royal(*this, Stone);
+            Royal.Standards();
+            Royal.Arcade();
+            Royal.Steps(true);
+            if (Sub != 2)
+                Royal.Throne();
+        }
+        else
+        {
+            for (int J = 0; J < 3; ++J)
+            {
+                const V B(837. + 428. * J, 0., -19.);
+                const double W = Ruin ? 229. : 308. - J * 33.;
+                CarvedPiers(B, W, Ruin ? 151. : 214., Stone, Metal);
+                const CarvedArch Arch{Stone.Shade(J ? .75 : 1.52), Stone.Shade(.23), Forging::Oxide,
+                                      Brasswork, Metal, Metal, Ruin};
+                Arch.Build(Vista, B + Up * (Ruin ? 151. : 214.), W, J, Ruin && Sub == 1);
+            }
+            if (Hall)
+                Court(*this, Stone).Steps(false);
         }
         if (Ruin && Sub == 3)
         {
             V Base(1132., 0., -16.);
-            Vista.Block(Base + Up * 157., {41., 186., 184.}, 0x202239);
+            Vista.Block(Base + Up * 157., {41., 186., 184.}, Forging::Oxide);
             for (int S : {-1, 1})
             {
                 const V Slab = Base + V(-47., S * 78., 175.);
-                Vista.Block(Slab, {6., 74., 166.}, 0x453850);
+                Vista.Block(Slab, {6., 74., 166.}, Finish(Grain::Wood, 0x653e42));
                 for (int K = -2; K <= 2; ++K)
                 {
                     const V Inset = Slab + V(-8., K * 27., 0.);
-                    Vista.Block(Inset, {2., 12.1, 158.}, Finish(0x312e43).Shade(1. + K * .093));
+                    Vista.Block(Inset, {2., 12.1, 158.}, Finish(Grain::Wood, 0x57333b).Shade(1. + K * .093));
                     Vista.Block(Inset + Up * 137., {4., 6., 6.}, Metal, FRotator(0., 0., 45.));
                 }
                 for (int K : {-1, 1})
@@ -1354,7 +1713,7 @@ struct Realm : Scene
                 for (int K : {-1, 0, 1})
                 {
                     const V Band = Slab + V(-11., 0., K * 127.);
-                    Vista.Block(Band, {3., 72., 9.}, Steel);
+                    Vista.Block(Band, {3., 72., 9.}, Forging::BlueSteel);
                     for (int J : {-1, 1})
                         Vista.Oval(Band + V(-4., J * 55., 0.), {3., 4., 4.}, Metal, 8, true);
                 }
@@ -1363,12 +1722,12 @@ struct Realm : Scene
                 {
                     const V Scratch = Slab + V(-12., S * (16. + 12. * K), 78. - 3. * K);
                     Shoot(Vista, Scratch, Scratch + V(-1., -S * 32., -31.),
-                          Scratch + V(0., -S * 27., -56.), 2.14, 0x8f7491);
+                          Scratch + V(0., -S * 27., -56.), 2.14, Finish(Grain::Wood, 0xaf8291));
                 }
-                Vista.Stem(Base + V(-71., -146. * S, 76.), Base + V(-71., 117. * S, 338.), 5., 5., Steel);
+                Vista.Stem(Base + V(-71., -146. * S, 76.), Base + V(-71., 117. * S, 338.), 5., 5., Forging::Steel);
             }
             V Seal = Base + V(-85., 0., 222.);
-            Vista.Stem(Seal - Front * 14., Seal - Front, 41., 39., 0x261d36, 21);
+            Vista.Stem(Seal - Front * 14., Seal - Front, 41., 39., Forging::Oxide, 21);
             for (int I = 0; I < 8; ++I)
             {
                 const V Ray(0., cos(Circle * I / 8.), sin(Circle * I / 8.));
@@ -1377,18 +1736,13 @@ struct Realm : Scene
             }
             Halo(Vista, Seal, 39., 6., Metal);
             Halo(Vista, Seal, 25., 1.5, Beacon);
-            Light(Seal + Front * 17., 88., 109., Hue, .34);
-        }
-        if (Hall || Throne)
-        {
-            for (int I = 0; I < 11; ++I)
+            Halo(Vista, Seal + Front * 2., 47., 2.1, Gilt);
+            for (int K = 0; K < 8; ++K)
             {
-                V B(481. + I * 39., 0., I * 13.);
-                Vista.Block(B, {24., 276. - I * 8., 9.}, Stone);
-                Vista.Block(B + V(-25., 0., 3.), {1., 276. - I * 8., 2.}, Metal);
-                if (Throne)
-                    Vista.Block(B + Up * 6., {27., 84., 4.}, 0x7f2438);
+                const V Ray(0., cos(Circle * K / 8.), sin(Circle * K / 8.));
+                Vista.Oval(Seal + Ray * 39. + Front * 4., {4., 4., 4.}, Gilt, 8, true);
             }
+            Light(Seal + Front * 17., 88., 109., Hue, .34);
         }
         if (Throne && Sub == 2)
         {
@@ -1397,8 +1751,16 @@ struct Realm : Scene
             Vista.Block({1362., 0., 128.}, {477., 329., 6.}, Stone.Shade(1.23));
             V Table(1174., 0., 201.);
             Vista.Stem(Table - Up * 81., Table, 43., 57., Stone, 19);
-            Vista.Stem(Table - Up * 12., Table + Up * 7., 213., 209., Stone, 37);
-            Vista.Stem(Table + Up * 7., Table + Up * 14., 209., 211., Metal, 37);
+            Vista.Stem(Table - Up * 15., Table - Up * 10., 196., 213., Metal, 64);
+            Vista.Stem(Table - Up * 10., Table + Up * 6., 213., 213., Forging::BlueSteel, 64);
+            Vista.Stem(Table + Up * 6., Table + Up * 10., 214., 214., Metal, 64);
+            Vista.Stem(Table + Up * 10., Table + Up * 14., 214., 207., Stone.Shade(1.34), 64);
+            for (int Stud = -7; Stud <= 7; ++Stud)
+            {
+                const V Axis = Front * cos(Stud * .19) + Right * sin(Stud * .19);
+                const V P = Table + Axis * 213. - Up * 2.;
+                Vista.Stem(P, P + Axis * 3., 3., 2., Metal, 8);
+            }
             for (int I = -3; I <= 3; ++I)
             {
                 V Out(cos(I * .482), sin(I * .482), 0.);
@@ -1406,35 +1768,22 @@ struct Realm : Scene
                 Vista.Stem(Chair - Up * 46., Chair - Up * 9., 35., 27., Stone, 12);
                 Vista.Block(Chair, {42., 38., 14.}, Stone);
                 V Back = Chair + Out * 31.;
-                Vista.Stem(Back, Back + Up * 171., 31., 39., 0x4d273e, 9);
-                Vista.Stem(Back + Up * 161., Back + Up * 179., 42., 39., Metal, 11);
-                Vista.Oval(Back + V(-36., 0., 123.), {6., 13., 21.}, Beacon, 13, true);
+                const Finish Velvet = Finish(0x762344).Woven(Grain::CutVelvet);
+                Vista.Oval(Chair + Up * 16., {43., 39., 10.}, Velvet, 20, true);
+                Vista.Stem(Back, Back + Up * 153., 31., 39., Velvet, 28);
+                Vista.Stem(Back + Up * 153., Back + Up * 160., 40., 41., Forging::BlueSteel, 28);
+                Vista.Stem(Back + Up * 160., Back + Up * 166., 42., 39., Metal, 28);
+                Vista.Oval(Back + Up * 166., {38., 38., 19.}, Velvet, 20, true);
+                const V Boss = Back + V(-36., 0., 123.);
+                Vista.Oval(Boss, {8., 15., 23.}, Metal, 16, true);
+                Vista.Oval(Boss + Front * 5., {6., 11., 18.}, Glass, 16, true);
             }
-        }
-        else if (Throne)
-        {
-            V Seat(961., 0., 148.);
-            Vista.Block(Seat, {73., 97., 13.}, 0x3e2439);
-            Vista.Block(Seat + V(39., 0., 87.), {16., 91., 96.}, 0x571d38);
-            for (int I = -3; I <= 3; ++I)
-            {
-                V A = Seat + V(21., 27. * I, 91.);
-                double H = 151. - FMath::Abs(I) * 26.;
-                Vista.HornCurve(A, A + V(0., I * 9., H * .31), A + Up * H, 17., Metal);
-            }
-            for (int S : {-1, 1})
-            {
-                V A = Seat + V(0., S * 83., 33.);
-                Vista.Block(A, {68., 17., 31.}, Metal);
-                Vista.Oval(A + Front * 68., {23., 21., 27.}, Brass, 14, true);
-            }
-            Light(Seat + V(-74., 0., 143.), 139., 234., 0xff641e, .36);
         }
         if (Books)
         {
             // Floating pages cluster where knowledge is sealed away.
             V C(967., 0., 378.);
-            const Finish Vellum(0xe9d6ac, .83, 0., .39), Ink(0x655166);
+            const Finish Vellum(Grain::Rawhide, 0xe9d6ac, .83, 0., .39), Ink(Grain::Rawhide, 0x655166);
             for (int I = 0; I < 15; ++I)
             {
                 const double A = Circle * I / 15.;
@@ -1458,7 +1807,7 @@ struct Realm : Scene
                 }
                 const V Seal = Leaf(3., 9.) + Front * 2.;
                 Dust.Quad(Seal - Along * 4., Seal + Across * 3., Seal + Along * 4., Seal - Across * 3.,
-                          0x8b3948, Front);
+                          Finish(Grain::Rawhide, 0x8b3948), Front);
             }
             Disc(C, 31., Hue);
         }
@@ -1468,18 +1817,32 @@ struct Realm : Scene
                 {
                     V A(Pick(113., 314.), S * Pick(352., 532.), -1.);
                     double H = Pick(27., 127.);
-                    Ground.Stem(A - Up * 4., A + Up * H, 8., 8.4, Bone, 13);
-                    Ground.Stem(A - Up * 4., A + Up * 3., 14.3, 11., Stone, 15);
-                    Ground.Stem(A + Up * 2., A + Up * 6., 12., 10., Metal, 14);
-                    Ground.Stem(A + Up * (H - 4.), A + Up * H, 9., 10., Metal, 16);
+                    Forging::Turn(Ground, Up, {{-3., 14., .64, Stone}, {1., 14., .96, Stone},
+                                               {3., 12., 1., Metal}, {5., 12., 1.15, Metal},
+                                               {6., 10., .83, Forging::BlueSteel}, {11., 10., .96, Forging::BlueSteel},
+                                               {12., 11., .91, Gilt}, {14., 11., 1.2, Gilt}, {15., 8., .79, Metal}}, A, 0., 22);
+                    // A shallow pool and a wavy lip replace the straight metal cap.
+                    // Each trail tapers into the cylinder instead of floating beside it.
                     const V Wick = A + Up * (H + 4.);
+                    const double Levels[] = {12., H - 4., H, H + 1., H, H - 1.};
+                    const double Radii[] = {8., 8.2, 8.68, 7.8, 6.35, 0.};
+                    Ground.Patch(33, 6, [&](int K, int Row) -> Mesh::PatchSample {
+                        const double Angle = Circle * K / 32.;
+                        const V N(cos(Angle), sin(Angle), 0.);
+                        const double Roll = (Row > 1 && Row < 5) ? 1.3 * sin(3. * Angle + I) + .6 * sin(7. * Angle) : 0.;
+                        const double Tip = FMath::Clamp((Row - 2.) * .71, 0., 1.);
+                        return {A + N * Radii[Row] + Up * (Levels[Row] + Roll),
+                                (N * (1. - Tip) + Up * Tip).GetSafeNormal(), Wax.Shade(.91 + .085 * Row)};
+                    });
                     for (int K = 0; K < 3; ++K)
                     {
-                        const V Vary = Wick + V(-7., K * 4. - 4., -2.);
-                        Ground.Stem(Vary, Vary - Up * (6. + 11. * (.5 + .5 * cos(I + K * 5.1))),
-                                    2.1, .76, Bone.Shade(1.21), 5);
+                        const double Angle = .76 * (K - 1) + .24 * sin(I * 3.);
+                        const V Cap = A + Up * H + V(-cos(Angle), sin(Angle), 0.) * 8.;
+                        const V Drop = Cap - Up * FMath::Min(H - 16., 11. + 6. * cos(I + K * 5.1));
+                        Ground.Stem(Cap, Drop, 1.76, 1.02, Wax.Shade(1.18), 10, true);
+                        Ground.Oval(Drop, {1.36, 1.36, 2.}, Wax.Shade(1.16), 8, true);
                     }
-                    Ground.Stem(Wick - Up * 4., Wick + Up * 2., 1.5, .8, Steel, 6);
+                    Ground.Stem(Wick - Up * 6., Wick + Up * 2., 1.26, .72, Finish(0x47372e).Woven(Grain::Cord), 8, true);
                     const double Tall = 17. + 4. * cos(I * 3.46);
                     WickFire(Wick - Up * 1.6, Tall, 4.1, Beacon, I * 2.73, true);
                     Light(Wick + Front * 11. + Up * 6., 39., 57., Hue, .31);
@@ -1526,3 +1889,116 @@ bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subz
     return true;
 }
 } // namespace Meadow::Country
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestTombSurfaces, "Quest.Environment.TombSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestTombSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    // Test the actual section. A texture assignment alone cannot give a flat
+    // quad a recessed centre, curved normals or an open span where it broke.
+    const Finish Limestone(Grain::Stone, 0x77677a);
+    const CarvedArch Arch{Limestone, Limestone.Shade(.2), Forging::Oxide, Forging::Brass,
+                          Forging::Gilt, Forging::Gilt};
+    for (bool Broken : {false, true})
+    {
+        Mesh Ring(false);
+        Arch.Build(Ring, V::ZeroVector, 308., 0, Broken);
+        Ring.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(TEXT("Arch section"), Section))
+            return false;
+        bool Raised = false, Inset = false, Curved = false, Crown = false;
+        for (const auto &P : Section->ProcVertexBuffer)
+        {
+            Crown |= P.Position.Z > 260.;
+            if (Grain(P.Color.A) != Grain::Stone)
+                continue;
+            const double Radius = FMath::Sqrt(FMath::Square(P.Position.Y) + FMath::Square(P.Position.Z));
+            if (Radius > 280. && Radius < 338.)
+            {
+                Raised |= P.Position.X < -80.;
+                Inset |= P.Position.X > -60. && P.Position.X < -45. && P.Normal.X < -.99;
+            }
+            if (Radius < 273.)
+                Curved |= P.Normal.X < -.3 && P.Normal.X > -.9;
+        }
+        TestEqual(TEXT("Only an intact arch spans the opening"), Crown, !Broken);
+        TestTrue(TEXT("Carved arch has relief and rounded moulding"), Raised && Inset && Curved);
+    }
+
+    for (int Zone : {4, 21, 22, 23})
+        for (int Sub = 1; Sub <= (Zone == 4 ? 3 : 5); ++Sub)
+        {
+            Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            const FString Place = FString::Printf(TEXT("Tombs %d.%d"), Zone, Sub);
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub)))
+                return false;
+            int32 Faces = 0;
+            for (Mesh *Layer : {&Ground, &Vista, &Dust})
+            {
+                const bool Far = Layer == &Vista, Floating = Layer == &Dust;
+                if (Floating)
+                    Dust.Drift(false);
+                const FString Name = Place + (Far ? TEXT(" vista") : Floating ? TEXT(" motes") : TEXT(" ground"));
+                Layer->Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section))
+                    return false;
+                Faces += Section->ProcIndexBuffer.Num() / 3;
+                TSet<Grain> Found;
+                int32 Wrong = 0;
+                for (const auto &P : Section->ProcVertexBuffer)
+                {
+                    const Grain Role = Grain(P.Color.A);
+                    if (Role == Grain::Painted)
+                    {
+                        // Only sky, the Archive's light and the drifting sparks lack a substrate.
+                        const bool Sky = Far && P.Position.X == 4920.;
+                        const bool Halo = Far && Zone == 22 && P.UV1.X > 2.7;
+                        Wrong += !(Sky || Halo || (Floating && P.UV1.X > 1.3));
+                        continue;
+                    }
+                    Found.Add(Role);
+                    Wrong += Role >= Grain::Count || P.UV1.Y >= 0. ||
+                             (Profile(Role).Metal > .5f) != (P.UV0.Y > .5);
+                }
+                TestEqual(Name + TEXT(" unassigned or invalid surfaces"), Wrong, 0);
+                auto Require = [&](Grain Role) {
+                    TestTrue(FString::Printf(TEXT("%s carries finish %d"), *Name, int32(Role)), Found.Contains(Role));
+                };
+                if (!Floating)
+                    Require(Grain::Stone);
+                if (Far)
+                {
+                    Require(Grain::Iron);
+                    Require(Grain::Crystal);
+                    if (Zone == 4 && Sub == 2)
+                        Require(Grain::Water);
+                    if (Zone == 4 && Sub == 3)
+                        Require(Grain::Wood);
+                    if (Zone == 22)
+                    {
+                        Require(Grain::Wood);
+                        Require(Grain::Leather);
+                    }
+                    if (Zone == 23)
+                    {
+                        Require(Grain::CutVelvet);
+                        Require(Grain::MilledWool);
+                        Require(Grain::Braid);
+                    }
+                }
+                if (Floating && Zone == 22)
+                    Require(Grain::Rawhide);
+            }
+            TestTrue(FString::Printf(TEXT("%s has %d faces (limit 160000)"), *Place, Faces), Faces <= 160000);
+        }
+    return true;
+}
+#endif

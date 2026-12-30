@@ -365,6 +365,23 @@ struct Scene
         Light(Center + Front * R, R * 2., R * 2., Color, .75);
     }
 
+    // Hanging fabric is sampled left to right, top to bottom. Keep the
+    // weave on the uncut bolt so a fold bends both the light and the dye.
+    template <typename Shape>
+    void Drape(Shape Point, int Width, int Height, double Span, double Drop, Finish Dye)
+    {
+        const int First = Ground.FirstVertex();
+        Ground.Patch(Width + 1, Height + 1, [&](int I, int J) -> Mesh::PatchSample {
+            const double T = double(I) / Width, U = double(J) / Height;
+            const V Across = Point(T + .001, U) - Point(T - .001, U);
+            const V Down = Point(T, U + .001) - Point(T, U - .001);
+            return {Point(T, U), (Across ^ Down).GetSafeNormal(), Dye};
+        });
+        Ground.Pattern(First, [&](int K, V) {
+            return V(0., Span * (K % (Width + 1)) / Width, -Drop * (K / (Width + 1)) / Height);
+        });
+    }
+
     void Standard(V P, double H, Finish Cloth, bool Tattered, Finish Pole = Bark,
                   Finish Trim = Brass, Finish Foot = Steel)
     {
@@ -379,7 +396,19 @@ struct Scene
             return Tip + V(sin(9 * C + 3 * F) * 4.7 - 2., 1. + 75 * C + 3 * sin(F * 6. + C * 8.),
                            -7. - F * (44. + Tear) + 5 * sin(C * 7.)) * S;
         };
-        Ground.Cloth(Fabric, 10, 18, Cloth.Woven(Grain::Canvas, 1, Tattered ? .6f : .1f).Shade(1.23));
+        const Finish Canvas = Cloth.Woven(Grain::Canvas, 1, Tattered ? .6f : .1f).Shade(1.23);
+        if (Zone == 37)
+        {
+            auto Flag = [&](double T, double U) { return Fabric(10. * T, 18. * U); };
+            Drape(Flag, 40, 26, 75. * S, 63. * S, Canvas);
+            const Finish Braid = Finish(0xffc967, .72, 0., .12).Woven(Grain::Braid);
+            for (double U : {.899, .965})
+                Stroke(Ground, [&](double T) { return Flag(T, U) + Front; }, Braid, .72 * S, 38);
+            for (int K : {0, 1})
+                Stroke(Ground, [&](double U) { return Flag(.036 + K * .925, U) + Front; }, Braid, S, 28);
+        }
+        else
+            Ground.Cloth(Fabric, 10, 18, Canvas);
         // Woven border and twin chevrons follow the folds. Keep a few
         // missing stitches on flags still standing after a long siege.
         const Finish Gold = Finish(0xd99f48, .84, .12, .18).Woven(Grain::Braid);
@@ -505,9 +534,32 @@ struct Scene
         }
     }
 
+    void TuftedBack(V Back, Finish Velvet, Finish Gilt, double Scale, double Height, double Slope)
+    {
+        // The upholstered back is pulled in at each brass tack, with diagonal seams.
+        auto Cushion = [&](double Y, double Z) {
+            const double A = (Y / 30. + Z / 44.) * UE_DOUBLE_PI;
+            const double B = (Y / 30. - Z / 44.) * UE_DOUBLE_PI;
+            const double Loft = FMath::Pow(FMath::Abs(sin(A) * sin(B)), .54);
+            return Back + V(-3. - 9. * Loft + .00086 * Y * Y, Y, Z) * Scale;
+        };
+        Vista.Patch(65, 55, [&](int I, int J) -> Mesh::PatchSample {
+            const double Y = (I - 32) * 2.5;
+            const double Z = J / 54. * (Height - Slope * FMath::Abs(Y));
+            const V Q = Cushion(Y, Z);
+            const V DY = Cushion(Y + .5, Z) - Cushion(Y - .5, Z);
+            const V DZ = Cushion(Y, Z + .5) - Cushion(Y, Z - .5);
+            return {Q, (DZ ^ DY).GetSafeNormal(), Velvet.Shade(.21 + .043 * (Back.X - Q.X) / Scale)};
+        });
+        for (int J = 1; J < 7; ++J)
+            for (int I = -4; I <= 4; ++I)
+                if ((I + J) % 2 == 0 && 22. * J < Height - 22. - Slope * FMath::Abs(15. * I))
+                    Vista.Oval(Cushion(15. * I, 22. * J) + Front * (5. * Scale), V(2. * Scale), Gilt, 8, true);
+    }
+
     // Stone ribs are raised on a separate radial grid, so each successive
     // arch can be seen through the open door during a scene transition.
-    void Portal(Mesh &M, V P, double W, double H, Finish Paint, Finish Trim, bool Broken = false)
+    void PortalPiers(Mesh &M, V P, double W, double H, Finish Paint, Finish Trim, bool Carved = false)
     {
         double R = W * .115;
         for (int S : {-1, 1})
@@ -516,13 +568,48 @@ struct Scene
             for (int I = 0; I < 6; ++I)
             {
                 V B = A + Up * (H * I / 6.);
-                M.Stem(B, B + Up * (H / 6. - .62), R * 1.37, R * 1.32, Paint.Shade(Pick(.77, 1.13)), 15);
+                M.Stem(B, B + Up * (H / 6. - .62), R * 1.37, R * 1.32, Paint.Shade(Pick(.77, 1.13)), Carved ? 32 : 15, Carved);
             }
             for (double K : {.033, .124, .91, .974})
-                M.Stem(A + Up * H * K, A + Up * (H * K + R * .41), R * 1.72, R * 1.83, Trim, 14);
+                M.Stem(A + Up * H * K, A + Up * (H * K + R * .41), R * 1.72, R * 1.83, Trim, Carved ? 36 : 14, Carved);
             M.Stem(A + Front * R * 1.38 + Up * H * .16, A + Front * R * 1.38 + Up * H * .86, R * .088,
                    R * .088, Trim, 7);
         }
+    }
+
+    // Paired flutes and stepped collars tie the near ribs to their piers.
+    void CarvedPiers(V P, double W, double H, Finish Paint, Finish Trim)
+    {
+        PortalPiers(Vista, P, W, H, Paint, Trim, true);
+        const double R = W * .115;
+        for (int S : {-1, 1})
+        {
+            const V Axis = P + Right * (W * S);
+            for (int K : {-3, -2, -1, 1, 2, 3})
+            {
+                const V N = Front * cos(K * .38) + Right * sin(K * .38);
+                const V Rib = Axis + N * (R * 1.32);
+                Vista.Stem(Rib + Up * (.16 * H), Rib + Up * (.91 * H), R * .14, R * .14, Paint.Shade(1.46), 10, true);
+            }
+            for (double Level : {.16, .88})
+            {
+                const V B = Axis + Up * (H * Level);
+                Vista.Stem(B, B + Up * 4., R * 1.56, R * 1.52, Trim, 36, true);
+                const V Lid = B + Up * (Level < .5 ? 4. : -7.);
+                Vista.Stem(Lid, Lid + Up * 7., R * 1.57, R * 1.56, Paint.Shade(.56), 36, true);
+                for (int K = -3; K <= 3; ++K)
+                {
+                    const V N = Front * cos(K * .38) + Right * sin(K * .38);
+                    Vista.Oval(Lid + N * (R * 1.56) + Up * 3.5, V(2.55), Trim, 6, true);
+                }
+            }
+        }
+    }
+
+    void Portal(Mesh &M, V P, double W, double H, Finish Paint, Finish Trim, bool Broken = false)
+    {
+        PortalPiers(M, P, W, H, Paint, Trim);
+        const double R = W * .115;
         for (int I = 0; I < 25; ++I)
         {
             if (Broken && I > 5 && I <= 17)
@@ -551,7 +638,7 @@ struct Scene
                   Candle ? Mesh::Fuel::Wick : Mesh::Fuel::Torch, Draft + Base.X * .017, 1., Spirit ? Tint.Color : FLinearColor::White);
     }
 
-    void Vigil(V P, double Scale, Finish Stone, Finish LightSource)
+    void Vigil(V P, double Scale, Finish Stone, Finish LightSource, Finish Bowl = Brass)
     {
         V Neck = P + Up * Scale * 114.;
         auto Vary = [&](V L) { return P + L * Scale; };
@@ -590,8 +677,8 @@ struct Scene
         }
         Vista.Stem(Vary({.0, .0, 6.}), Vary({.0, .0, 10.}), 34. * Scale, 33. * Scale, Trim, 16);
         V Cup = Vary({-39., .0, 81.});
-        Vista.Stem(Cup, Cup + Up * 14. * Scale, 8 * Scale, 19 * Scale, Brass, 13);
-        Vista.Stem(Cup + Up * 12. * Scale, Cup + Up * 15. * Scale, 21. * Scale, 19. * Scale, Brass, 13);
+        Vista.Stem(Cup, Cup + Up * 14. * Scale, 8 * Scale, 19 * Scale, Bowl, 13);
+        Vista.Stem(Cup + Up * 12. * Scale, Cup + Up * 15. * Scale, 21. * Scale, 19. * Scale, Bowl, 13);
         V Wick = Cup + Up * 21. * Scale;
         Light(Wick + Front * (11. * Scale), 71. * Scale, 109. * Scale,
               Zone == 4 ? 0xc5a2ff : Zone == 23 ? 0xe95271 : 0xff722b, Zone == 18 ? .33 : .11);

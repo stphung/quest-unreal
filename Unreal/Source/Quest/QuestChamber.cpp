@@ -163,65 +163,112 @@ void Sun(Mesh &M, V P, double Radius, Finish Light)
     Jewel(M, P + F * (Radius * .12), Radius * .193, Radius * .275, Sea);
 }
 
+// Cut the cloth, piping and appliqué on the same flat pattern. Reshape
+// carries their normals into the gathers without stretching the weave.
+void Banner(Mesh &M, V P, double Half, double Fall, Hall H, Finish Silk, bool Tabard = false)
+{
+    const bool Royal = H == Hall::Throne || H == Hall::Open;
+    const Finish Thread = Filigree.Woven(Grain::Braid, 1.12f, .55f);
+    const Finish Stitch = Filigree.Woven(Grain::Satin).Shade(.72);
+    auto Length = [&](double Q) {
+        const double Tip = sqrt(Q * Q + .0016);
+        return Fall + (Royal ? 31. * Tip - 15. * cos(Q * 7.) : (Tabard ? 54. : 42.) * (1. - Tip));
+    };
+    // The first few centimetres are gathered onto the rail. Away from
+    // the rail the narrow pleats open into deeper, drifting folds.
+    auto Pleat = [&](double Q, double T) {
+        const double A = Q * 8.9 + .76 * sin(T * 3.1 + Q + P.Y * .01);
+        return sin(A) + .31 * sin(2. * A - .76 + T) + .24 * sin(Q * 16. - T * 3.);
+    };
+    constexpr int Across = 64, Down = 28;
+    const int32 First = M.FirstVertex();
+    M.Patch(Across + 1, Down + 1, [&](int I, int J) -> Mesh::PatchSample {
+        const double Q = 2. * I / Across - 1., T = double(J) / Down;
+        const double Dye = .89 + .22 * Pleat(Q, T * Length(Q) / Fall) - .16 * T;
+        return {P + R * (Half * Q) - U * (Length(Q) * T), F, Silk.Shade(Dye)};
+    });
+    M.WrapGrain(First, Across + 1, Down + 1);
+
+    // Rounded welts and a fine inner line. Both meet at the mitre
+    // even on a forked tail. The two sides are cut on the straight grain.
+    auto Welt = [&](double Inset, double Width, Finish Yarn) {
+        const double Limit = 1. - Inset / Half;
+        for (int Side : {-1, 1})
+        {
+            const double Q = Side * Limit;
+            const int32 Start = M.FirstVertex();
+            M.Patch(7, Down + 1, [&](int I, int J) -> Mesh::PatchSample {
+                const double A = (I - 3.) * .5;
+                const V N = F * cos(A) + R * sin(A);
+                const V Edge = P + R * (Half * Q) - U * ((Length(Q) - Inset) * J / Down);
+                return {Edge + F * .42 + N * Width, N, Yarn};
+            });
+            M.WrapGrain(Start, 7, Down + 1);
+        }
+        const int32 Start = M.FirstVertex();
+        M.Patch(Across + 1, 7, [&](int I, int J) -> Mesh::PatchSample {
+            const double Q = Limit * (2. * I / Across - 1.);
+            const double A = (J - 3.) * .5;
+            const V N = F * cos(A) - U * sin(A);
+            const V Edge = P + R * (Half * Q) - U * (Length(Q) - Inset);
+            return {Edge + F * .48 + N * Width, N, Yarn};
+        });
+        M.WrapGrain(Start, Across + 1, 7);
+    };
+    Welt(1.2, Tabard ? 2.4 : 1.58, Thread);
+    Welt(Half * .16, .76, Stitch);
+
+    if (!Tabard)
+    {
+        const V Mark = P + F * .66 - U * (Fall * .53);
+        const double W = Half * .47;
+        const bool Treasure = H == Hall::Treasure || H == Hall::TreasureReturn;
+        if (H == Hall::Entrance || H == Hall::Vestibule || H == Hall::Released)
+            Sun(M, Mark, W * 1.41, Thread);
+        else
+        {
+            // A padded embroidered lozenge. Subdivide the outline as
+            // well as the centre so its edges bend over every pleat.
+            const V Corner[] = {U * 1.6, R, -U * 1.6, -R, U * 1.6};
+            const Finish Field = Silk.Shade(.31);
+            const Finish Eye = (Royal ? Ember : Treasure ? Sea : Filigree).Woven(Grain::Satin);
+            M.Patch(49, 10, [&](int I, int J) -> Mesh::PatchSample {
+                const int K = FMath::Min(I / 12, 3);
+                const V Axis = FMath::Lerp(Corner[K], Corner[K + 1], I / 12. - K);
+                constexpr double Radius[] = {1., .95, .89, .81, .75, .69, .48, .42, .32, 0.};
+                constexpr double Rise[] = {0., .8, 1.1, .8, .15, .12, .12, .68, .9, 1.4};
+                const Finish Yarn = J < 4 || J == 7 ? Thread : J < 7 ? Field : Eye;
+                return {Mark + Axis * (W * Radius[J]) + F * Rise[J], F, Yarn.Shade(.74 + Rise[J] * .24)};
+            });
+            if (Royal)
+                for (int S : {-1, 1})
+                    M.HornCurve(Mark + R * (S * W * .88), Mark + R * (S * W * 1.4),
+                                Mark + R * (S * W * 1.4) + U * (W * 1.17), 2.6, Thread);
+        }
+        for (double Distance : {-.33, .34})
+            Jewel(M, Mark + U * (Distance * Fall), Half * .087, Half * .15, Thread);
+    }
+    M.Reshape([&](V Point) {
+        const double Q = (Point.Y - P.Y) / Half, T = (P.Z - Point.Z) / Fall;
+        const double Fold = FMath::Min(Half * .135, 8.) * (.19 + .81 * FMath::SmoothStep(0., .29, T));
+        return Point + F * (Fold * Pleat(Q, T) + 5. * T) + R * (2.6 * T * sin(4. * T + Q))
+                     - U * (2.2 * (1. + cos(Q * 4. * UE_DOUBLE_PI)) * (1. - T));
+    }, First);
+    for (int K = -2; K <= 2; ++K)
+    {
+        const V Pin = P + R * (Half * .45 * K);
+        M.Stem(Pin - U * 9., Pin + U * 10., 3., 3., Thread, 12);
+        M.Stem(Pin - U * 5., Pin + F * 3. - U * 5., 3.4, 3.15, Bronze, 12, true);
+        M.Oval(Pin + F * 3. - U * 5., {1.6, 2.4, 2.4}, Gold, 10, true);
+    }
+}
+
 void Drapes(Mesh &M, Hall H, int Side)
 {
     const bool Royal = H == Hall::Throne || H == Hall::Open;
-    const Finish Silk(Palette(H).Cloth, .95, 0, .14);
-    for (int I = 0; I < 2; ++I)
-    {
-        const V P(201, Side * (I ? 320 : 521), 265);
-        const double Half = I ? 34 : 51, Fall = I ? 128 : 183;
-        auto At = [&](double X, double Y) {
-            const double Q = (X - 9.) / 9., T = Y / 10.;
-            const double Point = Royal ? 31 * FMath::Abs(Q) - 15 * cos(Q * 7.) : 42 * (1 - FMath::Abs(Q));
-            return P - R * (Half * Q) - U * ((Fall + Point) * T) +
-                   F * (7.9 * sin(Q * 6.1 + T) + 2.5 * sin(Q * 12.4 - T) + 6 * T + 3);
-        };
-        M.Cloth(At, 18, 10, Silk.Woven(Royal ? Meadow::Grain::CutVelvet : Meadow::Grain::Satin).Shade(I ? .66 : 1.));
-        for (int K : {1, 17})
-        {
-            const V Pin = At(K, 0);
-            M.Stem(Pin - U * 12, Pin + U * 11, 3, 3, Bronze);
-            for (int J = 0; J < 10; ++J)
-                M.Stem(At(K, J) + F, At(K, J + 1) + F, 1.45, 1.45, Filigree, 5);
-        }
-        for (int K = 0; K < 18; ++K)
-            M.Stem(At(K, 10) + F, At(K + 1, 10) + F, 1.8, 1.8, Filigree, 5);
-        // The inner line follows the same folds as the woven hem.
-        const Finish Border(Grain::Gold, 0xecaf5b, .5, .87, .07);
-        for (int S : {-1, 1})
-        {
-            const double X = 9 + S * 6.8;
-            for (int J = 0; J < 9; ++J)
-                M.Quad(At(X, J) + F * 1.8, At(X, J + 1) + F * 1.8,
-                       At(X + S * .29, J + 1) + F * 1.8, At(X + S * .29, J) + F * 1.8, Border, F);
-        }
-        for (int K = 2; K < 16; ++K)
-            M.Quad(At(K, 9) + F * 1.8, At(K + 1, 9) + F * 1.8, At(K + 1, 9.12) + F * 1.8, At(K, 9.12) + F * 1.8, Border, F);
-        for (int J : {2, 7})
-        {
-            const V Stud = At(9, J) + F * 3.;
-            Jewel(M, Stud, Half * .104, Half * .17, Filigree);
-        }
-        const V Mark = P + F * 18 - U * (I ? 66 : 97);
-        const double W = Half * .47;
-        if (Royal)
-        {
-            Jewel(M, Mark, W, W * 1.7, Filigree);
-            for (int S : {-1, 1})
-                M.HornCurve(Mark + R * (S * W * .55), Mark + R * (S * W * 1.4),
-                            Mark + R * (S * W * 1.4) + U * (W * 1.17), 4.2, Filigree);
-            Jewel(M, Mark + F * W * .49, W * .41, W * .74, Ember);
-        }
-        else if (H == Hall::Entrance || H == Hall::Vestibule || H == Hall::Released)
-            Sun(M, Mark, W * 1.41, Filigree);
-        else
-        {
-            Jewel(M, Mark, W, W * 1.6, Filigree);
-            Jewel(M, Mark + F * W * .4, W * .68, W * 1.18, Meadow::Forging::BlueSteel);
-            Jewel(M, Mark + F * W * .73, W * .32, W * .67, H == Hall::Treasure || H == Hall::TreasureReturn ? Sea : Filigree);
-        }
-    }
+    const Finish Silk(Royal ? Grain::CutVelvet : Grain::Satin, Palette(H).Cloth, -1, -1, .14);
+    Banner(M, {201, Side * 521., 265}, 51, 183, H, Silk);
+    Banner(M, {201, Side * 320., 265}, 34, 128, H, Silk.Shade(.66));
 }
 
 // Convex reliefs are punched out of the same plate. Give each a rolled
@@ -281,18 +328,8 @@ void Seal(Mesh &M, Hall H)
     {
         // The bow hangs from its own iron link, against a tapered tabard.
         // Remove the key immediately when Quest records the guardian's fall.
-        const Finish Silk(0x0a3940, .94, 0, .099);
-        auto At = [](double X, double Y) {
-            const double T = 1. - X / 8.;
-            return V(460 + 6 * cos(T * 8. + Y * .23), T * 95, 321 - Y * (23 - 6 * FMath::Abs(T)));
-        };
-        M.Stem({454, -109, 321}, {454, 109, 321}, 5, 5, Bronze);
-        M.Cloth(At, 16, 9, Silk.Woven(Meadow::Grain::Satin));
-        for (int K : {1, 15})
-            for (int I = 0; I < 9; ++I)
-                M.Stem(At(K, I) + F, At(K, I + 1) + F, 2, 2, Bronze, 6);
-        for (int K = 0; K < 16; ++K)
-            M.Stem(At(K, 9) + F, At(K + 1, 9) + F, 2.8, 2.8, Filigree, 6);
+        M.Stem({454, -109, 321}, {454, 109, 321}, 5, 5, Bronze, 16);
+        Banner(M, {454., 0., 316.}, 95., 153., H, Finish(Grain::Satin, 0x0a3940, -1, -1, .099), true);
 
         const V Stem = (End - Bow).GetSafeNormal(), Cross = (R + U).GetSafeNormal();
         Rim(M, Bow - F * 3, U * 34, R * 34, 15, Brass);
@@ -962,7 +999,7 @@ bool FQuestDungeonSurfaces::RunTest(const FString &Parameters)
         Mesh Room(false);
         QuestRooms::Build(Room, H);
         const Grain Banner = H == Hall::Open || H == Hall::Throne ? Grain::CutVelvet : Grain::Satin;
-        Check(FString::Printf(TEXT("Room %d"), I), Room, {Banner, Grain::Gold, Grain::Bronze});
+        Check(FString::Printf(TEXT("Room %d"), I), Room, {Banner, Grain::Braid, Grain::Gold, Grain::Bronze});
     }
     for (int Side : {-1, 1})
     {
