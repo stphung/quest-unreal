@@ -41,6 +41,12 @@ Run `Quest.Environment.WinterSurfaces` in `make check-engine`. It checks the gro
 
 Check the rock pattern at gameplay distance, especially on the far range. Inspect the flag stitching, ice edges and snowbanks in motion. Keep the roots of the grass fixed while the tips move. The automated check reads wind weights and material assignments. Use the grayscale review to judge whether snow and ice still look different.
 
+### Check the fishing pier and tackle
+
+Use the same boards, moorings and lantern on the fishing trip and the trail back. Run `Quest.Environment.FishingPier` in `make check-engine` to check the pier and return at all eight sites, the bucket and hinged handle, and the tackle at rest and under load. Inspect the plank edges, ropes, lantern and reel in both daylight and Moonlit Bay. Keep the deck at boot height, the bucket hinge on its pivot and the fishing line on the moving rod tip.
+
+Run `survey` during a cast and again after returning. The pier shares `GroundPart` and `M_Verge` with the surroundings. Check the water body and the shore separately from the pier. The rod, line, pail and handle each use `M_Meadow` on their own component. They should disappear from the visible survey after the return.
+
 ### Select a surface
 
 Use `Finish(Grain::Steel, 0x7191ac)` for a named finish. Optional roughness, metal fraction and emission override its defaults. `Shade` preserves the material. `As` changes the substrate of an existing dye while retaining emission. Plain `Finish(RGB, ...)` keeps older film sources working.
