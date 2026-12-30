@@ -166,6 +166,21 @@ static void AdvanceBurst(UNiagaraComponent *FX, bool Rewind)
     FX->MarkRenderDynamicDataDirty();
 }
 
+void AMeadowHUD::SamplePollen(FIntVector Place, bool Reduced, float Seconds)
+{
+    if (Reduced || Place != FIntVector(1, 1, 0))
+    {
+        if (Pollen->IsActive())
+            Pollen->DeactivateImmediate();
+        return;
+    }
+    bool Valid = false;
+    if (Pollen->IsActive() && Pollen->GetVariableFloat(TEXT("User.BreezeSeconds"), Valid) == Seconds && Valid)
+        return;
+    Pollen->SetVariableFloat(TEXT("User.BreezeSeconds"), Seconds);
+    AdvanceBurst(Pollen, false);
+}
+
 static void SamplePlumes(UNiagaraComponent *FX, FVector Vortex, FVector NearRoot, FVector FarRoot, float Size)
 {
     FX->SetWorldLocation(Vortex);
@@ -326,6 +341,50 @@ static bool CheckImpacts(UNiagaraComponent *Hero, UNiagaraComponent *Foe)
     Hero->DeactivateImmediate();
     Foe->DeactivateImmediate();
     return Ok;
+}
+
+bool AMeadowHUD::CheckPollen()
+{
+    const FIntVector Field(1, 1, 0);
+    auto Check = [&](float Seconds)
+    {
+        SamplePollen(Field, false, Seconds);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        if (!ReadBurst(Pollen, Positions, Scale, Dye))
+            return false;
+        // Compare every center with the original scene stream and material wind.
+        FRandomStream Stream(113);
+        int Slot = 0;
+        for (int I = 0; I < 91; ++I)
+        {
+            const FVector P(Stream.FRandRange(-182., 664.), Stream.FRandRange(-740., 740.), Stream.FRandRange(31., 371.));
+            if (FMath::Abs(P.Y) < 210. && P.Z < 251.)
+                continue;
+            const double R = Stream.FRandRange(.31, 1.48);
+            const double Drift = P.Y * .0037 + P.Z * .0031 + P.X * .0029;
+            const double T = Seconds * .82 + Drift * 3.4, S = Seconds * .62 - Drift * 1.24;
+            const FVector Lift(9 * sin(.4 * T), 26 * sin(S) + 9 * cos(.73 * T), 14 * sin(T) + 6 * cos(1.51 * S));
+            if (!Positions.IsValidIndex(Slot) || !Scale.IsValidIndex(Slot) || !Dye.IsValidIndex(Slot) ||
+                !Positions[Slot].Equals(P + Lift, .07) || !Scale[Slot].Equals(FVector(R), .001) || Dye[Slot] != 0)
+            {
+                UE_LOG(LogTemp, Error, TEXT("Unexpected pollen slot %d of %d at %.3f"), Slot, Positions.Num(), Seconds);
+                return false;
+            }
+            ++Slot;
+        }
+        return Slot == Positions.Num() && Slot == Scale.Num() && Slot == Dye.Num();
+    };
+    auto Clear = [&](FIntVector Scene, bool Reduced = false)
+    {
+        SamplePollen(Scene, Reduced, 1.f);
+        return !Pollen->IsActive();
+    };
+    if (!Check(0) || !Check(0))
+        return false;
+    Pollen->AdvanceSimulation(720, 1.f / 60);
+    return Check(120) && Check(.5f) && Clear(Field, true) && Check(.5f) && Clear({1, 1, 1}) &&
+           Check(3) && Clear({8, 1, 0}) && Check(4) && Clear({1, 2, 0}) && Check(0) && Clear({1, 1, 2});
 }
 
 bool AMeadowHUD::CheckEmbers()
@@ -832,8 +891,9 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Lightning = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Lightning.NS_Lightning"));
     auto *Origin = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Origin.NS_Origin"));
     auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
+    auto *Field = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
-    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads || !Spray)
+    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads || !Field || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -848,6 +908,7 @@ bool AMeadowHUD::PrepareImpacts()
     Lightning->WaitForCompilationComplete();
     Origin->WaitForCompilationComplete();
     Threads->WaitForCompilationComplete();
+    Field->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
 #endif
     auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
@@ -878,6 +939,7 @@ bool AMeadowHUD::PrepareImpacts()
     LightningTrail = Prepare(Lightning, nullptr, 1000);
     OriginTrail = Prepare(Origin, nullptr, 1000);
     Strands = Prepare(Threads, nullptr, 1000);
+    Pollen = Prepare(Field, nullptr, 800);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     Embers = Prepare(Defeat, nullptr, 300);
@@ -921,6 +983,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckStrands(Strands))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara spell strand smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckPollen())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Sunny Fields pollen smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())

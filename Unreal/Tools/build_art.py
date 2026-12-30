@@ -51,6 +51,7 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact
             "Impacts/SM_Origin3", "Impacts/SM_Origin4", "Impacts/SM_Origin5",
             "Impacts/NS_Strands", "Impacts/SM_Strands0", "Impacts/SM_Strands1", "Impacts/SM_Strands2",
             "Impacts/SM_Strands3", "Impacts/SM_Strands4",
+            "Impacts/NS_Pollen", "Impacts/SM_Pollen0",
             "Impacts/NS_Spray",
             "Impacts/SM_Spray0", "Impacts/SM_Spray1", "Impacts/SM_Spray2", "Impacts/SM_Spray3",
             "Impacts/SM_Spray4", "Impacts/SM_Spray5", "Impacts/SM_Spray6", "Impacts/SM_Spray7",
@@ -60,7 +61,7 @@ SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "prism.ush", 
            "wind.ush", "lightning.ush", "origin.ush", "strands.ush", "trail_axis.ush", "vault.ush", "breeze.ush", "light.ush",
            "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush",
            "sea.ush", "wet.ush", "squall.ush", "swell.ush", "spume.ush", "tempest.ush",
-           "silk.ush", "brocade.ush")
+           "silk.ush", "brocade.ush", "pollen.ush")
 MATERIALS = ("finish_graph.py", "material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
              *SHADERS)
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")

@@ -318,6 +318,8 @@ class AMeadowHUD : public AHUD
     void SwitchSetCamera(ACameraActor *NextCamera);
     void FollowRoad();
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Motes;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> Pollen;
+    void SamplePollen(FIntVector Place, bool Reduced, float Seconds);
     UProceduralMeshComponent *MakePart(bool Shadow = true);
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Legs;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Arm;
@@ -584,6 +586,7 @@ class AMeadowHUD : public AHUD
     bool PrepareImpacts();
 #if WITH_EDITOR
     bool CheckEmbers();
+    bool CheckPollen();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);
