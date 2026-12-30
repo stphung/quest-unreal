@@ -9,8 +9,11 @@ bool clod = slot >= 26;
 float place = float(clod ? slot - 26 : slot);
 float count = clod ? User.EarthCue.w : User.EarthCue.z;
 float4 wave = float(slot) * 12.9898 + float(User.EarthSeed) * 3.17;
-float4 a = frac(sin(wave + float4(78.233, 156.466, 234.699, 312.932)) * 43758.5453);
-float4 b = frac(sin(wave + float4(391.165, 469.398, 547.631, 625.864)) * 43758.5453);
+// Niagara's processor code keeps the sign in frac(), so take the floor off instead.
+float4 a = sin(wave + float4(78.233, 156.466, 234.699, 312.932)) * 43758.5453;
+float4 b = sin(wave + float4(391.165, 469.398, 547.631, 625.864)) * 43758.5453;
+a = a - floor(a);
+b = b - floor(b);
 bool ring = kind < .5, breath = kind > .5 && kind < 1.5, seep = kind > 2.5;
 float third = fmod(place, 11.), ninth = fmod(place, 9.);
 

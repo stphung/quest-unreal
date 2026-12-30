@@ -864,7 +864,7 @@ bool AMeadowHUD::CheckEarth()
         for (int I = 0; I < 40; ++I)
         {
             const bool Clod = I >= 26;
-            if (Positions[I].ContainsNaN() || Scale[I].ContainsNaN() || !Turns[I].IsNormalized() || (Clod ? Dye[I] != 0 && Dye[I] != 1 : Dye[I] != 2))
+            if (Positions[I].ContainsNaN() || Scale[I].ContainsNaN() || Scale[I].GetMin() < 0. || !Turns[I].IsNormalized() || (Clod ? Dye[I] != 0 && Dye[I] != 1 : Dye[I] != 2))
                 return false;
             if (Scale[I].IsZero())
                 continue;
