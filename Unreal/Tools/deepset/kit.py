@@ -38,13 +38,22 @@ def ramp(stops, t):
     return colors[i] + (colors[i + 1] - colors[i]) * (x - i)[:, None]
 
 
+def surface(rough, metal, spec, finish):
+    """Resolve the same four channels for sculpted, cut and sheet geometry."""
+    if finish is not None:
+        return finish.roughness, finish.metal, -finish.width, finish.selector
+    if spec is None:
+        spec = float(np.interp(rough, [.38, .88], [.47, .12]))
+    return rough, metal, spec, -1
+
+
 class Paint:
     """How one kind of matter takes light, wear and color."""
     def __init__(self, dark, middle, light, rough=.86, metal=0., spec=None, wear=1., glow=.0, jitter=.11, edge=.5, ember=0.,
-                 grain=.012, dust=None, dusty=0.):
+                 grain=.012, dust=None, dusty=0., *, finish=None):
         self.stops = (dark, middle, light)
-        self.rough, self.metal, self.wear, self.glow = rough, metal, wear, glow
-        self.spec = spec if spec is not None else float(np.interp(rough, [.38, .88], [.47, .12]))
+        self.rough, self.metal, self.spec, self.selector = surface(rough, metal, spec, finish)
+        self.wear, self.glow = wear, glow
         self.jitter, self.edge, self.ember, self.grain = jitter, edge, ember, grain
         self.dust, self.dusty = dust, dusty
 
@@ -86,7 +95,7 @@ class Model:
     def join(self, tris, quads, **fields):
         n = len(fields['point'])
         for key, wide in self.FIELDS.items():
-            v = fields.get(key, 0.)
+            v = fields.get(key, -1. if key == 'selector' else 0.)
             v = np.asarray(v, np.float32)
             v = np.broadcast_to(v, (n, wide) if wide > 1 else (n,)) if v.ndim < (2 if wide > 1 else 1) or v.shape[0] != n else v
             self.parts[key].append(np.array(v, np.float32))
@@ -123,7 +132,7 @@ class Model:
         cavity = 1 - step(.25, .95, .45 * near + .55 * wide)
         sun = np.asarray(sun, np.float32) / np.linalg.norm(sun)
         dye = np.zeros((len(p), 3), np.float32)
-        values = {k: np.zeros(len(p), np.float32) for k in ('rough', 'metal', 'glow', 'spec', 'wear', 'ember')}
+        values = {k: np.zeros(len(p), np.float32) for k in ('rough', 'metal', 'glow', 'spec', 'wear', 'ember', 'selector')}
         blot = noise.fbm(p * .011, 3, 7)
         fine = noise.fbm(p * .05, 2, 19)
         for number in np.unique(part // 1000):
@@ -142,7 +151,7 @@ class Model:
             dye[at] = c
             values['rough'][at] = np.clip(paint.rough - .10 * edge[at], .2, .98)
             values['spec'][at] = paint.spec
-            for key in ('metal', 'glow', 'wear', 'ember'):
+            for key in ('metal', 'glow', 'wear', 'ember', 'selector'):
                 values[key][at] = getattr(paint, key)
         if shade is not None:
             dye = shade(p, n, dye, part, edge, cavity)

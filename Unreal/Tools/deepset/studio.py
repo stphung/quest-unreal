@@ -338,13 +338,15 @@ def export(model, folder, lamps=()):
     p = f('point')
     n = len(p)
     # UV3.x already controls when a building appears. Preserve it and all
-    # ember/edge weights. Only named cloth uses the other half of this UV.
+    # ember/edge weights. Named finishes use the other half of this UV.
     spec, selector = f('spec'), f('selector')
     from fabrics import check_selectors
-    check_selectors(model.name, spec, selector)
-    rows = [(f('rough'), f('metal')), (f('glow'), spec), (f('ember'), f('wear')), (f('order'), selector)]
     index = np.empty(len(data.loops), np.int32)
     data.loops.foreach_get('vertex_index', index)
+    first = np.empty(len(data.polygons), np.int32)
+    data.polygons.foreach_get('loop_start', first)
+    check_selectors(model.name, spec[index], selector[index], first=first)
+    rows = [(f('rough'), f('metal')), (f('glow'), spec), (f('ember'), f('wear')), (f('order'), np.maximum(selector, 0))]
     _repair_normals(data, model, index)
     for title, (a, b) in zip(('Finish', 'Glow', 'Ember', 'Order'), rows):
         layer = data.uv_layers.new(name=title, do_init=False)

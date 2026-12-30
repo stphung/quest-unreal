@@ -24,6 +24,18 @@ class FabricTests(unittest.TestCase):
         self.assertEqual(FINISH['Wool'], (13, 19, .87, 0))
         self.assertEqual(FINISH['Velvet'], (14, 21, .76, 0))
 
+    def test_finish_defaults_cover_the_catalogue_without_relaxing_garments(self):
+        from fabrics import Finish, FINISH, require_fabric
+        for name, (layer, width, roughness, metal) in FINISH.items():
+            surface = Finish(name)
+            self.assertEqual((surface.selector, surface.width, surface.roughness, surface.metal),
+                             (layer, width, roughness, metal))
+        for name in ('Painted', 'steel', 'Steel ', None):
+            with self.assertRaises(ValueError):
+                Finish(name)
+        with self.assertRaises(ValueError):
+            require_fabric(Finish('Steel'), 'shirt')
+
     def test_declarations_cannot_fall_through_to_paint(self):
         from fabrics import Fabric, require_fabric
         for name in ('', None, 'Painted', 'Linen', 'Metal', 'Steel', 'Canvas '):
