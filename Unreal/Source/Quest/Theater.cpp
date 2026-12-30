@@ -498,6 +498,8 @@ void AMeadowHUD::ShootFilm()
     const auto &Mood = Shot.Light;
     Look.BloomIntensity = Mood.Bloom;
     Look.VignetteIntensity = Mood.Vignette;
+    Look.bOverride_ScreenSpaceReflectionIntensity = true;
+    Look.ScreenSpaceReflectionIntensity = 100. * Mood.Mirror;
     if (Shot.Sky != FilmSky)
     {
         FilmSky = Shot.Sky;
@@ -509,6 +511,12 @@ void AMeadowHUD::ShootFilm()
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
         Cape.Hang();
     }
+    // Over an open sea the camera sees as far as the road, which goes on without it.
+    PlayerOwner->HiddenPrimitiveComponents.Reset();
+    Stage->ForEachComponent<UPrimitiveComponent>(false, [&](UPrimitiveComponent *Part) {
+        if (FVector::Dist2D(Part->Bounds.Origin, Cinema::District) > Cinema::District.Size() * .5)
+            PlayerOwner->HiddenPrimitiveComponents.Add(Part);
+    });
     Cinema::Shine(Mood, Yaw, {KeyLight, FillLight, FaceLight, RimLight, BounceLight, Sky, AirVeil}, {House.Fill, House.Face, House.Rim, House.Bounce});
     // The new surfaces need a frame on screen before the sky can see them.
     if (FilmRecapture > 0 && --FilmRecapture == 0)
@@ -546,9 +554,11 @@ void AMeadowHUD::StrikeFilm()
         FaceLight->SetIntensity(House.FacePower);
         FillLight->SetIntensity(House.FillPower);
         AirVeil->SetStartDistance(House.Veil);
+        AirVeil->SetFogCutoffDistance(0.f);
         Sky->SetIntensity(House.SkyPower);
         Sky->SetWorldLocation(House.SkyPlace);
         Sky->RecaptureSky();
+        PlayerOwner->HiddenPrimitiveComponents.Reset();
         SwitchSetCamera(RoadCamera);
         PlayerOwner->PlayerCameraManager->SetGameCameraCutThisFrame();
         FilmReveal = Clock;
@@ -597,8 +607,8 @@ void AMeadowHUD::DrawFilm()
         const double Lit = Left * Smooth(T / 1.1);
         if (Lit > .003)
         {
-            constexpr double X = 1236, Y = 150, Width = 2. * (1600. - X - 52.);
-            static_assert(X + Width * .5 <= 1600. && X - Width * .5 > 800.);
+            constexpr double Y = 150;
+            const double X = Film->TitleX(), Width = 2. * (1600. - X - 52.);
             B.Light({X, Y + 40}, 620, 260, A(Coal, .26 * Lit));
             const double Wide = 250. * Smooth((T - .25) / 1.2);
             for (int S : {-1, 1})

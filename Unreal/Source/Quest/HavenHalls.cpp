@@ -132,7 +132,6 @@ void Dummy(Mesh &M, V P)
     Lathe(M, P + Z * 25.5, Z, {{1.6, -1., Hue::Rope}, {3., 1., Hue::Rope.Shade(1.1)}, {3.4, 3.4, Hue::Rope.Shade(1.2)}, {4.2, 3.5, Hue::Steel.Shade(.7)}, {4., 5., Hue::Steel}, {2.6, 7.4, Hue::Steel.Shade(1.2)}, {0., 8.6, Hue::Steel.Shade(1.3)}}, 11);
     Shield(M, Side(P + V(-3.4, -11., 19.)), 5.4, Hue::Azure, Hue::Copper);
 }
-void Crystal(Mesh &M, V P, V Axis, double Tall, double Wide, Finish Dye);
 void Skull(Mesh &M, const Side &F, double S)
 {
     const Finish Bone(Meadow::Grain::Bone, 0xe8dcc0), Dark(0x2a1f28, .95);
@@ -321,10 +320,6 @@ void Coins(Mesh &M, V P, double Size, double Key)
         const V At = P + N * R + Z * (Size * .62 * T * (1.25 - .25 * T) + .3);
         M.Stem(At, At + (Z + N * .7 + V(Vary(I, .5), Vary(I + 1., .5), 0.)).GetSafeNormal() * (Size * .05), Size * .13, Size * .13, Gold.Shade(.8 + .6 * Chance(I + Key * 2.)), 8);
     }
-}
-void Crystal(Mesh &M, V P, V Axis, double Tall, double Wide, Finish Dye)
-{
-    Lathe(M, P, Axis, {{Wide * .7, 0., Dye.Shade(.5)}, {Wide, Tall * .3, Dye}, {Wide * .8, Tall * .66, Dye.Shade(1.25)}, {0., Tall, Dye.Shade(1.7)}}, 6, .22);
 }
 void Bolt(Mesh &M, V From, V To, double Thick, int Steps, double Key, Finish Dye)
 {

@@ -125,15 +125,21 @@ Each row groups faces by part, LOD, section, material slot, finish, dye and look
 
 ### Use the library in another material
 
-A new color, prop or garment needs no new material. Choose a finish on the mesh as above. The seven parents (Meadow, Verge, Defeat, Company, Vision, Deep and DeepWorks) already call the same functions in `/Game/Functions`, built by [finish_graph.py](Tools/finish_graph.py).
+A new color, prop or garment needs no new material. Choose a finish on the mesh as above. The nine parents (Meadow, Verge, Defeat, Company, Vision, Squall, Deep, DeepWorks and Hide) already call the same functions in `/Game/Functions`, built by [finish_graph.py](Tools/finish_graph.py).
 
 | Function | What it does | Who calls it |
 | --- | --- | --- |
-| MF_VertexRole | Reads the finish from vertex alpha and the resting position from UV2 and UV3.x | Meadow, Verge, Defeat, Vision |
-| MF_PackedRole | Reads the finish and warp direction from UV3.y, where alpha holds dye or light | Company, Deep, DeepWorks |
-| MF_Finish | Turns the finish, dye and wear into base color, roughness, metal, specular, normal and occlusion for Unreal’s Default Lit model | All seven |
+| MF_VertexRole | Reads the finish from vertex alpha and the resting position from UV2 and UV3.x | Meadow, Verge, Defeat, Vision, Squall |
+| MF_PackedRole | Reads the finish and warp direction from UV3.y, where alpha holds dye or light | Company, Deep, DeepWorks, Hide |
+| MF_Finish | Turns the finish, dye and wear into base color, roughness, metal, specular, normal and occlusion for Unreal’s Default Lit model. Hide asks for Two Sided Foliage, so that light comes through its fins | All nine |
 
 A new parent is only for behavior that no parent has, such as another kind of masking. Place one role function and MF_Finish with `Graph.call`, connect all of their inputs, then add that behavior around them. Keep dye, wind, defeat, sleep, growth and emission in the parent. Add the parent to `SURFACES` in [build_art.py](Tools/build_art.py) and to `PARENTS` in [test_build_art.py](Tools/test_build_art.py), which rejects an open input or a second copy of the shared shading. Register the decoder in `FINISHES` in [validate_scenery.py](Tools/validate_scenery.py) and require the scenery validator for the parent in [check_assets.py](Tools/check_assets.py). This checks the saved graph after Unreal reloads it.
+
+**M_Hide** is the skin of the Storm Leviathan. [wet.ush](Tools/wet.ush) lays running water, the light within and the eyes over the finish. The coat in [varnish.py](Tools/bestiary/varnish.py) keeps how thin the web of a fin is in the fraction of the finish code, so a role on this parent is a whole number plus up to .48. MF_PackedRole rounds that away.
+
+**M_Squall** is the body of the Undying Storm. [squall.ush](Tools/squall.ush) breaks the finish into rock with lightning in its cracks and lets cloud boil over the rest. Metal above .26 is rock and a light above .45 burns, whatever the role says. [swell.ush](Tools/swell.ush) heaves the cloud and drives the halves of a body that was cut apart.
+
+The sea, the thrown water and the storm sky ([M_Sea, M_Spume and M_Tempest](Tools/vision.py)) carry no finish. Their look is all in [sea.ush](Tools/sea.ush), [spume.ush](Tools/spume.ush) and [tempest.ush](Tools/tempest.ush), and [OpenSea.h](Source/Quest/OpenSea.h) builds what they are drawn on.
 
 Edit MF_Finish to change a finish everywhere. Edit [Grain.h](Source/Quest/Grain.h) or [grain.cpp](Tools/grain.cpp) to change one finish. An override on the mesh, such as a wear or a repeat scale, stays with that mesh.
 
@@ -142,6 +148,6 @@ Three pieces remain as code, each for something the native nodes cannot do in 5.
 - **[named.ush](Tools/named.ush) and [painted.ush](Tools/painted.ush)** read the textures behind a branch. Unreal’s If node evaluates both sides, so native nodes would read all ten textures on every pixel instead of six or four.
 - **[vault.ush](Tools/vault.ush)** keeps the relief on the Deep’s flat vault faces, where the stored tangents are zero and the tangent transform loses it.
 
-The importer has no renderer. It saves a graph whose shader cannot compile. Run `make check-engine` and look at all seven parents in the game after a change here.
+The importer has no renderer. It saves a graph whose shader cannot compile. Run `make check-engine` and look at all nine parents in the game after a change here.
 
 The hero sculpts carry one layer per authored patch. Cloth and seams can differ, even where their dyes are identical. Hair and eyes keep their previous highlights. The array has 78 linear BC7 slices, 512 × 512 each. Including the lowest block-sized mips, the full chain takes 27,265,056 bytes before platform alignment and streaming. The seven new pairs add 4,893,728 bytes.

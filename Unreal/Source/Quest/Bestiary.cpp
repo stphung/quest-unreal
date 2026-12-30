@@ -1690,6 +1690,8 @@ struct Motion
         M.Move(TEXT("Body"), V(0, 5 * Breath - 11 * Hit, 3 * Breath - 5 * Flinch), Lean * .4, Turn * .49);
         M.Turn(TEXT("Vortex"), Lean * .56, Turn * .61, Bank);
         M.Turn(TEXT("Head"), -Lean * .62 - 8 * Pulse + 14 * Flinch, -Turn - 9 * Breath + 7 * Flinch, -.51 * Bank);
+        // It roars with the blow, and when it is hurt.
+        M.Turn(TEXT("Jaw"), 3 - 3 * Breath - 24 * Pulse - 18 * Flinch);
         for (int J = 0; J < 4; ++J)
         {
             const double Wave = sin(4.83 * Time - 1.17 * J);
@@ -2552,5 +2554,94 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
     if (M.Has(TEXT("Channel")))
         return FMath::Lerp(Source, V(-26, -82, 131), Ease(Action.HurtTime, .234, Rowan::Contact));
     return Source;
+}
+
+void Loom(UPoseableMeshComponent *Rig, const Whirl &How)
+{
+    Skeleton M(Rig);
+    const double Time = How.Clock;
+    // The body faces -Y with its right side on -X. Weight, chest, head and
+    // plumes are each a little later than the one before.
+    M.Move(TEXT("Body"), V(3. * sin(Time * .8), -.25 * How.Bow, How.Heave + 2.5 * sin(Time * 1.3)), -.35 * How.Bow, .4 * How.Turn, .4 * How.Bank);
+    M.Turn(TEXT("Vortex"), -.65 * How.Bow + 1.6 * sin(Time * 1.3 - .5), .6 * How.Turn, .6 * How.Bank);
+    M.Turn(TEXT("Head"), .8 * How.Bow - How.Nod + 2. * sin(Time * 1.1 - 1.), How.Look, -.7 * How.Bank);
+    M.Turn(TEXT("Jaw"), 4. - 34. * How.Jaw);
+    for (int J = 0; J < 4; ++J)
+    {
+        const double Wave = sin(Time * 1.7 - 1.17 * J);
+        M.Move(*FString::Printf(TEXT("Whirl%d"), J), V(Wave * (3 + 2 * J), .1 * How.Bow * J, 0.), Wave * 5, How.Spin * Time * (119 + J * 28), 5. * cos(Time * 1.3 - J));
+        for (int S : {-1, 1})
+            M.Turn(*FString::Printf(TEXT("Smoke%d%s"), J, S < 0 ? TEXT("Near") : TEXT("Far")),
+                   9. * sin(Time * 1.9 + J * .9 + S) + (J - 1.5) * 13. * How.Wide, S * (6. * sin(Time * 1.4 + J) - 34. * How.Wide), S * 18. * How.Wide);
+    }
+    for (int S : {-1, 1})
+    {
+        const int I = S < 0 ? 0 : 1;
+        const V Hand(How.Hands[I].X, -How.Hands[I].Y, How.Hands[I].Z);
+        M.Reach(M.Index(Key(TEXT("Gust"), S)), M.Index(Key(TEXT("Brace"), S)), M.Index(Key(TEXT("Palm"), S)), Hand, -How.Wrists[I]);
+        for (int J = 0; J < 4; ++J)
+            M.Turn(*FString::Printf(TEXT("Claw%d%s"), J, S < 0 ? TEXT("Near") : TEXT("Far")), 52. * How.Claws[I] + 4. * sin(Time * 2.1 + J), (J - 1.5) * -9. * FMath::Max(0., -How.Claws[I]));
+    }
+    M.Publish(V::ZeroVector, How.Size);
+    FTransform World = Rig->GetComponentTransform() * FTransform(FRotator(0., How.Heading + 90., 0.).Quaternion());
+    World.AddToTranslation(How.Foot);
+    Rig->SetWorldTransform(World);
+}
+
+void Lay(UPoseableMeshComponent *Rig, TFunctionRef<FTransform(double)> Path, const Swim &How)
+{
+    Skeleton M(Rig);
+    // Stay close to the body, so that it is never taken for out of sight.
+    const V Home = Path(0.).GetLocation();
+    const TCHAR *Spine[] = {TEXT("Body"), TEXT("Keel"), TEXT("Head"), TEXT("Fluke0"), TEXT("Fluke1"), TEXT("Fluke2"), TEXT("Fluke3")};
+    const double Until[] = {-29., -67., -149., 64., 108., 145., 192.};
+    FQuat Turned[UE_ARRAY_COUNT(Spine)];
+    constexpr double Axis = 98.;
+    for (int I = 0; I < UE_ARRAY_COUNT(Spine); ++I)
+    {
+        const int Bone = M.Index(Spine[I]);
+        if (Bone == INDEX_NONE)
+            continue;
+        T Rest = M.Frame(Bone, true);
+        const double From = Rest.GetLocation().Y;
+        const T A = Path(From * How.Size), B = Path(Until[I] * How.Size);
+        const V Along = (B.GetLocation() - A.GetLocation()).GetSafeNormal() * (Until[I] > From ? 1. : -1.);
+        const V Lift = V::VectorPlaneProject(A.GetRotation().GetUpVector() + B.GetRotation().GetUpVector(), Along).GetSafeNormal();
+        const FQuat Way = FMatrix(Along ^ Lift, Along, Lift, V::ZeroVector).ToQuat();
+        Turned[I] = Way;
+        Rest.SetLocation((A.GetLocation() - Home) / How.Size + Way.RotateVector(Rest.GetLocation() - V(0., From, Axis)));
+        Rest.SetRotation(Way * Rest.GetRotation());
+        M.Set(Bone, Rest);
+    }
+    // The rest hangs from the spine and moves in the frame of its own part.
+    const auto Part = [&](FName Name, int On, double Roll, double Yaw = 0., double Bank = 0.) {
+        const int Bone = M.Index(Name);
+        if (Bone == INDEX_NONE)
+            return;
+        T Pose = M.Frame(Bone);
+        Pose.SetRotation(Turned[On] * FRotator(Bank, Yaw, Roll).Quaternion() * Turned[On].Inverse() * Pose.GetRotation());
+        M.Set(Bone, Pose);
+    };
+    const double Time = How.Clock, Flow = How.Beat * sin(1.9 * Time);
+    Part(TEXT("Chin"), 2, 6. - 40. * How.Jaw - 2. * sin(1.3 * Time));
+    Part(TEXT("Crown"), 2, 4. - 16. * How.Crest);
+    for (int S : {-1, 1})
+    {
+        Part(Key(TEXT("Gills"), S), 1, 0., -S * (3. + 13. * How.Gills + 3. * sin(1.3 * Time)));
+        Part(Key(TEXT("Fin"), S), 1, 4. * Flow, S * 24. * (How.Spread - .4), S * (10. * Flow + 12. * How.Spread));
+        Part(Key(TEXT("Fan"), S), 1, -6. * Flow, S * 9. * How.Spread, S * (13. * How.Beat * sin(1.9 * Time - .9) + 9. * How.Spread));
+        const double Wave = 1.7 * Time + S * .6;
+        Part(Key(TEXT("Barb"), S), 2, 7. * sin(Wave) - 22. * How.Jaw, -S * 5. * sin(Wave * .7), -S * 58. * How.Hang);
+        Part(Key(TEXT("BarbTip"), S), 2, 11. * sin(Wave - 1.1), 0., S * 7. * cos(Wave - .8));
+        Part(Key(TEXT("BarbEnd"), S), 2, 15. * sin(Wave - 2.1), 0., S * 9. * cos(Wave - 1.9));
+        // The upper lid slides over the ball, about the line between its corners.
+        if (const int Lid = M.Index(Key(TEXT("Lid"), S)); Lid != INDEX_NONE)
+        {
+            T Pose = M.Frame(Lid);
+            Pose.SetRotation(Turned[2] * FQuat(V(0., cos(.3), sin(.3)), S * 1.04 * How.Lids) * Turned[2].Inverse() * Pose.GetRotation());
+            M.Set(Lid, Pose);
+        }
+    }
+    M.Publish(Home, How.Size);
 }
 } // namespace Bestiary

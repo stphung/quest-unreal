@@ -1,0 +1,130 @@
+// The open sea. The mesh carries the swell. This adds everything smaller: wind
+// chop, ripples, rings of rain, foam that tears into lace, and light that
+// comes through a thin crest. Dye.r is foam, Dye.g is light from below, Dye.b
+// is the shade of something under the surface and Thin is how thin the water
+// is. Shift is how far the swell has carried this point sideways, so that foam
+// travels with the water. Sun points toward the light.
+struct Brine
+{
+    float hash(float2 p)
+    {
+        float3 q = frac(p.xyx * .1031);
+        q += dot(q, q.yzx + 33.33);
+        return frac((q.x + q.y) * q.z);
+    }
+    // Height and slope of smooth noise.
+    float3 swell(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        float2 u = f * f * f * (f * (f * 6. - 15.) + 10.), du = 30. * f * f * (f * (f - 2.) + 1.);
+        float a = hash(i), b = hash(i + float2(1, 0)), c = hash(i + float2(0, 1)), d = hash(i + float2(1, 1));
+        float k = a - b - c + d;
+        return float3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (float2(b - a, c - a) + k * u.yx));
+    }
+    // Distance to the nearest wall between cells. Foam gathers there.
+    float lace(float2 p, float t)
+    {
+        float2 i = floor(p), f = frac(p);
+        float one = 8., two = 8.;
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x)
+            {
+                float2 g = float2(x, y);
+                float2 h = float2(hash(i + g), hash(i + g + 71.7));
+                float d = length(g + .5 + .42 * sin(t + 6.283 * h) - f);
+                two = d < one ? one : min(two, d);
+                one = min(one, d);
+            }
+        return two - one;
+    }
+} brine;
+float2 rest = Point.xy - Origin.xy - Shift;
+float away = max(length(ddx(rest)), length(ddy(rest)));
+float t = Seconds;
+float2 slope = 0.;
+float lost = 0., curl = 0.;
+// Length in cm, steepness, and speed of each size of wave.
+const float4 sizes[6] = {float4(610., .30, 190., .3), float4(270., .34, 140., 1.1), float4(118., .32, 98., -.5),
+                         float4(52., .26, 66., .8), float4(21., .20, 40., -1.2), float4(8.6, .13, 24., .2)};
+for (int k = 0; k < 6; ++k)
+{
+    float4 s = sizes[k];
+    float keep = 1. - smoothstep(.16, .55, away / s.x);
+    float steep = s.y * (k < 4 ? Chop : lerp(.55, 1., saturate(Chop)));
+    lost += (1. - keep) * steep * steep;
+    if (keep <= 0.) continue;
+    float2x2 turn = float2x2(cos(s.w), sin(s.w), -sin(s.w), cos(s.w));
+    float2 way = mul(float2(.82, .57), turn);
+    // Two sheets that slide through each other, so nothing marches in step.
+    float3 a = brine.swell(mul(turn, rest - way * s.z * t) / s.x);
+    float3 b = brine.swell(mul(turn, rest * 1.31 + way.yx * s.z * .71 * t) / s.x + 19.7);
+    float2 grade = (a.yz + b.yz) * .5;
+    // Sharper crests on the middle sizes.
+    if (k < 4)
+    {
+        float ridge = a.x + b.x - 1.;
+        grade *= -clamp(ridge * 9., -1., 1.) * 1.15;
+        curl += keep * steep * (1. - abs(ridge) * 2.2);
+    }
+    slope += keep * steep * mul(grade, turn);
+}
+// Every drop leaves a ring.
+if (Rain > .01 && away < 5.)
+{
+    float strong = Rain * (1. - smoothstep(1.4, 5., away));
+    for (int r = 0; r < 3; ++r)
+    {
+        float2 at = rest / (23. + 9. * r) + r * 17.3;
+        float2 cell = floor(at);
+        float seed = brine.hash(cell + r * 3.7);
+        float beat = t * (1.5 + .5 * seed) + seed * 7.;
+        float age = frac(beat);
+        float2 mid = .5 + .27 * (float2(brine.hash(cell + floor(beat)), brine.hash(cell - floor(beat) + 9.)) * 2. - 1.);
+        float2 from = frac(at) - mid;
+        float d = length(from);
+        float wave = sin((d - age * .42) * 62.) * exp(-abs(d - age * .42) * 24.) * (1. - age) * (1. - age);
+        slope += strong * 1.15 * wave * from / max(d, .02);
+    }
+}
+float3 flat_ = normalize(Flat);
+flat_ *= flat_.z < 0. ? -1. : 1.;
+float3 n = normalize(float3(flat_.xy - slope * flat_.z, flat_.z));
+
+// Foam holds together on the crest and tears into threads behind it.
+float foam = 0., bubbles = .35, thick = 0.;
+[branch] if (Dye.r > .012)
+{
+    float2 drift = rest + slope * 14.;
+    float broad = brine.swell(drift / 210. + t * .02).x * .6 + brine.swell(drift / 71. - t * .03).x * .4;
+    float web = brine.lace(drift / 74. + broad * 1.7, t * .5), net = brine.lace(drift / 27. + broad, t * .8 + 3.);
+    float body = saturate(Dye.r * 1.25 + (broad - .5) * .55 * saturate(Dye.r * 5.));
+    float strings = saturate(1. - web * (2.4 + 5. * (1. - body))) * .8 + saturate(1. - net * (3. + 5. * (1. - body))) * .42;
+    foam = max(smoothstep(.72, 1.02, body + strings * body * .95), .55 * smoothstep(.62, 1.2, body * strings * 1.7));
+    foam *= 1. - .6 * smoothstep(30., 160., away);
+    // Where it lies thick it stands up white. Thin foam is a gray film.
+    float lumps = brine.swell(drift / 19. + t * .1).x * .6 + brine.swell(drift / 7.3 - t * .07).x * .4;
+    thick = saturate(body * 1.5 - .55 + (lumps - .5) * 1.1);
+    foam *= lerp(.36 + .5 * lumps, 1., thick);
+    if (away < 3.) bubbles = brine.lace(drift / 5.2, t);
+}
+// Far waves hide each other's shining sides, and the rain hides the rest.
+Gloss = .27 * (1. - .93 * saturate(Rain) * smoothstep(50., 520., away));
+float3 eye = normalize(Eye);
+float grip = saturate(dot(n, eye));
+
+// Light that has gone through the wave. Strongest toward the light and where
+// the water is thin.
+float3 sun = normalize(Sun.xyz);
+float through = pow(saturate(dot(-eye, sun) * .5 + .5), 5.);
+float lens = saturate(Thin * (1. + .55 * curl));
+float3 glass = Light.rgb * Glass.rgb * lens * lens * (.16 + 1.5 * through) * (1. - .8 * Dye.b);
+// Something shines below. The surface bends it as it moves.
+float veil = brine.swell(rest / 130. + slope * 2.4 + t * .1).x;
+float3 below = Below.rgb * pow(saturate(Dye.g), 1.6) * (.45 + 1.1 * veil) * grip;
+
+Base = lerp(Deep.rgb * (1. - .85 * Dye.b) * (.7 + .8 * lens), lerp(float3(.46, .58, .62), float3(.90, .94, .96), thick) * (.76 + .24 * saturate(bubbles * 3.)), foam);
+Rough = lerp(clamp(sqrt(.0045 + .16 * lost), .06, .34) + .2 * smoothstep(9., 130., away), .7, foam);
+Normal = normalize(lerp(n, normalize(float3(flat_.xy - slope * .5 * flat_.z, flat_.z)), foam * .6));
+// Light wanders about in foam before it comes out again, so it is never dull.
+float3 froth = Light.rgb * float3(.72, .88, .95) * foam * (.05 + .2 * thick) * (.65 + .35 * dot(n, sun));
+return (glass + below) * (1. - .8 * foam) + froth;

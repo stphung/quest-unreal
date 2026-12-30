@@ -219,7 +219,7 @@ Seconds after the first part. Use them as a delay on the same track, and not as 
 | Turn on the spot, fast | head 0 | chest .03, hips .05, first foot .17, second foot .37 | [M, same] |
 | Change direction while walking | head | the rest of the body | [M, order only: [Hollands 2001](https://pubmed.ncbi.nlm.nih.gov/11521154/)] |
 | First step | weight to one side and back 0 | foot leaves .48 | [M, Shaham] |
-| Standing effort: heave, shove, lift | hips 0 | ribs .07, arms .12 | [G], already used in `LeviathanLanded.cpp` on `feat/cinematic-leviathan` and it is right in kind |
+| Standing effort: heave, shove, lift | hips 0 | ribs .07, arms .12 | [G], already used in [LeviathanLanded.cpp](Source/Quest/LeviathanLanded.cpp) and it is right in kind |
 | Pulled by the hands | hands 0 | ribs .05, hips .10, head .12 | [G], same file for the first three |
 | Struck on the chest | ribs 0 | shoulders .03, head .06, hands .10, knees .10, foot .25 | [G], order from rule 2 |
 | Settling after any stop | hips 0 | chest .06, head .10, hands .15, cloth .2 | [G] |
@@ -521,13 +521,10 @@ The speed rises in steps and not smoothly. Pulls come like heaves. At each start
 ### Wrong today
 
 1. **Nothing stops at contact, on purpose.** `Contact = .38` in `RowanMotion.cpp`, and its opening comment says that speed is carried through contact. That gives a graceful swing at air. A *blocked* blow is the only one that bounces.
-2. **The whole great blow shares one window.** In the last boss's film (`feat/cinematic-last-boss`, `LastBoss.cpp`, `Move`), one `Drive` moves sway, lean, twist, bank and shrug together, from .46 s before the blow to .04 s after it. Hips, chest and arms therefore arrive on the same frame, and nothing is thrown by anything. It arrives 2 frames after contact and then rests for .34 s, while the hilt runs on without a stop. So the body holds and the blade doesn't, which is the wrong way round. A shake of the camera can't repair that.
-3. **The feet are the root of every pose.** `Hero.Feet` is set and the hands reach. During a cut that hangs from a hilt, the hands must be the root. This is why a hero passes *through* a great body: no point of the blade or the boots is tied to its surface.
-4. **`Cinema::Ease` starts and ends at rest.** For a leap or a fall this is wrong at both ends: a body in the air has its full speed on the first frame and on the last. `Leap` in `DeepFound.cpp` (`feat/cinematic-regions`) does it better: constant forward speed, separate tracks for crouch, lean and twist. But its height is a sine and not a parabola.
-5. **A victim's answer is one curve** in the game (`Meadow.cpp:1017`): five frames in, sixteen out, always the same direction.
-6. **What is already good, and worth copying:** `LeviathanLanded.cpp` lets hips, ribs and arms start at 0, .07 and .12 s when the hero wins, and in the reverse order when the sea wins.
-
-The leaping cut itself is on no pushed branch, so I judged it from its description.
+2. **The feet are the root of every pose.** `Hero.Feet` is set and the hands reach. During a cut that hangs from a hilt, the hands must be the root. This is why a hero passes *through* a great body: no point of the blade or the boots is tied to its surface.
+3. **`Cinema::Ease` starts and ends at rest.** For a leap or a fall this is wrong at both ends: a body in the air has its full speed on the first frame and on the last. `Leap` in `DeepFound.cpp` (`feat/cinematic-regions`) does it better: constant forward speed, separate tracks for crouch, lean and twist. But its height is a sine and not a parabola.
+4. **A victim's answer is one curve** in the game (`Meadow.cpp:1017`): five frames in, sixteen out, always the same direction.
+5. **What is already good, and worth copying:** `Won` in [LeviathanLanded.cpp](Source/Quest/LeviathanLanded.cpp) lets hips, ribs and arms start at 0, .07 and .12 s when the hero wins, and in the reverse order when the sea wins.
 
 ### Do this instead
 

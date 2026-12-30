@@ -198,6 +198,10 @@ class Skin:
                     self.faces.append((v-5,v-4,v+1,v))
         self.sweep(bone,[a,(a+2*b+c)*.25+normal*width*.2,c],[width*.17,width*.08,.26],edge,n=7,steps=6)
 
+    def coat(self, data, color):
+        from .varnish import coat_mesh
+        coat_mesh(data, color, self.colors, self.finish, self.roles, self.cuts)
+
     def export(self,folder,index):
         scene=bpy.context.scene
         collection=bpy.data.collections.new(self.name)
@@ -211,8 +215,7 @@ class Skin:
         collection.objects.link(mesh)
         color=data.color_attributes.new(name='Dye',type='FLOAT_COLOR',domain='CORNER')
         data.color_attributes.active_color=color
-        from .varnish import coat_mesh
-        coat_mesh(data, color, self.colors, self.finish, self.roles, self.cuts)
+        self.coat(data, color)
         skeleton=bpy.data.armatures.new(self.name+' bones')
         rig=bpy.data.objects.new('Armature',skeleton)
         collection.objects.link(rig)

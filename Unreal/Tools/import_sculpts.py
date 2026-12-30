@@ -43,6 +43,13 @@ for source in sorted(folder.glob("*.fbx")):
     if vertices <= 0:
         raise RuntimeError(f'Empty base mesh for {source.name}')
     ue.log(f'Quest import {task.imported_object_paths} ({vertices} vertices)')
+    # One that is also filmed from a hand's breadth away has more detail than a
+    # fight shows. Smaller sizes and the rays of bounced light use less of it.
+    if vertices > 300000:
+        mesh.set_editor_property('ray_tracing_min_lod',2)
+        if not meshes.regenerate_lod(mesh,3,False,False) or meshes.get_lod_count(mesh)!=3:
+            raise RuntimeError(f'Unable to make the coarser models of {source.name}')
+        ue.log(f'Quest import coarser {[meshes.get_num_verts(mesh,I) for I in (1,2)]}')
     skeleton=mesh.get_editor_property('skeleton')
     if not (ue.EditorAssetLibrary.save_loaded_asset(mesh,False)
             and ue.EditorAssetLibrary.save_loaded_asset(skeleton,False)):

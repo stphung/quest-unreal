@@ -15,7 +15,7 @@ REFERENCES = "AssetValidator_AssetReferenceRestrictions"
 RULES = {"Deep": "QuestSceneryValidator", "Impacts": "QuestEffectValidator", "Figures": "QuestFigureValidator",
          "Legends": "QuestFigureValidator", "Motion": "QuestMotionValidator"}
 SURFACES = {name: "QuestSceneryValidator" for name in
-            ("T_", "M_Deep", "M_Defeat", "M_Company", "M_Meadow", "M_Verge", "M_Vision")}
+            ("T_", "M_Deep", "M_Defeat", "M_Company", "M_Meadow", "M_Verge", "M_Vision", "M_Hide", "M_Squall")}
 SURFACES["M_Flame"] = "QuestEffectValidator"
 
 

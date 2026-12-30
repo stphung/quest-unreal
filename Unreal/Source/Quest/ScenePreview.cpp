@@ -145,7 +145,7 @@ class FPreview final : public FGCObject
         Look->Settings.BloomIntensity = Out.Light.Bloom;
         Look->Settings.VignetteIntensity = Out.Light.Vignette;
         Leaves->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
-        FHeroStep Step{FTransform(FRotator(0, Out.Hero.Heading - 90., 0), Out.Hero.Feet), float(Out.Hero.Steps), float(Out.Hero.Walk),
+        FHeroStep Step{FTransform(FRotator(0, Out.Hero.Facing().Rotator().Yaw, 0), Out.Hero.Feet), float(Out.Hero.Steps), float(Out.Hero.Walk),
                        float(Actor::StepLength), Meadow::Build(Meadow::Figure::Rowan).Foot, V::ZeroVector, {}};
         CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Advance(Step, T, -1.f, false, 0., 0.);
         // The stand-in has no weapon. Its place is known all the same.

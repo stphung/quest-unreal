@@ -277,6 +277,9 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> LeviathanRig;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> GaleParts;
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> GaleLights;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleSea;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleHide;
+    UPROPERTY() TObjectPtr<UMaterialInterface> GaleSpume;
     int HuntStage = -1;
     double HuntStart = 0;
     void StormScene();

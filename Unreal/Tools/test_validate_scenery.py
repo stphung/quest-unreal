@@ -53,7 +53,7 @@ class Append(Asset):
 
 def surface(name, **properties):
     """Model the editor's saved wires, including multiple outputs from one node."""
-    packed = name in ('M_Deep', 'M_DeepWorks', 'M_Company')
+    packed = name in ('M_Deep', 'M_DeepWorks', 'M_Company', 'M_Hide')
     source = (Asset('/Data'), '')
     role = Call('MF_PackedRole', Rest=source, Code=(Mask(3), ''), Repeat=(Mask(1), '')) if packed else Call('MF_VertexRole')
     finish = Call('MF_Finish', Dye=source, Finish=(UV(0), ''), Light=(UV(1), ''), Amount=source,
@@ -61,14 +61,17 @@ def surface(name, **properties):
     outputs = {key: (finish, value) for key, value in (
         ('MP_BASE_COLOR', 'BaseColor'), ('MP_ROUGHNESS', 'Roughness'), ('MP_METALLIC', 'Metallic'),
         ('MP_SPECULAR', 'Specular'), ('MP_NORMAL', 'Normal'), ('MP_AMBIENT_OCCLUSION', 'AmbientOcclusion'))}
-    if name == 'M_Vision':
+    if name in ('M_Vision', 'M_Hide', 'M_Squall'):
         wear = Append('/Join', inputs=dict(A=(finish, 'BaseColor'), B=(finish, 'Roughness')))
-        outputs['MP_BASE_COLOR'] = Custom('/Growth', inputs=dict(Paint=(wear, ''))), 'Base'
+        cover = Custom('/Growth', inputs=dict(Paint=(wear, ''), Relief=(finish, 'Normal')))
+        outputs['MP_BASE_COLOR'] = cover, 'Base'
+    if name in ('M_Hide', 'M_Squall'):
+        outputs.update(MP_ROUGHNESS=(cover, 'Rough'), MP_NORMAL=(cover, 'Normal'))
     if name == 'M_Deep':
         relief = dict(Tilted=(finish, 'Normal'), Gradient=(finish, 'Gradient'),
                       Strokes=(finish, 'Strokes'), Reach=(finish, 'Reach'))
         outputs['MP_NORMAL'] = Custom('/Vault', inputs=relief), ''
-    return Material('/Game/' + name, shading_model='MSM_DEFAULT_LIT', tangent_space_normal=name != 'M_Deep',
+    return Material('/Game/' + name, shading_model='MSM_TWO_SIDED_FOLIAGE' if name == 'M_Hide' else 'MSM_DEFAULT_LIT', tangent_space_normal=name != 'M_Deep',
                     outputs=outputs, **properties)
 
 
@@ -142,7 +145,7 @@ def fake_unreal():
     unreal.MaterialUsage = constants("MATUSAGE_SKELETAL_MESH MATUSAGE_NIAGARA_MESH_PARTICLES")
     unreal.ComponentMobility = constants("STATIC STATIONARY MOVABLE")
     unreal.DynamicGlobalIlluminationMethod = constants("LUMEN SCREEN_SPACE")
-    unreal.MaterialShadingModel = constants("MSM_DEFAULT_LIT MSM_UNLIT")
+    unreal.MaterialShadingModel = constants("MSM_DEFAULT_LIT MSM_UNLIT MSM_TWO_SIDED_FOLIAGE")
     unreal.MaterialProperty = constants("MP_BASE_COLOR MP_ROUGHNESS MP_METALLIC MP_SPECULAR MP_NORMAL MP_AMBIENT_OCCLUSION")
     unreal.MaterialExpressionMaterialFunctionCall = Call
     unreal.MaterialExpressionTextureCoordinate = UV
@@ -327,7 +330,7 @@ class SceneryTest(RuleTest):
 class FinishTest(RuleTest):
     def test_all_saved_parents_must_keep_their_material_channels(self):
         wanted = check_assets.expected()
-        for name in ('M_Meadow', 'M_Verge', 'M_Defeat', 'M_Company', 'M_Vision', 'M_Deep', 'M_DeepWorks'):
+        for name in ('M_Meadow', 'M_Verge', 'M_Defeat', 'M_Company', 'M_Vision', 'M_Deep', 'M_DeepWorks', 'M_Hide', 'M_Squall'):
             with self.subTest(name=name):
                 path = f'/Game/{name}.{name}'
                 scalars, vectors = self.rules.PARAMETERS.get(path, ((), ()))
@@ -371,11 +374,19 @@ class FinishTest(RuleTest):
         finish.inputs['Role'] = finish.inputs['Rest']
         self.check_asset(mat, 'Role', 'MF_VertexRole')
 
-    def test_vision_and_deep_still_use_the_same_finish(self):
+    def test_vision_hide_and_deep_still_use_the_same_finish(self):
         mat = surface('M_Vision')
         paint = mat.outputs['MP_BASE_COLOR'][0].inputs['Paint'][0]
         paint.inputs['A'] = paint.inputs['B']
         self.check_asset(mat, 'BaseColor')
+        usages = self.rules.USAGES['/Game/M_Hide.M_Hide']
+        mat = surface('M_Hide', usages=usages)
+        mat.outputs['MP_BASE_COLOR'][0].inputs['Relief'] = None, ''
+        self.check_asset(mat, 'Relief', 'vision.py')
+        mat = surface('M_Hide', usages=usages)
+        mat.outputs['MP_ROUGHNESS'] = mat.outputs['MP_METALLIC'][0], 'Roughness'
+        mat.shading_model = 'MSM_DEFAULT_LIT'
+        self.check_asset(mat, 'Paint', 'Two Sided Foliage')
         mat = surface('M_Deep', scalars=['Heat', 'Sleep', 'Front', 'Blaze'], vectors=['Ember'])
         normal = mat.outputs['MP_NORMAL'][0]
         normal.inputs['Tilted'] = normal.inputs['Gradient']
@@ -390,7 +401,7 @@ class EffectTest(RuleTest):
                    else surface(path.split('.')[1], usages=usages))
             self.check_asset(mat)
             mat.usages = usages[1:]
-            self.check_asset(mat, usages[0], 'vision.py' if path == '/Game/M_Flame.M_Flame' else 'material.py')
+            self.check_asset(mat, usages[0], 'vision.py' if path.endswith(('M_Flame', 'M_Hide', 'M_Squall')) else 'material.py')
 
     def test_only_the_cinder_trail_and_plume_cards_use_fire(self):
         fire = Material('/Game/M_Flame')

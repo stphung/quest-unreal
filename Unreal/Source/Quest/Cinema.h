@@ -34,6 +34,37 @@ inline double Swell(double T, double A, double B, double C, double D)
     return Ease(T, A, B) * (1. - Ease(T, C, D));
 }
 
+// A row of poses that flows on through each of them. The ends hold.
+template <int N> struct Beat
+{
+    double At;
+    double To[N];
+};
+template <int N> TStaticArray<double, N> Flow(TConstArrayView<Beat<N>> Row, double T)
+{
+    TStaticArray<double, N> Out;
+    int I = 0;
+    while (I + 1 < Row.Num() && Row[I + 1].At <= T)
+        ++I;
+    const Beat<N> &A = Row[I], &B = Row[FMath::Min(I + 1, Row.Num() - 1)];
+    const Beat<N> &Before = Row[FMath::Max(I - 1, 0)], &After = Row[FMath::Min(I + 2, Row.Num() - 1)];
+    const double Span = B.At - A.At;
+    for (int K = 0; K < N; ++K)
+    {
+        if (Span <= 0. || T <= A.At)
+        {
+            Out[K] = A.To[K];
+            continue;
+        }
+        const double Speed = (B.To[K] - A.To[K]) / Span;
+        const auto Turn = [](double P, double Q) { return P * Q <= 0. ? 0. : 2. * P * Q / (P + Q); };
+        const double Start = I ? Turn((A.To[K] - Before.To[K]) / (A.At - Before.At), Speed) : 0.;
+        const double End = I + 2 < Row.Num() ? Turn(Speed, (After.To[K] - B.To[K]) / (After.At - B.At)) : 0.;
+        Out[K] = FMath::CubicInterp(A.To[K], Start * Span, B.To[K], End * Span, (T - A.At) / Span);
+    }
+    return Out;
+}
+
 // Where the camera stands. A focus of zero follows the target.
 struct Lens
 {
@@ -59,7 +90,9 @@ struct Actor
     double Dive = 0.;              // The whole body tipped forward in flight, in degrees.
     double Aloft = 0.;             // One with both boots off the ground, so that they go with the body.
     V Lead = V::ZeroVector, Rear = V::ZeroVector; // Each boot moved to the right, ahead and up from where it stands.
-    FQuat Facing() const { return FRotator(0., Heading - 90., Dive).Quaternion(); }
+    double LeadToe = 0., RearToe = 0.; // The toes of each boot pointed down, in degrees.
+    FRotator Deck = FRotator::ZeroRotator; // How the floor lies that carries the hero, such as a boat at sea.
+    FQuat Facing() const { return Deck.Quaternion() * FRotator(0., Heading - 90., Dive).Quaternion(); }
     double Walk = 0., Steps = 0.;  // How much of a walk, and how far into it.
     double Stow = 0.;              // One with the weapon on the back or belt.
     // Which leg carries while the hero stands: 1 the lead leg, -1 the rear, and
@@ -90,6 +123,7 @@ struct Actor
     double Tip = 0.;               // The head tipped to the right shoulder, in degrees.
     double Lids = 0.;              // One with the eyes closed.
     double Glance = 0., Raise = 0.; // The eyes to the right and up, as far as they go at one.
+    double Gale = 1.;              // How much of the open wind reaches the cloak.
     const Meadow::Outfit *Gear = nullptr; // Clothes for this scene. Nothing leaves them as they are.
 };
 
@@ -104,6 +138,10 @@ struct Mood
     double Face = 2., Rim = 4., Bounce = 1., Fill = 1.4;
     FLinearColor RimTint{1.f, .8f, .5f}, BounceTint{1.f, .7f, .4f};
     double Bloom = .3, Vignette = .42, Shadows = 4900.;
+    double Horizon = 0.; // Where the haze ends, so that a painted sky beyond it stays clear. Zero has no end.
+    // Whether what is in the picture shows in wet things. It lags, so something
+    // bright that moves fast before water leaves a trail.
+    double Mirror = 1.;
 };
 
 struct Shot
@@ -134,6 +172,7 @@ struct Measure
     double Face = 0.;   // The middle of the face, in centimeters.
     double Broad = 1.;  // One at the shoulders of that first body, and zero at slender ones.
     double Reach = 1.;  // The length of the arm.
+    double Nearer = 0.; // How much closer to stand to lay a hand on the same thing, waist high.
     explicit Measure(Meadow::Figure Body)
     {
         const Meadow::Physique &Hero = Meadow::Build(Body);
@@ -141,6 +180,8 @@ struct Measure
         Face = Hero.Visor.Z - 214.;
         Broad = FMath::Clamp((Hero.GuardArm.X - Hero.SwordArm.X - 36.8) / 17.2, -.6, 1.6);
         Reach = Hero.Reach;
+        const double Arm = 93.6 * Reach, Drop = Hero.GuardArm.Z - 127.;
+        Nearer = FMath::Clamp(90. - FMath::Sqrt(FMath::Max(0., Arm * Arm - Drop * Drop)) - Hero.GuardArm.Y, -30., 30.);
     }
 };
 
@@ -162,13 +203,16 @@ struct Set
         Smoke,  // Puffs of smoke and dust, lit from one side.
         Flame,  // Fire on cards that face the camera.
         Vision, // A thing that is only imagined, with a look of its own.
-        Trail   // A line of light that runs from one end to the other.
+        Trail,  // A line of light that runs from one end to the other.
+        Water,  // The open sea. See OpenSea.h.
+        Spume,  // Thrown water on cards that face the camera.
+        Heaven  // The inside of a dome with clouds, with the radius of SkyRadius.
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
     // A creature from the road, with a pose and a material of its own. Nothing without its mesh.
     TFunction<UPoseableMeshComponent *(const Bestiary::Form &)> Creature;
-    // For a creature, a vision, a trail or a flame.
+    // For a creature, a vision, a trail, a flame, water or a sky.
     TFunction<UMaterialInstanceDynamic *(UMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
 };
@@ -194,6 +238,9 @@ struct Trek
     void Measure(TConstArrayView<V> Feet, TConstArrayView<double> Cuts);
     double Steps(double T) const;
     TArray<double> Footfalls() const; // The seconds at which a boot lands in a walk.
+    // The hero as the sequence has them at any second, for what looks back or ahead,
+    // such as the trail of a blade.
+    TFunction<Actor(double)> Hero;
 };
 
 // A scene plays from a Level Sequence, which has its cameras, hero, light and time.
@@ -228,6 +275,8 @@ class Film
     virtual TConstArrayView<Caption> Captions() const = 0;
     virtual const TCHAR *Title() const = 0;
     virtual double TitleAt() const = 0;
+    // The middle of the title in a picture 1600 wide.
+    virtual double TitleX() const { return 1236.; }
     // True when the scene is worth playing by itself for a player who reduced motion.
     // The others give way to their card and wait in Watch Again.
     virtual bool Calm() const { return false; }
@@ -275,6 +324,8 @@ bool ImportScene(const FString &Name);
 inline constexpr int SampleRate = 48000;
 // Far from the road and from every other set.
 inline const V District(0., 61000., 0.);
+// How far away a painted sky stands.
+inline constexpr double SkyRadius = 240000.;
 
 // The moments of the Haven scene that are also heard.
 struct HavenCues

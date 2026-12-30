@@ -16,6 +16,7 @@ from bestiary import tide
 from bestiary import vanguard
 from bestiary import elders
 from bestiary import spirits
+from bestiary import undying
 from bestiary import rift
 from bestiary import omens
 from bestiary import court
@@ -158,7 +159,7 @@ models = {
     'AuroraLord': partial(spirits.storm,kind='wind'),
     'PrismaticOne': partial(spirits.storm,kind='prism'),
     'BlueDjinn': partial(spirits.storm,kind='djinn'),
-    'UndyingStorm': partial(spirits.storm,kind='storm'),
+    'UndyingStorm': undying.storm,
     'TempestHeart': partial(spirits.storm,kind='tempest'),
     'LastPyre': partial(spirits.storm,kind='pyre'),
     'MidnightJudge': partial(spirits.storm,kind='night'),

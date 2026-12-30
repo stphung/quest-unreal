@@ -374,6 +374,7 @@ void Drape(Mesh &M, const Side &F, double Wide, double Tall, Finish Dye, Crest S
 void Emblem(Mesh &M, const Side &F, double Size, Crest Sign, Finish Dye);
 void Rune(Mesh &M, const Side &F, double Size, int Kind, Finish Dye);
 void Finial(Mesh &M, V P, double Size, Finish Dye);
+void Crystal(Mesh &M, V P, V Axis, double Tall, double Wide, Finish Dye);
 
 struct Pane
 {

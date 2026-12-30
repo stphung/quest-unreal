@@ -9,13 +9,17 @@ import time
 import unreal as ue
 
 
-# The seven physical surfaces. M_DeepCard and the other effects have their own lighting.
+# The nine physical surfaces. M_DeepCard and the other effects have their own lighting.
 FINISHES = {f'/Game/M_{name}.M_{name}': decoder
-            for decoder, names in (('MF_VertexRole', ('Meadow', 'Verge', 'Defeat', 'Vision')),
-                                   ('MF_PackedRole', ('Company', 'Deep', 'DeepWorks')))
+            for decoder, names in (('MF_VertexRole', ('Meadow', 'Verge', 'Defeat', 'Vision', 'Squall')),
+                                   ('MF_PackedRole', ('Company', 'Deep', 'DeepWorks', 'Hide')))
             for name in names}
 CHANNELS = dict(BASE_COLOR='BaseColor', METALLIC='Metallic', ROUGHNESS='Roughness',
                 SPECULAR='Specular', NORMAL='Normal', AMBIENT_OCCLUSION='AmbientOcclusion')
+# These add their own over the finish, in the custom node that Paint feeds.
+COVERED = {'/Game/M_Vision.M_Vision': dict(BaseColor='Base'),
+           '/Game/M_Hide.M_Hide': dict(BaseColor='Base', Roughness='Rough', Normal='Normal'),
+           '/Game/M_Squall.M_Squall': dict(BaseColor='Base', Roughness='Rough', Normal='Normal')}
 # Scalar and vector parameters set by Halls.cpp and Descent.cpp.
 PARAMETERS = {
     '/Game/M_Deep.M_Deep': (('Heat', 'Sleep', 'Front', 'Blaze'), ('Ember',)),
@@ -34,6 +38,8 @@ USAGES = {
     '/Game/M_Meadow.M_Meadow': ('MATUSAGE_SKELETAL_MESH', 'MATUSAGE_NIAGARA_MESH_PARTICLES'),
     '/Game/M_Flame.M_Flame': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Defeat.M_Defeat': ('MATUSAGE_SKELETAL_MESH',),
+    '/Game/M_Hide.M_Hide': ('MATUSAGE_SKELETAL_MESH',),
+    '/Game/M_Squall.M_Squall': ('MATUSAGE_SKELETAL_MESH',),
     '/Game/M_Company.M_Company': ('MATUSAGE_SKELETAL_MESH',),
 }
 HEROES = ('/Game/Figures/Aspen.Aspen', '/Game/Figures/Rowan.Rowan')
@@ -111,8 +117,11 @@ def uv_y(material, node, index):
 
 def finish_errors(material):
     path = material.get_path_name()
-    if material.get_editor_property('shading_model') != ue.MaterialShadingModel.MSM_DEFAULT_LIT:
-        yield 'needs Default Lit shading. Restore the surface model and rebuild Materials'
+    # Light comes through the fins of the Leviathan.
+    fins = path == '/Game/M_Hide.M_Hide'
+    model = ue.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE if fins else ue.MaterialShadingModel.MSM_DEFAULT_LIT
+    if material.get_editor_property('shading_model') != model:
+        yield f"needs {'Two Sided Foliage' if fins else 'Default Lit'} shading. Restore the surface model and rebuild Materials"
     deep = path == '/Game/M_Deep.M_Deep'
     if material.get_editor_property('tangent_space_normal') == deep:
         space = 'world' if deep else 'tangent'
@@ -129,15 +138,19 @@ def finish_errors(material):
         yield 'needs Metallic from /Game/Functions/MF_Finish. Restore the function call and rebuild Materials'
         return
 
-    # Vision adds growth over the finished color. Deep applies world-space
-    # relief to the shared normal. Follow both paths back to the same call.
-    if path == '/Game/M_Vision.M_Vision':
-        growth, pin = outputs.pop('BaseColor')
-        growing = inputs(material, growth) if isinstance(growth, ue.MaterialExpressionCustom) else {}
-        paint = growing.get('Paint', (None, ''))[0]
+    # Vision adds growth over the finished color, Hide adds water and Squall adds cloud. Deep applies
+    # world-space relief to the shared normal. Follow each path back to the same call.
+    if path in COVERED:
+        wired = {name: outputs.pop(name) for name in COVERED[path]}
+        cover = wired['BaseColor'][0]
+        added = inputs(material, cover) if isinstance(cover, ue.MaterialExpressionCustom) else {}
+        paint = added.get('Paint', (None, ''))[0]
         wear = inputs(material, paint) if isinstance(paint, ue.MaterialExpressionAppendVector) else {}
-        if pin != 'Base' or wear.get('A') != (finish, 'BaseColor') or wear.get('B') != (finish, 'Roughness'):
+        if (wired != {name: (cover, pin) for name, pin in COVERED[path].items()}
+                or wear.get('A') != (finish, 'BaseColor') or wear.get('B') != (finish, 'Roughness')):
             yield 'needs MF_Finish BaseColor and Roughness through Paint. Restore vision.py and rebuild Materials'
+        if 'Normal' in wired and added.get('Relief') != (finish, 'Normal'):
+            yield 'needs the MF_Finish Normal through Relief. Restore vision.py and rebuild Materials'
     if deep:
         vault, pin = outputs.pop('Normal')
         relief = inputs(material, vault) if isinstance(vault, ue.MaterialExpressionCustom) else {}
@@ -204,7 +217,7 @@ def usage_errors(material):
     missing = [name for name in USAGES[material.get_path_name()]
                if not ue.MaterialEditingLibrary.has_material_usage(material, getattr(ue.MaterialUsage, name))]
     if missing:
-        script = 'vision.py' if material.get_path_name() == '/Game/M_Flame.M_Flame' else 'material.py'
+        script = 'vision.py' if material.get_path_name() in ('/Game/M_Flame.M_Flame', '/Game/M_Hide.M_Hide', '/Game/M_Squall.M_Squall') else 'material.py'
         yield f"needs {' and '.join(missing)}. Restore it in {script} and rebuild Materials"
 
 

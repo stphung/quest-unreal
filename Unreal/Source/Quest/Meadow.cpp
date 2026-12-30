@@ -552,6 +552,8 @@ void AMeadowHUD::Footfalls(double Walk, const FQuat &Hips, const Rowan::Weight &
                     if (!Lead)
                         FootTurn = FRotator(0, 0, 52. * Down).Quaternion() * FootTurn;
                 }
+                if (Staged.IsSet())
+                    FootTurn = FootTurn * FRotator(0, 0, Lead ? Staged->LeadToe : Staged->RearToe).Quaternion();
             }
             else
             {
@@ -778,8 +780,11 @@ void AMeadowHUD::Pose()
                 EnemySkin->SetScalarParameterValue(TEXT("Height"), -200.f);
                 // All the paint is on the vertices. Interchange may retain
                 // an unused first slot when the same FBX is reimported.
+                UMaterialInstanceDynamic *Skin = EnemySkin;
+                if (const FString Paint = Cinema::Coating(Shape); !Cinema::Painted(Shape))
+                    Skin = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/%s.%s"), *Paint, *Paint)), this);
                 for (int32 Slot = 0; Slot < BeastRig->GetNumMaterials(); ++Slot)
-                    BeastRig->SetMaterial(Slot, EnemySkin);
+                    BeastRig->SetMaterial(Slot, Skin);
                 // Use the solid lens for spacing. The satellites swing
                 // past the blade without taking the load of a strike.
                 if (BeastRig->GetBoneIndex(TEXT("Lens")) != INDEX_NONE)
@@ -837,6 +842,9 @@ void AMeadowHUD::Pose()
     if (Roster)
         PastShape = {};
     FadeEnemy();
+    for (UPoseableMeshComponent *Rig : {BeastRig.Get(), FallenRig.Get()})
+        if (auto *Skin = Cast<UMaterialInstanceDynamic>(Rig->GetMaterial(0)); Skin && Skin != EnemySkin && Skin != Ashes)
+            Skin->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
     auto Pulse = [](float Time, float Duration) {
         return FMath::Square(FMath::Max(0.f, 1 - Time / Duration));
     };
@@ -1691,7 +1699,9 @@ void AMeadowHUD::Pose()
         const FVector LaidAt = FVector(0, -131, -3) + ToScene.UnrotateVector(Staged->Hilt - Staged->Feet) - Base;
         const FQuat Laid = ToScene.Inverse() * Staged->Steel;
         Target = FMath::Lerp(Target, LaidAt, Staged->Give) + FVector(-6, 8, 12) * sin(UE_DOUBLE_PI * Staged->Give);
-        BladeRotation = FQuat::Slerp(BladeRotation, Laid, Staged->Give);
+        // The hand can work something else while the weapon stays on the back.
+        if (Staged->Stow < 1.)
+            BladeRotation = FQuat::Slerp(BladeRotation, Laid, Staged->Give);
         RightWrist = FQuat::Slerp(RightWrist, Laid * FQuat(FVector::UpVector, FMath::DegreesToRadians(Staged->Clasp)), Staged->Give);
     }
     const double Shrug = Acting ? Staged->Shrug + 1.5 * Staged->Breath : 0.;

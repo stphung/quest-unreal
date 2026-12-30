@@ -61,4 +61,9 @@ void Firmament(Mesh &M, const Highland::Hour &Light, double Yaw, double Power = 
 // thinner body takes less light from the set, and shows steps when it is dim.
 Highland::Tone Daylight(uint32 Dye, float Power = 1.f);
 Finish Shining(const Highland::Tone &Light, float Body = 1.f);
+// The sword that is forged for the last fight of the tenth zone.
+Meadow::Piece Stormbreaker();
+// A stroke of lightning with its branches, seen from Eye. Put it on the set as
+// a Trail and drive its power.
+void Fork(Mesh &M, V From, V To, V Eye, double Thick, int Seed);
 } // namespace Cinema

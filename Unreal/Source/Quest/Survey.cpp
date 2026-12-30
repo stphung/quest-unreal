@@ -36,13 +36,13 @@ struct FPatch
 // Material parents that keep vertex alpha for dye or light.
 bool IsPacked(const FString &Parent)
 {
-    static const TSet<FString> Parents = {TEXT("M_Company"), TEXT("M_Deep"), TEXT("M_DeepWorks")};
+    static const TSet<FString> Parents = {TEXT("M_Company"), TEXT("M_Deep"), TEXT("M_DeepWorks"), TEXT("M_Hide")};
     return Parents.Contains(Parent);
 }
 
 bool IsSurface(const FString &Parent)
 {
-    static const TSet<FString> Parents = {TEXT("M_Meadow"), TEXT("M_Verge"), TEXT("M_Defeat"), TEXT("M_Vision")};
+    static const TSet<FString> Parents = {TEXT("M_Meadow"), TEXT("M_Verge"), TEXT("M_Defeat"), TEXT("M_Vision"), TEXT("M_Squall")};
     return IsPacked(Parent) || Parents.Contains(Parent);
 }
 
@@ -98,8 +98,8 @@ struct FSurveySections
 
     // Keep each section separate even when its material matches its neighbour.
     // The asset's saved material and the decoder inferred for the library can differ.
-    template <typename Corner>
-    void Section(int32 LOD, int32 Index, int32 Slot, const UMaterialInterface *Saved, int32 Faces, Corner ReadCorner,
+    template <typename Source>
+    void Section(int32 LOD, int32 Index, int32 Slot, const UMaterialInterface *Saved, int32 Faces, Source ReadCorner,
                  const TCHAR *Status = nullptr)
     {
         Used.Add(Slot);
@@ -110,13 +110,21 @@ struct FSurveySections
         const FString Decoder = !LibraryDecoder.IsEmpty() ? LibraryDecoder : IsSurface(Parent) ? Parent : FString();
         const FString Fallback = Skin ? TEXT("Other\t-\t-") : TEXT("Missing\t-\t-");
         const bool Packed = IsPacked(Decoder);
+        // The hide keeps how thin its web is in the fraction, up to one half. See varnish.py.
+        const bool Webbed = Decoder.Equals(TEXT("M_Hide"));
+        const auto Corner = [&](int32 At) {
+            FCorner P = ReadCorner(At);
+            if (Webbed && FMath::Frac(P.Code) < .5)
+                P.Code = FMath::FloorToDouble(P.Code);
+            return P;
+        };
         const FTransform Place = Component ? Component->GetComponentTransform() : FTransform::Identity;
         TMap<FString, FPatch> Found;
         if (Status || !Faces)
             Found.Add(FString::Printf(TEXT("%s\t-\t-"), Status ? Status : TEXT("Empty")), {Faces, 0.});
         for (int32 I = 0; !Status && I < Faces; ++I)
         {
-            const FCorner A = ReadCorner(3 * I), B = ReadCorner(3 * I + 1), C = ReadCorner(3 * I + 2);
+            const FCorner A = Corner(3 * I), B = Corner(3 * I + 1), C = Corner(3 * I + 2);
             FPatch &Patch = Found.FindOrAdd(Decoder.IsEmpty() ? Fallback : PatchName(A, B, C, Packed));
             ++Patch.Faces;
             Patch.Area += .5 * (Place.TransformVector(B.At - A.At) ^ Place.TransformVector(C.At - A.At)).Size();
@@ -262,7 +270,7 @@ void Library(FTally &Tally)
 {
     const auto &Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     TArray<FAssetData> Models;
-    const FName Deep(TEXT("/Game/Deep")), Impacts(TEXT("/Game/Impacts")), LightCard(TEXT("/Game/Deep/DeepCard"));
+    const FName Deep(TEXT("/Game/Deep")), Impacts(TEXT("/Game/Impacts")), LightCard(TEXT("/Game/Deep/DeepCard")), Storm(TEXT("UndyingStorm"));
     for (const FName Folder : {FName(TEXT("/Game/Figures")), FName(TEXT("/Game/Legends")), Deep, Impacts})
         Registry.GetAssetsByPath(Folder, Models);
     for (const auto &Model : Models)
@@ -275,6 +283,10 @@ void Library(FTally &Tally)
             Coat.Reset();
         else if (Model.PackagePath == Deep)
             Coat = TEXT("M_Deep");
+        else if (Name == TEXT("StormLeviathan"))
+            Coat = TEXT("M_Hide");
+        else if (Model.AssetName == Storm)
+            Coat = TEXT("M_Squall");
         else if (Name.StartsWith(TEXT("Merc")))
             Coat = TEXT("M_Company");
         FSurveySections Report{Tally.Lines, Model.PackagePath.ToString().RightChop(6), Name, nullptr, Coat, {}};
@@ -363,6 +375,14 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     TestTrue(TEXT("A change of axis across a face is visible"), Has(TEXT("Packed\truntime\tM_Company\tMixed\t")));
     TestTrue(TEXT("An invalid axis cannot wrap to Steel"), Has(TEXT("Packed\truntime\tM_Company\tInvalid\t")));
     TestTrue(TEXT("The last valid axis can carry Steel"), Has(TEXT("Packed\truntime\tM_Company\t0\t")));
+    for (auto &Vertex : Copy.ProcVertexBuffer)
+        Vertex.UV3.Y = 128.3;
+    Copy.ProcVertexBuffer[Copy.ProcIndexBuffer[7]].UV3.Y = 128.7;
+    Part->SetProcMeshSection(0, Copy);
+    Part->SetMaterial(0, NewObject<UMaterial>(GetTransientPackage(), TEXT("M_Hide")));
+    Tally.Part(*Part, TEXT("Web"));
+    TestTrue(TEXT("A thin web keeps the finish of the hide"), Has(TEXT("Web\truntime\tM_Hide\t0\t")));
+    TestTrue(TEXT("A web cannot be thicker than half a code"), Has(TEXT("Web\truntime\tM_Hide\tInvalid\t")));
 
     // Exercise the asset path without loading art. Both LODs use section
     // zero but different slots. The third slot is not referenced by either.
