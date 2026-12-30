@@ -39,7 +39,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Spray };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Spray };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -95,6 +95,14 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Bur
         Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, 7);
     else if (Kind == Burst::Prism && Index < 2)
         Shape.Stem(FVector::ZeroVector, FVector::ForwardVector, 1.8, 1.8, Dye, 5);
+    else if (Kind == Burst::Wind)
+    {
+        // Each pair shares a taper, one paint for the front and one for the
+        // wakes. Scale about the midpoint to keep the radius within .05 cm.
+        constexpr double Midpoints[] = {17., 7., 2.5};
+        const double Slope = .5 / Midpoints[Index / 2];
+        Shape.Stem(FVector::ZeroVector, FVector::ForwardVector, 1. + Slope, 1. - Slope, Dye, 6);
+    }
     else if (Kind == Burst::Prism)
     {
         // The two halves meet at the particle origin, on the guard at contact.
@@ -200,6 +208,14 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     FString Code;
     if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
         return;
+    const bool Segments = Kind == Burst::Prism || Kind == Burst::Wind;
+    if (Segments)
+    {
+        FString Orientation;
+        if (!FFileHelper::LoadFileToString(Orientation, *(FPaths::ProjectDir() / TEXT("Tools/trail_axis.ush"))))
+            return;
+        Code += TEXT("\n") + Orientation;
+    }
     auto *Template =
         LoadObject<UNiagaraEmitter>(nullptr, TEXT("/Niagara/DefaultAssets/Templates/Emitters/Minimal.Minimal"));
     if (!Template)
@@ -226,7 +242,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
         // The rails are redrawn between two moving endpoints. Reprojecting
         // each segment as a moving object thickens the trails under TAA.
-        if (Kind == Burst::Prism)
+        if (Segments)
             Renderer->MotionVectorSetting = ENiagaraRendererMotionVectorSetting::Disable;
         Renderer->Meshes.Reset();
         for (int K = 0; K < Colors.Num(); ++K)
@@ -260,7 +276,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.PlumeFar")));
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.PlumeSize")));
     }
-    else if (Kind == Burst::Cinder || Kind == Burst::Prism)
+    else if (Kind == Burst::Cinder || Segments)
     {
         Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.SpellCue")));
         Params.AddParameter(FNiagaraVariable(Ty::GetVec3Def(), TEXT("User.SpellSpan")));
@@ -303,6 +319,8 @@ void Build()
     const Meadow::Finish Cinder[] = {{0xffe163, .89, 0, 4.21}};
     const Meadow::Finish Violet(0xce64ff, .87, 0, 2.48), Pink(0xffbbff, .89, 0, 4.21);
     const Meadow::Finish Prism[] = {Violet, Pink, Violet, Pink};
+    const Meadow::Finish Front(0xceffff, .89, 0, 4.21), Wake(0x4af0af, .87, 0, 2.48);
+    const Meadow::Finish Wind[] = {Front, Wake, Front, Wake, Front, Wake};
     // Lake foam, five rarity glints, tail, pail foam and moonlight, then the three sheet paints.
     const Meadow::Finish Spray[] = {
         {0xd0fff1, .58, 0, .98}, {0xf9ffe5, .69, 0, 1.06}, {0x85efad, .69, 0, 1.06}, {0x55bfff, .69, 0, 1.06},
@@ -314,6 +332,7 @@ void Build()
     BuildBurst(Burst::Cinder, TEXT("NS_Cinder"), TEXT("Tools/cinder.ush"), 5 + 2, TEXT("SM_Cinder"), Cinder);
     BuildBurst(Burst::Plumes, TEXT("NS_Plumes"), TEXT("Tools/plumes.ush"), 2, nullptr, {});
     BuildBurst(Burst::Prism, TEXT("NS_Prism"), TEXT("Tools/prism.ush"), 3 * (13 + 1), TEXT("SM_Prism"), Prism);
+    BuildBurst(Burst::Wind, TEXT("NS_Wind"), TEXT("Tools/wind.ush"), 3 * 2 * 23, TEXT("SM_Wind"), Wind);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));

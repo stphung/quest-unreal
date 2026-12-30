@@ -1,0 +1,24 @@
+// The leading front and two wakes each have a pair of tapered half arcs.
+// The fixed guard is the local origin, as for Prism.
+float4 cue = User.SpellCue;
+float3 span = -User.SpellSpan;
+float3 forward = span / max(length(span), .0001);
+float3 side = float3(0., -span.z, span.y) / max(length(span.yz), .0001);
+int arc = ExecIndex() / 23;
+int part = ExecIndex() - arc * 23;
+int wave = arc / 2;
+float signY = (arc & 1) == 0 ? -1. : 1.;
+float along = lerp(cue.y, cue.z, .34 * float(wave));
+float radius = (33. + 47. * sin(3.14159265 * min(cue.y, 1. - cue.y))) * (1. - .25 * float(wave));
+float2 angle = float2(part, part + 1) * (1.96 / 23.);
+float2 depth = (cos(angle) - 1.) * (.44 * radius);
+float2 across = signY * radius * sin(angle);
+float3 axis = forward * (depth.y - depth.x) + side * (across.y - across.x);
+float extent = length(axis);
+Tail = span * (along - 1.) + forward * depth.x + side * across.x;
+
+// The original radius falls by 1/24 per segment. Match the midpoint of
+// each one and select the taper for the broad, middle or narrow section.
+float width = cue.w * (6. - float(wave)) * ((23.5 - float(part)) / 24.);
+Stretch = cue.w > 0. ? float3(extent, width, width) : float3(0., 0., 0.);
+Dye = (part < 14 ? 0 : part < 20 ? 2 : 4) + (wave == 0 ? 0 : 1);

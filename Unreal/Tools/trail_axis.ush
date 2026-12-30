@@ -1,0 +1,11 @@
+// Orient a local +X segment from its axis and length.
+float3 n = extent > .0001 ? axis / max(extent, .0001) : float3(1., 0., 0.);
+
+// Match FindBestAxisVectors on painted trail segments. Convert the X,Y,Z
+// basis to a quaternion using the larger of its W and Z components.
+float3 pole = abs(n.z) > max(abs(n.x), abs(n.y)) ? float3(1., 0., 0.) : float3(0., 0., 1.);
+float3 y = normalize(cross(pole, n));
+float3 z = cross(n, y);
+float4 qw = float4(y.z - z.y, z.x - n.z, n.y - y.x, 1. + n.x + y.y + z.z);
+float4 qz = float4(n.z + z.x, y.z + z.y, 1. - n.x - y.y + z.z, n.y - y.x);
+Rotation = normalize(n.x + y.y > 0. ? qw : qz);
