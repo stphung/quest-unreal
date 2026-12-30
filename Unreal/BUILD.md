@@ -184,6 +184,58 @@ Run `./Unreal/play.sh --build` twice in the same checkout with the editor closed
 - **QuestEditor** reports the actions UnrealBuildTool ran. A fresh worktree needs its own intermediate files. A repeat build should report an up-to-date target. An edit to a shared header can affect many translation units. On a Mac [the editor target](Source/QuestEditor.Target.cs) keeps only line numbers for Quest’s own code, which compiles in under half the time. Crash reports and breakpoints still name the file and line. To inspect variables in a debugger, add `-ForceDebugInfo` to the UnrealBuildTool command. That compiles every file again, and so does the next build without it.
 - **Art** lists stale recipes first, then which ones it restored. Look for Blender generation, Unreal import and motion logs to identify new work. A fresh checkout can restore all 823 models. A change to shared build logic can require a full rebuild once. If the next unchanged build repeats it, compare recipe keys in `Unreal/Saved/SourceBuild/manifest.json` and check the tool versions and cache location.
 
+## Run more than one editor
+
+Unreal MCP defaults to `http://127.0.0.1:8000/mcp`. Only one program can hold a port. A second editor on 8000 can open without a server, so an agent would control the first editor instead. The launcher and the checks already choose free ports.
+
+Leave 8000 to the person at the computer. To open an agent’s editor on a free port, run these commands from the repository root in Bash.
+
+```sh
+quest_host() { (cd Unreal/Tools && python3 -B -c "import host; print($1)"); }
+PORT=$(quest_host 'host.free_port()')
+EDITOR_APP=$(quest_host 'host.EDITOR')
+MCP=$(quest_host 'host.ENGINE / "Extras/AgentTools/mcp/mcp_smoke.py"')
+"$EDITOR_APP" "$PWD/Unreal/Quest.uproject" -ModelContextProtocolPort=$PORT &
+python3 -B "$MCP" wait --port $PORT
+```
+
+Check the [Unreal MCP settings](../AGENTS.md#work-in-the-editor-through-unreal-mcp) and connect to the chosen port.
+
+- **A new Claude Code or Codex session** reads the address when it starts. Put the port in this worktree’s own `.mcp.json` or `.codex/config.toml` first. Git ignores both.
+- **An agent that is already running**, or a T3 Code thread whose `unreal-mcp` tools stay on 8000, uses Epic’s own client for each call.
+
+This call confirms the project. It must return the `Unreal/Content` folder of your own worktree.
+
+```sh
+python3 -B "$MCP" live --port $PORT --out Unreal/Saved/Mcp --call call_tool --arguments \
+  '{"toolset_name":"FileSystemToolset.FileSystemToolset","tool_name":"ResolvePath","arguments":{"path":"/Game/"}}'
+cat Unreal/Saved/Mcp/mcp.json
+```
+
+The server can answer before the editor has finished loading. If a call reports a slow task, wait and try again. If the path differs, stop and check the port.
+
+Use the same port for [Tool Search](../AGENTS.md#design-for-unreal-from-the-start). The smoke test shortens long responses in `mcp.json`. For the full list, call Epic’s client directly.
+
+```sh
+python3 -B - "$MCP" "$PORT" <<'PY'
+import sys
+from contextlib import closing
+from pathlib import Path
+
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+from mcp_smoke import Client
+
+with closing(Client(f"http://127.0.0.1:{sys.argv[2]}/mcp")) as client:
+    client.initialize()
+    for block in client.call("list_toolsets", {})["content"]:
+        print(block["text"])
+PY
+```
+
+Use `client.call` with `describe_toolsets` and `describe_tools` to inspect matches. The tools can run Python, delete files and save assets, so follow [the asset rules](../AGENTS.md#save-and-asset-safety).
+
+Both plugins are on by default in Unreal 5.9. Quest.uproject needs no entry for them, and an edit to it imports all the art again.
+
 ## Change and repair
 
 1. Edit the source. Re-run `./Unreal/play.sh --build`. Both Meadow and Warband use the hero sculpts. An edit to either hero can regenerate all 84 exports. Changes to the wardrobe regenerate the portrait sheet and its materials. A missing Unreal mesh or skeleton is restored with its partner from the shared cache. If that copy is missing or damaged, the editor imports the pair from the local FBX. The rest of the bestiary stays in place.
