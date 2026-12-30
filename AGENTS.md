@@ -16,6 +16,15 @@ Prefer native systems, configuration and reusable assets for every feature, fix 
 
 When uncertain, test the smallest playable case and real failures. Track remaining work and migrate every applicable use unless it is on hold. Remove replaced code and state after migrating callers. Preserve regression coverage, accessibility and gameplay contracts.
 
+## Art standard for every scene
+
+Use the [Antechamber of Echoes](Unreal/MATERIALS.md#match-the-hollow-throne) (zone 23, part 1) as the detail benchmark and the weapons as the reference for metal. Preserve each location's character, palette and symbols.
+
+- Review the whole scene. Player feedback points to examples. Check the surrounding props, supports, fittings, buildings, terrain, foliage, water and background as carefully as the focal object. Follow shared assets through every affected scene and variant.
+- Give every physical surface a [shared Unreal PBR finish](Unreal/MATERIALS.md#select-a-surface). Fix recurring problems in the library or generator. Check that grain follows the object and that roughness, normals and reflections distinguish materials under moving light. Keep intentional sky, glow and effects separate. Document exceptions.
+- Model depth where light or silhouette reveals it. Round curved edges until unintended facets disappear. Recess inlays, fit bands to columns and carry trim across cloth folds. Check that metal catches light, fabric drapes, and water moves and reflects at the right scale.
+- Compare matched Unreal shots at gameplay distance and close up, then inspect motion on Smooth. Check readability and frame cost. Use Unreal Data Validation for assets and automated tests plus [`survey`](Unreal/MATERIALS.md#find-surfaces-that-are-still-plain-paint) for live assignments. Inspect the rendered result even when all checks pass.
+
 ## Before you edit
 
 | Task | Start with |
