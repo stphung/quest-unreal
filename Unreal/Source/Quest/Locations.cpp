@@ -12,7 +12,7 @@ namespace
 const V Up(0, 0, 1), Right(0, 1, 0), Front(-1, 0, 0);
 const Finish Mortar(Grain::Stone, 0x343247, .88), Iron(Grain::Iron, 0x465979);
 const Finish Brass = Forging::Brass;
-const Finish ReefBrass(0xc38939, .46, .56), ReelIron(0x364359, .48, .48);
+const Finish ReefBrass(0xc38939, .46, .56);
 const Finish Ash(0x453433);
 
 // A cut stop at the crown of a vault or the junction of a pier. The
@@ -852,20 +852,28 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int 
 
 V Rod(Mesh &M, double Load, double Crank)
 {
+    const Finish Timber = Ash.As(Grain::Wood);
     // Keep the handle rigid in the palms. Bend the rest of the blank with
     // increasing curvature and re-use its exact endpoint as the line origin.
-    M.Stem(V(0, 0, -28), Up * 27, 3.2, 3.1, Ash, 12);
-    M.Stem(-Up * 28, -Up * 25, 4., 4., ReefBrass);
-    M.Stem(-Up * 22, -Up * 9, 3.5, 3.5, Finish(0x692e21));
-    M.Stem(-Up * 9, Up * 23, 3.6, 3.4, Finish(0xa65e35));
+    M.Stem(V(0, 0, -28), Up * 27, 3.2, 3.1, Timber, 12);
+    M.Stem(-Up * 28, -Up * 25, 4., 4., Brass);
+    M.Stem(-Up * 22, -Up * 9, 3.5, 3.5, Finish(Grain::Leather, 0x692e21));
+    M.Stem(-Up * 9, Up * 23, 3.6, 3.4, Finish(Grain::Leather, 0xa65e35));
     const V Reel = Front * 5 - Up * 12;
-    M.Stem(Reel - Front * 3, Reel + Front * 4, 7.9, 8., ReelIron, 16);
-    M.Stem(Reel + Front * 4, Reel + Front * 6, 8., 7.3, ReefBrass, 16);
-    M.Stem(Reel + Front * 6, Reel + Front * 6.6, 5.4, 5.4, Ash, 16);
+    M.Stem(Reel - Front * 3, Reel + Front * 4, 7.9, 8., Iron, 16);
+    M.Stem(Reel + Front * 4, Reel + Front * 6, 8., 7.3, Brass, 16);
+    M.Stem(Reel + Front * 6, Reel + Front * 6.6, 5.4, 5.4, Forging::BlueSteel, 16);
+    M.Stem(Reel + Front * 6.6, Reel + Front * 7.8, 2.4, 1.9, Forging::Gilt, 10);
+    for (int I = 0; I < 6; ++I)
+    {
+        const double A = Crank + I * UE_DOUBLE_PI / 6.;
+        const V Rivet = Reel + Front * 6.6 + (Right * cos(A) + Up * sin(A)) * 4.;
+        M.Stem(Rivet, Rivet + Front * .6, .81, .61, Forging::Steel, 6);
+    }
     const V Grip = Reel + Front * 7 + Right * (cos(Crank) * 8) + Up * (sin(Crank) * 8);
-    M.Stem(Reel + Front * 7, Grip, 1.6, 1.6, ReefBrass);
-    M.Stem(Grip, Grip + Front * 6, 2.4, 2.2, Ash);
-    M.Stem(Up * 23, Up * 28, 3.9, 3.3, ReefBrass);
+    M.Stem(Reel + Front * 7, Grip, 1.6, 1.6, Brass);
+    M.Stem(Grip, Grip + Front * 6, 2.4, 2.2, Timber);
+    M.Stem(Up * 23, Up * 28, 3.9, 3.3, Brass);
     constexpr int Pieces = 24;
     V Points[Pieces + 1] = {Up * 27};
     auto Tangent = [Load](double T) {
@@ -874,18 +882,25 @@ V Rod(Mesh &M, double Load, double Crank)
     };
     for (int I = 1; I <= Pieces; ++I)
         Points[I] = Points[I-1] + Tangent((I - .5) / Pieces) * (186. / Pieces);
+    const int32 Start = M.FirstVertex();
     M.Patch(11, Pieces + 1, [&](int I, int J) {
         const double Angle = I * UE_DOUBLE_PI / 5., T = double(J) / Pieces;
         const V Normal = V(1, 0, 0) * cos(Angle) + (Tangent(T) ^ V(1, 0, 0)) * sin(Angle);
-        const Finish Cane = Finish(0xd18e44).Shade(.83 + .19 * cos(Angle * 3 + T));
+        const Finish Cane = Finish(Grain::Wood, 0xd18e44).Shade(.83 + .19 * cos(Angle * 3 + T));
         return Mesh::PatchSample{Points[J] + Normal * (2.75 - T * 1.69), Normal, Cane};
+    });
+    // Keep the grain in the unloaded blank as it flexes.
+    M.Pattern(Start, [&](int I, V P) {
+        const int J = I / 11;
+        const V Offset = P - Points[J];
+        return V(Offset.X, Offset | (Tangent(double(J) / Pieces) ^ V(1., 0., 0.)), 27. + J * (186. / Pieces));
     });
     for (int J : {3, 11, 18, 23})
     {
         const V D = Tangent(double(J) / Pieces);
         const double R = 3.25 - J * .064;
-        M.Stem(Points[J], Points[J] + D * 4, R, R, ReelIron, 10);
-        M.Stem(Points[J] + D * 4, Points[J] + D * 5, R, R, ReefBrass, 10);
+        M.Stem(Points[J], Points[J] + D * 4, R, R, Iron, 10);
+        M.Stem(Points[J] + D * 4, Points[J] + D * 5, R, R, Brass, 10);
     }
     return Points[Pieces];
 }
@@ -903,16 +918,16 @@ void Angling::Strand(Mesh &M, V Tip, V To, V Slack)
         const V B = FMath::Lerp(Tip, To, F) + Slack * sin(F * UE_DOUBLE_PI);
         // A narrow cool edge lets the strand cross pale water and sky.
         const V Shade(1.65, .29, -.17);
-        M.Stem(A + Shade, B + Shade, 1.17, 1.17, Finish(0x172339, .91), 5);
-        M.Stem(A, B, .84, .84, Finish(0xffe5b4, .71, 0, .61), 5);
+        M.Stem(A + Shade, B + Shade, 1.17, 1.17, Finish(Grain::Cord, 0x172339, .91), 5);
+        M.Stem(A, B, .84, .84, Finish(Grain::Cord, 0xffe5b4, .71, 0, .61), 5);
         A = B;
     }
 }
 
 void Angling::FloatMarker(Mesh &M, V Center)
 {
-    M.Oval(Center, V(6, 6, 10), 0xc33122, 10, true);
-    M.Stem(Center + Up, Center + Up * 6, 6, 5, 0xffda8c);
+    M.Oval(Center, V(6, 6, 10), Finish(Grain::Wood, 0xe53622, .31, 0., .16), 20, true);
+    M.Stem(Center + Up, Center + Up * 6, 6.3, 5.2, Finish(Grain::Wood, 0xffda8c, .32, 0., .21), 22, true);
 }
 
 void Angling::DrawLeader(Mesh &M, V Tip, const Hooks &Catch, double Age, double Time)
@@ -965,14 +980,14 @@ void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach, double 
             P += V(cos(T), sin(T), 0) * R;
             Q += V(cos(T + .126), sin(T + .126), 0) * R;
             if (I % 9)
-                M.Stem(P, Q, 1.35 - .011 * R, 1.35 - .011 * R, Finish(0xbcede0, .62, 0, .44), 4);
+                M.Stem(P, Q, 1.35 - .011 * R, 1.35 - .011 * R, Finish(Grain::Water, 0xbcede0, .34, 0, .44), 4);
         }
     }
     if (Tension > .25)
         for (int J = 0; J < 19; J++)
         {
             V P = Float + V(14 * sin(J), J * 3 - 27, 27 * Tension * abs(sin(Time * 6 + J)));
-            M.Oval(P, V(1.3, 1.3, 3), Finish(0x99ffff, .34, 0, .26), 6);
+            M.Oval(P, V(1.3, 1.3, 3), Finish(Grain::Water, 0x99ffff, .34, 0, .26), 6);
         }
 }
 } // namespace Meadow

@@ -1,4 +1,6 @@
 #include "QuestShore.h"
+#include "FishingKit.h"
+#include "Forging.h"
 #include "QuestLandscapeBrush.h"
 
 namespace Meadow::Country
@@ -239,7 +241,7 @@ void Sailing(Mesh &Water, double Time)
 
 Finish PierWood(const Fishery &Site)
 {
-    return Finish(Site.Kind == Coast::Bay || Site.Kind == Coast::Rift ? 0x614139 : 0x865237);
+    return Finish(Grain::Wood, Site.Kind == Coast::Bay || Site.Kind == Coast::Rift ? 0x81503a : 0x985c35);
 }
 
 // The wet harbour edge and the bit of jetty back on the road use the
@@ -250,20 +252,34 @@ void Boardwalk(Mesh &M, V End, double Length, Finish Dye, int Row)
     const Finish Damp = Mix(Dye, 0x242c37, .47);
     const Finish Honey = Mix(Dye, 0xd5a46a, .44);
     M.Block(End - Up * 10.8 - Right * Length * .5, V(20., Length * .5, 7.2), Damp);
-    M.Patch(7, 24, [&](int I, int J) -> Mesh::PatchSample {
-        const double U = I == 0 ? -20. : I == 6 ? 20. : (I - 3.) * 9.2;
+    const int32 Face = M.FirstVertex();
+    M.Patch(9, 24, [&](int I, int J) -> Mesh::PatchSample {
+        constexpr double Across[] = {-20., -19., -16., -9., 0., 9., 16., 19., 20.};
+        const double U = Across[I];
         const double Y = -Length + J * Length / 23.;
-        const bool Edge = I == 0 || I == 6;
-        const double Z = Edge ? -3.61 : J == 23 ? -.64 : 0.;
+        const bool Edge = I == 0 || I == 8;
+        const bool Bevel = I == 1 || I == 7;
+        const double Z = Edge ? -3.61 : Bevel ? -1.1 : J == 23 ? -.64 : 0.;
         const double Stain = FMath::SmoothStep(-91., -4., Y + 18. * sin(.062 * U + Key));
         const double Warmth = .29 + .24 * sin(.047 * Y + .19 * U + Key);
         Finish Teak = Mix(Mix(Dye, Honey, Warmth), Damp, Stain * .61);
         Teak.Roughness = .82 - .29 * Stain;
-        const V Normal(Edge ? U * .074 : .031 * sin(U), .019 * sin(.047 * Y + Key), 1.);
+        const V Normal(Edge ? U * .14 : Bevel ? U * .035 : .031 * sin(U), .019 * sin(.047 * Y + Key), 1.);
         const double Grain = .96 + .084 * sin(Key + .012 * Y);
-        const double Groove = Edge ? .28 : I == 1 || I == 5 ? .76 : Grain;
+        const double Groove = Edge ? .22 : Bevel ? .68 : I == 2 || I == 6 ? 1.16 : Grain;
         return {End + V(U, Y, Z), Normal.GetSafeNormal(), Teak.Shade(Groove)};
     });
+    M.AlongTimber(Face, Right);
+    // A wrought strap folds over the exposed beam ends at each crosspiece.
+    if (Row == -3)
+        for (double Run : {37., Length * .63})
+        {
+            const V Seat = End - Right * Run - Up * 10.;
+            M.Block(Seat + Front * 20., V(1.4, 9., 8.), Forging::BlueSteel);
+            M.Block(Seat + Front * 13. + Up * 9., V(8., 9., 1.3), Forging::Temper);
+            M.Stem(Seat + Front * 21., Seat + Front * 23., 3.6, 2.7, Forging::Brass, 10, true);
+            M.Stem(Seat + Front * 10. + Up * 10., Seat + Front * 10. + Up * 12., 3.6, 2.7, Forging::Brass, 10, true);
+        }
     M.Block(End - Up * 10.7 + Right * .33, V(19.91, .74, 8.6), Damp.Shade(.84));
     M.Block(End - Up * 1.34 + Right * .09, V(19.57, .87, .88), Honey.Shade(.87));
     M.Block(End - Up * 4.81 + Right * .13, V(20.03, .94, .72), Damp.Shade(.53));
@@ -295,31 +311,67 @@ void Boardwalk(Mesh &M, V End, double Length, Finish Dye, int Row)
     }
 }
 
+// Wrap a continuous line around the pile. Lay the weave out along the
+// helix so it follows each turn, including the rise from one coil to the next.
+void Lashing(Mesh &M, V Foot, double Radius, double Gauge, int Turns)
+{
+    const Finish Hemp(Grain::Cord, 0xd68544, -1, 0., .095);
+    constexpr int PerTurn = 32, Sides = 8;
+    const int32 Start = M.FirstVertex();
+    M.Patch(Sides + 1, PerTurn * Turns + 1, [&](int I, int J) -> Mesh::PatchSample {
+        const double T = double(J) / PerTurn, A = T * Circle, B = I * Circle / Sides;
+        const V Out(cos(A), sin(A), 0.);
+        const V N = Out * cos(B) + Up * sin(B);
+        const V P = Foot + Out * Radius + Up * (2.04 * Gauge * T);
+        return {P + N * Gauge, N, Hemp.Shade(.79 + .21 * cos(B))};
+    });
+    M.Pattern(Start, [&](int I, V) {
+        return V((I % (Sides + 1)) * Circle * Gauge / Sides, 0., (I / (Sides + 1)) * Circle * Radius / PerTurn);
+    });
+}
+
 void Mooring(Mesh &Ground, V Post)
 {
-    const Finish End(0xb97a45), Rope(Grain::Cord, 0xb78d57, -1, 0, .035);
-    Ground.Stem(Post, Post + Up * 87, 19, 16, Bark, 17);
-    Ground.Stem(Post + Up * 12., Post + Up * 41., 19.3, 18.4, 0x363236, 17);
-    Ground.Stem(Post + Up * 77., Post + Up * 82., 16.9, 17., Steel, 17);
-    for (int K = 0; K < 3; ++K)
-        Ground.Stem(Post + Up * (55 + K * 6), Post + Up * (60 + K * 6), 18, 18, Rope, 15);
-    Ground.Stem(Post + Up * 87, Post + Up * 89, 15, 15, End, 18);
-    Ground.Stem(Post + Up * 89, Post + Up * 89.7, 10, 10, Bark, 15);
-    Ground.Stem(Post + Up * 89.7, Post + Up * 90, 8, 8, End, 13);
+    const Finish Stave(Grain::Wood, 0x854933), End(Grain::Wood, 0xbc804a);
+    Forging::Turn(Ground, Up, {{0, 19, .52, Stave}, {40, 18.1, .73, Stave}, {53, 17.7, 1., Stave},
+                               {86, 16, 1., Stave}, {88, 14.8, 1., End}, {88, 11., .7, End},
+                               {88.4, 10.2, 1., End}, {88.4, 7., .8, End}}, Post);
+    Forging::Turn(Ground, Up, {{74, 16.8, .7, Forging::Oxide}, {75, 17.4, 1., Forging::Steel},
+                               {76, 17.4, 1., Forging::BlueSteel}, {82, 17.3, 1., Forging::BlueSteel},
+                               {83, 16.6, 1., Forging::Steel}}, Post);
+    for (int I = 0; I < 6; ++I)
+    {
+        const V Out(cos(I * Circle / 6.), sin(I * Circle / 6.), 0.);
+        const V Head = Post + Up * 79. + Out * 17.;
+        Ground.Stem(Head, Head + Out * 1.6, 2., 1.4, Forging::Brass, 10, true);
+    }
+    Lashing(Ground, Post + Up * 55., 18.8, 3.1, 3);
 }
 
 void PierLantern(Mesh &Ground, Mesh &Mist, Finish Timber)
 {
-    const Finish Rope(Grain::Cord, 0xa98755, -1, 0, .035), Iron(0x293044, .59, .23);
+    const Finish Iron(Grain::Iron, 0x42516b), Brass = Forging::Brass;
     // Crooked lantern and iron hook on the far side of the walkway.
     const V Base(108, -457, 35), Cap = Base + V(-8, 14, 205);
-    Ground.Stem(Base, Cap, 10, 6, Timber.Shade(.78), 13);
+    Ground.Stem(Base, Cap, 10, 6, Timber.Shade(.92), 20, true);
+    for (double Height : {13., 112., 171.})
+    {
+        const V Seat = FMath::Lerp(Base, Cap, Height / 205.);
+        const double Rad = 10. - 4. * Height / 205. + 1.;
+        Ground.Stem(Seat, Seat + Up * 7., Rad, Rad, Forging::BlueSteel, 22, true);
+        Ground.Stem(Seat + Up * 6., Seat + Up * 8., Rad + .4, Rad, Brass, 22, true);
+    }
     Ground.Stem(Cap - Up * 68, Cap + Right * 58 - Up * 11, 6., 5., Timber);
     Ground.Stem(Cap - Right * 24, Cap + Right * 88 - Up * 10, 8., 7., Timber);
-    for (int I = 0; I < 4; ++I)
-        Ground.Stem(Cap - Up * (16 + I * 5), Cap - Up * (12 + I * 5), 9, 9, Rope, 12);
+    Lashing(Ground, Cap - Up * 30., 7.8, 2.1, 4);
+    for (V Joint : {Cap, Cap - Up * 64., Cap + Right * 55. - Up * 7.})
+    {
+        Ground.Stem(Joint + Front * 5., Joint + Front * 9., 5., 4.6, Iron, 12, true);
+        Ground.Stem(Joint + Front * 9., Joint + Front * 11., 2.9, 2.5, Brass, 8, true);
+    }
     const V P = Cap + V(0, 74, -78);
-    Ground.Stem(P + Up * 33., P + Up * 69., 1.7, 1.7, Iron, 8);
+    Ground.Stem(P + Up * 33., P + Up * 69., 1.7, 1.7, Iron, 10, true);
+    Ground.Stem(P + Up * 65., P + Up * 73., 4.3, 4.3, Brass, 16, true);
     for (int I = 0; I < 11; ++I)
     {
         const double T = I * UE_DOUBLE_PI / 11.;
@@ -327,30 +379,36 @@ void PierLantern(Mesh &Ground, Mesh &Mist, Finish Timber)
         const V Ring = P + Up * 31.;
         Ground.Stem(Ring + V(0., cos(T), sin(T)) * 10., Ring + V(0., cos(U), sin(U)) * 10., 1.42, 1.42, Brass, 5);
     }
-    const Finish Amber(0xffb34a, .81, 0., 1.41);
+    const Finish Amber(Grain::Crystal, 0xffb34a, .22, 0., 1.41);
     Ground.Patch(17, 9, [&](int I, int J) -> Mesh::PatchSample {
         const double T = J / 8., A = (I % 16) * Circle / 16.;
         const V N(cos(A), sin(A), -.14);
         const double Warm = .83 * sin(UE_DOUBLE_PI * T) * (.84 + .16 * cos(4. * A));
-        const Finish Edge = Mix(Finish(0xd05c23, .77, 0., .71), Amber, .32 + Warm);
-        const Finish Glass = Mix(Edge, Finish(0xffea9c, .87, .0, 1.73), Warm * Warm);
+        const Finish Edge = Mix(Finish(Grain::Crystal, 0xd05c23, .32, 0., .71), Amber, .32 + Warm);
+        const Finish Glass = Mix(Edge, Finish(Grain::Crystal, 0xffea9c, .21, .0, 1.73), Warm * Warm);
         const double Radius = 11.3 + 5. * T + 1.27 * sin(T * UE_DOUBLE_PI);
         return {P + V(N.X, N.Y, 0.) * Radius + Up * (T * 40. - 23.), N.GetSafeNormal(), Glass};
     });
-    Ground.Stem(P + Up * 16, P + Up * 34, 23, 5, Iron, 8);
-    Ground.Stem(P + Up * 13, P + Up * 17, 19, 21, Brass, 8);
-    Ground.Stem(P + Up * 19., P + Up * 21., 19., 17., Brass.Shade(.61), 8);
-    Ground.Stem(P + Up * 32., P + Up * 36., 6., 6., Brass, 8);
+    Forging::Turn(Ground, Up, {{13., 19., .75, Iron}, {14., 21., 1., Brass}, {16., 21., 1., Forging::Gilt},
+                               {17., 22., .65, Iron}, {19., 21., 1., Brass}, {21., 17., 1., Iron},
+                               {32., 6., 1., Iron}, {33., 6.7, 1., Brass}, {36., 5., .9, Brass}}, P);
+    Forging::Turn(Ground, Up, {{-28., 12., .7, Iron}, {-24., 18., 1., Brass}, {-22., 18., 1., Forging::Gilt},
+                               {-20., 14., .84, Iron}}, P);
     for (int I = 0; I < 8; ++I)
     {
         const V N(cos(I * Circle / 8.), sin(I * Circle / 8.), .0);
         Ground.Stem(P + N * 22. + Up * 17., P + N * 5. + Up * 34., 1.41, 1.11, Brass.Shade(.86), 5);
     }
-    Ground.Stem(P - Up * 28, P - Up * 22, 12, 17, Brass, 8);
     for (int I = 0; I < 4; ++I)
     {
         const V D(cos(.42 + I * Circle / 4), sin(.42 + I * Circle / 4), 0);
         Ground.Stem(P + D * 13 - Up * 24, P + D * 18 + Up * 17, 1.9, 2.1, Iron, 6);
+    }
+    // Raised cage bands stand proud of the glowing panes.
+    for (double H : {-16., 10.})
+    {
+        const double Radius = H < 0. ? 13.9 : 17.;
+        Ground.Stem(P + Up * H, P + Up * (H + 1.8), Radius, Radius, Brass, 28, true);
     }
     Ground.Stem(P - Up * 29., P - Up * 24., 13.4, 13.7, Iron, 11);
     Ground.Stem(P - Up * 39., P - Up * 29., 1., 5.3, Brass, 8);
@@ -602,7 +660,8 @@ struct Landing : Scene
     void Pier()
     {
         const Finish Timber = PierWood(Site);
-        const Finish Rope(Grain::Cord, 0xa98755, -1, 0, .035), Iron(0x293044, .59, .23);
+        const Finish Rope(Grain::Cord, 0xa98755, -1, 0, .035);
+        const Finish Iron(Grain::Iron, 0x42516b), Brass = Forging::Brass, Bark(Grain::Bark, 0x543637);
         Ground.Block(V(0, -47, -22), V(145, 18, 12), Timber.Shade(.52));
         for (int I = -3; I <= 3; ++I)
         {
@@ -623,7 +682,7 @@ struct Landing : Scene
                     Ground.Stem(Post, Post + Up * 23, 19, 18, Bark, 17);
                 else
                     Mooring(Ground, Post);
-                Eddy(Post, 28, Finish(Site.Shallows, .7, 0, .4));
+                Eddy(Post, 28, Finish(Grain::Water, Site.Shallows, .38, 0, .4));
             }
         // The tip overhangs the water. Both rests and the diagonal brace
         // are visible in silhouette when the fisher lets go of the grip.
@@ -1429,13 +1488,13 @@ void TrailLanding(Mesh &Ground, Mesh &Mist, const FString &Spot)
         const double End = Wear.FRandRange(-391, -365);
         const V Plank(I * 41, End - 152, -11);
         Boardwalk(Ground, Plank + V(0., 152., 9.), 304., Timber.Shade(Wear.FRandRange(.84, 1.14)), I);
-        Ground.Oval(V(Plank.X, -455, -1.4), V(3.2, 3.2, 2.1), Steel, 8, true);
+        Ground.Oval(V(Plank.X, -455, -1.4), V(3.2, 3.2, 2.1), Forging::BlueSteel, 8, true);
     }
     for (int I = 0; I < 21; ++I)
     {
         const V P(Wear.FRandRange(-131, 129), Wear.FRandRange(-385, -330), -4.3);
         const double R = Wear.FRandRange(3, 11);
-        Ground.Oval(P, V(R, R * 1.21, R * .47), Finish(Site.Stone, .57).Shade(Wear.FRandRange(.92, 1.85)), 7, true);
+        Ground.Oval(P, V(R, R * 1.21, R * .47), Finish(Grain::Rock, Site.Stone, .57).Shade(Wear.FRandRange(.92, 1.85)), 7, true);
     }
 }
 
@@ -1477,3 +1536,69 @@ void FishingSurface(Mesh &Water, const FString &Destination, double Time)
     }
 }
 } // namespace Meadow::Country
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+namespace Meadow::Country
+{
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFishingPier, "Quest.Environment.FishingPier",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestFishingPier::RunTest(const FString &Parameters)
+{
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    auto Check = [&](Mesh &M, FString Name, std::initializer_list<Grain> Required) {
+        M.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section))
+            return;
+        TSet<Grain> Found;
+        int Bad = 0;
+        for (const auto &Vtx : Section->ProcVertexBuffer)
+        {
+            const Grain Kind = Grain(Vtx.Color.A);
+            Bad += Kind >= Grain::Count || Vtx.UV1.Y >= 0. || Vtx.Position.ContainsNaN() ||
+                   (Profile(Kind).Metal > .5f) != (Vtx.UV0.Y > .5);
+            Found.Add(Kind);
+        }
+        const auto &Indices = Section->ProcIndexBuffer;
+        int Mixed = 0;
+        for (int I = 0; I + 2 < Indices.Num(); I += 3)
+        {
+            const auto &Vertices = Section->ProcVertexBuffer;
+            const uint8 Role = Vertices[Indices[I]].Color.A;
+            Mixed += Role != Vertices[Indices[I + 1]].Color.A || Role != Vertices[Indices[I + 2]].Color.A;
+        }
+        TestEqual(Name + TEXT(" invalid finish vertices"), Bad, 0);
+        TestEqual(Name + TEXT(" triangles spanning finish IDs"), Mixed, 0);
+        for (Grain Kind : Required)
+            TestTrue(FString::Printf(TEXT("%s finish %d"), *Name, int(Kind)), Found.Contains(Kind));
+    };
+    for (const Fishery &Site : Charts)
+    {
+        Mesh Ground(false), Vista(false), Dust(false), Mist(false), Return(false);
+        Landing Shore{{Ground, Vista, Dust, Mist, 10, 1, FRandomStream(5010 + 77 + 719 * int(Site.Kind))}, Site};
+        Shore.Pier();
+        Check(Ground, Site.Name, {Grain::Wood, Grain::Iron, Grain::Bronze, Grain::Cord, Grain::Water});
+        TrailLanding(Return, Mist, Site.Name);
+        Check(Return, FString(Site.Name) + TEXT(" return"), {Grain::Wood, Grain::Bronze, Grain::Cord, Grain::Rock});
+    }
+    Mesh Pail, Bail;
+    Angling::BuildBucket(Pail, Bail);
+    Check(Pail, TEXT("Pail"), {Grain::Wood, Grain::Steel, Grain::Water});
+    Check(Bail, TEXT("Handle"), {Grain::Steel, Grain::Leather});
+    for (double Load : {0., 1.})
+    {
+        Mesh Pole, Line(false);
+        const V Tip = Rod(Pole, Load, 2. * Load);
+        Check(Pole, TEXT("Rod"), {Grain::Wood, Grain::Leather, Grain::Bronze, Grain::Iron});
+        if (Load == 0.)
+            TestTrue(TEXT("Resting line starts at the tip"), Tip.Equals(Up * 213.));
+        CastLine(Line, Tip, .4, Load, 1., 0.);
+        Check(Line, TEXT("Cast"), {Grain::Cord, Grain::Wood, Grain::Water});
+    }
+    return true;
+}
+} // namespace Meadow::Country
+#endif
