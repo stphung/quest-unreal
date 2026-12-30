@@ -37,9 +37,11 @@ def check(game):
         game.send(["press Menu:Open", "press Menu:Row:3"])
         roster()
 
-    def play(name):
+    def play(name, new=False):
         select(name)
         game.send(["key Enter"])
+        if new:
+            game.skip_opening()
         frame = game.frame()
         assert frame["hero"] == name and not frame["panel"], frame["panel"]
 
@@ -62,7 +64,7 @@ def check(game):
         assert "JourneyNote:" not in targets(game)
 
     game.send(["type Nia", "key Right", "key Enter"])
-    play("Nia")
+    play("Nia", new=True)
     # Let the ordinary clock bring an opponent, then hold both saves steady.
     game.send(["wait 1"])
     assert not game.frame()["panel"] and game.frame()["enemy"]
@@ -93,7 +95,7 @@ def check(game):
     assert game.frame()["panel"]["achievements"]["lobby"]
     picture("Achievements", *preview)
     game.send(["key Escape"])
-    play("Orin")
+    play("Orin", new=True)
     dungeon(4, "Legendary Dungeon", "Rowan")
     # Both saves are in the same subzone. Only the dungeon sizes differ.
     for hero, mesh, title in (("Nia", "Aspen", "Small Dungeon"), ("Orin", "Rowan", "Legendary Dungeon")):

@@ -235,7 +235,7 @@ def heroes(game):
     game.send(pad("A", "Right", "A", "B"))
     assert lobby(game)["heroes"][0]["name"] == "Ab"
     choose(game, "Enter")
-    game.send(["wait 1"])
+    game.skip_opening(pad("B"))
     assert game.frame()["hero"] == "Ab"
     print("Controller name entry, figures, roster and Play passed")
 
