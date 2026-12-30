@@ -25,6 +25,10 @@ class Reel
     ~Reel();
     // Puts the cameras and marks into the world and shows this moment.
     bool Start(UWorld *World, const FTransform &Origin, double From);
+    // For a camera that belongs to somebody else. Only takes the sequence's own as a mark.
+    bool Lead(UWorld *World, const FTransform &Origin);
+    // Where that one is at this moment, seen from the origin.
+    bool Look(double T, Cinema::Lens &Out);
     void Roll();
     void Hold(double T);
     bool Rolling() const;
@@ -33,7 +37,7 @@ class Reel
     double End() const { return Last; }
     void See(Shot &Out) const;
     // The same for actors that somebody else moves, such as Sequencer in the editor.
-    void See(Shot &Out, double T, const AQuestSceneHero &Hero, const AQuestSceneLight &Light, const UCameraComponent *Eye, const V &Middle) const;
+    void See(Shot &Out, double T, const AQuestSceneHero &Hero, const AQuestSceneHero *Guest, const AQuestSceneLight &Light, const UCameraComponent *Eye, const V &Middle) const;
     // Takes the shake of the hand and any shock out of the picture.
     void Steady(Shot &Out) const;
     UCameraComponent *Lens() const;
@@ -47,11 +51,12 @@ class Reel
     Trek Way;
 
   private:
+    bool Seat(UWorld *World, const FTransform &Origin, double From, bool Cuts);
     int Angle(double T) const;
     TStrongObjectPtr<ULevelSequence> Sequence;
     TWeakObjectPtr<ALevelSequenceActor> Host;
     TWeakObjectPtr<ULevelSequencePlayer> Player;
-    TWeakObjectPtr<AQuestSceneHero> Hero;
+    TWeakObjectPtr<AQuestSceneHero> Hero, Guest;
     TWeakObjectPtr<AQuestSceneLight> Light;
     TArray<double> Cuts;
     double First = 0., Last = 0.;

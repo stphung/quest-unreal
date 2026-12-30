@@ -1,6 +1,8 @@
 #include "Reel.h"
 
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+#include "Beats.h"
+#include "DeepReel.h"
 #include "Camera/CameraComponent.h"
 #include "Editor.h"
 #include "Engine/GameInstance.h"
@@ -69,18 +71,21 @@ void Prove(FAutomationTestBase &Test, UWorld *World, const Cinema::Billing &Bill
             Far = FMath::Max(Far, FVector::Dist2D(Now.Hero.Palm, Now.Hero.Feet));
         if (!I || Seen[I - 1].Cut != Now.Cut)
             continue;
-        const auto &Last = Seen[I - 1].Hero;
-        const double Went = FVector::Dist2D(Now.Hero.Feet, Last.Feet), Stepped = (Now.Hero.Steps - Last.Steps) * Stride;
-        // In a leap the boots swing about the chest, so the chest tells how fast the hero goes.
-        const auto Chest = [](const Actor &Hero) { return Hero.Feet + Hero.Facing().RotateVector(V(0., 0., 178.)); };
-        double &Pace = Now.Hero.Aloft > 1e-4 ? Flown : Fast;
-        Pace = FMath::Max(Pace, FVector::Dist2D(Chest(Now.Hero), Chest(Last)) * Rate);
-        // Whoever has come to a stop has both feet down.
-        if (Now.Hero.Walk < 1e-4 && Last.Walk > 1e-4)
-            Broken = FMath::Max(Broken, FMath::Abs(Now.Hero.Steps - FMath::RoundToDouble(Now.Hero.Steps)));
-        if (Now.Hero.Walk < 1e-4 || Last.Walk < 1e-4 || Now.Hero.Aloft > 1e-4)
-            continue; // Thrown, dragged, in the air or standing.
-        Slid = FMath::Max(Slid, FMath::Abs(Went - Stepped));
+        for (Actor Shot::*Who : {&Shot::Hero, &Shot::Guest})
+        {
+            const auto &Last = Seen[I - 1].*Who, &Here = Now.*Who;
+            const double Went = FVector::Dist2D(Here.Feet, Last.Feet), Stepped = (Here.Steps - Last.Steps) * Stride;
+            // In a leap the boots swing about the chest, so the chest tells how fast the hero goes.
+            const auto Chest = [](const Actor &Hero) { return Hero.Feet + Hero.Facing().RotateVector(V(0., 0., 178.)); };
+            double &Pace = Here.Aloft > 1e-4 ? Flown : Fast;
+            Pace = FMath::Max(Pace, FVector::Dist2D(Chest(Here), Chest(Last)) * Rate);
+            // Whoever has come to a stop has both feet down.
+            if (Here.Walk < 1e-4 && Last.Walk > 1e-4)
+                Broken = FMath::Max(Broken, FMath::Abs(Here.Steps - FMath::RoundToDouble(Here.Steps)));
+            if (Here.Walk < 1e-4 || Last.Walk < 1e-4 || Here.Aloft > 1e-4)
+                continue; // Thrown, dragged, in the air or standing.
+            Slid = FMath::Max(Slid, FMath::Abs(Went - Stepped));
+        }
     }
     Test.TestEqual(Named(TEXT("the story begins with its first camera")), Seen[0].Cut, 1);
     UE_LOG(LogTemp, Display, TEXT("Quest sequence %s, stride %.0f: feet slide %.3f cm, stand %.4f of a step off, %.0f cm/s at most, %.0f in the air, palm %.0f cm away"),
@@ -158,7 +163,7 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
     static const TMap<FString, int> Planned = {
         {TEXT("Opening"), 342}, {TEXT("NewRegion"), 125}, {TEXT("ZoneBoss"), 125}, {TEXT("ShortReturn"), 125}, {TEXT("LongReturn"), 125},
         {TEXT("Soulforge"), 125}, {TEXT("Stormglass"), 125},
-        {TEXT("ChronoSurge"), 127}, {TEXT("Deep"), 121},
+        {TEXT("ChronoSurge"), 127},
         {TEXT("FirstLoss"), 126}, {TEXT("CorePayout"), 126}, {TEXT("FirstAscension"), 123}, {TEXT("AscensionII"), 123},
         {TEXT("AscensionIII"), 123}, {TEXT("AscensionIV"), 123}, {TEXT("AscensionV"), 123}, {TEXT("AscensionVI"), 123},
         {TEXT("AscensionVII"), 123}, {TEXT("AscensionVIII"), 123}, {TEXT("AscensionIX"), 123}, {TEXT("AscensionX"), 123},
@@ -180,6 +185,36 @@ bool FQuestSceneOwnerTest::RunTest(const FString &)
             TestTrue(FString::Printf(TEXT("The scene %s has a moment"), Bill->Moment), Names.Contains(Bill->Moment));
     TestTrue(TEXT("The Deep shows its own regions"), Owner(TEXT("RedFault")) == EOwner::Elsewhere);
     TestTrue(TEXT("A name that nobody knows has no owner"), Owner(TEXT("Nonsense")) == EOwner::Nobody);
+    return true;
+}
+
+// The scenes that play in the halls of the Deep take their time and camera from a sequence.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestDeepReelTest, "Quest.Scenes.Deep", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestDeepReelTest::RunTest(const FString &)
+{
+    auto *World = GEditor->GetEditorWorldContext().World();
+    const FVector Shaft(1000., 2000., 300.);
+    Descent::FReel Reel;
+    for (const auto &[Kind, Length] : {TPair<EScene, double>{EScene::Core, Beats::Rested}, {EScene::Origin, Beats::Finale}, {EScene::Gate, 13.5}, {EScene::Rank, Beats::Settled}})
+    {
+        const FString Name = Descent::FReel::Path(Kind);
+        Reel.Follow(World, Kind, Shaft);
+        for (double T = 0.; T < Length; T += .25)
+        {
+            Cinema::Lens Seen;
+            const double Was = Reel.Story(T), Next = Reel.Story(T + .25);
+            if (!TestTrue(Name + TEXT(" has a camera"), Reel.See(T, Seen)) || !TestTrue(Name + TEXT(" only goes forward"), Next > Was))
+                break;
+            // Within the hall, on the side that is open.
+            if (!TestTrue(Name + TEXT(" films from the front"), Seen.Eye.X < 0. && Seen.Eye.Size() < 4000. && Seen.Focus > 300.))
+                break;
+        }
+    }
+    Reel.Follow(World, EScene::Ride, Shaft);
+    Cinema::Lens Seen;
+    TestFalse(TEXT("A ride has no sequence"), Reel.See(1., Seen));
+    TestEqual(TEXT("and keeps its own time"), Reel.Story(1.), 1.);
     return true;
 }
 

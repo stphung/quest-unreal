@@ -31,6 +31,10 @@ constexpr double Top(bool Last)
 {
     return Last ? 17. : 8.6;
 }
+// After one of the other five, the camera goes down again and comes to rest one hall deeper.
+constexpr double Homebound = 9.8, Rested = 13.6;
+// Everybody at the fire cheers for a new rank, and then it is an evening like any other.
+constexpr double Praise = 1.1, Settled = 6.4;
 // The last scene goes on at the camp, where all six cores answer.
 constexpr double Finale = Top(true) + 7.6;
 double Ease(double T, double A, double B);

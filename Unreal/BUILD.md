@@ -135,6 +135,7 @@ After changing a hero, close the editor and run `./Unreal/play.sh --build`. The 
 | --- | --- | --- |
 | Both heroes, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [aspen.py](Tools/aspen.py), their shared [figure.py](Tools/figure.py), their [two bodies](Tools/company/physique) as [road.py](Tools/company/road.py) fits them to the overworld, [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and four FBX files |
 | Other encounter models | [bestiary.py](Tools/bestiary.py) and [its sculpting modules](Tools/bestiary) | Bestiary.blend and 280 FBX files |
+| The captain in the scene that finds the Deep | [captain.py](Tools/captain.py), with the head of [rowan.py](Tools/rowan.py) and parts of [figure.py](Tools/figure.py) | One more FBX file, and a rig in Meadow.blend |
 | Mercenaries of the Deep, four people for each class and grade | [warband.py](Tools/warband.py) and [its sculpting modules](Tools/company), with [two shared bodies](Tools/company/physique), which borrow the heads of [rowan.py](Tools/rowan.py) and [aspen.py](Tools/aspen.py) | Warband.blend with the skeletons and 80 FBX files |
 | Scenery of the Deep | [deep_set.py](Tools/deep_set.py) and [its sculpting modules](Tools/deepset) | 458 FBX files. Each hall comes in ten rooms and a far view that also carries its lamps. Each depth has one flank of rock that closes both sides of its halls |
 | Story creature | [storm_leviathan.py](Tools/storm_leviathan.py) and shared sculpting modules | StormLeviathan.blend and one FBX file |

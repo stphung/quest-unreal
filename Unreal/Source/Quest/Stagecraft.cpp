@@ -6,6 +6,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Engine/Scene.h"
 #include "Engine/SkeletalMesh.h"
+#include "Halls.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
@@ -208,12 +209,23 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
             // It is laid along a path, and then lies far outside the box it rests in.
             Figure->SetBoundsScale(3.f);
         else if (Painted(Form))
-            Coat->SetScalarParameterValue(TEXT("Height"), -200.f);
+            Coat->SetScalarParameterValue(TEXT("Height"), -100000.f);
         for (int Slot = 0; Slot < Figure->GetNumMaterials(); ++Slot)
             Figure->SetMaterial(Slot, Coat);
         Kept.Coats.Add(Coat);
         Kept.Parts.Add(Figure);
         return Figure;
+    };
+    Made.Carving = [&Stage, Middle, Kept](const TCHAR *Name, FTransform Place) {
+        TArray<TObjectPtr<UActorComponent>> Own;
+        Carved::FProp Model;
+        Model.Make(&Stage, Own, Name);
+        Place.AddToTranslation(Middle);
+        Model.Body->SetWorldTransform(Place);
+        Model.Body->SetVisibility(true);
+        Kept.Coats.Add(Model.Skin);
+        Kept.Parts.Add(Model.Body);
+        return Model.Body;
     };
     Made.Skin = [](UMeshComponent *Piece) { return Cast<UMaterialInstanceDynamic>(Piece->GetMaterial(0)); };
     Made.Lamp = [&Stage, Kept](V Place, double Radius, FLinearColor Tint, bool Shadow) {

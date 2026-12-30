@@ -473,6 +473,16 @@ class FigureTest(RuleTest):
         bare.materials = []
         self.check_asset(bare, 'no material slot')
 
+    def test_a_person_in_a_scene_needs_joints_and_no_target(self):
+        def person(**changes):
+            bones = {name: parent or 'Root' for name, parent in self.rules.PERSON_BONES.items()} | changes
+            return SkeletalMesh('/Game/Figures/Captain', support_ray_tracing=True,
+                                bones=[bone(*pair) for pair in bones.items() if pair[1] != 'gone'],
+                                materials=[SimpleNamespace(material_slot_name='Skin')])
+        self.check_asset(person())
+        self.check_asset(person(HandL='gone'), 'missing the bones HandL', 'Blender rig')
+        self.check_asset(person(HandR='ArmR'), 'hangs HandR from ArmR instead of ForearmR')
+
     def test_a_spare_slot_is_a_review_and_not_a_failure(self):
         self.check_asset(self.monster('Skin', 'Spare'), warning='2 material slots')
         self.check_asset(self.monster('Skin', 'Spare', without='Impact'), 'Impact', warning='2 material slots')

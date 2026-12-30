@@ -1,5 +1,6 @@
 #include "Descent.h"
 #include "Beats.h"
+#include "DeepReel.h"
 #include "Halls.h"
 #include "Meadow.h"
 #include "Preferences.h"
@@ -186,6 +187,7 @@ struct FDeepStage
     TArray<FHand> Spare; // Figures of people who have left.
     FHand Keeper, Foes[2];
     Descent::FView View, From;
+    Descent::FReel Reel; // Has the time and the camera of a great scene.
     bool Placed = false;
     double Nudged = -100; // When somebody pressed a key during a great scene.
     double Moved = -10, Hoist = 0, LastClock = 0;
@@ -873,7 +875,7 @@ void AMeadowHUD::DeepScene()
         S.Nudged = -100;
         S.Waited = 0;
     };
-    if (S.Scene.Kind != EScene::None && Clock - S.Scene.At >= S.Scene.Length)
+    if (S.Scene.Kind != EScene::None && S.Reel.Story(Clock - S.Scene.At) >= S.Scene.Length)
     {
         // A successful Gateway expedition now opens the way and wakes the
         // final core in one report. Replays have no trip and stay independent.
@@ -920,7 +922,7 @@ void AMeadowHUD::DeepScene()
             const bool Last = Layer == Deepest, Well = CoreAt(Layer) != nullptr;
             if (Well && DeepCall)
                 ++DeepCall->Watched;
-            Begin(Last ? EScene::Origin : Well ? EScene::Core : EScene::Break, Layer, Crew, Last ? Finale : Well ? 13.6 : 8.4, Line);
+            Begin(Last ? EScene::Origin : Well ? EScene::Core : EScene::Break, Layer, Crew, Last ? Finale : Well ? Rested : 8.4, Line);
         }
         else if (First)
             Begin(EScene::Gate, Deepest, Crew, Crossing(Crew.Num()), Line);
@@ -952,7 +954,7 @@ void AMeadowHUD::DeepScene()
         }
     }
     if (!Opening && !Still && Rank > S.Rank && !S.Scene.Blocks())
-        Begin(EScene::Rank, 0, {}, 6.4, FString::Printf(TEXT("Room for %.0f people, and for %.0f squads at once"), Deep->GetNumberField(TEXT("rosterMax")), Deep->GetNumberField(TEXT("capacity"))));
+        Begin(EScene::Rank, 0, {}, Beats::Settled, FString::Printf(TEXT("Room for %.0f people, and for %.0f squads at once"), Deep->GetNumberField(TEXT("rosterMax")), Deep->GetNumberField(TEXT("capacity"))));
     S.Rank = Rank;
     // A still or a rehearsal can ask for one moment of a scene.
     const View *Posed = nullptr;
@@ -974,7 +976,9 @@ void AMeadowHUD::DeepScene()
     if (Blind && !Posed && S.Scene.Kind != EScene::None)
         S.Scene.At = Clock;
     const auto &Scene = S.Scene;
-    const double T = Clock - Scene.At;
+    // A great scene keeps the times that it was written with, and its sequence says when they are.
+    S.Reel.Follow(GetWorld(), Scene.Kind, Shaft);
+    const double Second = Clock - Scene.At, T = S.Reel.Story(Second);
     const bool Breaking = Scene.Kind == EScene::Break || Scene.Kind == EScene::Core || Scene.Kind == EScene::Origin;
     // A seal that falls shut again, or the Gateway, which has a building's place in the scene.
     const bool Holding = Scene.Kind == EScene::Hold, Shutting = Holding && Scene.Build < 0, Feeble = Holding && Told && Told->GetBoolField(TEXT("weak"));
@@ -1246,6 +1250,14 @@ void AMeadowHUD::DeepScene()
             }
             return Way.Z;
         };
+        // The sequence has the camera. Its floor goes along with the fire in the root or the hoist.
+        auto Shoot = [&](double Level) {
+            Cinema::Lens Seen;
+            if (!S.Reel.See(Second, Seen))
+                return;
+            const FRotator Way = (Seen.Target - Seen.Eye).Rotation();
+            Eye = {Seen.Target + Up * Level, Seen.Focus, Way.Pitch, Way.Yaw};
+        };
         if (Scene.Kind == EScene::Ride)
         {
             S.Hoist = Through2(Fly(0, Floor(Scene.Layer), (T - .5) / (Scene.Length - .8), 4.6), Floor(Scene.Layer));
@@ -1259,15 +1271,16 @@ void AMeadowHUD::DeepScene()
             Eye = S.From.Toward({Plot, (Tower ? 2050. : 1640.) - 40 * T, Tower ? -10. : -14., FMath::Lerp(8., -4., Ease(T, 0, 4.4))}, FMath::Abs(Plot.Z - S.From.Target.Z) > 900 ? 1 : Ease(T, 0, .7));
         }
         else if (Scene.Kind == EScene::Rank)
-            // Along the fire, close to the people that it is about.
-            Eye = S.From.Toward({V(20, FMath::Lerp(-620., -300., Ease(T, .2, 6.2)), 150), FMath::Lerp(1500., 1880., Ease(T, .2, 6.2)), -5, FMath::Lerp(-9., 5., Ease(T, .2, 6.2))}, Ease(T, 0, .9));
+        {
+            // From wherever the camera is to the people at the fire.
+            Shoot(0);
+            Eye = S.From.Toward(Eye, Ease(T, 0, .9));
+        }
         else if (Scene.Kind == EScene::Gate)
         {
             // Past the squad and the root, until the way in fills the picture. The hoist goes back up, out of its way.
             S.Hoist = Floor(Deepest) + 1000 * FMath::Square(Ease(T, .4, 5.4));
-            const V Way = Taproot::Portal + V(-150, 40, Floor(Deepest) - 36);
-            Eye = {FMath::Lerp(V(120, -40, Floor(Deepest) + 290), Way, Ease(T, .2, 6.)), FMath::Lerp(2900., 1720., Ease(T, .2, 12.)), FMath::Lerp(-9., -2., Ease(T, 0, 9)),
-                   FMath::Lerp(6., -7., Ease(T, 0, 13.))};
+            Shoot(Floor(Deepest));
         }
         else if (Scene.Kind == EScene::Hold && Scene.Build > 0)
         {
@@ -1293,6 +1306,7 @@ void AMeadowHUD::DeepScene()
             const FView Fight{Site + V(-20, 0, -126), 1960 - 80 * FMath::Min(T, 3.), -12, FMath::Lerp(7., -5., Ease(T, 0, 3.4))};
             const int Below = Scene.Below();
             const FView Next{V(60, 0, Floor(Below) + 268), 2560, -9.5, 0};
+            constexpr double Over = 345; // How high above its floor the camera follows the fire.
             Shake = Pulse(T, Burst - .1, Burst, Burst + .1, Burst + 1.2);
             Eye = Fight;
             if (Scene.Kind == EScene::Break)
@@ -1303,35 +1317,24 @@ void AMeadowHUD::DeepScene()
             else
             {
                 // First the core, then its light all the way up, then home.
-                // From the side, so that the rope of the hoist hangs clear of it.
-                const FView Close{V(190, 40, Floor(Scene.Layer) + 345), 900, -3, -27};
                 const bool Last = Scene.Kind == EScene::Origin;
-                const double Rise = Beats::Rise(Last), Top = Beats::Top(Last);
-                FView Above{V(150, 62, 345), FMath::Lerp(900., 1700., Ease(T, Rise, Top)), -5, 0};
-                if (!Last && T < 9.8)
-                    Above.Target.Z = Through2(Fly(Floor(Scene.Layer) + 345, 345, (T - Rise) / (Top - Rise)), 0);
+                const double Rise = Beats::Rise(Last), Top = Beats::Top(Last), Start = Floor(Scene.Layer);
+                double Level = Start;
                 if (Last)
                 {
                     // The last time, everybody rides home in front of it.
                     const FFlight Way = Homeward(T);
                     S.Hoist = Through2(Way, Way.Z);
-                    // Straight on, so that every floor parts in front of them.
-                    Above = {V(60, 0, S.Hoist + 196), FMath::Lerp(1500., 1900., Ease(T, Rise, Top)), -5, 0};
+                    Level = FMath::Lerp(Start, S.Hoist, Ease(T, Rise - .1, Rise + .9));
                 }
-                Eye = Fight.Toward(Close, Ease(T, Burst + .8, Burst + 1.9)).Toward(Above, Ease(T, Rise - .1, Rise + (Last ? .9 : .5)));
-                if (Last) // Past the hoist, so that all six can be seen at once.
-                    Eye = Eye.Toward({V(140, 110, 176), 2560 - 34 * FMath::Max(0., T - Top), .5, -31}, Ease(T, Top - .9, Top + 1.3));
+                else if (T <= Homebound)
+                    Level = FMath::Lerp(Start, Through2(Fly(Start + Over, Over, (T - Rise) / (Top - Rise)), 0) - Over, Ease(T, Rise - .1, Rise + .5));
+                else
+                    // From the camp to the hall behind the seal.
+                    Level = Through2(Fly(Over, Floor(Below) + 268, (T - Homebound) / 2.6), Floor(Below)) - FMath::Lerp(Over, 268., Ease(T, Homebound, Homebound + 2.6));
                 if (!Last)
-                {
-                    S.Hoist = FMath::Lerp(Floor(Scene.Layer), Floor(Below), Ease(T, 10.4, 12.4));
-                    if (T > 9.8)
-                    {
-                        FView Down = Next;
-                        Down.Target.Z = Through2(Fly(345, Next.Target.Z, (T - 9.8) / 2.6), Floor(Below));
-                        Eye = Eye.Toward(Down, Ease(T, 9.8, 11.));
-                        Eye.Target.Z = Down.Target.Z;
-                    }
-                }
+                    S.Hoist = FMath::Lerp(Start, Floor(Below), Ease(T, 10.4, 12.4));
+                Shoot(Level);
                 Shake += .4 * Pulse(T, Burst + 1.3, Burst + 1.7, Rise, Rise + .8);
             }
         }
@@ -2475,7 +2478,7 @@ void AMeadowHUD::DeepScene()
         // Turn to the viewer with one shoulder to the fire.
         const double Yaw = ToCamera + .34 * FMath::FindDeltaAngleDegrees(ToCamera, Inward);
         // On the last evening it goes round the fire, again and again.
-        const bool Cheers = (Scene.Kind == EScene::Rank && T > 1.1 + .17 * (Spot % 6)) || (Evening && !Scene.Blocks() && Sat > 1. && FMath::Fmod(Sat - 1. - .5 * (Spot % 6), 16.) < 5.5);
+        const bool Cheers = (Scene.Kind == EScene::Rank && T > Beats::Praise + .17 * (Spot % 6)) || (Evening && !Scene.Blocks() && Sat > 1. && FMath::Fmod(Sat - 1. - .5 * (Spot % 6), 16.) < 5.5);
         if (Scene.Kind == EScene::Core)
             Feel.Gaze = .7 * Pulse(T, Beats::Top(false) - .2 + .07 * (Spot % 6), Beats::Top(false) + .6 + .07 * (Spot % 6), 9.8, 10.4);
         bool Tells = false;
@@ -3243,7 +3246,7 @@ bool AMeadowHUD::RecallDeepScene(bool Gateway)
         Crew.Add(People[I]->GetIntegerField(TEXT("id")));
     auto &S = *DeepStage;
     const bool Last = Layer == Deepest;
-    S.Scene = {Gateway ? EScene::Gate : Last ? EScene::Origin : Core ? EScene::Core : EScene::Break, Seat(Layer), -1, Crew, Clock, Gateway ? Crossing(Crew.Num()) : Last ? Finale : Core ? 13.6 : 8.4, Line, Layer};
+    S.Scene = {Gateway ? EScene::Gate : Last ? EScene::Origin : Core ? EScene::Core : EScene::Break, Seat(Layer), -1, Crew, Clock, Gateway ? Crossing(Crew.Num()) : Last ? Finale : Core ? Rested : 8.4, Line, Layer};
     S.From = S.View;
     S.Nudged = -100;
     S.Waited = 0;

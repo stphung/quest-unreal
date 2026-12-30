@@ -139,7 +139,7 @@ class FPreview final : public FGCObject
             return true;
         const auto *Eye = Camera->FindComponentByClass<UCameraComponent>();
         Shot Out;
-        Marks->See(Out, T, *Who, *Glow, Eye, V::ZeroVector);
+        Marks->See(Out, T, *Who, Tagged(TEXT("Guest"), static_cast<AQuestSceneHero *>(nullptr)), *Glow, Eye, V::ZeroVector);
         Scene->Dress(T < 0. ? -FMath::Max(.001, T - Marks->Opening()) : T, Out);
         Shine(Out.Light, Eye->GetComponentRotation().Yaw, Rig, Home);
         Look->Settings.BloomIntensity = Out.Light.Bloom;
