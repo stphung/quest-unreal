@@ -83,6 +83,10 @@ void UQuestUserSettings::ConfirmVideoMode()
             SetScreenResolution(Fit(WindowSize));
         WindowSize = GetScreenResolution();
     }
+    // F11 keeps the size of the window when Unreal cannot place it on a display,
+    // as in an offscreen run on a Mac. Fill the display like the menu does.
+    else if (GetFullscreenMode() == EWindowMode::WindowedFullscreen && IsFullscreenModeDirty())
+        SetScreenResolution(GetDesktopResolution());
     // The engine also gets here whenever a window has changed size.
     if (IsPreviewing())
         return;
