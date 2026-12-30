@@ -303,7 +303,7 @@ Inspect the 16 `Melee-Prompts_` screenshots for the timed challenges. At launch 
 
 ### Run the long playtests alone
 
-No check includes the tests marked `ignored`. Run them after a new Quest revision or a change to a challenge, fishing or the Soulforge. Territory Control takes up to 16 minutes and the rest far less, so run them side by side in `bash`.
+No check includes the tests marked `ignored`. Run them after a new Quest revision or a change to a challenge, fishing or the Soulforge. Together they take about two minutes. Run them side by side in `bash`.
 
 ```sh
 cd Unreal/Bridge

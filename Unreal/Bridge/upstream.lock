@@ -1,7 +1,7 @@
 # Upstream Quest source that the bridge compiles or mirrors by hand, as last reviewed.
 # Do not edit. Review what changed, then accept it with
 # QUEST_BLESS=1 cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml upstream
-revision 9864daab8ac3fded87576b791b56abebd50fd4fb
+revision 1b89db5c88f7461db8379ba4785f1c4d7431287c
 compile 5962d86772272c37 src/combat/enemy_generation.rs "fn get_zone_enemy_prefixes(" .. "/// Generates a zone-themed" => src/gallery.rs
 compile e962f4807681a1e8 src/combat/enemy_generation.rs "let prefixes = [" .. "let prefix = prefixes[" => src/gallery.rs
 compile 88541d629a7162bc src/input/deep_input.rs "fn hub_active_display_order(" .. "\n}" => src/deep_view.rs
