@@ -20,12 +20,15 @@ void AMeadowHUD::SpellEffects(bool Present)
     // plumes move on their own bones, well away from the casting hand.
     const bool Cinder = Present && Shape.Cast == Bestiary::Casting::Cinder;
     const bool Plumes = Cinder && BeastRig->GetBoneIndex(TEXT("Smoke3Near")) != INDEX_NONE;
-    if ((!Casting || !Cinder) && CinderTrail->IsActive())
-        CinderTrail->DeactivateImmediate();
-    if ((!Casting || Shape.Cast != Bestiary::Casting::Prism) && PrismTrail->IsActive())
-        PrismTrail->DeactivateImmediate();
-    if ((!Casting || Shape.Cast != Bestiary::Casting::Wind) && WindTrail->IsActive())
-        WindTrail->DeactivateImmediate();
+    auto StopOther = [&](UNiagaraComponent *FX, Bestiary::Casting Kind)
+    {
+        if ((!Casting || Shape.Cast != Kind) && FX->IsActive())
+            FX->DeactivateImmediate();
+    };
+    StopOther(CinderTrail, Bestiary::Casting::Cinder);
+    StopOther(PrismTrail, Bestiary::Casting::Prism);
+    StopOther(WindTrail, Bestiary::Casting::Wind);
+    StopOther(LightningTrail, Bestiary::Casting::Lightning);
     if (Plumes)
         SamplePlumes(CinderPlumes, Bestiary::Joint(BeastRig, TEXT("Vortex")).GetLocation(),
                      Bestiary::Joint(BeastRig, TEXT("Smoke3Near")).GetLocation(),
@@ -63,8 +66,6 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
     const double Tail = Ease(.314,.558);
     const double Hot = Ease(.142,.258)*(1-Tail);
     const V Across(0,1,0), Up(0,0,1), Depth(1,0,0);
-    const V K = (End-Mouth).GetSafeNormal();
-    const V Side = (Depth ^ K).GetSafeNormal();
     const double Flight = sin(Flyer*UE_DOUBLE_PI);
     // The Unmaker tears a low arc under Rowan's guard. Sample both the
     // dark core and the departing ribbons on it, including the clipped tail.
@@ -94,11 +95,12 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
                 Ring(Mouth, Across*Charge*34, Up*Charge*31, Clock*18+(S<0?0:UE_DOUBLE_PI),
                      2.37,2.4,S<0?Core:Trace);
     }
-    if (Crystal || AirWave)
+    if (Crystal || AirWave || Static)
     {
         // Anchor the component at the guard so movement of the hand does
         // not give every point on the rail the hand's screen velocity.
-        SampleTrail(Crystal ? PrismTrail : WindTrail, End, Mouth, FVector4(T, Flyer, Tail, Hot), AirWave);
+        auto *Trail = Crystal ? PrismTrail.Get() : AirWave ? WindTrail.Get() : LightningTrail.Get();
+        SampleTrail(Trail, End, Mouth, FVector4(T, Flyer, Tail, Hot), AirWave || Static);
         return;
     }
     const double Size = FMath::Max(.14, Hot);
@@ -131,26 +133,6 @@ void AMeadowHUD::CastSpell(Meadow::Mesh &Ray, FVector Mouth)
             const V FlameTip = Tip + Up * (31 * Flight);
             Ray.Oval(FlameTip,V(17,22,18)*Size,Glow,14,true);
             Ray.Oval(FlameTip-Depth*(13*Size),V(8,13,12)*Size,Core,12,true);
-        }
-        else if (Static)
-        {
-            for(int S : {-1,1})
-            {
-                V Prev = Mouth;
-                for (int J=1;J<=12;++J)
-                {
-                    double U = J/12.;
-                    V B = FMath::Lerp(Mouth, Tip, U) + Side*((17*sin(J*11.1+T*142+S)+9*S)*sin(U*UE_DOUBLE_PI));
-                    Ray.Stem(Prev,B,2.6*Hot,2.3*Hot,S<0?Glow:Core,5);
-                    if (J%5==2)
-                    {
-                        V C=B+Side*27*S+K*8;
-                        Ray.Stem(B,C,1.3,1.,Glow,5);
-                        Ray.Stem(C,C+K*14+Side*S*16,1.,.01,Core,5);
-                    }
-                    Prev=B;
-                }
-            }
         }
         else
         {
@@ -208,7 +190,7 @@ static void SampleTrail(UNiagaraComponent *FX, FVector Origin, FVector Other, FV
 {
     // Age, flight, tail and size come from the head. A held frame can
     // still move the casting hand, changing the span to the guard.
-    // As with fishing spray, start hidden so the first wind arcs have their paint.
+    // As with fishing spray, start hidden so the first arcs have their paint.
     if (WarmOnCharge && Cue.Y <= MinSpellSpan)
         Cue.W = 0.;
     else if (Cue.Y - Cue.Z <= MinSpellSpan)
@@ -426,22 +408,86 @@ static bool CheckPlumes(UNiagaraComponent *FX, UMaterialInterface *Fire)
     return Restarted && !FX->IsActive();
 }
 
-static bool CheckWind(UNiagaraComponent *FX)
+static bool CheckArcPlayback(UNiagaraComponent *FX, FVector Guard, FVector Mouth, int Count,
+                             TFunctionRef<bool(FVector, FVector4)> Check)
 {
-    const FVector Mouth(-3, 198, 161), Guard(-53, -82, 131);
     auto Charge = [&]()
     {
         SampleTrail(FX, Guard, Mouth, FVector4(.18, 0, 0, .25), true);
         TArray<FVector> Positions, Scale;
         TArray<int32> Dye;
-        if (!FX->IsActive() || !ReadBurst(FX, Positions, Scale, Dye) || Scale.Num() != 138 ||
+        if (!FX->IsActive() || !ReadBurst(FX, Positions, Scale, Dye) || Scale.Num() != Count ||
             Scale.ContainsByPredicate([](FVector S) { return !S.IsZero(); }))
         {
-            UE_LOG(LogTemp, Error, TEXT("Wind must have 138 hidden slots before the first visible arc"));
+            UE_LOG(LogTemp, Error, TEXT("%s must have %d hidden slots before the first visible arc"),
+                   *GetNameSafe(FX->GetAsset()), Count);
             return false;
         }
         return true;
     };
+    auto Clear = [&]()
+    {
+        SampleTrail(FX, Guard, Mouth, FVector4(.56, 1, 1, 0), true);
+        return !FX->IsActive();
+    };
+    const FVector4 Early(.25, .14, 0, .99);
+    return Charge() && Check(Mouth, Early) && Check(Mouth, Early) && Check({15, 180, 219}, Early) &&
+           Check(Mouth, FVector4(.295, .5, 0, 1)) && Check(Mouth, FVector4(.39, 1, .23, .77)) &&
+           Check(Mouth, Early) && Check(Mouth, FVector4(.55, 1, .997, .003)) && Clear() &&
+           Charge() && Clear() && Check(Mouth, Early) && Clear();
+}
+
+static bool CheckLightning(UNiagaraComponent *FX)
+{
+    const FVector Mouth(-3, 198, 161), Guard(-53, -82, 131);
+    auto Check = [&](FVector From, FVector4 Cue)
+    {
+        SampleTrail(FX, Guard, From, Cue, true);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        TArray<FQuat> Turns;
+        if (!ReadBurst(FX, Positions, Scale, Dye, &Turns) || Positions.Num() != 36 || Scale.Num() != 36 ||
+            Turns.Num() != 36 || Dye.Num() != 36 || !FX->GetComponentLocation().Equals(Guard))
+            return false;
+        const FVector K = (Guard - From).GetSafeNormal(), Side = (FVector::ForwardVector ^ K).GetSafeNormal();
+        const FVector Tip = FMath::Lerp(From, Guard, Cue.Y);
+        auto Stroke = [&](int I, FVector A, FVector B, double Width, int Paint)
+        {
+            const FVector Start = Positions[I] + Guard;
+            return Dye[I] == Paint && Turns[I].IsNormalized() && Start.Equals(A, .025) &&
+                   (Start + Turns[I].GetAxisX() * Scale[I].X).Equals(B, .025) &&
+                   FMath::IsNearlyEqual(Scale[I].Y, Width, .001) && FMath::IsNearlyEqual(Scale[I].Z, Width, .001);
+        };
+        for (int Sign : {-1, 1})
+        {
+            const int Base = Sign < 0 ? 0 : 18;
+            int Fork = Base + 12;
+            FVector A = From;
+            for (int J = 1; J <= 12; ++J)
+            {
+                const double U = J / 12.;
+                const double Offset = (17 * sin(J * 11.1 + Cue.X * 142 + Sign) + 9 * Sign) * sin(U * UE_DOUBLE_PI);
+                const FVector B = FMath::Lerp(From, Tip, U) + Side * Offset;
+                if (!Stroke(Base + J - 1, A, B, Cue.W, Sign > 0))
+                    return false;
+                if (J % 5 == 2)
+                {
+                    const FVector C = B + Side * (27 * Sign) + K * 8;
+                    if (!Stroke(Fork, B, C, 1., 2) || !Stroke(Fork + 1, C, C + K * 14 + Side * (16 * Sign), 1., 3))
+                        return false;
+                    Fork += 2;
+                }
+                A = B;
+            }
+        }
+        return true;
+    };
+    return CheckArcPlayback(FX, Guard, Mouth, 36, Check);
+}
+
+static bool CheckWind(UNiagaraComponent *FX)
+{
+    const FVector Mouth(-3, 198, 161), Guard(-53, -82, 131);
     auto Check = [&](FVector From, FVector4 Cue)
     {
         SampleTrail(FX, Guard, From, Cue, true);
@@ -481,16 +527,7 @@ static bool CheckWind(UNiagaraComponent *FX)
         }
         return true;
     };
-    auto Clear = [&]()
-    {
-        SampleTrail(FX, Guard, Mouth, FVector4(.56, 1, 1, 0), true);
-        return !FX->IsActive();
-    };
-    const FVector4 Early(.25, .14, 0, .99);
-    return Charge() && Check(Mouth, Early) && Check(Mouth, Early) && Check({15, 180, 219}, Early) &&
-           Check(Mouth, FVector4(.295, .5, 0, 1)) && Check(Mouth, FVector4(.39, 1, .23, .77)) &&
-           Check(Mouth, Early) && Check(Mouth, FVector4(.55, 1, .997, .003)) && Clear() &&
-           Charge() && Clear() && Check(Mouth, Early) && Clear();
+    return CheckArcPlayback(FX, Guard, Mouth, 138, Check);
 }
 
 static bool CheckPrism(UNiagaraComponent *FX)
@@ -685,8 +722,9 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Plumes = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Plumes.NS_Plumes"));
     auto *Prism = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Prism.NS_Prism"));
     auto *Wind = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Wind.NS_Wind"));
+    auto *Lightning = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Lightning.NS_Lightning"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
-    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Spray)
+    if (!System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -698,6 +736,7 @@ bool AMeadowHUD::PrepareImpacts()
     Plumes->WaitForCompilationComplete();
     Prism->WaitForCompilationComplete();
     Wind->WaitForCompilationComplete();
+    Lightning->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
 #endif
     auto Prepare = [&](UNiagaraSystem *Asset, USceneComponent *Contact, double Extent)
@@ -725,6 +764,7 @@ bool AMeadowHUD::PrepareImpacts()
     CinderPlumes->SetVariableMaterial(TEXT("User.CinderFire"), WorldFire);
     PrismTrail = Prepare(Prism, nullptr, 1000);
     WindTrail = Prepare(Wind, nullptr, 1000);
+    LightningTrail = Prepare(Lightning, nullptr, 1000);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     Embers = Prepare(Defeat, nullptr, 300);
@@ -753,6 +793,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckWind(WindTrail))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara wind smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckLightning(LightningTrail))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara lightning smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())
