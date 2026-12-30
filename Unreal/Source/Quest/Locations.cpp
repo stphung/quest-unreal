@@ -971,16 +971,23 @@ void CastLine(Mesh &M, V Tip, double Time, double Tension, double Reach, double 
         return;
     for (int J = 0; J < 3; J++)
     {
-        double R = 9 + fmod(Time * 26 + J * 25, 75.);
-        for (int I = 0; I < 48; I++)
+        // A continuous ribbon around the float. Break it into arcs
+        // that thin as they spread, keeping the original 26 cm/s beat.
+        const double R = 9 + fmod(Time * 26 + J * 25, 75.);
+        const V Center(Float.X, Float.Y, -25.4);
+        const Finish Ripple(Grain::Water, 0xbcede0, .34, 0, .44);
+        const double Width = (1.35 - .011 * R) * FMath::SmoothStep(9., 13., R) *
+                             (1. - FMath::SmoothStep(72., 84., R));
+        auto Edge = [&](int I, int Side) {
+            const double A = I * UE_DOUBLE_PI / 48.;
+            const double Taper = FMath::Clamp(.7 + .85 * sin(5. * A + J) + .17 * cos(9. * A), .0, 1.);
+            return Center + V(cos(A), sin(A), 0.) * (R + Side * Width * Taper);
+        };
+        for (int I = 0; I < 96; ++I)
         {
-            double T = I * UE_DOUBLE_PI / 24.;
-            V P = Float, Q = Float;
-            P.Z = Q.Z = -25.4;
-            P += V(cos(T), sin(T), 0) * R;
-            Q += V(cos(T + .126), sin(T + .126), 0) * R;
-            if (I % 9)
-                M.Stem(P, Q, 1.35 - .011 * R, 1.35 - .011 * R, Finish(Grain::Water, 0xbcede0, .34, 0, .44), 4);
+            const V A = Edge(I, -1), B = Edge(I, 1), C = Edge(I + 1, 1), D = Edge(I + 1, -1);
+            if (A != B || C != D)
+                M.Quad(A, B, C, D, Ripple, Up);
         }
     }
     if (Tension > .25)

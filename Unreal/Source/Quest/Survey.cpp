@@ -108,7 +108,9 @@ struct FSurveySections
         const bool Override = Component && Component->OverrideMaterials.IsValidIndex(Slot) && Component->OverrideMaterials[Slot];
         const TCHAR *Binding = !Component ? TEXT("asset") : Override ? TEXT("override") : TEXT("component");
         const FString Decoder = !LibraryDecoder.IsEmpty() ? LibraryDecoder : IsSurface(Parent) ? Parent : FString();
-        const FString Fallback = Skin ? TEXT("Other\t-\t-") : TEXT("Missing\t-\t-");
+        // M_Sea stores thinness in vertex alpha, not a finish ID.
+        const FString Fallback = !Skin ? TEXT("Missing\t-\t-") :
+                                 Parent.Equals(TEXT("M_Sea")) ? TEXT("Water\t-\t-") : TEXT("Other\t-\t-");
         const bool Packed = IsPacked(Decoder);
         // The hide keeps how thin its web is in the fraction, up to one half. See varnish.py.
         const bool Webbed = Decoder.Equals(TEXT("M_Hide"));
@@ -359,6 +361,11 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     TestTrue(TEXT("Unknown parent is visible without guessing its finish"),
              Has(TEXT("Overrides\truntime\tSurveyOther\tOther\t-\t-\t8\t96\t0\t1\t1\t")));
     TestEqual(TEXT("Do not decode an unfamiliar material as paint"), Tally.Lines.Num(), 7);
+
+    Part->SetMaterial(1, NewObject<UMaterial>(GetTransientPackage(), TEXT("M_Sea")));
+    Tally.Part(*Part, TEXT("Pond"));
+    TestTrue(TEXT("Water thinness must never decode as grain"),
+             Has(TEXT("Pond\truntime\tM_Sea\tWater\t-\t-\t8\t96\t0\t1\t1\toverride\tM_Sea\t-")));
 
     // Codes with a different warp axis still name the same finish. A single
     // disagreeing or invalid corner must not silently become Steel.

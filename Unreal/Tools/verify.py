@@ -85,6 +85,7 @@ def session(profile):
 EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "Survey"), ("Environment", "Soulforge"),
                 ("Environment", "LoomSurfaces"), ("Environment", "DungeonSurfaces"), ("Environment", "TombSurfaces"),
                 ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"), ("Environment", "FishingPier"),
+                ("Environment", "FishingWater"),
                 ("Scenes", "Sequencer"), ("Scenes", "Preview"), ("Scenes", "Owners"))
 
 # The only list of checks. To add one, add an entry here.

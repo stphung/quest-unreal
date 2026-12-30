@@ -112,7 +112,7 @@ class AnswerTests(unittest.TestCase):
         steel = FINISH["Steel"][0]
         head = "part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea\tlod\tsection\tslot\tbinding\tmaterial\tdecoder"
         tail = "469\tmetal\t2\t24\t1\t2\t3\toverride\tAnvilSteel\tM_Meadow"
-        states = ["Missing", "Other", "Mixed", "Invalid", "Unavailable", "Unused", "Empty"]
+        states = ["Missing", "Other", "Water", "Mixed", "Invalid", "Unavailable", "Unused", "Empty"]
         rows = "\n".join(f"Anvil\truntime\tM_Meadow\t{finish}\t{tail}" for finish in ("Painted", steel, 63, *states))
         game = playtest.Game("Survey")
         for order in ("survey", "library"):

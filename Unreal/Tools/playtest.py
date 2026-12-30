@@ -76,7 +76,7 @@ def named(survey):
     """Put the names from Grain.h in place of the numbers that the meshes carry."""
     from fabrics import FINISH
     names = {str(layer): name for name, (layer, *_) in FINISH.items()}
-    states = {"Painted", "Other", "Missing", "Invalid", "Mixed", "Empty", "Unused", "Unavailable"}
+    states = {"Painted", "Other", "Water", "Missing", "Invalid", "Mixed", "Empty", "Unused", "Unavailable"}
     head, *rows = (line.split("\t") for line in survey.splitlines())
     column = head.index("finish")
     for row in rows:

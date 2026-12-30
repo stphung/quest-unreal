@@ -1,6 +1,7 @@
 #include "QuestShore.h"
 #include "FishingKit.h"
 #include "Forging.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "QuestLandscapeBrush.h"
 
 namespace Meadow::Country
@@ -8,7 +9,7 @@ namespace Meadow::Country
 V FishingGrid::Point(int I, int J)
 {
     // The bottom ray hits the water at X = -462.5 cm. Continue the grid
-    // towards the camera to -484.6 without moving any painted reflections.
+    // towards the camera to -484.6 without moving the original shoreline.
     const double T = (I - Foreground) / 108.;
     const double X = -398. + 1928. * T + 1261. * T * T;
     const double Y = (J - Rows / 2) * (.0068 * (X + 1550.));
@@ -235,7 +236,7 @@ void Sailing(Mesh &Water, double Time)
             A += V(-63. * T, -31. * T, .17);
         const Finish Gleam = Lit ? Finish(0xff974d, .83, .0, .69) : Finish(0xa6e4ee);
         Water.Quad(A - L, A + Front * 5., A + L, A - Front * 4.,
-                   Mix(0x375584, Gleam, Shine * (Lit ? .57 : .66)), Up);
+                   Mix(Finish(Grain::Water, 0x375584), Gleam, Shine * (Lit ? .57 : .66)), Up);
     }
 }
 
@@ -421,182 +422,15 @@ struct Landing : Scene
     const Fishery &Site;
     bool Is(Coast Kind) const { return Site.Kind == Kind; }
 
-    // Look along the reflected eye ray from the water plane to a landmark.
-    // Paint just its broad masses into this shore's static mesh. The moving
-    // surface breaks them up without a second camera or per-frame ray pass.
-    Finish ReflectedShore(V P, Finish Water, double Ripple) const
-    {
-        if (P.X > 1410.)
-            return Water;
-        const bool West = P.Y < 0.;
-        const double Distance = 1550. + P.X;
-        const double Intensity = FMath::SmoothStep(-329., 74., P.X);
-        const double FloatClear = FMath::SmoothStep(72., 149., FMath::Abs(P.Y - 173.));
-        const double Fade = Intensity * FMath::Max(FloatClear, FMath::SmoothStep(122., 411., P.X));
-        if (Fade < .01)
-            return Water;
-        const double Wake = sin(.132 * P.X + .014 * P.Y + .51 * Ripple);
-        auto Image = [&](double X, double Y) {
-            const double K = (1550. + X) / Distance;
-            const double H = 395. * (K - 1.);
-            const double Scatter = 8. + .076 * FMath::Max(0., H);
-            return V(H, P.Y * K - Y + Scatter * (Ripple + Wake * .92), H + 11. * Wake + 6. * Ripple);
-        };
-        auto Band = [](double Offset, double Half, double Edge) {
-            return 1. - FMath::SmoothStep(Half - Edge, Half + Edge, FMath::Abs(Offset));
-        };
-        auto Stain = [&](V Q, Finish Dye, double Amount) {
-            const double Contact = FMath::SmoothStep(-22., 0., Q.X);
-            const double DistanceBlur = 1. - FMath::SmoothStep(94., 344., Q.X) * .66;
-            Water = Mix(Water, Dye, Amount * Contact * DistanceBlur * Fade);
-        };
-        const Finish Dark(Site.Deep, .65, 0., .064), Rim(Site.Crest, .58, 0., .41);
-        switch (Site.Kind)
-        {
-        case Coast::Lake:
-        {
-            const V Q = Image(West ? 193. : 445., West ? -432. : 432.);
-            const double Width = 129. - .31 * Q.X;
-            const double Facet = FMath::Square(cos(.069 * Q.Y + .018 * Q.Z));
-            Stain(Q, Mix(0x193855, Rim, .13 + .41 * Facet), .71 * Band(Q.Y, Width, 36.));
-            break;
-        }
-        case Coast::Pond:
-        {
-            const V Bank = Image(1171., 0.);
-            const double Branch = .34 + .32 * sin(.057 * Bank.Y + .014 * Bank.Z);
-            Stain(Bank, Finish(0x16383e), .39 * Branch);
-            const V Q = Image(West ? 479. : 555., West ? -643. : 586.);
-            const double Trunk = Band(Q.Y + (West ? -.22 : .27) * Q.Z, 51., 28.);
-            const double Boughs = Band(Q.Y + (West ? -91. : 103.), 186., 81.);
-            const double Tips = FMath::SmoothStep(45., 174., Q.Z + 37. * cos(.087 * Q.Y));
-            Stain(Q, Dark, .93 * Trunk + .57 * Tips * Boughs);
-            break;
-        }
-        case Coast::Creek:
-        {
-            const V Q = Image(West ? 1120. : 1250., West ? -615. : 615.);
-            const double ShelfEdge = Band(Q.Y, 288., 74.);
-            Stain(Q, Mix(0x482f37, 0x9a533b, .57 + .29 * Ripple), .47 * ShelfEdge);
-            const V SpanImage = Image(1185., -26.);
-            const double Drop = 221. + .00023 * SpanImage.Y * SpanImage.Y;
-            Stain(SpanImage, Dark, .41 * Band(SpanImage.Z - Drop, 29., 24.));
-            break;
-        }
-        case Coast::Coral:
-        {
-            const V Q = Image(West ? 1070. : 876., West ? -682. : 735.);
-            const double PalmAxis = Q.Y + (West ? -.72 : .81) * (Q.Z - 51.);
-            const double Island = Band(Q.Y, West ? 287. : 239., 39.) * Band(Q.Z, 64., 27.);
-            const double Frond = Band(PalmAxis, 113., 45.) * Band(Q.Z - 254., 51., 45.);
-            Stain(Q, Dark, .73 * Island + .47 * Frond + .52 * Band(PalmAxis, 21., 23.));
-            const double Net = cos(.047 * P.X + .016 * P.Y + Ripple) + .64 * sin(.027 * P.Y - .013 * P.X);
-            const double Lace = FMath::SmoothStep(.91, 1., FMath::Abs(cos(Net * 2.)));
-            Water = Mix(Water, Rim, .087 * Lace * Fade * (1. - FMath::SmoothStep(254., 914., P.X)));
-            break;
-        }
-        case Coast::Rift:
-        {
-            const V Q = Image(804., 491.);
-            const double T = FMath::Clamp(Q.Z / 305., 0., 1.);
-            const double Fold = FMath::Abs(Q.Y - 24. * sin(4.7 * T) - 8. * cos(22. * T));
-            const double Wall = sin(T * UE_DOUBLE_PI) * (79. + 16. * sin(17. * T) + 5. * cos(43. * T));
-            Stain(Q, Finish(0x09071b), .94 * Band(Fold, Wall, 17.));
-            Stain(Q, Finish(0xb354de, .72, 0., .51), (.43 + .19 * Wake) * Band(Fold - Wall, 18., 28.));
-            break;
-        }
-        case Coast::Bay:
-        {
-            const V Q = Image(938., 558.);
-            const double Hull = Band(Q.Y, 132., 23.) * Band(Q.Z, 34., 17.);
-            const double Windows = Band(Q.Y, 89., 19.) * Band(Q.Z - 14., 19., 16.);
-            Stain(Q, Finish(0x0c1024), .86 * Hull);
-            Stain(Q, Finish(0xe99056, .72, 0., .49), Windows * (.18 + .11 * Wake));
-            for (int Side : {-1, 1})
-            {
-                const double H = Side < 0 ? 142. : 104.;
-                const double T = FMath::Clamp((Q.Z - 45.) / H, 0., 1.);
-                const double Edge = Q.Y - 51. * Side + 27. * sin(T * UE_DOUBLE_PI);
-                const double Sail = Band(Edge, 35. + 11. * T, 22.) * Band(Q.Z - 45. - H * .5, H * .5, 27.);
-                Stain(Q, Side > 0 ? 0x722e60 : 0xb27874, .49 * Sail);
-            }
-            break;
-        }
-        case Coast::Cove:
-        {
-            const V Q = Image(795., 542.);
-            const double Wall = sqrt(Q.Y * Q.Y + FMath::Square((Q.Z - 104.) * 1.17));
-            const double Tooth = FMath::SmoothStep(74., 176., Q.Z + .59 * Q.Y);
-            const double Curve = Band(Wall - 193., Q.Y > 0. ? 81. : 44., 42.);
-            Stain(Q, Finish(0x171d2c), .88 * Curve * (Q.Y > 0. ? 1. : Tooth));
-            const V Oasis = Image(571., -632.);
-            Stain(Oasis, Dark, .63 * Band(Oasis.Y, 279., 46.) * Band(Oasis.Z, 99., 23.));
-            break;
-        }
-        case Coast::Falls:
-            for (const Cascade &Fall : Steps)
-            {
-                const V Q = Image(Fall.Lip.X - 49., Fall.Lip.Y);
-                const double Stripe = .53 + .26 * cos(.069 * Q.Y + .011 * Q.Z);
-                Stain(Q, Rim, Stripe * Band(Q.Y, .75 * Fall.Width, 37.) * Band(Q.Z, Fall.Drop, 34.));
-            }
-            break;
-        }
-        return Water;
-    }
-
-    // The reel draws its own concentric rings at (-45, 162..205). Leave
-    // that patch dark. Colour and fragment the sun path on the far side.
-    void Surface()
+    // Preserve the seeded sequence shared with the pier and landmarks.
+    // Sparse sun flecks ride above the water. The material supplies the chop.
+    void Flecks()
     {
         const bool Rapids = Is(Coast::Creek) || Is(Coast::Falls);
         const bool Moon = Is(Coast::Bay);
         const double Lane = ReflectionLane(Site.Kind);
-        const Finish Deep(Site.Deep, .59, 0, .16), Clear(Site.Shallows, .53, 0, .23);
-        const Finish Foam(Site.Crest, .66, 0, Moon ? .97 : .62);
-        auto Paint = [&](V P) {
-            // Broken reflections taper as they approach the shore. Use the
-            // actual end of the pier to cool its footprint in the shallows.
-            const double Bearing = P.Y / (1550. + P.X);
-            const double Ripple = sin(.071 * P.X - .012 * P.Y) + .51 * cos(.043 * P.X + .025 * P.Y);
-            const double Channel = P.Y - Lane * (1550. + P.X) + 24. * Ripple;
-            const double Width = 119. + .071 * P.X;
-            const double Reflection = 1. - FMath::SmoothStep(.0, Width, FMath::Abs(Channel));
-            const double Rim = FMath::SmoothStep(.163, .35, FMath::Abs(Bearing + .012 * Ripple));
-            const double Shoal = Is(Coast::Coral) ? .21 : Is(Coast::Pond) ? .13 : .06;
-            const double Depth = FMath::SmoothStep(-161., 1791., P.X);
-            const double Tint = Is(Coast::Rift) ? -.51 : Moon ? .47 : .29;
-            const double Slope = sin(.016 * P.Y + .024 * P.X + Ripple * .23);
-            const double Vein = .069 * Slope + .053 * Ripple + .054 * sin(.017 * P.X - .009 * P.Y);
-            const double Shadow = 1. - FMath::SmoothStep(114., 439., FMath::Abs(P.X));
-            const double Timber = Shadow * (1. - FMath::SmoothStep(-32., 101., P.Y + 7. * Ripple));
-            const double UnderFloat = 1. - FMath::SmoothStep(.0, .079, FMath::Abs(Bearing - .107));
-            Finish Water = Mix(Deep, Clear, .21 + Vein + Tint * Reflection - .36 * Rim + Shoal -
-                               .27 * UnderFloat + .29 * Depth - .38 * Timber);
-            Water = Mix(Water, Finish(Site.Horizon, .78, 0., Moon ? .34 : .29), Depth * (.117 + .051 * Slope));
-            Water = Mix(Water, Finish(Site.Stone, .79, 0., .14), Rim * (.26 + .083 * Ripple));
-            return ReflectedShore(P, Water.Shade(1. - .22 * Timber), Ripple);
-        };
-        Ground.Patch(FishingGrid::Columns, FishingGrid::Rows, [&](int I, int J) -> Mesh::PatchSample {
-            // Normal detail follows the same streams as the painted wavelets on top.
-            const V P = FishingGrid::Point(I, J);
-            const double A = .041 * P.X - .013 * P.Y, B = .079 * P.X + .008 * P.Y;
-            const V N(.042 * sin(A) + .022 * cos(B), .027 * cos(A), 1.);
-            return {P, N.GetSafeNormal(), Paint(P)};
-        });
-        // A wavering pool of reflected amber beneath the lantern. No new
-        // lights or reflection captures are needed for this local accent.
-        for (int I = 0; I < 17; ++I)
-        {
-            const double X = 156. + I * 11.7;
-            const double Y = -.221 * (1550. + X) + 16. * cos(I * 1.27);
-            const V P(X, Y, -28.48);
-            const double Length = 15. + 14. * sin(.68 * I);
-            const V Span = Right * Length;
-            const double Shine = (.24 + .14 * sin(1.65 * I)) * (1. - I / 22.);
-            Ground.Quad(P - Span, P + Front * 3., P + Span, P - Front * 2.1,
-                        Mix(Paint(P), Finish(0xffb45c, .51, 0., .74), Shine), Up);
-        }
+        const Finish Clear(Grain::Water, Site.Shallows, .26, 0., .12);
+        const Finish Foam(Grain::Water, Site.Crest, .41, 0., Moon ? .74 : .41);
         // Overlapping wedges follow the current. Ripples vary in length
         // and turn, with fewer hard highlights close to the float.
         for (int I = 0; I < 1490; ++I)
@@ -618,39 +452,43 @@ struct Landing : Scene
             // Group strokes along the current. Let quiet stretches carry
             // the reflected silhouettes, especially under the fishing line.
             const double Run = sin(.032 * X + .009 * Y) + .51 * cos(.016 * Y - .022 * X);
-            if (!Silver && Run < -.36)
+            if (Run < .18 || (!Silver && (!Rapids || I % 4)))
                 continue;
             const double KeepClear = .28 + .72 * FMath::SmoothStep(.02, .136, Screen);
-            const Finish Tint = I % 7 ? Mix(Paint(P), Foam, Bright * KeepClear) : Mix(Paint(P), Deep, .64);
+            const Finish Tint = Mix(Clear, Foam, Bright * KeepClear);
             Ground.Quad(P - Long, P + Across, P + Long, P - Across * .66 + Up * .19, Tint, Up);
-            if (Silver && I % 3 == 0 && Screen > .095 && Run > .12)
+            if (Silver && I % 3 == 0 && Screen > .095)
                 Ground.Tri(P + Long * .38, P - Across * 1.7, P - Long * 1.1, Foam.Shade(.74), Up);
         }
     }
 
     void Eddy(V P, double R, Finish Dye, int Count = 2)
     {
+        Dye = Dye.As(Grain::Water);
         P.Z = -28.2;
         for (int L = 0; L < Count; ++L)
         {
             const double W = R * (1. + L * .19);
             const double Start = Pick(.0, Circle);
             const double Gauge = FMath::Min(3.6, W * (.019 - L * .003));
-            const int StepsAround = W > 169. ? 63 : 31;
+            // Sample the fastest scallop at least eight times. Taper each
+            // broken arc into the surface instead of chopping off its ends.
+            const int StepsAround = W > 100. ? 160 : 112;
             auto Arc = [&](double T, int Side) {
                 const double A = Start + T * Circle;
-                const double Wave = .09 * sin(5. * A + P.Y) + .038 * cos(13. * A + P.X);
-                const double Width = 1. + .68 * cos(14. * A + 3.9 * L);
+                const double Wave = .047 * sin(5. * A + P.Y) + .014 * cos(13. * A + P.X);
+                const double Width = FMath::Max(.0, sin(4. * A + L) + .51 * cos(7. * A)) * (.74 + .24 * cos(14. * A));
                 const double Radius = W * (1. + Wave) + Side * Gauge * Width;
                 return P + V(cos(A), sin(A) * 1.25, 0.) * Radius;
             };
             for (int I = 0; I < StepsAround; ++I)
             {
-                if (I % 9 == 1 || I % 13 == 5 || (W > 142. && I % 7 == 0))
-                    continue;
                 const double T = I / double(StepsAround), U = (I + 1.) / StepsAround;
-                const double Shade = (.89 - .17 * L) * (.86 + .19 * cos(4.71 * I + L));
-                Ground.Quad(Arc(T, -1), Arc(T, 1), Arc(U, 1), Arc(U, -1), Dye.Shade(Shade), Up);
+                const V A = Arc(T, -1), B = Arc(T, 1), C = Arc(U, 1), D = Arc(U, -1);
+                if (A == B && C == D)
+                    continue;
+                const double Shade = (.84 - .17 * L) * (.92 + .16 * cos(6. * Circle * T + L));
+                Ground.Quad(A, B, C, D, Dye.Shade(Shade), Up);
             }
         }
     }
@@ -1039,7 +877,7 @@ struct Landing : Scene
                         V Next = Last + V(8. + 4. * sin(J + K), -Pick(14., 27.), 0.);
                         V N(Pick(1.3, 5.2), 2., 0);
                         if (K % 2 || J % 4)
-                            Ground.Quad(Last, Last + N, Next + N * .74, Next, Finish(Site.Crest, .68, 0, .31), Up);
+                            Ground.Quad(Last, Last + N, Next + N * .74, Next, Finish(Grain::Water, Site.Crest, .47, 0, .31), Up);
                         Last = Next;
                     }
                 }
@@ -1336,7 +1174,7 @@ struct Landing : Scene
 
     void Pour(const Cascade &Fall)
     {
-        const Finish Aqua(0x468fa3, .71, 0, .32), Foam(0xc1ebe3, .72, 0, .79);
+        const Finish Aqua(Grain::Water, 0x468fa3, .26, 0, .32), Foam(Grain::Water, 0xc1ebe3, .61, 0, .79);
         double Rills[34];
         for (int I = 0; I < 34; ++I)
             Rills[I] = Pick(.07, .23) + .14 * cos(.72 * (I - 17));
@@ -1431,7 +1269,7 @@ struct Landing : Scene
             Terra::Cloudbank(Vista, {4197., -731., 147.}, 1091., 331., 2.37, Base, Bright);
             Terra::Cloudbank(Vista, {4103., 933., 119.}, 971., 287., .91, Base, Bright);
         }
-        Surface();
+        Flecks();
         Pier();
         switch (Site.Kind)
         {
@@ -1463,6 +1301,74 @@ struct Landing : Scene
     }
 };
 } // namespace
+
+// The pier and the water share one component. Section zero uses the
+// landscape finish library. Section one uses the same wave model as Haven.
+void FishingGrid::Install(UProceduralMeshComponent *Ground, const FString &Spot)
+{
+    const Fishery &Site = FishingPlace(Spot);
+    const bool Fast = Site.Kind == Coast::Creek || Site.Kind == Coast::Falls;
+    const bool Night = Site.Kind == Coast::Bay || Site.Kind == Coast::Rift;
+    const double Lane = ReflectionLane(Site.Kind);
+    TArray<V> Points, Normals;
+    TArray<int32> Indices;
+    TArray<FVector2D> Drift;
+    TArray<FColor> Dyes;
+    TArray<FProcMeshTangent> Tangents;
+    Points.Reserve(Rows * Columns);
+    Normals.Reserve(Rows * Columns);
+    Tangents.Reserve(Rows * Columns);
+    Dyes.Reserve(Rows * Columns);
+    Drift.Reserve(Rows * Columns);
+    Indices.Reserve(6 * (Rows - 1) * (Columns - 1));
+    for (int J = 0; J < Rows; ++J)
+        for (int I = 0; I < Columns; ++I)
+        {
+            const V P = Point(I, J);
+            // Keep the reflection lane in view, but quiet the water at
+            // the end of the line and in the shadow of the pier.
+            const double Angle = P.Y / (1550. + P.X);
+            const double Rim = FMath::SmoothStep(.18, .36, FMath::Abs(Angle));
+            const double Depth = FMath::SmoothStep(-170., 1820., P.X);
+            const double Band = 1. - FMath::SmoothStep(.0, .097, FMath::Abs(Angle - Lane));
+            const double Shade = (1. - FMath::SmoothStep(130., 395., FMath::Abs(P.X))) *
+                                 (1. - FMath::SmoothStep(-44., 93., P.Y));
+            const double Float = (1. - FMath::SmoothStep(0., 140., FMath::Abs(P.Y - 183.))) *
+                                 (1. - FMath::SmoothStep(80., 282., FMath::Abs(P.X)));
+            const double Curl = .5 + .25 * sin(.034 * P.X + .013 * P.Y) + .25 * cos(.025 * P.X - .011 * P.Y);
+            const double Light = (.13 + .26 * Band + .22 * Curl) * (1. - .83 * Shade) * (1. - .72 * Float);
+            const double Thin = .35 + .18 * Depth + .14 * Rim + .21 * Band * Curl;
+            double Foam = Fast ? .46 * Rim * Curl : 0.;
+            if (Site.Kind == Coast::Falls)
+                for (const Cascade &Fall : Steps)
+                {
+                    const V Pool = Fall.Lip - V(64, 0, Fall.Drop - 8);
+                    if (Pool.Z < 13.)
+                    {
+                        const double Distance = V::Dist2D(P, Pool) / Fall.Width;
+                        Foam = FMath::Max(Foam, (.73 + .25 * Curl) * (1. - FMath::SmoothStep(.21, .96, Distance)));
+                    }
+                }
+            Dyes.Add(FLinearColor(Foam, Light, .72 * Shade + .34 * Float, Thin).GetClamped().ToFColor(false));
+            const int K = Points.Add(P);
+            Normals.Add(V(.028 * sin(.041 * P.X - .013 * P.Y), .022 * cos(.079 * P.X + .008 * P.Y), 1.).GetSafeNormal());
+            Tangents.Emplace(1.f, 0.f, 0.f);
+            Drift.Emplace(-.33 * P.X, .14 * P.Y);
+            if (I && J)
+                Indices.Append({K - Columns - 1, K - 1, K - Columns, K - Columns, K - 1, K});
+        }
+    Ground->CreateMeshSection(1, Points, Indices, Normals, Drift, {}, {}, {}, Dyes, Tangents, false);
+    auto *Sea = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Sea.M_Sea"));
+    if (!ensure(Sea))
+        return;
+    auto *Pond = Ground->CreateDynamicMaterialInstance(1, Sea);
+    Pond->SetVectorParameterValue(TEXT("Deep"), Finish(Site.Deep).Color);
+    Pond->SetVectorParameterValue(TEXT("Glass"), Finish(Site.Shallows).Color);
+    Pond->SetVectorParameterValue(TEXT("Below"), Finish(Site.Crest).Color);
+    Pond->SetVectorParameterValue(TEXT("Sun"), FLinearColor(.92, Lane, .34));
+    Pond->SetVectorParameterValue(TEXT("Light"), Finish(Site.Horizon).Color * (Night ? .88f : 1.15f));
+    Pond->SetScalarParameterValue(TEXT("Chop"), Fast ? .31f : .14f);
+}
 
 void FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Sub, const FString &Destination)
 {
@@ -1505,8 +1411,8 @@ void FishingSurface(Mesh &Water, const FString &Destination, double Time)
     const Fishery &Site = FishingPlace(Destination);
     const bool Rapids = Site.Kind == Coast::Creek || Site.Kind == Coast::Falls;
     const double Lane = ReflectionLane(Site.Kind);
-    const Finish Bright(Site.Crest, .72, 0., .77);
-    const Finish Quiet(Site.Shallows, .69, 0., .29);
+    const Finish Bright(Grain::Water, Site.Crest, .36, 0., .52);
+    const Finish Quiet(Grain::Water, Site.Shallows, .25, 0., .12);
     for (int I = 0; I < 124; ++I)
     {
         const double Phase = Time * (Rapids ? .71 : .36) * (1. + .16 * sin(I * 3.41)) + .5178 * I;
@@ -1542,6 +1448,49 @@ void FishingSurface(Mesh &Water, const FString &Destination, double Time)
 
 namespace Meadow::Country
 {
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFishingWater, "Quest.Environment.FishingWater",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestFishingWater::RunTest(const FString &Parameters)
+{
+    using Grid = FishingGrid;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    for (const Fishery &Site : Charts)
+    {
+        const FString Name(Site.Name);
+        Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+        FishingShore(Ground, Vista, Dust, Mist, 10, 1, Name);
+        Ground.Apply(Part, nullptr);
+        int Painted = 0;
+        for (const auto &P : Part->GetProcMeshSection(0)->ProcVertexBuffer)
+            Painted += P.Position.Z == -30. && P.Color.A == uint8(Grain::Painted) && P.Normal.Z > .99;
+        TestTrue(Name + TEXT(" no painted water sheet in ground"), Painted < Grid::Rows);
+
+        Grid::Install(Part, Name);
+        auto *Pond = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(1));
+        const auto *Water = Part->GetProcMeshSection(1);
+        if (!TestTrue(Name + TEXT(" uses the shared sea"), Pond && Pond->GetMaterial()->GetFName() == TEXT("M_Sea")) ||
+            !TestTrue(Name + TEXT(" covers the full grid"), Water && !Water->bEnableCollision &&
+                      Water->ProcVertexBuffer.Num() == Grid::Rows * Grid::Columns &&
+                      Water->ProcIndexBuffer.Num() == 6 * (Grid::Rows - 1) * (Grid::Columns - 1)))
+            continue;
+        TestTrue(Name + TEXT(" deep tint"), Pond->K2_GetVectorParameterValue(TEXT("Deep")).Equals(Finish(Site.Deep).Color));
+        bool Valid = true;
+        for (int K = 0; K < Water->ProcVertexBuffer.Num(); ++K)
+        {
+            const auto &P = Water->ProcVertexBuffer[K];
+            Valid &= P.Position.Equals(Grid::Point(K % Grid::Columns, K / Grid::Columns)) &&
+                     P.Normal.IsNormalized() && P.Normal.Z > .99 && !P.UV0.ContainsNaN();
+        }
+        TestTrue(Name + TEXT(" follows the original shoreline through the near edge"), Valid);
+        Mesh Trail(false), Air(false);
+        TrailLanding(Trail, Air, Name);
+        Trail.Apply(Part, nullptr);
+        TestTrue(Name + TEXT(" no water left on return"), Part->GetProcMeshSection(1)->ProcIndexBuffer.IsEmpty());
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFishingPier, "Quest.Environment.FishingPier",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
