@@ -217,7 +217,7 @@ void FQuestDebug::DrawStatus(Board &B, const FJsonObject &Tools, bool Paged, boo
     {
         // Leave the quest and its notes readable while testing a jump.
         const double X = OnSheet ? 345. : 800.;
-        const double Y = Paged ? 58. : 260., Room = Paged ? 1000. : 620.;
+        const double Y = Paged ? 58. : 228., Room = Paged ? 1000. : 620.;
         TArray<FString> Lines, Words;
         Note.ParseIntoArrayWS(Words);
         double Long = 0.;

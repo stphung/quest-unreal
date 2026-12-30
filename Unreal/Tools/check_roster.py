@@ -54,8 +54,9 @@ def check(game):
     def journey(label, status):
         entry = game.frame()["journal"]["objective"]
         assert entry["goal"] == "Reach the Dark Forest" and entry["status"] == status, entry
-        # Click the field ribbon itself. The footer has the same binding.
-        game.send(["click 260 160", "wait 0.6"])
+        # Journey remains reachable from the shortcut after a prompt fades.
+        assert "Text:j" in targets(game)
+        game.send(["press Text:j", "wait 0.6"])
         assert "JourneyNote:1" in targets(game)
         game.send([f"shot {pictures / f'Roster-Journey{label}.png'}", "key Up"])
         history = targets(game)

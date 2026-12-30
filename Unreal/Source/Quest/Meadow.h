@@ -148,17 +148,33 @@ struct FHouseLights
 struct FQuestStepCue
 {
     FString Hero;
-    bool WasAutomatic = false;
-    double Since = -10.;
+    bool Automatic = false;
+    FString PlayerStep;
+    double ReadyAt = -1., Since = -10.;
 
-    bool Observe(const FString &Current, bool Automatic, bool PlayerStep, double Now)
+    void Observe(const FString &Current, bool Underway, const FString &Step, double Now)
     {
-        const bool Changed = WasAutomatic && PlayerStep && Hero == Current && !Current.IsEmpty();
-        if (Changed || !PlayerStep || Hero != Current)
-            Since = Changed ? Now : -10.;
+        if (Hero != Current || PlayerStep != Step)
+        {
+            // A squad timer can expire just before its report arrives.
+            // Let the next frames settle before announcing the current step.
+            const bool Continue = Automatic || ReadyAt >= 0.;
+            ReadyAt = Continue && Hero == Current && !Current.IsEmpty() && !Step.IsEmpty() ? Now + .35 : -1.;
+            Since = -10.;
+        }
         Hero = Current;
-        WasAutomatic = Automatic;
-        return Changed;
+        Automatic = Underway;
+        PlayerStep = Step;
+    }
+
+    // An achievement can cover the field on the very tick a squad returns.
+    bool Reveal(double Now)
+    {
+        if (ReadyAt < 0. || Now < ReadyAt)
+            return false;
+        ReadyAt = -1.;
+        Since = Now;
+        return true;
     }
 };
 
