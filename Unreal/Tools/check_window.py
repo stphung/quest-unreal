@@ -17,6 +17,16 @@ FrameLimit=120
 BackgroundFrameLimit=0
 VSync=1
 MusicVolume=35
+Quality=3
+ResolutionScale=76
+Sharpening=73
+AntiAliasing=2
+Lighting=0
+HardwareLumen=0
+MegaLights=0
+Shadows=1
+Reflections=1
+DepthOfField=0
 
 [Quest.Memory]
 Fallen=Mara|Oskar
@@ -87,8 +97,9 @@ def check(game, settings):
     first = start()
     assert first["window"] == (WINDOWED, 1600, 900), first
     assert first["frames"][1:] == (60, 60) and first["sync"] == (0, 0, 0), first
-    # Nobody looks at an offscreen game, so the limit for the background holds.
-    assert first["frames"][0] == 30, first
+    # FLinuxApplication::IsForeground returns true with no native windows.
+    # Other test hosts report the offscreen game as unfocused.
+    assert first["frames"][0] == (60 if host.LINUX else 30), first
 
     preview(game, first, step("WindowSize", -1))
     kept = settle(game, "key Enter")
@@ -143,14 +154,32 @@ def check_earlier(game, settings):
     now = settle(game)
     assert now["window"] == (WINDOWED, 1440, 810), now
     assert now["frames"] == (120, 120, 120) and now["sync"] == (1, 1, 1), now
+    # Migrate a pre-preset Custom image and keep it while a named preset is active.
+    open_display(game)
+    game.send(["press Menu:Tab:1", "press Menu:Choose:Quality:0", "press Menu:Choose:Lighting:1",
+               "key Escape", "press Menu:Tab:4", "press Menu:Choose:ColorVision:2", "key Down", "key Right",
+               "press Menu:Choose:MenuContrast:1", "press Menu:Choose:CombatNumbers:2", "wait 0.3"])
     close(game)
     kept = settings.read_text(encoding="utf-8")
     earlier = kept.split("[Quest.Preferences]")[1].split("[")[0].splitlines()
-    assert "Version=2" in earlier and "MusicVolume=35" in earlier, kept
+    assert "Version=3" in earlier and "MusicVolume=35" in earlier, kept
     assert not [line for line in earlier if line.startswith(("Window", "FrameLimit", "BackgroundFrameLimit", "VSync"))], kept
     assert "Fallen=Mara|Oskar" in kept, kept
+    for entry in ("Quality=0", "ColorVision=2", "FilterStrength=7", "MenuContrast=1", "CombatNumbers=2",
+                  "ResolutionScale=76", "Sharpening=73", "Lighting=0", "DepthOfField=0"):
+        assert entry in earlier, (entry, earlier)
     game.start(False, [], settings)
     assert settle(game) == now
+    open_display(game)
+    game.send(["press Menu:Tab:1", "key Left", "wait 0.3"])
+    restored = settings.read_text(encoding="utf-8").split("[Quest.Preferences]")[1].split("[")[0].splitlines()
+    for entry in ("Quality=3", "ResolutionScale=76", "Sharpening=73", "DepthOfField=0"):
+        assert entry in restored, (entry, restored)
+    game.send(["press Menu:Choose:Quality:1", "press Menu:Choose:AntiAliasing:1", "key Enter", "wait 0.3"])
+    replaced = settings.read_text(encoding="utf-8").split("[Quest.Preferences]")[1].split("[")[0].splitlines()
+    for entry in ("Quality=3", "AntiAliasing=1", "ResolutionScale=83", "Sharpening=65", "DepthOfField=0"):
+        assert entry in replaced, (entry, replaced)
+    print("Custom survived migration, cancel and restart until confirmed replacement")
     print("Earlier settings moved to Unreal and every other section stayed")
 
 

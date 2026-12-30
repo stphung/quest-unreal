@@ -17,7 +17,7 @@ namespace
 // process, like Unreal's hardware cursor cache, without replacing Default.
 void *Sword(ICursor &Cursor, int Step, bool Over)
 {
-    static TOptional<void *> Handles[3][2];
+    static TOptional<void *> Handles[4][2];
     auto &Handle = Handles[Step][Over];
     if (!Handle.IsSet())
     {
@@ -82,7 +82,7 @@ bool QuestPointer::CheckShapes()
 {
     const auto Cursor = FSlateApplication::Get().GetPlatformCursor();
     const bool Native = Cursor && Cursor->IsCreateCursorFromRGBABufferSupported();
-    for (int Step = 0; Step < 3; ++Step)
+    for (int Step = 0; Step < 4; ++Step)
     {
         const double Tip = .5 * 36 / (36 + Step * 18);
         if (!Paint(Tip, Tip, false) || Paint(Tip, Tip, true) != Paint(Tip, Tip, false) ||
@@ -91,7 +91,7 @@ bool QuestPointer::CheckShapes()
         if (Native && (!Sword(*Cursor, Step, false) || !Sword(*Cursor, Step, true)))
             return false;
     }
-    UE_LOG(LogTemp, Display, TEXT("Quest pointer checked three scales, native handles: %s"), Native ? TEXT("yes") : TEXT("unavailable"));
+    UE_LOG(LogTemp, Display, TEXT("Quest pointer checked four scales, native handles: %s"), Native ? TEXT("yes") : TEXT("unavailable"));
     return true;
 }
 #endif
@@ -121,8 +121,10 @@ void UQuestViewport::Draw(FViewport *Target, FCanvas *SceneCanvas)
     bDisableWorldRendering = WasDisabled;
     // Hover, controller use and film idle time can change without a mouse event.
     const auto Shape = Screen.Cursor();
-    if (LastCursor != Shape && !FApp::IsUnattended())
+    const bool Large = QuestPreferences::Value(QuestPreferences::Option::Pointer) != 0;
+    if ((LastCursor != Shape || LargeSword != Large) && !FApp::IsUnattended())
     {
+        LargeSword = Large;
         LastCursor = Shape;
         FSlateApplication::Get().QueryCursor();
     }
@@ -347,7 +349,7 @@ EMouseCursor::Type UQuestViewport::GetCursor(FViewport *Target, int32 X, int32 Y
         return Shape;
     const auto Window = GetWindow();
     const float Scale = Window ? Window->GetDPIScaleFactor() : 1.f;
-    const int Step = FMath::Clamp(FMath::RoundToInt(Scale * 2) - 2, 0, 2);
+    const int Step = FMath::Clamp(FMath::RoundToInt(Scale * 2) - 2, 0, 2) + int(LargeSword);
     void *Handle = Sword(*Cursor, Step, Shape == EMouseCursor::Hand);
     if (!Handle)
         return Shape;

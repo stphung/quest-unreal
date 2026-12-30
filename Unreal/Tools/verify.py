@@ -222,8 +222,9 @@ CHECKS = (
            # Slate also keys its shared JSON layout by the ini basename.
            f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}",
            "-NoLoadStartupPackages",
-           "-ExecCmds=Automation RunTests " + "+".join(f"Quest.{group}.{name}" for group, name in EDITOR_TESTS),
-           "-TestExit=Automation Test Queue Empty"),
+           # Automation's own Quit propagates the test status. An unqualified
+           # forced exit from -TestExit always returns 1 on Unix.
+           "-ExecCmds=Automation RunTests " + "+".join(f"Quest.{group}.{name}" for group, name in EDITOR_TESTS) + ";Quit"),
           "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh. "
           "The survey reads the finishes back. Soulforge, Loom, dungeons and tombs keep metal, masonry and textiles distinct. "
           "Each scene plays from its sequence, and has its set in the editor.",

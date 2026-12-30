@@ -22,9 +22,11 @@ Use Unreal Engine 5.9, Blender 5.3.1, Python 3.9 or newer and Rust with Cargo. A
 
 In PowerShell, run `Unreal\play.cmd` with the same options. You can also double-click **Play Quest.command** in Finder or **play.cmd** in File Explorer. The launcher builds the Rust library, QuestEditor and the local art. Use `./Unreal/play.sh --build` to prepare the project without starting a session. The first launch also compiles shaders. Type a hero name, click **Male** or **Female**, click **Create hero**, then click **Play**. You can change the look later with the **←** and **→** buttons on the hero list. The choice is only about looks. It never changes stats, timing or rewards.
 
-The first launch opens a 1600 × 900 window at **Smooth** quality (83% resolution scale). Gameplay and live cinematics share one set of graphics settings across every area. Open **Menu > Settings > Graphics** to change them. **Native** draws every pixel with TSR, detailed Lumen lighting and reflections, virtual shadows and MegaLights on supported hardware. Try **Performance** at 67% for a higher frame rate. Text stays sharp at every scale.
+On first launch Quest fits a 1600 × 900 window to the display and checks the computer once. **Menu > Settings > Graphics** shows the recommended preset. Choose **Low** for speed, **Medium** for a balance of speed and detail or **High** for richer lighting. **Check my system again** offers a fresh recommendation. Press **R** to use the last recommendation.
 
-Changing one detail selects **Custom**. Settings apply immediately and stay on this computer. If you already have saved settings, select **Smooth** or press **R** on the Graphics page to restore the defaults. `./Unreal/play.sh --native` and `--smooth` select a preset for one launch. Stills and recorded motion default to Native.
+Changing a detail selects **Custom**. Try a preset and choose **Custom** again to restore your mix, even after a restart. Graphics apply to gameplay and live cinematics. **Comfort** keeps color vision, text size, contrast, sword size, motion, blur and combat numbers separate. All these settings stay on this computer.
+
+`./Unreal/play.sh --native` and `--smooth` select full capture quality or Medium for one launch. Stills and recorded motion default to Native.
 
 **Looking for your original hero?** Press **L**, then **Enter** on an imported roster to open **Local heroes**. **Tab** lists all accounts with their heroes and levels.
 

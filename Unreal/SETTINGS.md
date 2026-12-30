@@ -6,22 +6,37 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 
 | Common setting | In Quest | Reason |
 | --- | --- | --- |
-| Window mode and size | Windowed or full screen, with the sizes that fit the display | A new window goes back after 15 seconds unless the player keeps it. Alt+Enter and F11 return to the size of the last window. |
+| Window mode and size | Windowed or borderless fullscreen, with the sizes that fit the display | A new window goes back after 15 seconds unless the player keeps it. Alt+Enter and F11 return to the size of the last window. |
 | Frame rate limit | 30, 60, 120 or unlimited. 60 at first | [Minecraft’s energy study](https://learn.microsoft.com/en-us/gaming/sustainability/case-studies/case-studies-minecraft) found that limits save real power. Quest often runs for hours beside other work. |
 | Limit in the background | 30 fps at first | The clock and the rewards keep full speed. |
 | VSync, brightness, frame counter | Yes | Standard on PC. |
-| Quality presets | Smooth by default, Native, Performance or Custom | One choice covers every area and live scene. Changing a detail starts Custom from the current picture. Press **R** on Graphics to restore Smooth. |
-| Resolution scale, anti-aliasing, depth of field, sharpening | Yes | These have a visible effect or cost here. See Unreal’s [scalability reference](https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine) and [TSR guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine). |
-| Global illumination | Off, Low, High or Cinematic | Cinematic uses the densest Lumen sampling. Lower it to save time on each frame. |
-| Hardware ray tracing | Auto or Off | Auto lets Lumen and MegaLights use hardware rays when available. Off allows software tracing. Hardware support varies by computer. |
-| MegaLights | On or Off | Controls how groups of lamps cast shadows in the world. |
-| Shadows | Low, High or Virtual | Virtual shadow maps preserve fine detail on supported hardware. Low and High use conventional shadow maps. |
-| Reflections | Off, Screen space or Lumen | Screen space uses the current view. Lumen can also reflect objects outside the picture. |
+| Graphics preset | Low, Medium, High or Custom | One choice covers every area and live scene. Changing a detail starts Custom from the current picture. |
+| Image detail | Low, Medium or High | Combines world resolution and sharpening. Text stays sharp at every level. |
+| Anti-aliasing | Off, FXAA, TAA or TSR | [Temporal reconstruction](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) can keep fine edges steady in motion. |
+| Lighting | Off, Low, Medium or High | Sets the sampling budget for bounced light (global illumination). Direct lights remain when off. |
+| Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Quest manages MegaLights internally. |
+| Shadows | Low, Medium or High | High needs virtual shadow maps. Lower levels use standard maps. |
+| Reflections | Off, Standard or High | Standard uses the current view. High uses Lumen to reflect objects outside the picture. |
 | Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the film has sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
 | Key remapping | Every shortcut, by swapping two keys | [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107). A swap can’t leave an action without a key. |
 | Text size | Standard or large for the small text | [Xbox guideline 101](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) and the [Steam Deck requirements](https://partner.steamgames.com/doc/steamhardware/compat?l=english). |
-| Reduce motion, combat numbers | Yes. Reduce motion also calms the wind in cloaks and long hair. Story scenes then play only when the player picks them in Journey, without camera shake or flashes | [Xbox guideline 117](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117). |
-| Restore defaults | For each page | A bad choice is always reversible. |
+| Color vision | Off, Deutan, Protan or Tritan with strength 1–10 | [Unreal’s correction](https://dev.epicgames.com/documentation/unreal-engine/BlueprintAPI/Widget/Accessibility/SetColorVisionDeficiencyType) starts off. Compare the two red–green modes or try blue–yellow. Check without color affects just the sample. Sudoku also marks entries with a line and repeats with a box and an exclamation mark. |
+| Menu contrast and sword pointer | Standard or High contrast, Standard or Large sword | Emphasize focus and enlarge the hardware cursor while keeping the tip on target. |
+| Reduce motion and background blur | Independent switches | Reduce motion calms cloth and leaves story scenes for replay. Turn off background blur to see distant detail. |
+| Combat numbers | All, Key events or Off | Key events keeps critical hits, blocks and healing. Health bars and combat rules stay the same. |
+| Restore defaults | For each page | On Graphics, **R** uses the last recommendation without testing again. |
+
+## Graphics choices
+
+| Preset | Image detail | Anti-aliasing | Lighting | Ray tracing | Shadows | Reflections |
+| --- | --- | --- | --- | --- | --- | --- |
+| Low | 67% | TAA | Low | Off | Low | Off |
+| Medium | 83% | TAA | Low | Off | Medium | Standard |
+| High | 100% | TSR | High | Auto when supported | High when supported, otherwise Medium | Standard |
+
+First launch saves Medium before running Unreal’s [hardware benchmark](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UGameUserSettings/RunHardwareBenchmark). A failed or interrupted check leaves a usable setting. Quest calls the underlying scalability benchmark directly to avoid changing Unreal’s saved quality groups. It discounts GPU results above 1920 × 1080 in proportion to drawable pixels. The lower of Unreal’s shadow and global illumination tiers selects Low below engine High, Medium at engine High and High at Epic. When hardware rays are available, automatic High also requires at least 10 GiB of dedicated video memory. That conservative cutoff leaves headroom for ray tracing, which the synthetic benchmark does not measure. High remains selectable on smaller cards. This is an estimate for a 60 fps target. Calibrate it with sustained game measurements on each platform. **Check my system again** updates the recommendation on success. **Apply preset** changes the picture. **Cancel** keeps it.
+
+Select **Custom** to start with what you see. Your first edit saves one independent mix. Selecting **Custom** again brings back your last edits. Confirm before replacing a different mix from a named preset. Older Performance and Smooth choices become Low and Medium. An existing Native selection keeps its full reflections until you change it. An older custom scale or sharpening between levels shows as Custom until you change Image detail. Presets leave Comfort alone after setup.
 
 [Diablo IV’s accessibility menu](https://news.blizzard.com/en-us/article/23954932/combatting-demons-with-accessibility-in-diablo-iv) and [Baldur’s Gate 3’s graphics menu](https://www.pcgamesn.com/baldurs-gate-3/best-settings-pc) were useful comparisons.
 
@@ -29,7 +44,6 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 
 - **Field of view, camera shake and mouse sensitivity.** The camera is fixed. Quest uses the system’s pointer speed and draws its own sword at the display scale.
 - **Textures, foliage, view distance and frame generation.** The scenes are small, or the choice would do nothing on this Mac.
-- **Color filters.** No screen should rely on color alone. A filter would hide that problem.
 - **Subtitles and languages.** The film has no speech, and Quest has only English text.
 - **Difficulty and game speed.** Those are Quest’s rules.
 
@@ -48,4 +62,4 @@ The [controller guide](README.md#controls) lists the defaults. Automatic uses th
 
 Unreal owns the window, the frame rate limits and VSync. It opens the window before any of Quest’s code runs, from the settings object that [DefaultEngine.ini](Config/DefaultEngine.ini) names. [DefaultGameUserSettings.ini](Config/DefaultGameUserSettings.ini) holds the first window. The object saves a window only once the player keeps it, so a game that closes or fails during those 15 seconds opens the previous one. The menu keeps no second copy.
 
-An ordinary game writes these to `[/Script/Quest.QuestUserSettings]` and everything else to `[Quest.Preferences]`, both in `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`, or `WindowsEditor` on a PC. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. Another section, `[Quest.Memory]`, keeps the names of mercenaries who did not come back from The Deep, because Quest itself only counts them. Their lamps over the camp come from there. It also keeps which hair and which dye each mercenary wears. On another computer the lamps burn without names, and the people choose their colors again. Checks and live tests use Smooth by default. Screenshot and motion reviews use Native. These runs neither read nor write personal settings. A check that needs its own file names one with `-GameUserSettingsINI=`. `--smooth` and `--native` replace the quality for one launch.
+An ordinary game writes these to `[/Script/Quest.QuestUserSettings]` and everything else to `[Quest.Preferences]`, both in `Unreal/Saved/Config/MacEditor/GameUserSettings.ini`, `WindowsEditor` on Windows or `LinuxEditor` on Linux. The file belongs to this computer. It holds nothing about a hero, and Quest’s accounts and imports never see it. Another section, `[Quest.Memory]`, keeps the names of mercenaries who did not come back from The Deep, because Quest itself only counts them. Their lamps over the camp come from there. It also keeps which hair and which dye each mercenary wears. On another computer the lamps burn without names, and the people choose their colors again. Checks and live tests use Medium (Smooth) by default. Screenshot and motion reviews use Native. These runs neither read nor write personal settings. A check that needs its own file names one with `-GameUserSettingsINI=`. `--smooth` and `--native` replace the quality for one launch.
