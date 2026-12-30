@@ -8,7 +8,8 @@ use super::Session;
 use quest::{
     achievements::Act,
     deep::DeepView,
-    input::{GameOverlay, HavenConfirmation, SoulforgePhase},
+    enhancement::SoulforgePhase,
+    input::{GameOverlay, HavenConfirmation},
     loom::{self, types::BuildStep},
     stormglass::types::ExchangePhase,
     ActiveMinigame as Game,

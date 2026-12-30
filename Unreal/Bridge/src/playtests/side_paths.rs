@@ -159,17 +159,17 @@ fn closing_during_hammering_spends_nothing_until_the_blow_lands() {
     );
     assert_eq!(s.enhancement.levels[0], 0);
     keys(&mut s, "S Enter Enter");
-    for _ in 0..60 {
+    for _ in 1..quest::main_helpers::soulforge::HAMMER_TICKS {
         s.with_files(Session::step);
-        if s.enhancement.total_attempts > 0 {
-            break;
-        }
+        assert_eq!(s.enhancement.total_attempts, 0);
     }
+    s.with_files(Session::step);
     // The first level is guaranteed by the source game.
     assert_eq!(s.enhancement.levels[0], 1);
     assert_eq!(s.enhancement.total_attempts, 1);
     assert_eq!(s.state.prestige_rank, start - cost);
-    close(s);
+    // Skip the shutdown save so only the hammer tick can have written the result.
+    drop(s);
     let s = account.open();
     assert_eq!(s.enhancement.levels[0], 1);
     assert_eq!(s.enhancement.total_attempts, 1);

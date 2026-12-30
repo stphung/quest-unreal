@@ -72,8 +72,6 @@ pub mod fixtures;
 pub mod god_items;
 #[path = "../../../QuestCore/src/haven/mod.rs"]
 pub mod haven;
-#[path = "../../../QuestCore/src/history/mod.rs"]
-pub mod history;
 #[path = "../../../QuestCore/src/input/mod.rs"]
 pub mod input;
 #[path = "../../../QuestCore/src/items/mod.rs"]

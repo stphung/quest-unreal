@@ -110,8 +110,7 @@ mod tests {
     /// layout that Unreal presents in its own way are not mirrors.
     #[rustfmt::skip]
     const MIRRORS: &[(&str, &str, &str, &str)] = &[
-        // Startup, and what becomes of the selected row between screens. An empty
-        // roster opens the creation page only here. The terminal starts elsewhere.
+        // Startup and selection between screens, including an empty roster.
         ("src/main.rs", "// Load account-level Haven state", "// Screen state variables",
             "src/profiles.rs Session::load_account"),
         ("src/main.rs", "StartupSplashResult::GoToCreation => {", "StartupSplashResult::LoadCharacter {",
@@ -124,7 +123,7 @@ mod tests {
             "src/lib.rs Session::process_input"),
         ("src/main.rs", "// Chrono Surge summary: any key dismisses", "// Track prestige/fishing rank before input to detect changes",
             "src/controls.rs Session::input"),
-        ("src/main.rs", "// Track prestige/fishing rank before input to detect changes", "// Handle Time Vault actions before routing",
+        ("src/main.rs", "// Track prestige/fishing rank before input to detect changes", "let route_action = {",
             "src/controls.rs Session::input"),
         ("src/main_helpers/input_routing.rs", "pub fn route_game_input(", "\n}",
             "src/controls.rs Session::input"),
@@ -138,6 +137,8 @@ mod tests {
             "src/controls.rs Session::advance_surge, src/lib.rs Session::step"),
         ("src/main.rs", "// Game tick every 100ms", "// Queue discovery/encounter overlays",
             "src/lib.rs Session::step, src/lib.rs Session::tick_game, src/controls.rs Session::finish_tick, src/controls.rs Screens::blocking"),
+        ("src/main.rs", "let settled = main_helpers::soulforge::advance(", "// Auto-save every 30 seconds",
+            "src/controls.rs Session::forge_tick"),
         ("src/main.rs", "// Auto-save every 30 seconds", "// Periodic update check",
             "src/controls.rs Session::autosave_if_due"),
         // Character select and the screens it opens.
@@ -145,7 +146,7 @@ mod tests {
             "src/profiles.rs Session::profile_input, src/profiles.rs Session::select_input"),
         ("src/main_helpers/update.rs", "// Achievement browser blocks other input", "// Normal key dispatch",
             "src/profiles.rs Session::profile_input"),
-        ("src/main_helpers/update.rs", "// Normal key dispatch", "StartupKeyAction::OpenTimeVault => {",
+        ("src/main_helpers/update.rs", "// Normal key dispatch", "StartupKeyAction::Ignore => {}",
             "src/profiles.rs Session::select_input, src/profiles.rs Session::profile_input"),
         ("src/main_helpers/character_screens.rs", "pub fn handle_creation_frame(", "\n}",
             "src/profiles.rs editing, src/profiles.rs Lobby::edit"),

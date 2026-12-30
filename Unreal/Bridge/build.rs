@@ -369,8 +369,7 @@ fn reveal_amount(i:usize,phase_elapsed:u128)->Option<f64>{{
     .unwrap();
 }
 
-// Read display-only data private to the terminal. Animation timing stays
-// anchored to the exact main-loop block included for Soulforge settlement.
+// Read display-only data private to the terminal.
 fn haven_forge_helpers(output: &std::path::Path) {
     let scene = read("src/ui/haven_scene.rs", "src/haven_view.rs");
     let badge = section(&scene, "fn highest_haven_badge(", "/// Paint a stone-toned");
@@ -411,11 +410,6 @@ fn vault_bonus(base: u32, enhancement_levels: &[u8; 7], i: usize) -> u32 {{
     let read = |name: &str| read(&format!("src/{name}.rs"), "src/forge_view.rs");
     let effects = read("ui/soulforge_effects");
     let slots = read("ui/soulforge_slots");
-    let forge = scope(
-        &read("main"),
-        "// Advance soulforge animation",
-        "// Auto-save every 30 seconds",
-    );
     let flavor = section(&slots, "let flavor_lines =", "let pulse_t =");
     let strike = section(&effects, "let is_strike =", "let hammer_raised");
     let glow = section(&effects, "let strike_ticks:", "let anvil_rgb");
@@ -424,24 +418,8 @@ fn vault_bonus(base: u32, enhancement_levels: &[u8; 7], i: usize) -> u32 {{
     let spark_lifetime = spark_lifetime.strip_prefix("if age > ").unwrap();
     let flash = section(&effects, "let title_color = if ", " {");
     let flash = flash.strip_prefix("let title_color = if ").unwrap();
-    let hammer = section(&forge, "if soulforge_ui.animation_tick >= ", " {");
-    let hammer = hammer
-        .strip_prefix("if soulforge_ui.animation_tick >= ")
-        .unwrap();
-    let result_ticks = |phase: &str| {
-        let arm = section(&forge, phase, "=>");
-        let (_, ticks) = arm
-            .split_once("if soulforge_ui.animation_tick < ")
-            .unwrap_or_else(|| panic!("Quest moved the length of {phase}"));
-        ticks.to_owned()
-    };
-    let success = result_ticks("input::SoulforgePhase::ResultSuccess");
-    let failure = result_ticks("input::SoulforgePhase::ResultFailure");
     let helpers = format!(
         r#"
-const HAMMER_TICKS: u8 = {hammer};
-const SUCCESS_TICKS: u8 = {success};
-const FAILURE_TICKS: u8 = {failure};
 fn forge_flavor() -> String {{
     {flavor}
     flavor_lines.join(" ")
@@ -524,37 +502,14 @@ fn main() {
         "// Queue discovery/encounter overlays",
         "last_tick = Instant::now();",
     );
-    let forge = section(
-        &terminal,
-        "// Advance soulforge animation",
-        "// Auto-save every 30 seconds",
-    );
     for (file, code) in [
         ("load", &*load),
         ("resume", &after),
-        // Both blocks end with the brace that closes the surrounding check.
+        // The queue ends with the brace that closes the surrounding check.
         ("queue", queue.strip_suffix('}').unwrap()),
-        ("forge", forge.strip_suffix('}').unwrap()),
     ] {
         let adapted = code.replace("crate::", "quest::");
-        // Replace only the binary's save/history callback. A capture has no
-        // account manager, but must still apply the identical forge resolution.
-        let adapted = if file == "forge" {
-            let moved = "Quest moved how a Soulforge attempt is saved";
-            let (body, save) = adapted
-                .split_once("// Persist changes and commit")
-                .expect(moved);
-            let (_, end) = save
-                .split_once("name_next_commit(&mut pending_commit, event);")
-                .expect(moved);
-            // The history callback is nested inside the successful save.
-            let tail = end.trim_start().strip_prefix('}').expect(moved);
-            let tail = tail.trim_start().strip_prefix('}').expect(moved);
-            format!("{body}needs_save = settled.is_some();{tail}")
-        } else {
-            adapted
-        };
-        let adapted = if matches!(file, "load" | "forge") {
+        let adapted = if file == "load" {
             adapted
         } else {
             format!("{{\n{adapted}\n}}")

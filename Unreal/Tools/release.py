@@ -46,9 +46,6 @@ ART_PACK = ROOT / "Saved/SourceBuild/pack.json"
 ENTITLEMENTS = ROOT / "Build/Mac/Resources/Quest.entitlements"
 # The oldest macOS that Unreal 5.9 supports. The library must not ask for a newer one.
 MACOS = "14.0"
-# OpenSSL records where its add-ons would be, which is inside this checkout. The
-# game has none, so name a folder that is always empty. Make reads this first.
-OPENSSL = "override ENGINESDIR = /var/empty\noverride MODULESDIR = /var/empty\n"
 # Playing takes 20 s. On a computer that has never run the game, Unreal then
 # waits for the graphics driver to finish compiling shaders before it closes.
 PLAY_LIMIT = 300
@@ -150,15 +147,10 @@ def build_library(target, log):
         flags.append("-Ctarget-feature=+crt-static")
         # Some of Quest's crates hold C, which records its paths too. Visual Studio's compiler reads CL.
         compiler["CL"] = f'"/d1trimfile:{cargo}"'
-    with TemporaryDirectory() as folder:
-        if target is MAC:
-            makefile = Path(folder) / "openssl.mk"
-            makefile.write_text(OPENSSL)
-            compiler["MAKEFILES"] = str(makefile)
-        run("Building the Rust library", [
-            "cargo", "build", "--release", "--locked", "--manifest-path", bridge.CRATE / "Cargo.toml",
-            "--target-dir", bridge.CRATE / "target/package", "--target", target.triple], log,
-            CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), MACOSX_DEPLOYMENT_TARGET=MACOS, **compiler)
+    run("Building the Rust library", [
+        "cargo", "build", "--release", "--locked", "--manifest-path", bridge.CRATE / "Cargo.toml",
+        "--target-dir", bridge.CRATE / "target/package", "--target", target.triple], log,
+        CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags), MACOSX_DEPLOYMENT_TARGET=MACOS, **compiler)
     return library_path(target)
 
 

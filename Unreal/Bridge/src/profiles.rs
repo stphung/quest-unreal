@@ -411,8 +411,8 @@ impl Session {
                 };
                 true
             }
-            // The terminal's Time Vault and Act II launch aren't part of Unreal.
-            KeyCode::Char('t' | 'T' | 'v' | 'V') => true,
+            // The Act II launch is outside this client.
+            KeyCode::Char('v' | 'V') => true,
             KeyCode::Char('!') => {
                 self.show_report(false);
                 true

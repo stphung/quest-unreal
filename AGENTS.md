@@ -24,7 +24,7 @@ When uncertain, test the smallest playable case and real failures. Track remaini
 | Bridge, frame or pin | [Run the upstream trial](Unreal/Bridge/AGENTS.md) first. Report drift. Review pin changes separately. Get human agreement for balance or save changes. |
 | UI, scenes, motion, effects, finale or test tools | [Task checks](Unreal/PLAYTEST.md#checks-by-task). Capture before visual migrations. |
 | Assets or builds | [Edit sources and generators](Unreal/BUILD.md#where-each-asset-comes-from). Close the editor before `./Unreal/play.sh --build`. |
-| Packaging or distribution | [Release rules](Unreal/RELEASING.md#build-and-check-the-game). Release builds, workflows and uploads require an explicit request. Never trigger them on push, PR, hook or schedule. |
+| Packaging or distribution | [Unreal release builds, workflows and uploads](Unreal/RELEASING.md#build-and-check-the-game) require an explicit request. Never trigger them on push, PR, hook or schedule. Terminal Quest publishes automatically on merge to main. Let that workflow run without separate approval. |
 
 Test with isolated accounts. Never reset, overwrite or commit personal saves (`Unreal/Saved/QuestProfiles`, `~/.quest`), clear Saved or run a blanket clean. Only the ordinary launcher sets `QUEST_PERSONAL_SAVE`. Preserve [import sources](Unreal/IMPORTING.md).
 
