@@ -1,11 +1,34 @@
 // Local to the moving focus. Quest supplies age, flight, clipped tail and
-// head size from the same sample as the flame sheets, including on a seek.
+// head size from the same sample as the head itself, including on a seek.
 float4 cue = User.CinderCue;
-float spark = float(ExecIndex());
+int slot = ExecIndex();
+
+// Five sparks fall behind the head.
+float spark = float(slot);
 float phase = frac(spark * .618 + cue.x * 3.);
 float along = lerp(cue.y, cue.z, phase);
 float lift = 31. * sin(3.14159265 * along) + phase * (24. + 18. * cos(spark * 4.2));
-Tail = User.CinderSpan * along + float3(0., 0., lift);
-Stretch = float3(1., 1., 1.) * ((2.8 - 1.7 * phase) * cue.w);
-Rotation = float4(0., 0., 0., 1.);
-Dye = 0;
+float3 fall = User.CinderSpan * along + float3(0., 0., lift);
+float ember = (2.8 - 1.7 * phase) * cue.w;
+
+// Then two tongues of flame sweep back from the head along the chord of its
+// arc, never beyond the released tail. Each is a card two units wide and tall.
+bool second = slot == 6;
+float back = lerp(cue.y, cue.z, second ? .63 : 1.);
+float flight = sin(3.14159265 * cue.y);
+float3 tip = User.CinderSpan * cue.y + float3(0., 0., 31. * flight);
+float3 wake = User.CinderSpan * back + float3(0., 0., 31. * sin(3.14159265 * back)) - tip;
+float3 across = float3(0., -wake.z, wake.y) / max(.0001, length(wake.yz));
+float3 rise = wake + float3(0., 0., (second ? -4. : 9.) * flight);
+float reach = max(.0001, length(rise)), level = max(.0001, length(rise.yz));
+// Stand the card on its foot with its width square to the view, then lean
+// it with the depth of the cast. Half angles come straight from the sides.
+float2 turn = sqrt(saturate(.5 + .5 * float2(-rise.z, rise.z) / level)) * float2(1., rise.y < 0. ? -1. : 1.);
+float2 lean = sqrt(saturate(.5 + .5 * float2(level, -level) / reach)) * float2(1., rise.x > 0. ? -1. : 1.);
+
+bool flame = slot > 4;
+Tail = flame ? tip + across * ((second ? 8. : -4.) * cue.w) + rise * .46 : fall;
+Stretch = flame ? float3(1., (second ? 25. : 37.) * cue.w, reach * .5) : float3(ember, ember, ember);
+Rotation = flame ? normalize(float4(-lean.y * turn.y, lean.x * turn.x, lean.x * turn.y, -lean.y * turn.x))
+                 : float4(0., 0., 0., 1.);
+Dye = flame ? slot - 4 : 0;
