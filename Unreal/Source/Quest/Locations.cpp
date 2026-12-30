@@ -518,23 +518,48 @@ void Fungus(Mesh &M, Mesh &Haze, V P, double Radius, Finish Cap)
     if (FMath::Abs(P.Y) > (1550. + P.X) * .39 + Radius * 1.91 + 251.)
         return;
     const double Apparent = Radius * 2319. / (1550. + P.X);
-    const int Sides = FMath::Clamp(int(FMath::Sqrt(Apparent) * 2.91 + 1.), 12, 32);
-    V Tip = P + Up * Radius * 1.7 + Right * (Radius * .19);
-    M.Stem(P, Tip, Radius * .29, Radius * .15, Finish(0x9c96ad, .86, 0, .16), 14);
-    M.Oval(Tip, V(1, .95, .25) * Radius, Finish(0x71ffec, .84, 0, .72), 14, true);
-    M.Oval(Tip + Up * Radius * .23, V(1.03, 1, .47) * Radius, Cap, Sides, true);
-    for (int J = 0; J < 10; J++)
+    // One continuous profile from the foot, through the gills, to the
+    // crown. The raised rim shadows the pleats even on the biggest caps.
+    const int Pleats = FMath::Clamp(int(FMath::Sqrt(Apparent) * 2.7), 9, 32);
+    const int Sides = 2 * Pleats;
+    const double Key = P.Y * .129 + P.X * .051;
+    const V Tip = P + (Up * 1.7 + Right * .19) * Radius;
+    const Finish Stalk(Grain::Leaf, 0x9c96ad, .83, 0., .16);
+    const Finish Gills(Grain::Leaf, 0x71ffec, .75, 0., .56);
+    Cap = Cap.As(Grain::Leaf);
+    auto Radial = [](double Angle) { return V(cos(Angle), sin(Angle), 0.); };
+    auto Rim = [&](double A) { return 1. + .044 * cos(3. * A + Key) + .022 * sin(5. * A - Key); };
+    M.Patch(Sides + 1, 15, [&](int I, int J) -> Mesh::PatchSample {
+        constexpr double Width[] = {.34, .27, .17, .15, .24, .41, .67, .91, 1., 1.03, .98, .86, .63, .34, 0.};
+        constexpr double Level[] = {-1.81, -1.42, -.78, -.41, -.25, -.17, -.12, -.055, .02, .15, .31, .46, .59, .68, .71};
+        constexpr double Slope[] = {.22, .15, .088, -.1, -.69, -2.4, -3.9, -2.8, -.53, .05, .46, .96, 1.8, 3.6, 0.};
+        const double A = (I % Sides) * UE_DOUBLE_TWO_PI / Sides;
+        const V Out = Radial(A);
+        const double Fold = I % 2 ? -1. : 1.;
+        const bool Stem = J < 5, Gill = J >= 5 && J <= 8;
+        const double R = Width[J] * (Stem ? 1. + .038 * cos(A * 7. + Key) : Rim(A));
+        const double H = Level[J] + (Gill ? .017 * Fold : 0.);
+        const double Lean = FMath::Min(0., Level[J]) * .11;
+        const V Normal = J == 14 ? Up : (Out + Up * Slope[J]).GetSafeNormal();
+        const Finish Dye = Stem ? Stalk.Shade(.81 + .13 * cos(7. * A + Key) + J * .067)
+                         : Gill ? Gills.Shade(.82 + .23 * Fold)
+                                : Cap.Shade(1.21 - R * (.32 + .09 * cos(5. * A + Key)));
+        return {Tip + (Out * R + Up * H + Right * Lean) * Radius, Normal, Dye};
+    });
+    const Finish Freckle(Grain::Leaf, 0xffb484, .68, 0., .67);
+    for (int J = 0; J < 12; ++J)
     {
-        double A = 2.4 * J, T = .28 + .055 * J;
-        V Spot = Tip + V(T * cos(A), T * sin(A), .23 + .47 * sqrt(1 - T * T)) * Radius;
-        const Finish Freckle(0xffb484, .9, 0, .67);
+        const double A = Key + 2.4 * J, T = .15 + .063 * J;
+        const double H = .15 + .56 * sqrt(1. - T * T);
+        const V Spot = Tip + (Radial(A) * (Rim(A) * T) + Up * H) * Radius;
+        const double W = Radius * (.059 + .028 * cos(A * 3.));
         if (Apparent < 29.)
         {
-            V Across = Right * Radius * .081, B = (Up + Front) * Radius * .049;
+            const V Across = Right * W, B = (Up + Front) * W * .64;
             M.Quad(Spot - Across, Spot + B, Spot + Across, Spot - B, Freckle, Front + Up);
         }
         else
-            M.Oval(Spot, V(.095, .073, .063) * Radius, Freckle, 7, true);
+            M.Oval(Spot, V(1., .86, .73) * W, Freckle, 8, true);
     }
     Haze.Glow(Tip + Front * Radius * 1.17 - Up * Radius * .12, Right * Radius * 1.84, Up * Radius * 1.06,
               Finish(0x1dceb7, 1, 0, .24));
@@ -542,7 +567,7 @@ void Fungus(Mesh &M, Mesh &Haze, V P, double Radius, Finish Cap)
 
 void Web(Mesh &M, V Center, double W, int Side)
 {
-    const Finish Silk(0x9eacc1, .87, .02, W > 172. ? .11 : .21);
+    const Finish Silk(Grain::Satin, 0x9eacc1, .44, 0., W > 172. ? .11 : .21);
     const auto Node = [&](int I, double T) {
         const double A = 2. * UE_DOUBLE_PI * I / 11. + .194;
         const double Length = W * (1. + .14 * cos(3. * A) + .16 * sin(5. * A));
@@ -552,7 +577,7 @@ void Web(Mesh &M, V Center, double W, int Side)
     {
         const bool Attached = I < 3 || I > 8;
         const V End = Node(I, Attached ? 1.58 : 1.);
-        M.Stem(Center, End, .81, .54, Silk, 6);
+        M.Stem(Center, End, .72, .46, Silk, 8, true);
         for (int J = 1; J <= 7; ++J)
         {
             if (I == 1 && J == 7)
@@ -560,10 +585,74 @@ void Web(Mesh &M, V Center, double W, int Side)
             const double T = J * .143;
             V A = Node(I, T), B = Node((I + 1) % 11, T);
             V Mid = FMath::Lerp(Center, (A + B) * .5, .89) - Up * (T * 4.);
-            M.Stem(A, Mid, .71, .79, Silk, 5);
-            M.Stem(Mid, B, .79, .71, Silk, 5);
+            const V Control = Mid * 2. - (A + B) * .5;
+            V Last = A;
+            for (int K = 1; K <= 6; ++K)
+            {
+                const V Point = Terra::BendPoint(A, Control, B, K / 6.);
+                M.Stem(Last, Point, .58, .58, Silk, 5, true);
+                Last = Point;
+            }
             if ((I * 5 + J) % 7 == 0)
-                M.Oval(Mid, {1.8, 2., 3.1}, Finish(0xcce7ec, .73, .09, .71), 9, true);
+                M.Oval(Mid, {1.8, 2., 3.1}, Finish(Grain::Water, 0xcce7ec, .14, .0, .53), 12, true);
+        }
+    }
+}
+
+// Pairs of leaflets grow from the same curved stalk. The common height
+// weight keeps the joints together as the frond bends.
+void Fern(Mesh &M, V Root, V Shoot, Finish Dye)
+{
+    const V Across = (Up ^ Shoot).GetSafeNormal();
+    const V Bend = Root + Shoot * .31 + Up * 22.;
+    const auto First = M.FirstVertex();
+    V Last = Root;
+    for (int J = 1; J <= 8; ++J)
+    {
+        const double T = J * .125;
+        const V P = Terra::BendPoint(Root, Bend, Root + Shoot, T);
+        M.Stem(Last, P, .69 - .54 * (T - .125), .69 - .54 * T, Dye.Shade(.72), 5);
+        if (J >= 2)
+        {
+            const V Forward = (P - Last).GetSafeNormal();
+            const double W = 2. + 9. * sin(T * UE_DOUBLE_PI);
+            for (int S : {-1, 1})
+            {
+                const V Axis = Forward * 6. + Across * (W * S) + Up * (S * 1.7);
+                Terra::Broadleaf(M, P, Axis, 1.15 + W * .093, S * .71, Dye.Shade(.72 + .52 * T + .12 * S));
+            }
+        }
+        Last = P;
+    }
+    M.Breeze(First, Root.Z + .75, Shoot.Z, 3.6);
+}
+
+// A climbing stem crosses the flutes of the trunk. Branch off the same
+// curve for each paired leaf so the attachment stays buried in the stem.
+void Ivy(Mesh &M, V Foot, V Elbow, V Leader, double Radius, int Side, Finish Dye)
+{
+    const Finish Vine(Grain::Bark, 0x6c6941, .83, 0., .12);
+    auto Point = [&](double T) {
+        const double A = T * 7.3 + Side * .41;
+        const double R = Radius * (1.10 - .42 * T);
+        return Terra::BendPoint(Foot, Elbow, Leader, T) + V(cos(A), Side * sin(A), 0.) * R;
+    };
+    V Last = Point(.08);
+    for (int I = 1; I <= 52; ++I)
+    {
+        const double T = .08 + I * .015;
+        const V P = Point(T);
+        M.Stem(Last, P, 2.71 - T, 2.695 - T, Vine, 8, true);
+        Last = P;
+        if (I % 2)
+            continue;
+        const double Key = I * 1.91 + Side;
+        const V Bud = P + V(-11., 6. * cos(Key), 3.);
+        M.Stem(P, Bud, 1.6, .77, Vine, 6, true);
+        for (int S : {-1, 1})
+        {
+            const V Axis(-12., S * (12. + 5. * sin(Key)), -17. + 12. * S * cos(Key));
+            Terra::Broadleaf(M, Bud, Axis, 7. + 1.2 * cos(Key), 2. * S, Dye.Shade(1.26 + .28 * sin(Key + S)));
         }
     }
 }
@@ -580,7 +669,7 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
             P.Y += P.Y < 0. ? -114. : 114.;
         double R = Rng.FRandRange(18., 58.);
         V B = P + V(0., Rng.RandRange(-80, 80), 263. + 64. * sin(1.43 * I));
-        const Finish Wood = Terra::Blend(Ash, Fungi ? 0x463c69 : 0x375460,
+        const Finish Wood = Terra::Blend(Ash.As(Grain::Bark), Fungi ? 0x463c69 : 0x375460,
                                          FMath::SmoothStep(447., 1470., P.X));
         const V Foot = P - Up * 121.;
         const V Elbow = Twist ? P + V(12., Rng.FRandRange(-118., 113.), 167.)
@@ -605,6 +694,9 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
             Terra::Limb(Vista, Limb, Limb + V(13., S * R * 1.31, R * .31), Twig, R * .43, 1., Wood);
             if (I % 3 != 1)
                 Terra::Canopy(Vista, Twig, V(1.41, 1.66, .83) * R, Leaves.Shade(.81), .32 * S);
+            // Wind samples the resting position. The oriented bark UVs on
+            // the stationary trunk must give way to a common phase here.
+            Vista.Pattern(First, [](int32, V Point) { return Point; });
             Vista.Breeze(First, B.Z, Tip.Z - B.Z + R, 6.5);
         }
         if (Fungi)
@@ -619,7 +711,7 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
     for (int S : {-1, 1})
     {
         V P(197, 437 * S, -4);
-        const Finish Bark = Fungi ? Finish(0x352947, .89, 0., .127) : Finish(0x473740, .89, 0., .134);
+        const Finish Bark(Grain::Bark, Fungi ? 0x352947 : 0x473740, .89, 0., Fungi ? .127 : .134);
         const V Foot = P - Up * 25.;
         const V Elbow = P + V(31., 62. * S + 17., 192.);
         const V Leader = P + V(-11., -53. * S, 448. + S * 39.);
@@ -630,26 +722,26 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
             const V Out(-cos(A), sin(A), 0.);
             const V Chest = Terra::BendPoint(Foot, Elbow, Leader, Rng.FRandRange(.25, .49));
             const V End = P + Out * Rng.FRandRange(127., 208.) - Up * 14.;
-            Terra::Buttress(M, P, Chest, End, 36. + 11. * sin(A * 4.), Bark);
+            Terra::Buttress(M, P, Chest, End, 36. + 11. * sin(A * 4.), Bark, true);
         }
+        if (!Fungi)
+            Ivy(M, Foot, Elbow, Leader, S < 0 ? 73. : 64., S, Terra::Blend(Leaves, 0x94ab47, .44));
         // Fern rosettes in the hollows between the roots. Let the bare
         // earth run under the swords and the full length of the stride.
         if (!Fungi)
         {
-            const Finish Moss(0x668957, .92, 0., .18);
+            const Finish Moss(Grain::Leaf, 0x88ac47, .64, 0., .27);
             for (int I : {-3, -1, 2, 3})
             {
                 const double Arc = I * .527;
-                const V Root = P + V(-cos(Arc), S * sin(Arc), 0.) * (108. + 21. * sin(I * 4.37));
-                const auto First = M.FirstVertex();
+                const V Root = P + V(-cos(Arc), S * sin(Arc), 0.) * (137. + 21. * sin(I * 4.37));
                 for (int J = 0; J < 9; ++J)
                 {
                     const double T = J * 2.38 + I * .38;
-                    const V Shoot(-36. * cos(T), 32. * sin(T), 26. + 16. * sin(2.61 * T));
+                    const V Shoot(-41. * cos(T), 41. * sin(T), 39. + 16. * sin(2.61 * T));
                     const Finish Dye = Terra::Blend(Leaves, Moss, .28 + .22 * cos(3.93 * T));
-                    Terra::Broadleaf(M, Root, Shoot, 6.1, 5.7 * sin(T), Dye.Shade(1.14 + .31 * sin(T)));
+                    Fern(M, Root, Shoot, Dye.Shade(1.28 + .31 * sin(T)));
                 }
-                M.Breeze(First, Root.Z, 39., 3.6);
             }
         }
         if (Silk)
@@ -663,7 +755,7 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
             {
                 V Top(Rng.FRandRange(541., 917.), S * (47. + 31. * I), 527.);
                 V Tip = Top + V(1., Rng.FRandRange(-23., 21.), -Rng.FRandRange(116., 234.));
-                Vista.HornCurve(Top, Top + V(-28., 3., -129.), Tip, 58., 0x34224c);
+                Vista.HornCurve(Top, Top + V(-28., 3., -129.), Tip, 58., Finish(Grain::Rock, 0x34224c));
             }
         // Long, short and rear arms. The inside edges never meet above
         // the duel. A lower branch on one side offsets a high fork opposite.
@@ -673,7 +765,7 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
             const V Joint = Terra::BendPoint(Foot, Elbow, Leader, .42 + .135 * J);
             const V Bend = Joint + V(-24., -S * Span[J] * .41, 106. + 19. * J);
             const V Tip = P + V(J % 2 ? 28. : -61., -S * Span[J], 318. + 38. * J + S * (J == 1 ? 37. : -19.));
-            Terra::Limb(M, Joint, Bend, Tip, 32. - J * 3., 7., Bark.As(Grain::Bark));
+            Terra::Limb(M, Joint, Bend, Tip, 32. - J * 3., 7., Bark);
             for (int K = 0; K < 4; ++K)
             {
                 const V Bud = Terra::BendPoint(Joint, Bend, Tip, .48 + .17 * K);
@@ -764,10 +856,10 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int 
     Finish Rock(Dungeon ? 0x3f4257 : Sea ? 0x30516a : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
     Finish Soil(Dungeon ? 0x746775 : Sea ? (Z == 24 ? 0x776e91 : 0x759697)
                                           : Forest ? 0x795d42 : Cave ? 0x464563 : 0x685d6c);
-    if (Dungeon)
+    if (!Sea)
     {
         Rock = Rock.As(Grain::Rock);
-        Soil = Soil.As(Grain::Stone);
+        Soil = Soil.As(Dungeon ? Grain::Stone : Grain::Soil);
     }
     const V Horizon(2250, 0, 0);
     Vista.Quad(Horizon - Right * 2500 - Up * 620, Horizon + Right * 2500 - Up * 620, Horizon + Right * 2500 + Up * 1600,
@@ -812,7 +904,11 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int 
                         const double Bend = Q.X + 35. * sin(.014 * Q.Y);
                         const double Bank = FMath::SmoothStep(87., 267., FMath::Abs(Bend));
                         const double Dapple = sin(Q.X * .021 + Q.Y * .028) + cos(Q.Y * .013 - Q.X * .017);
-                        return Terra::Blend(Soil, Rock, Bank).Shade(.97 - .29 * Bank + .094 * Dapple);
+                        Finish Surface = Terra::Blend(Soil, Rock, Bank).Shade(.97 - .29 * Bank + .094 * Dapple);
+                        if (Cave)
+                            return Bank > .63 ? Surface.As(Grain::Rock) : Surface;
+                        Surface = Terra::Blend(Surface, 0x4d6333, Bank * (.57 + .14 * Dapple));
+                        return Bank > .48 ? Surface.As(Grain::Grass) : Surface;
                     };
                     Ground.Turf(P + V(-32.5, -53.5, 0.), P + V(-32.5, 53.5, 0.),
                                 P + V(32.5, 53.5, 0.), P + V(32.5, -53.5, 0.), Path);
@@ -841,7 +937,7 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int 
         Reef(Ground, Vista, Dust, Mist, Rng, Z == 24, Sub);
     else
         Grove(Ground, Vista, Mist, Rng, Forest, Cave,
-              Finish(Z == 2 ? 0x245056
+              Finish(Grain::Leaf, Z == 2 ? 0x245056
                      : Cave ? 0x2d3059
                             : 0x316943),
               Z == 2 && Sub == 3, Forest && Sub == 2);

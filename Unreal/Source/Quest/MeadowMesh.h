@@ -731,8 +731,15 @@ class Mesh
                      Sunward(0x9fa755), Hollow(0x375f49), Heather(0x627d6b);
         // Sample each knoll just once on arrival. Reuse the adjacent
         // elevations for normals, accounting for the change in cell size.
-        constexpr int Width = 172, Rows = 193;
-        auto Depth = [](int I) { return I <= 85 ? I * 12. - 384. : 636. + (I - 85) * 24.; };
+        // The opening camera pulls back past the near bank. Keep the road
+        // grid in place and extend the level grass towards it in wider cells.
+        constexpr int Foreground = 6, Width = 172 + Foreground, Rows = 193;
+        auto Depth = [](int I) {
+            I -= Foreground;
+            if (I < 0)
+                return I * 48. - 384.;
+            return I <= 85 ? I * 12. - 384. : 636. + (I - 85) * 24.;
+        };
         auto Lateral = [](int J) { return (J - 96) * 16.8; };
         TArray<double> Elevation;
         Elevation.Reserve(Width * Rows);
