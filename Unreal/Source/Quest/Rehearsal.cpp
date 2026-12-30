@@ -1138,10 +1138,10 @@ void AMeadowHUD::Probe()
         case 21:
             if (!Check(Value(Option::Quality) == 4 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
                            Setting(TEXT("r.AntiAliasingMethod")) == 4 &&
-                           Setting(TEXT("r.Lumen.HardwareRayTracing")) == Supported(Option::Hardware, 1) &&
+                           Setting(TEXT("r.Lumen.HardwareRayTracing")) == int(Supported(Option::Hardware, 1)) &&
                            Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 &&
                            Setting(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16 &&
-                           Setting(TEXT("r.Shadow.Virtual.Enable")) == Supported(Option::Shadows, 2) &&
+                           Setting(TEXT("r.Shadow.Virtual.Enable")) == int(Supported(Option::Shadows, 2)) &&
                            Setting(TEXT("r.ReflectionMethod")) == 2, TEXT("High uses available features")) ||
                 !Click(TEXT("Menu:Choose:Quality:3")))
                 return;
