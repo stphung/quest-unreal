@@ -5,7 +5,7 @@
 
 // The frame.contract that these C++ readers were checked against. The library
 // carries its own, and FQuestSession refuses one that differs.
-inline constexpr uint64 QuestContract = 0x49749aa10b3208db;
+inline constexpr uint64 QuestContract = 0x319a8063e91092fd;
 
 // The exports of Unreal/Bridge/src/lib.rs.
 using FQuestContract = uint64 (*)();

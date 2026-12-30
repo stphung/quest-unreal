@@ -189,12 +189,14 @@ journal.nextPrestigeRank  long
 journal.nextUnlocks  list
 journal.nextUnlocks[]  string
 journal.objective  object|null
+journal.objective.automatic  bool
 journal.objective.goal  string
 journal.objective.notes  list
 journal.objective.notes[]  object
 journal.objective.notes[].detail  string
 journal.objective.notes[].label  string
 journal.objective.notes[].value  string
+journal.objective.playerStep  bool
 journal.objective.status  string
 journal.objective.step  string
 journal.objective.why  string

@@ -38,7 +38,7 @@ To test a later part of the game without playing up to it, use [the playtest too
 
 ## Controls
 
-Combat, fishing and dungeon exploration run automatically. The ribbon below your location shows your goal and what happens next. Press **J** or click the ribbon to open **Journey**. Select a note to see why it matters. Move up from the first note to read **Journey history**, then down to return. Press **Esc** to close.
+Combat, fishing and dungeon exploration run automatically. The **Main Quest** ribbon below your location keeps the goal above the next step. A turquoise clock means progress continues automatically. A gold arrow points to a step for you. When the clock changes to an arrow, the crest lights briefly and a soft chime plays at your effects volume. Reduced motion keeps the clock and crest still. Press **J** or click the ribbon to open **Journey**. Select a note to see why it matters. Move up from the first note to read **Journey history**, then down to return. Press **Esc** to close.
 
 **Play with the mouse.** Aim with the tip of the sword. Its blade turns turquoise and the guard widens over a button. Each prompt on the screen is also a button. Click a row, tab or square to select it, then click the main button. Double-click a hero or an invitation to open it. The wheel moves through lists. Right-click marks a mine, turns a wall or clears a digit. On a timed board, click where you want to go. The bar along the bottom of the road opens each place that you have discovered.
 

@@ -103,6 +103,7 @@ enum class ESound : uint8
 };
 // The loudness for a kind of sound, with the main level included.
 float Volume(ESound Kind);
+void PlayQuestUpdate(UWorld *World);
 void PlayChime(UWorld *World, FName For);
 
 // Text below this height on the 1600 × 900 canvas is drawn at this height.

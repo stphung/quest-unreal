@@ -27,7 +27,7 @@ pub(super) enum Frontier {
 }
 
 const AUTO: &str = "Automatic";
-const ACTION: &str = "Action needed";
+const ACTION: &str = "Next step";
 const PAUSED: &str = "Paused";
 
 #[derive(Default)]
@@ -41,6 +41,8 @@ struct Entry {
     // Power Cores and the Loom can keep working during a detour.
     road: bool,
     fishing: bool,
+    // A stalled pattern needs input. A detour ends by itself.
+    adjust_rates: bool,
 }
 
 impl Entry {
@@ -56,7 +58,11 @@ impl Entry {
     }
 
     fn view(self) -> Value {
-        json!({"goal":self.goal,"status":self.status,"step":self.step,"why":self.why,"notes":self.notes})
+        json!({
+            "goal":self.goal, "status":self.status, "step":self.step, "why":self.why,
+            "notes":self.notes, "automatic":self.status == AUTO,
+            "playerStep":self.status == ACTION || self.adjust_rates
+        })
     }
 }
 
@@ -135,7 +141,7 @@ impl Session {
             e.next(
                 AUTO,
                 format!(
-                    "Fight to level {} for Prestige · aim for P{need}",
+                    "Fighting to level {} for Prestige · aim for P{need}",
                     tier.required_level
                 ),
                 why,
@@ -228,7 +234,7 @@ impl Session {
                 e.road = true;
                 e.next(
                     AUTO,
-                    "Fight on the road to find shelter",
+                    "Searching the road for shelter",
                     "A refuge can appear between side trips. It holds the tools to forge the weapon.",
                 );
             }
@@ -249,11 +255,11 @@ impl Session {
             let seen = f.leviathan_encounters;
             let fishing = s.active_fishing.is_some();
             let step = if f.rank < LEVIATHAN_MIN_RANK {
-                format!("Fish to rank {LEVIATHAN_MIN_RANK} for legendary sightings")
+                format!("Fishing to rank {LEVIATHAN_MIN_RANK} for legendary sightings")
             } else if seen < LEVIATHAN_REQUIRED_ENCOUNTERS {
-                "Fish for legendary catches to draw it out".into()
+                "Fishing for legendary catches to draw it out".into()
             } else {
-                "Fish for a legendary catch to land it".into()
+                "Fishing for a legendary catch to land it".into()
             };
             let action = if fishing {
                 step
@@ -334,7 +340,7 @@ impl Session {
         if !team.pending_results.is_empty() {
             e.next(
                 ACTION,
-                "Read the reports in the Deep",
+                "Read the new reports in the Deep",
                 "Collect the waiting results to see which order can go next.",
             );
         } else if team.has_any_pending_event() {
@@ -370,7 +376,7 @@ impl Session {
             {
                 return e.next(
                     AUTO,
-                    "Wait for a squad to return",
+                    "Your squads are out on missions",
                     format!("All orders are in use. Next up is the {mission}."),
                 );
             }
@@ -378,7 +384,7 @@ impl Session {
                 Some(0) => e.next(ACTION, format!("Send a squad · {mission}"), why),
                 Some(seconds) => e.next(
                     AUTO,
-                    format!("Wait for a stronger squad · {}", format_duration(seconds as f64)),
+                    format!("Waiting for a stronger squad · {}", format_duration(seconds as f64)),
                     format!("Check the {mission} again when mercenaries return or recover. Only a full success counts."),
                 ),
                 None => e.next(
@@ -390,7 +396,7 @@ impl Session {
         } else {
             e.next(
                 AUTO,
-                format!("Wait for the {mission} order"),
+                format!("Waiting for the {mission} order"),
                 "The Deep refreshes its orders automatically.",
             );
         }
@@ -438,10 +444,11 @@ impl Session {
         if running {
             e.next(
                 AUTO,
-                format!("Sustain {} · {clock}", pattern.name),
+                format!("Sustaining {} · {clock}", pattern.name),
                 "Keep every required rate up together. Falling short pauses all unfinished timers without losing time earned.",
             );
         } else {
+            e.adjust_rates = true;
             e.next(
                 PAUSED,
                 missing?,
@@ -567,7 +574,7 @@ impl Session {
         if z.fighting_boss {
             e.next(AUTO, format!("Fighting {boss}"), why);
         } else {
-            e.next(AUTO, "Win fights to draw out the guardian", why);
+            e.next(AUTO, "Fighting to draw out the guardian", why);
         }
         e.note(
             "Local victories",
@@ -688,7 +695,7 @@ impl Session {
                     e.road = true;
                     e.next(
                         AUTO,
-                        format!("Regroup · clear {} again", get_zone(id)?.name),
+                        format!("Regrouping · clearing {} again", get_zone(id)?.name),
                         "After a retreat, the hero fights through the safer zone before returning to the frontier.",
                     );
                     e.note(
