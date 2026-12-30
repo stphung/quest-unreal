@@ -330,7 +330,7 @@ class SceneryTest(RuleTest):
 class FinishTest(RuleTest):
     def test_all_saved_parents_must_keep_their_material_channels(self):
         wanted = check_assets.expected()
-        for name in ('M_Meadow', 'M_Verge', 'M_Defeat', 'M_Company', 'M_Vision', 'M_Deep', 'M_DeepWorks', 'M_Hide', 'M_Squall'):
+        for name in ('M_Meadow', 'M_Verge', 'M_Flurry', 'M_Defeat', 'M_Company', 'M_Vision', 'M_Deep', 'M_DeepWorks', 'M_Hide', 'M_Squall'):
             with self.subTest(name=name):
                 path = f'/Game/{name}.{name}'
                 scalars, vectors = self.rules.PARAMETERS.get(path, ((), ()))
@@ -422,6 +422,8 @@ class EffectTest(RuleTest):
 
     def test_particles_use_the_painted_material(self):
         paint = Material('/Game/M_Meadow')
+        self.check_asset(StaticMesh('/Game/Impacts/SM_Drift4', 'Dye', paint=Material('/Game/M_Flurry')))
+        self.check_asset(StaticMesh('/Game/Impacts/SM_Drift4', 'Dye', paint=paint), 'must use only M_Flurry')
         self.check_asset(StaticMesh('/Game/Impacts/SM_Chip0', 'Chip', paint=paint))
         for mesh in (StaticMesh('/Game/Impacts/SM_Chip0', 'Chip'),
                      StaticMesh('/Game/Impacts/SM_Chip0', 'Chip', paint=Material('/Engine/WorldGridMaterial')),

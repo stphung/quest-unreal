@@ -750,8 +750,9 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int 
         Mist.Glow({213, 412, 178}, {0, 85, 0}, {0, 0, 116}, Finish(0xff9c32, 1, 0, .18));
         return {};
     }
-    if (!Dungeon && Country::Build(Ground, Vista, Dust, Mist, Z, Sub))
-        return {};
+    DriftCue Weather;
+    if (!Dungeon && Country::Build(Ground, Vista, Dust, Mist, Z, Sub, &Weather))
+        return Weather;
     const bool Cave = Z == 1 && Sub == 3, Forest = Z == 2 || (Z == 1 && Sub == 2);
     const bool Sea = !Dungeon && (Z == 8 || Z == 24);
     const uint32 Color = Sea       ? (Z == 24 ? 0x595f7a : 0x126682)

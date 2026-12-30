@@ -7,10 +7,18 @@ int slot = layer == 2 ? ExecIndex() * 3 : ExecIndex();
 int state = User.DriftSeed;
 #include "draw_four.ush"
 float3 unit = draw.DRIFT_AXES;
-float3 p = bubble ? lerp(float3(75., -714., 19.), float3(647., 714., 482.), unit)
+bool flurry = layer == 4;
+float3 p = flurry ? lerp(float3(-140., -820., 29.), float3(1250., 820., 449.), unit)
+         : bubble ? lerp(float3(75., -714., 19.), float3(647., 714., 482.), unit)
                   : lerp(float3(-222., -645., 4.), float3(735., 645., 395.), unit);
-float radius = bubble ? lerp(1., 4., draw.w) : lerp(.38, 1.68, draw.w);
-bool clear = !bubble && abs(p.y) < 223. && p.z < 263.;
+float radius = flurry ? lerp(.57, 1.86, draw.w) : bubble ? lerp(1., 4., draw.w) : lerp(.38, 1.68, draw.w);
+// Both flurries share a random stream, but each starts its own
+// every-fourth exception to the foreground clearance.
+bool second = slot >= User.FlurrySplit;
+int localSlot = second ? slot - User.FlurrySplit : slot;
+bool clear = flurry ? abs(p.y) < 216. && p.z < 256. && (localSlot & 3) != 0
+                    : !bubble && abs(p.y) < 223. && p.z < 263.;
+Tone = flurry ? (second ? User.FlurrySecond : User.FlurryFirst) : float4(1., 1., 1., 1.);
 Stretch = clear ? float3(0., 0., 0.) : float3(radius, radius, radius);
 Rotation = float4(0., 0., 0., 1.);
 Dye = sea ? (bubble ? 3 : 0) : layer;

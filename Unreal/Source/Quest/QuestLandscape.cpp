@@ -1903,9 +1903,9 @@ struct Realm : Scene
 };
 } // namespace
 
-bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone)
+bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone, DriftCue *Weather)
 {
-    Realm Paint{{Ground, Vista, Dust, Mist, Zone, Subzone, FRandomStream(7919 * Zone + 47 * Subzone)}};
+    Realm Paint{{Ground, Vista, Dust, Mist, Zone, Subzone, FRandomStream(7919 * Zone + 47 * Subzone), false, Weather}};
     switch (Zone)
     {
     case 3:
@@ -1961,8 +1961,12 @@ bool FQuestWinterSurfaces::RunTest(const FString &Parameters)
         {
             Mesh Ground(false), Vista(false), Dust(false), Mist(false);
             const FString Place = FString::Printf(TEXT("Winter %d.%d"), Zone, Sub);
-            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub)))
+            DriftCue Weather;
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub, &Weather)))
                 return false;
+            TestTrue(Place + TEXT(" flurry"), Weather.Layer == DriftLayer::Flurry &&
+                     Weather.FirstCount == (Zone == 6 ? 162 : 64) && !Weather.SecondCount);
+            TestEqual(Place + TEXT(" no baked diamonds"), Dust.FirstVertex(), 0);
             for (Mesh *Layer : {&Ground, &Vista})
             {
                 const bool Far = Layer == &Vista;
@@ -2025,6 +2029,33 @@ bool FQuestWinterSurfaces::RunTest(const FString &Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFlurryStream, "Quest.Environment.FlurryStream",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestFlurryStream::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+    Country::Scene Set{Ground, Vista, Dust, Mist, 18, 4, FRandomStream(181)};
+    Set.Pick(0., 1.);
+    DriftCue Weather;
+    Mesh RoadDust(false);
+    Country::Scene Road{Ground, Vista, RoadDust, Mist, 18, 4, Set.Rng, false, &Weather};
+    const int32 Seed = Set.Rng.GetCurrentSeed();
+    for (auto *Scene : {&Set, &Road})
+    {
+        Scene->Flurry(0xcbb8ac, 331, .59);
+        Scene->Flurry(0xff872c, 66, 1.54);
+    }
+    TestTrue(TEXT("Set keeps its own diamonds"), Dust.FirstVertex() > 0);
+    TestEqual(TEXT("No duplicate road diamonds"), RoadDust.FirstVertex(), 0);
+    TestEqual(TEXT("Start at first particle"), Weather.Seed, Seed);
+    TestEqual(TEXT("All subsequent scenery draws agree"), Road.Rng.GetCurrentSeed(), Set.Rng.GetCurrentSeed());
+    TestTrue(TEXT("Ash and embers keep separate finishes"), Weather.FirstCount == 331 && Weather.SecondCount == 66 &&
+             Weather.First.A == .59f && Weather.Second.A == 1.54f && Weather.First.B > Weather.Second.B);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestTombSurfaces, "Quest.Environment.TombSurfaces",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -2069,12 +2100,20 @@ bool FQuestTombSurfaces::RunTest(const FString &Parameters)
         {
             Mesh Ground(false), Vista(false), Dust(false), Mist(false);
             const FString Place = FString::Printf(TEXT("Tombs %d.%d"), Zone, Sub);
-            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub)))
+            DriftCue Weather;
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub, &Weather)))
                 return false;
+            TestTrue(Place + TEXT(" sparks"), Weather.Layer == DriftLayer::Flurry && Weather.FirstCount == 86 &&
+                     Weather.First.A == 1.34f && !Weather.SecondCount);
             int32 Faces = 0;
             for (Mesh *Layer : {&Ground, &Vista, &Dust})
             {
                 const bool Far = Layer == &Vista, Floating = Layer == &Dust;
+                if (Floating && Zone != 22)
+                {
+                    TestEqual(Place + TEXT(" no baked sparks"), Dust.FirstVertex(), 0);
+                    continue;
+                }
                 if (Floating)
                     Dust.Drift(false);
                 const FString Name = Place + (Far ? TEXT(" vista") : Floating ? TEXT(" motes") : TEXT(" ground"));
@@ -2090,10 +2129,10 @@ bool FQuestTombSurfaces::RunTest(const FString &Parameters)
                     const Grain Role = Grain(P.Color.A);
                     if (Role == Grain::Painted)
                     {
-                        // Only sky, the Archive's light and the drifting sparks lack a substrate.
+                        // Only sky and the Archive's light lack a substrate.
                         const bool Sky = Far && P.Position.X == 4920.;
                         const bool Halo = Far && Zone == 22 && P.UV1.X > 2.7;
-                        Wrong += !(Sky || Halo || (Floating && P.UV1.X > 1.3));
+                        Wrong += !(Sky || Halo);
                         continue;
                     }
                     Found.Add(Role);

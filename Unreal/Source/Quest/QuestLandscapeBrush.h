@@ -20,6 +20,7 @@ struct Scene
     const int Zone, Sub;
     FRandomStream Rng;
     bool Around = false; // For a scene, with the sky behind the camera too.
+    DriftCue *Weather = nullptr;
     double Pick(double Low, double High) const
     {
         return FMath::Lerp(Low, High, double(Rng.FRand()));
@@ -358,6 +359,33 @@ struct Scene
 
     void Flurry(uint32 Tint, int Count, double Glow = .92)
     {
+        if (Weather)
+        {
+            // Match the old vertex buffer's linear bytes. The opaque particle
+            // material uses alpha for the strength of its emitted light.
+            FLinearColor Paint = Finish(Tint).Color.ToFColor(false).ReinterpretAsLinear();
+            Paint.A = Glow;
+            if (!Weather->FirstCount)
+            {
+                Weather->Layer = DriftLayer::Flurry;
+                Weather->Seed = Rng.GetCurrentSeed();
+                Weather->FirstCount = Count;
+                Weather->First = Paint;
+            }
+            else
+            {
+                check(!Weather->SecondCount);
+                Weather->SecondCount = Count;
+                Weather->Second = Paint;
+            }
+            check(Weather->FirstCount + Weather->SecondCount <= 512);
+            // The next brush stroke shares this stream, even for hidden slots.
+            for (int I = 0; I < Count * 4; ++I)
+                Rng.GetUnsignedInt();
+            return;
+        }
+
+        // Cinematic sets bake the diamonds into their own scenery.
         for (int I = 0; I < Count; ++I)
         {
             V P(Pick(-140, 1250), Pick(-820, 820), Pick(29., 449.));

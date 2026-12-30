@@ -83,6 +83,7 @@ def session(profile):
 
 
 EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "Survey"), ("Environment", "Soulforge"),
+                ("Environment", "FlurryStream"),
                 ("Environment", "LoomSurfaces"), ("Environment", "DungeonSurfaces"), ("Environment", "TombSurfaces"),
                 ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"), ("Environment", "FishingPier"),
                 ("Environment", "FishingWater"),
@@ -229,7 +230,7 @@ CHECKS = (
            "-ExecCmds=Automation RunTests " + "+".join(f"Quest.{group}.{name}" for group, name in EDITOR_TESTS) + ";Quit"),
           "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh. "
           "The survey reads the finishes back. Soulforge, Loom, dungeons, tombs and Haven keep metal, masonry and textiles distinct. "
-          "Each scene plays from its sequence, and has its set in the editor.",
+          "Flurries preserve later scenery draws. Each scene plays from its sequence, and has its set in the editor.",
           "Read the test that failed in fabric-pattern.log.",
           needs=("unreal", "art"), after=("compile",),
           expect=r"\A" + "".join(

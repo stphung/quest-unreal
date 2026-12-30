@@ -9,9 +9,9 @@ import time
 import unreal as ue
 
 
-# The nine physical surfaces. M_DeepCard and the other effects have their own lighting.
+# Physical surfaces. M_DeepCard and the other effects have their own lighting.
 FINISHES = {f'/Game/M_{name}.M_{name}': decoder
-            for decoder, names in (('MF_VertexRole', ('Meadow', 'Verge', 'Defeat', 'Vision', 'Squall')),
+            for decoder, names in (('MF_VertexRole', ('Meadow', 'Verge', 'Flurry', 'Defeat', 'Vision', 'Squall')),
                                    ('MF_PackedRole', ('Company', 'Deep', 'DeepWorks', 'Hide')))
             for name in names}
 CHANNELS = dict(BASE_COLOR='BaseColor', METALLIC='Metallic', ROUGHNESS='Roughness',
@@ -36,6 +36,7 @@ TEXTURES = {
 # A cooked game draws the engine's default material where one of these is off.
 USAGES = {
     '/Game/M_Meadow.M_Meadow': ('MATUSAGE_SKELETAL_MESH', 'MATUSAGE_NIAGARA_MESH_PARTICLES'),
+    '/Game/M_Flurry.M_Flurry': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Flame.M_Flame': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Smoke.M_Smoke': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Defeat.M_Defeat': ('MATUSAGE_SKELETAL_MESH',),
@@ -235,6 +236,8 @@ def particle_errors(mesh):
     name = mesh.get_path_name().rsplit('.', 1)[-1]
     fire = name in ('SM_Cinder1', 'SM_Cinder2', 'SM_Plume0', 'SM_Plume1')
     paint = 'M_Flame' if fire else 'M_Smoke' if name == 'SM_Dust' else 'M_Meadow'
+    if name == 'SM_Drift4':
+        paint = 'M_Flurry'
     slots = [slot.material_interface for slot in mesh.get_editor_property('static_materials')]
     names = [slot.get_path_name() if slot else 'nothing' for slot in slots]
     if names != [f'/Game/{paint}.{paint}']:

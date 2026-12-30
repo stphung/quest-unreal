@@ -6,7 +6,7 @@ namespace Meadow::Country
 {
 // A painted landscape is built once per visit and moves in the existing
 // near, far, floating and additive light passes during travel.
-bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone);
+bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone, DriftCue *Weather = nullptr);
 // The same for a scene that looks every way. A land of the Loom gets its whole
 // sky and what only its scene shows.
 void BuildAround(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone);

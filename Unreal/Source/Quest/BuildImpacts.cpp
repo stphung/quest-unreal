@@ -159,16 +159,19 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
     return G::GetOrCreateStackFunctionInputOverridePin(*Node, Key, Type, {}, {});
 }
 // The stack editor's single-expression helper isn't exported. Author a
-// multi-output Niagara function so all four bindings share one evaluation.
-bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *Samples, bool Toned)
+// multi-output Niagara function so all bindings share one evaluation.
+bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *Samples, Burst Kind)
 {
     TArray<FNiagaraVariable> Attributes = {{Ty::GetPositionDef(), TEXT("Particles.Position")},
-                                                 {Ty::GetVec3Def(), TEXT("Particles.Scale")},
-                                                 {Ty::GetQuatDef(), TEXT("Particles.MeshOrientation")},
-                                                 {Ty::GetIntDef(), TEXT("Particles.MeshIndex")}};
-    // Only dust thins out and has the color of its land. The material reads both here.
-    if (Toned)
+                                           {Ty::GetVec3Def(), TEXT("Particles.Scale")},
+                                           {Ty::GetQuatDef(), TEXT("Particles.MeshOrientation")},
+                                           {Ty::GetIntDef(), TEXT("Particles.MeshIndex")}};
+    // Dust uses a dynamic material parameter for opacity and land color.
+    // Flurries bind the mesh renderer's particle color to dye and glow.
+    if (Kind == Burst::Earth)
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
+    else if (Kind == Burst::Drift)
+        Attributes.Emplace(Ty::GetColorDef(), TEXT("Particles.Color"));
     TArray<FString> Blank;
     Blank.SetNum(Attributes.Num());
     auto *Set = G::AddParameterModuleToStack(Attributes, Output, INDEX_NONE, Blank);
@@ -334,7 +337,11 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         for (int K = 0; K < Colors.Num(); ++K)
         {
             const FString MeshName = Prefix + FString::FromInt(K);
-            auto *M = PaintedMesh(MeshName, Colors[K], Paint, Kind, K);
+            auto *Surface = Kind == Burst::Drift && K == int32(Meadow::DriftLayer::Flurry)
+                                ? LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Flurry.M_Flurry")) : Paint;
+            if (!Surface)
+                return;
+            auto *M = PaintedMesh(MeshName, Colors[K], Surface, Kind, K);
             if (!M)
                 return;
             Renderer->Meshes.AddDefaulted_GetRef().Mesh = M;
@@ -359,6 +366,9 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         G::SetLinkedParameterValueForFunctionInput(SpawnCount, Slots, {Slots});
         Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.DriftLayer")));
         Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.DriftSeed")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.FlurrySplit")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), TEXT("User.FlurryFirst")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), TEXT("User.FlurrySecond")));
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
     }
     else if (Kind == Burst::Pollen)
@@ -426,7 +436,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         E.Emitter->AddRenderer(Flames, E.Version);
     }
     for (auto Usage : {ENiagaraScriptUsage::ParticleSpawnScript, ENiagaraScriptUsage::ParticleUpdateScript})
-        if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code, Samples, Kind == Burst::Earth))
+        if (!Flight(*Graph->FindEquivalentOutputNode(Usage), Code, Samples, Kind))
             return;
     Sys->RequestCompile(true);
     Sys->WaitForCompilationComplete();
@@ -486,7 +496,7 @@ void Build()
     const Meadow::Finish Gold[] = {{0xffcc77, 1, 0, 2.36}};
     BuildBurst(Burst::Pollen, TEXT("NS_Pollen"), TEXT("Tools/pollen.ush"), Draws.Num(), TEXT("SM_Pollen"), Gold, Draws);
     const Meadow::Finish Drift[] = {{0x71fae6, 1, 0, 2.1}, {0xf1e267, 1, 0, 2.1},
-                                    {0xffb757, 1, 0, 1.7}, {0x19638b, .24, 0, .31}};
+                                    {0xffb757, 1, 0, 1.7}, {0x19638b, .24, 0, .31}, {0xffffff, 1, 0, 1}};
     BuildBurst(Burst::Drift, TEXT("NS_Drift"), TEXT("Tools/drift.ush"), 0, TEXT("SM_Drift"), Drift);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
