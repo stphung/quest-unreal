@@ -48,7 +48,7 @@ The last picture holds: loose thread, calm sky, the hero walking away, the wheel
 
 At the start six tight threads pull at the sky and something plays on them. At the end one loose thread hangs there and nobody holds it. That is all the picture says.
 
-I left out the lights in far lands. The game has a card for this moment. It opens with *The Origin Thread lies quiet* and goes on to a signal. That card belongs to Act II and is switched off. The film keeps only the quiet: no signal, no light from far away, no star that leads somewhere. The hero doesn't follow anything.
+I left out the lights in far lands. The game has a card for this moment. It opens with *The Origin Thread lies quiet* and goes on to a signal. That card belongs to the terminal and is left out here. The film keeps only the quiet: no signal, no light from far away, no star that leads somewhere. The hero doesn't follow anything.
 
 The gold star of today's film is gone as a thing of its own. Its light breaks in the palm at 25.2, runs into the last thread, and spreads out as colour at 33.4.
 

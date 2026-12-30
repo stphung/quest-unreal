@@ -242,7 +242,7 @@ class ResultTests(Scratch):
     def test_checks_never_see_personal_saves_or_hook_state(self):
         personal = {name: "/personal" for name in (
             "QUEST_DIR", "QUEST_CLI_DIR", "QUEST_TERMINAL_ROOT", "QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER",
-            "QUEST_IMPORT_SOURCE", "QUEST_IMPORT_REVIEW", "QUEST_ACT2", "GIT_DIR", "GIT_INDEX_FILE", "SDKROOT")}
+            "QUEST_IMPORT_SOURCE", "QUEST_IMPORT_REVIEW", "GIT_DIR", "GIT_INDEX_FILE", "SDKROOT")}
         home = self.root / "personal"
         with patch.dict(os.environ, dict(personal, **host.home(home), CARGO_HOME="", RUSTUP_HOME="/rust")):
             self.results(script("env", "import json, os; print(json.dumps(dict(os.environ)))"))

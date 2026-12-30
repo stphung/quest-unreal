@@ -581,11 +581,21 @@ impl Session {
     }
     #[allow(clippy::needless_borrow)]
     pub fn finish_tick(&mut self, tick_result: &mut TickResult) {
-        let mut tick_flags =
-            quest::tick_events::apply_tick_events(&mut self.state, &tick_result.events);
-        // Keep the signal for the finale, even if a terminal preview enabled
-        // Act II. The terminal's discovery prompt would offer a launch burn.
-        tick_flags.vessel_signal_discovered = false;
+        // The terminal announces the signal in its ticker, opens its own
+        // Vessel screen and whispers until the departure was watched there.
+        // This client tells the end of Act I through Journey, in its own words.
+        let quiet = |event: &quest::TickEvent| {
+            use quest::TickEvent::{VesselSignalDiscovered, VesselWhisper};
+            matches!(event, VesselSignalDiscovered | VesselWhisper { .. })
+        };
+        let told: Option<Vec<_>> = tick_result.events.iter().any(quiet).then(|| {
+            let events = tick_result.events.iter();
+            events.filter(|event| !quiet(event)).cloned().collect()
+        });
+        let tick_flags = quest::tick_events::apply_tick_events(
+            &mut self.state,
+            told.as_deref().unwrap_or(&tick_result.events),
+        );
         self.state.ticker.viewport_width = 120;
         self.state.ticker.tick();
         let state = &self.state;

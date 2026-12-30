@@ -233,28 +233,24 @@ fn frozen_real_saves_and_compatibility_defaults_round_trip() {
 }
 
 #[test]
-fn only_playable_act_one_data_is_imported_and_skips_are_disclosed() {
+fn only_playable_data_is_imported_and_skips_are_disclosed() {
     let homes = Homes::new();
-    homes.save("Scout");
-    let act_two = homes.save("Sailor");
-    edit(&act_two, |v| v["vessel_launched"] = json!(true));
+    let scout = homes.save("Scout");
+    // Quest ignores a field it does not know, so the hero is still playable.
+    edit(&scout, |v| v["a_field_from_another_version"] = json!(true));
     let broken = homes.cli.join("broken.json");
     fs::write(&broken, b"{not-json").unwrap();
     fs::write(homes.cli.join("metadata.json"), br#"{"settings":true}"#).unwrap();
-    for name in ["colony.json", "voyage.json"] {
-        fs::write(homes.cli.join(name), corpus(name)).unwrap();
-    }
     fs::create_dir(homes.cli.join(".git")).unwrap();
     fs::write(homes.cli.join(".git/hidden.json"), b"irrelevant").unwrap();
     fs::write(homes.cli.join("spare.json.bak"), b"irrelevant").unwrap();
-    assert!(inspect(&act_two).is_err());
+    assert!(inspect(&scout).is_ok());
     assert!(inspect(&broken).is_err());
     let s = inspect(&homes.cli).unwrap();
     let v = s.preview();
     assert_eq!(v["heroes"].as_array().unwrap().len(), 1);
-    assert_eq!(v["warnings"].as_array().unwrap().len(), 2);
+    assert_eq!(v["warnings"].as_array().unwrap().len(), 1);
     assert!(v["warnings"].to_string().contains("broken.json"));
-    assert!(v["warnings"].to_string().contains("Act II"));
     let path = homes.publish(&s);
     assert_eq!(fs::read_dir(path).unwrap().count(), 1);
 }
@@ -680,7 +676,7 @@ fn shared_only_requires_valid_account_data_and_no_skipped_heroes() {
         "new hero since preview"
     );
     assert_eq!(inspect(&homes.cli).unwrap().preview()["sharedOnly"], false);
-    edit(&hero, |v| v["vessel_launched"] = json!(true));
+    edit(&hero, |v| v["version"] = json!(u32::MAX));
     assert!(inspect(&homes.cli).is_err(), "unsupported hero");
     for bad in [
         b"{".as_slice(),
@@ -2376,134 +2372,6 @@ fn historical_names_are_disclosed_and_only_the_new_name_changes() {
         assert_eq!(imported.character_name, format!("{name} 3"));
         assert_eq!(manager.list_characters().unwrap().len(), 2);
         assert_eq!(before, contents(&homes.cli));
-    }
-}
-
-// Names that Quest reserved for files of its own that this game never reads
-// or writes. A hero may have had one of them for a long time.
-fn reserved_elsewhere() -> Vec<(String, String)> {
-    let names: Vec<_> = quest::character::name_validation::RESERVED_NAMES
-        .iter()
-        .map(|stem| (format!("{stem}.json"), stem))
-        .filter(|(file, _)| shared_name(file.as_ref()).is_none())
-        .map(|(file, stem)| (format!("{}{}", stem[..1].to_uppercase(), &stem[1..]), file))
-        .collect();
-    assert!(names.iter().any(|(name, _)| name == "Colony"));
-    assert!(names.iter().any(|(name, _)| name == "Voyage"));
-    names
-}
-
-#[test]
-fn a_hero_whose_name_quest_later_reserved_still_plays_beside_the_others() {
-    for (name, file) in reserved_elsewhere() {
-        let homes = Homes::new();
-        for hero in [&*name, "Fern"] {
-            let path = homes.save(hero);
-            fs::copy(&path, homes.root.join(path.file_name().unwrap())).unwrap();
-        }
-        let start = contents(&homes.root);
-        let fern = &start[OsStr::new("fern.json")];
-        let id = |file: &str| {
-            let hero: Value =
-                serde_json::from_slice(&fs::read(homes.root.join(file)).unwrap()).unwrap();
-            hero["character_id"].clone()
-        };
-        let original = id(&file);
-
-        // Looking at the roster changes nothing, here or in the account list.
-        assert_eq!(peek_heroes(&homes.root).unwrap().len(), 2);
-        let mut game = roster(&homes);
-        let lobby = press(&mut game, "Up")["panel"]["lobby"].clone();
-        assert_eq!(lobby["heroes"].as_array().unwrap().len(), 2, "{name}");
-        assert_eq!(lobby["warning"], "");
-        assert_eq!(lobby["readOnly"], false);
-        assert_eq!(contents(&homes.root), start);
-
-        let row = |lobby: &Value, name: &str| {
-            let heroes = lobby["heroes"].as_array().unwrap();
-            heroes.iter().position(|h| h["name"] == name).unwrap()
-        };
-        let choose = |game: &mut crate::Session, name: &str| {
-            let lobby = press(game, "Up")["panel"]["lobby"].clone();
-            let (from, to) = (lobby["cursor"].as_u64().unwrap(), row(&lobby, name) as u64);
-            for _ in from..to {
-                press(game, "Down");
-            }
-        };
-        choose(&mut game, &name);
-        assert_eq!(press(&mut game, "Enter")["hero"], *name);
-        game.state.character_level += 3;
-        game.with_files(|s| s.save());
-        assert_eq!(game.ui.profiles.save_warning, "");
-        assert_eq!(id(&file), original);
-        assert_eq!(contents(&homes.root)[OsStr::new("fern.json")], *fern);
-
-        // Closing in the middle of a save must not lose the account either.
-        drop(game);
-        interrupt(&homes.root, &format!("save {file}"), 1);
-        let mut game = roster(&homes);
-        let manager = CharacterManager::with_dir(homes.root.clone()).unwrap();
-        assert_eq!(manager.load_character(&file).unwrap().character_level, 11);
-        assert_eq!(contents(&homes.root)[OsStr::new("fern.json")], *fern);
-
-        // The player can give the hero another name but never take this one.
-        let rename = |game: &mut crate::Session, to: &str| {
-            press(game, "R");
-            for c in to.chars() {
-                press(game, &format!("Text:{c}"));
-            }
-            press(game, "Enter")["panel"]["lobby"].clone()
-        };
-        choose(&mut game, "Fern");
-        let refused = rename(&mut game, &name);
-        assert_eq!(refused["page"], "rename");
-        assert_eq!(id(&file), original);
-        assert_eq!(contents(&homes.root)[OsStr::new("fern.json")], *fern);
-        press(&mut game, "Escape");
-        choose(&mut game, &name);
-        let renamed = rename(&mut game, "River");
-        assert_eq!(renamed["page"], "heroes");
-        assert_eq!(id("river.json"), original);
-        assert!(!homes.root.join(&file).exists());
-        assert_eq!(contents(&homes.root)[OsStr::new("fern.json")], *fern);
-        // Free again, and still refused to a new hero.
-        press(&mut game, "N");
-        for c in name.chars() {
-            press(&mut game, &format!("Text:{c}"));
-        }
-        let refused = press(&mut game, "Enter")["panel"]["lobby"].clone();
-        assert_eq!(refused["page"], "create");
-        assert_eq!(refused["warning"], format!("Name '{name}' is reserved"));
-        assert!(!homes.root.join(&file).exists());
-    }
-}
-
-#[test]
-fn a_hero_whose_name_quest_later_reserved_is_imported_unchanged() {
-    for (name, file) in reserved_elsewhere() {
-        let homes = Homes::new();
-        let path = homes.save(&name);
-        homes.save("Fern");
-        let original = contents(&homes.cli);
-        for (source, heroes) in [(&homes.cli, 2), (&path, 1)] {
-            let found = inspect(source).unwrap();
-            let preview = found.preview();
-            let list = preview["heroes"].as_array().unwrap();
-            assert_eq!(list.len(), heroes);
-            assert!(list.iter().any(|h| h["name"] == *name));
-            assert!(list.iter().all(|h| h["sourceName"].is_null()));
-            assert_eq!(found.warning_count(), 0);
-            let copy = homes.publish(&found);
-            assert_eq!(
-                fs::read(copy.join(&file)).unwrap(),
-                fs::read(&path).unwrap()
-            );
-            assert_eq!(
-                Writable::open(&copy).unwrap().heroes().unwrap().len(),
-                heroes
-            );
-        }
-        assert_eq!(contents(&homes.cli), original);
     }
 }
 

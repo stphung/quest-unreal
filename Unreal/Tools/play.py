@@ -135,7 +135,7 @@ def play(options):
     elif quality == "--smooth" or command == "--check":
         # Keep full detail for stills and recorded motion unless explicitly overridden.
         run.append("-ExecCmds=" + (ROOT / "Config/Smooth.txt").read_text(encoding="utf-8").strip())
-    for name in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_PERSONAL_SAVE", "QUEST_ACT2", "QUEST_DEBUG"):
+    for name in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_PERSONAL_SAVE", "QUEST_DEBUG"):
         env.pop(name, None)
     env.update(QUEST_DIR=str(ROOT / "Saved/QuestProfiles"), QUEST_BRIDGE_RELEASE="1")
 

@@ -1,6 +1,6 @@
 # Bring terminal Quest saves into Unreal
 
-Each import creates an independent Act I account. Unreal reads your terminal saves without changing them. The importer skips Act II heroes, legacy Git history and credentials.
+Each import creates an independent Act I account. Unreal reads your terminal saves without changing them. The importer skips legacy Git history and credentials.
 
 ## In the packaged game
 
@@ -49,8 +49,6 @@ Current Quest writes version 2 character JSON. The preview also accepts version 
 A character named **Deep**, **Haven**, **Achievements**, **Enhancement** or **Loom** can occupy a filename now used for shared progress. The preview displays both the terminal name and the available name for the copy, such as **Deep 2**. Check the shared systems marked **Fresh in this copy**. A character file cannot supply the missing system data.
 
 For these names, only the character name changes in the copy. The character ID, stored time and other fields stay intact. An existing **Deep 2** in the same import keeps its name. The older hero then gets **Deep 3**. Back out before confirming if you want to keep the terminal name. Each original file stays untouched.
-
-A character named **Colony** or **Voyage** keeps its name, and plays and saves as before. Quest has reserved both names for Act II, so you can no longer give them to a new character.
 
 ## Switch accounts
 

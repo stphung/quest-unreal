@@ -637,7 +637,7 @@ impl Session {
         get_subzone(id, s.zone_progression.current_subzone_id)?;
         let p = &self.deep.persistent;
         let mut e = Entry::default();
-        if s.vessel_launched || matches!(gate, Unknown) {
+        if matches!(gate, Unknown) {
             return None;
         }
         if ready {

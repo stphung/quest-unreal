@@ -11,7 +11,7 @@ import host
 root = Path(__file__).resolve().parents[1]
 frames = root / "Saved" / "ArtReview"
 env = dict(os.environ, QUEST_CAPTURE_FIXTURES="1")
-for key in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_ACT2"):
+for key in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER"):
     env.pop(key, None)
 
 

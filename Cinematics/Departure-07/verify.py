@@ -31,7 +31,7 @@ def expect(condition, detail):
 
 
 def source():
-    transcript = (REPO / "QuestCore/src/vessel/transition.rs").read_text()
+    transcript = (REPO / "QuestCore/src/vessel/departure.rs").read_text()
     beats = re.findall(r'heading: "([^"]+)",\s*lines:\s*&\[(.*?)\]', transcript, re.S)
     expect([title for title, _ in beats] ==
            ["Farewell", "Unweaving", "Construction", "Launch", "Void"],

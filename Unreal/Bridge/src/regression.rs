@@ -405,19 +405,29 @@ fn character_page_preserves_signed_modifiers_and_hides_the_unreleased_act() {
         done["path"].as_array().unwrap().last().unwrap()[1],
         format!("Zone {LAST_LOOM_ZONE_ID} cleared")
     );
-    if !quest::vessel::act2_enabled() {
-        let text = done.to_string().to_ascii_lowercase();
-        for hidden in ["vessel", "signal", "launch", "reserve"] {
+    let hidden = |page: &Value| {
+        let text = page.to_string().to_ascii_lowercase();
+        for hidden in ["vessel", "signal", "launch", "reserve", "beacon"] {
             assert!(!text.contains(hidden), "{hidden}");
         }
-    }
+    };
+    hidden(&done);
     run.finish_tick(&mut quest::TickResult {
-        events: vec![TickEvent::VesselSignalDiscovered],
+        events: vec![
+            TickEvent::VesselSignalDiscovered,
+            TickEvent::VesselWhisper {
+                message: quest::vessel::whisper_message(1),
+            },
+            TickEvent::VesselWhisper {
+                message: quest::vessel::whisper_message(4),
+            },
+        ],
         ..Default::default()
     });
+    hidden(&run.journal());
     run.input("V");
     assert!(run.state.vessel_signal_discovered);
-    assert!(!run.state.vessel_launched);
+    assert!(!run.state.vessel_departure_seen);
     assert!(!run.has_game_panel());
 }
 
@@ -764,9 +774,6 @@ fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_file
         s.resume().unwrap();
         s
     };
-    // Quest hides even a malformed legacy Colony from hero deletion.
-    let reserved = root.join("colony.json");
-    std::fs::write(&reserved, b"bad colony").unwrap();
     {
         let file = "raven.json";
         std::fs::write(root.join(file), b"bad character").unwrap();
@@ -786,7 +793,6 @@ fn corrupt_character_slots_allow_exact_confirmation_without_deleting_shared_file
         }
         s.input("Enter");
         assert!(!root.join(file).exists());
-        assert_eq!(std::fs::read(&reserved).unwrap(), b"bad colony");
     }
     let mut s = open();
     std::fs::write(root.join("haven.json"), b"bad account").unwrap();

@@ -126,7 +126,7 @@ To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progr
 | Animation | Recorded ticks drive controlled shots. Separate wardrobe fittings test specific meshes and grips. Their loadouts are visual test cases. |
 | Cloaks | The same cloth code runs without Unreal through standing, walking, turning, strikes, pauses and jumps. The smoke test measures the cape on the real hero. Neither can say whether it looks right. |
 
-The equipment room in Haven and the Vault Warden challenge are part of Act I. The Act II launch and packaging are excluded.
+The equipment room in Haven and the Vault Warden challenge are part of Act I. Packaging is excluded.
 
 ## Build and smoke test
 

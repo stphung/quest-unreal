@@ -314,14 +314,7 @@ panel.accounts.source  string
 panel.accounts.warning  string
 panel.accounts.warningLimit  int
 panel.achievements?  object
-panel.achievements.act  int
 panel.achievements.activeTitle  string
-panel.achievements.acts  list
-panel.achievements.acts[]  object
-panel.achievements.acts[].dark  bool
-panel.achievements.acts[].name  string
-panel.achievements.acts[].total  int
-panel.achievements.acts[].unlocked  int
 panel.achievements.categories  list
 panel.achievements.categories[]  object
 panel.achievements.categories[].name  string

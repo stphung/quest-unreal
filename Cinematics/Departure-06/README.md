@@ -32,7 +32,7 @@ Then check the 0:55–1:18 buildup with the new look. After review, block the ca
 | 1:18–1:34 | The launch cuts back to the wide angle. The camera tracks parallel to the Vessel. Yggdrasil stays fixed in the scene. |
 | 1:34–1:42 | A wide view from behind. Home remains visible and a distant jade signal answers once. |
 
-The twelve original lines come from Quest’s src/vessel/transition.rs. The world tree follows docs/dossiers/world-and-narrative.md. The lever, root slipway, signal color and shot timing are cinematic proposals. The cut ends before arrival.
+The twelve original lines come from Quest’s src/vessel/departure.rs. The world tree follows docs/dossiers/world-and-narrative.md. The lever, root slipway, signal color and shot timing are cinematic proposals. The cut ends before arrival.
 
 ## Sound
 
@@ -42,7 +42,7 @@ The original 72-second instrumental from OpenAI Sound remains the only music sou
 
 The original renderer and audio inputs are in `source/`. Open `Review.html` beside its locally rendered film and stills. The full offline report compares cuts 05 and 06 in `Unreal/Progress/Departure.html`. The `departure-06-draft` tag preserves the original renderer and the reference stills. See [the playtest guide](../../Unreal/PLAYTEST.md#keep-the-progress-report-current) to rebuild the original portable source ZIP. Work in a new directory for revisions.
 
-The launch text and state contract are in `QuestCore/src/vessel/transition.rs`. Check `Unreal/Bridge/src/ascent.rs` and `Unreal/Bridge/src/journey_tests.rs` for the docked save baseline. At integration, keep eligibility, costs and save behavior under Rust control. Revisit how a timed film maps to the five Enter-advanced beats, including interruption and replay. The original transition has no cancel after confirmation. Skipping remains a design decision. Test on disposable saves.
+The launch text and state contract are in `QuestCore/src/vessel/departure.rs`. Check `Unreal/Bridge/src/ascent.rs` and `Unreal/Bridge/src/journey_tests.rs` for the docked save baseline. At integration, keep eligibility, costs and save behavior under Rust control. Revisit how a timed film maps to the five Enter-advanced beats, including interruption and replay. The original transition has no cancel after confirmation. Skipping remains a design decision. Test on disposable saves.
 
 ## Rebuild on a Mac
 

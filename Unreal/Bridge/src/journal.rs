@@ -292,7 +292,6 @@ impl Session {
         let party = &self.deep.session;
         let l = &self.loom.persistent;
         // Clearing the last boss can precede the remaining requirements.
-        // Keep the terminal release gate closed and don't disclose Act II.
         let ready = vessel::can_launch(s, l.completed_pattern_count());
         let finale = s.vessel_signal_discovered.then(|| {
             if ready {
@@ -408,16 +407,6 @@ impl Session {
             if let Some(status) = &finale {
                 add("Milestone", status.clone());
             }
-        }
-        if s.vessel_signal_discovered && vessel::act2_enabled() {
-            add(
-                "Vessel signal",
-                if ready {
-                    "Ready   /   Act I complete".into()
-                } else {
-                    format!("Received   /   P{} reserve", vessel::LAUNCH_PR_COST)
-                },
-            );
         }
         let logs = &self.encounters;
         let notes: Vec<_> = s

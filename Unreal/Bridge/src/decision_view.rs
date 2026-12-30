@@ -1143,16 +1143,19 @@ mod tests {
     }
 
     #[test]
-    fn last_boss_signal_stays_silent_when_act_two_is_disabled() {
-        if quest::vessel::act2_enabled() {
-            return;
-        }
+    fn the_terminals_signal_and_whispers_stay_silent() {
         let mut s = Session::new();
         s.finish_tick(&mut TickResult {
-            events: vec![TickEvent::VesselSignalDiscovered],
+            events: vec![
+                TickEvent::VesselSignalDiscovered,
+                TickEvent::VesselWhisper {
+                    message: quest::vessel::whisper_message(1),
+                },
+            ],
             ..Default::default()
         });
         assert!(s.panel().is_null());
         assert!(view(&s).is_none());
+        assert!(s.state.ticker.visible_entries(120).is_empty());
     }
 }

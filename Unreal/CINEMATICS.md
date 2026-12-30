@@ -11,7 +11,7 @@
 - One moment has one scene. The card with the numbers comes after it, over the last shot. The five fracture regions and the Gateway already have theirs below ground, where a core wakes or the ring opens. [Descent.cpp](Source/Quest/Descent.cpp) plays them, so don't add a film for the same moment.
 - It has sound from its first draft.
 - It takes 10 to 30 seconds, and longer where it needs room to breathe. The Gateway and the last boss may take up to a minute.
-- It gives nothing away about Act II.
+- It gives nothing away about what follows Act I.
 
 ## How it fits together
 

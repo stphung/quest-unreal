@@ -31,7 +31,6 @@ def send(handle, key):
 
 
 with TemporaryDirectory() as tmp:
-    os.environ.pop('QUEST_ACT2', None)
     os.environ.pop('QUEST_UNREAL_ROSTER', None)
     os.environ['QUEST_UNREAL_SAVE'] = '1'
     os.environ['QUEST_CLI_DIR'] = str(Path(tmp) / 'terminal')

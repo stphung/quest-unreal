@@ -6,7 +6,6 @@
 //! the key that acts on it. A click can do nothing that the keyboard cannot.
 use super::Session;
 use quest::{
-    achievements::Act,
     deep::DeepView,
     enhancement::SoulforgePhase,
     input::{GameOverlay, HavenConfirmation},
@@ -194,16 +193,11 @@ impl Session {
                 return vec![list("titles", title_browser.selected_index)];
             }
             GameOverlay::Achievements { browser, .. } => {
-                let sections = browser.selected_act.categories();
+                let sections = quest::achievements::AchievementCategory::ALL;
                 let section = sections
                     .iter()
                     .position(|c| *c == browser.selected_category);
                 return vec![
-                    Cursor {
-                        area: "acts",
-                        at: [0, usize::from(browser.selected_act == Act::ActII)],
-                        keys: ["", "", "Tab", "Tab"],
-                    },
                     tabs("sections", section.unwrap_or(0)),
                     list("entries", browser.selected_index),
                 ];
@@ -495,10 +489,6 @@ mod tests {
         for section in (0..sections).rev() {
             let shown = pick(&mut s, "sections", 0, section);
             assert_eq!(shown["panel"]["achievements"]["category"], section);
-        }
-        for act in [1, 0, 0, 1, 1, 0] {
-            let shown = pick(&mut s, "acts", 0, act);
-            assert_eq!(shown["panel"]["achievements"]["act"], act);
         }
         let shown = open(&mut s, &["Text:t"]);
         let titles = shown["panel"]["achievements"]["titles"].as_array().unwrap();

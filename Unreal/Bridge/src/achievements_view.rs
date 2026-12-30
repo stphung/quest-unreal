@@ -5,7 +5,7 @@ use super::{Session, GEAR_SLOTS};
 use quest::{
     achievements::{
         get_achievements_by_category, get_title_text, titles::get_unlocked_titles,
-        types::AchievementDef, AchievementCategory as Category, AchievementId, Achievements, Act,
+        types::AchievementDef, AchievementCategory as Category, AchievementId, Achievements,
     },
     character::prestige::get_prestige_tier,
     enhancement::{enhancement_color_rgb, EnhancementProgress},
@@ -56,17 +56,6 @@ fn section(a: &Achievements, c: Category) -> Value {
            "new":a.count_recently_unlocked_by_category(c)})
 }
 
-fn act(a: &Achievements, act: Act) -> Value {
-    let (unlocked, total) = act
-        .categories()
-        .iter()
-        .map(|&c| a.count_by_category(c))
-        .fold((0, 0), |(u, t), (v, n)| (u + v, t + n));
-    // The original Tab key exposes a dimmed teaser, without enabling Act II.
-    json!({"name":act.name(),"unlocked":unlocked,"total":total,
-           "dark":act==Act::ActII&&!quest::vessel::act2_enabled()})
-}
-
 pub(super) fn view(s: &mut Session) -> Option<Value> {
     let GameOverlay::Achievements {
         browser,
@@ -77,7 +66,7 @@ pub(super) fn view(s: &mut Session) -> Option<Value> {
     };
     let a = &s.achievements;
     let stats = browser.selected_category == Category::Stats;
-    let categories = browser.selected_act.categories();
+    let categories = Category::ALL;
     let selected_category = categories
         .iter()
         .position(|&c| c == browser.selected_category)?;
@@ -105,7 +94,6 @@ pub(super) fn view(s: &mut Session) -> Option<Value> {
         ]
     } else {
         super::haven_view::hints(&[
-            ("Tab", "Act"),
             (if lobby { "< / >" } else { "Left/Right" }, "Section"),
             ("Up/Down", if stats { "Scroll" } else { "Select" }),
             ("T", "Titles"),
@@ -118,7 +106,6 @@ pub(super) fn view(s: &mut Session) -> Option<Value> {
     Some(json!({
         "score":a.achievement_score(),"maxScore":Achievements::max_achievement_score(),
         "unlocked":a.unlocked_count(),"total":a.total_count(),
-        "act":usize::from(browser.selected_act==Act::ActII),"acts":[act(a,Act::ActI),act(a,Act::ActII)],
         "category":selected_category,"categories":sections,"selected":browser.selected_index,
         "entries":entries,"detail":info,"hero":if lobby{""}else{&s.state.character_name},
         "activeTitle":active_title,"titlesOpen":title_browser.showing,"titleSelected":title_browser.selected_index,
@@ -164,12 +151,11 @@ const GAMES:&[(&str,[AchievementId;4])]=&[
 // is longer: zones, challenge tiers, equipment, then the category summary.
 // This controls navigation only. All rows are sent to the native display.
 fn stats_max_scroll() -> usize {
-    let viewport = 40 - 2 - 1 - 2 - 1 - 2; // outer border, act, sections, hints, inner border
+    let viewport = 40 - 2 - 2 - 1 - 2; // outer border, sections, hints, inner border
     let zones = 2 + ZONES.len().div_ceil(2) + 1;
     let mastery = 2 + GAMES.len() + 1 + 1;
     let slots = 2 + GEAR_SLOTS.len().div_ceil(2) + 1;
-    let sections = Act::ActI
-        .categories()
+    let sections = Category::ALL
         .iter()
         .filter(|&&c| c != Category::Stats)
         .count();
@@ -333,36 +319,33 @@ mod tests {
         assert!(view(&mut s).is_none());
         s.input("Text:a");
         let mut visited = std::collections::HashSet::new();
-        for act in [Act::ActI, Act::ActII] {
-            for &category in act.categories() {
-                let defs = get_achievements_by_category(category);
-                let tab = view(&mut s).unwrap();
+        for category in Category::ALL {
+            let defs = get_achievements_by_category(category);
+            let tab = view(&mut s).unwrap();
+            assert_eq!(
+                tab["categories"][tab["category"].as_u64().unwrap() as usize]["name"],
+                category.name()
+            );
+            assert_eq!(tab["entries"].as_array().unwrap().len(), defs.len());
+            for (i, def) in defs.iter().enumerate() {
+                let p = view(&mut s).unwrap();
+                assert_eq!(p["selected"], i);
+                assert!(visited.insert(def.id));
+                assert_eq!(p["entries"][i]["id"], json!(def.id));
+                assert_eq!(p["entries"][i]["name"], def.name);
+                assert_eq!(p["entries"][i]["points"], def.points);
+                assert_eq!(p["detail"]["description"], def.description);
                 assert_eq!(
-                    tab["categories"][tab["category"].as_u64().unwrap() as usize]["name"],
-                    category.name()
+                    p["entries"][i]["title"],
+                    get_title_text(def.id).unwrap_or_default()
                 );
-                assert_eq!(tab["entries"].as_array().unwrap().len(), defs.len());
-                for (i, def) in defs.iter().enumerate() {
-                    let p = view(&mut s).unwrap();
-                    assert_eq!(p["selected"], i);
-                    assert!(visited.insert(def.id));
-                    assert_eq!(p["entries"][i]["id"], json!(def.id));
-                    assert_eq!(p["entries"][i]["name"], def.name);
-                    assert_eq!(p["entries"][i]["points"], def.points);
-                    assert_eq!(p["detail"]["description"], def.description);
-                    assert_eq!(
-                        p["entries"][i]["title"],
-                        get_title_text(def.id).unwrap_or_default()
-                    );
-                    assert_eq!(
-                        p["entries"][i]["prPerDay"],
-                        get_power_core_def(def.id).map_or(0, |c| c.pr_per_day)
-                    );
-                    s.input("Down");
-                }
-                s.input("Right");
+                assert_eq!(
+                    p["entries"][i]["prPerDay"],
+                    get_power_core_def(def.id).map_or(0, |c| c.pr_per_day)
+                );
+                s.input("Down");
             }
-            s.input("Tab");
+            s.input("Right");
         }
         assert_eq!(visited.len(), s.achievements.total_count());
         s.input("Text:t");

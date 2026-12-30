@@ -476,14 +476,13 @@ fn play() {
             s.achievements.unlocked.len(),
             reloaded.achievements.unlocked.len()
         );
-        assert!(!reloaded.state.vessel_launched);
         if until == "LaunchReady" {
             assert!(quest::vessel::can_launch(
                 &reloaded.state,
                 reloaded.loom.persistent.completed_pattern_count()
             ));
         }
-        println!("Reload verified. Signal retained. Vessel has not launched.");
+        println!("Reload verified. Signal retained.");
     }
     assert!(complete, "playtest did not reach {until} in {ticks} ticks");
 }
