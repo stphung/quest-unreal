@@ -20,7 +20,7 @@ When uncertain, test the smallest playable case and real failures. Track remaini
 
 | Task | Start with |
 | --- | --- |
-| Editor | [Connect and verify the worktree](Unreal/BUILD.md#use-unreal-mcp). Reserve 8000 for the user. Use a free port for your own editor. Close only that one. |
+| Editor | [Connect and verify the worktree](Unreal/BUILD.md#use-unreal-mcp). Reserve 8000 for the user. Use a free port for your own editor. [Quit it](Unreal/BUILD.md#quit-your-editor) before you end your turn, even if the task failed. Leave other people’s editors open. |
 | Bridge, frame or pin | [Run the upstream trial](Unreal/Bridge/AGENTS.md) first. Report drift. Review pin changes separately. Get human agreement for balance or save changes. |
 | UI, scenes, motion, effects, finale or test tools | [Task checks](Unreal/PLAYTEST.md#checks-by-task). Capture before visual migrations. |
 | Assets or builds | [Edit sources and generators](Unreal/BUILD.md#where-each-asset-comes-from). Close the editor before `./Unreal/play.sh --build`. |
