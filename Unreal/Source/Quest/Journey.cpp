@@ -281,8 +281,8 @@ void AMeadowHUD::TravelPose()
         if (!WalkPath.Room)
         {
             Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false);
-            Meadow::Backdrop(Ground, Vista, Dust, Mist, LastScene.X, LastScene.Y, LastScene.Z == 1,
-                             LastScene.Z == 2, Run.Number(TEXT("sceneColor")), Destination);
+            SetDrift(Meadow::Backdrop(Ground, Vista, Dust, Mist, LastScene.X, LastScene.Y, LastScene.Z == 1,
+                                      LastScene.Z == 2, Run.Number(TEXT("sceneColor")), Destination));
             if (FromScene.Z == 1 && LastScene.Z == 0)
                 Meadow::Country::TrailLanding(Ground, Mist, Departed);
             Ground.Apply(GroundPart, LandscapeSurface);
@@ -296,7 +296,7 @@ void AMeadowHUD::TravelPose()
     }
     const FIntVector Here = OnLocation ? LastScene : FromScene;
     // Follow the visible backdrop through the cut, including returns from fishing.
-    SamplePollen(Here, QuestPreferences::ReducedMotion(), Clock);
+    SampleWeather(Here, QuestPreferences::ReducedMotion(), Clock);
     if (LandscapeSurface)
         LandscapeSurface->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock + Gusts);
     const bool Sea = Here.Z == 0 && (Here.X == 8 || Here.X == 24);

@@ -1,0 +1,16 @@
+// Skip four FRandomStream draws per earlier slot. Each pair is the
+// affine step iterated 4 * 2^bit times modulo 2^32, for up to 512 slots.
+state = (slot & 1) != 0 ? state * 2007447089 - 151045484 : state;
+state = (slot & 2) != 0 ? state * 1298576737 + 381724904 : state;
+state = (slot & 4) != 0 ? state * 1674464961 + 27046096 : state;
+state = (slot & 8) != 0 ? state * 483798401 - 1375904352 : state;
+state = (slot & 16) != 0 ? state * 1405262593 - 1478579392 : state;
+state = (slot & 32) != 0 ? state * -245484031 - 1477634432 : state;
+state = (slot & 64) != 0 ? state * -1776260095 + 362360064 : state;
+state = (slot & 128) != 0 ? state * 1506859009 + 1781422592 : state;
+state = (slot & 256) != 0 ? state * 1776398337 + 273462272 : state;
+int a = state * 196314165 + 907633515;
+int b = a * 196314165 + 907633515;
+int c = b * 196314165 + 907633515;
+int d = c * 196314165 + 907633515;
+float4 draw = float4((int4(a,b,c,d) >> 9) & 8388607) / 8388608.0;

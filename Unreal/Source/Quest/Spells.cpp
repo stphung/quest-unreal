@@ -168,19 +168,38 @@ static void AdvanceBurst(UNiagaraComponent *FX, bool Rewind)
     FX->MarkRenderDynamicDataDirty();
 }
 
-void AMeadowHUD::SamplePollen(FIntVector Place, bool Reduced, float Seconds)
+void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
 {
-    if (Reduced || Place != FIntVector(1, 1, 0))
+    using Layer = Meadow::DriftLayer;
+    // A cut can change the burst size even with the clock held.
+    if (RoadDrift->IsActive())
+        RoadDrift->DeactivateImmediate();
+    const int Count = Cue.Layer == Layer::None ? 0 : Cue.Layer == Layer::Dungeon ? 64 :
+                      Cue.Layer == Layer::Reef ? 67 + 192 : 192;
+    RoadDrift->SetVariableInt(TEXT("User.DriftCount"), Count);
+    RoadDrift->SetVariableInt(TEXT("User.DriftSeed"), Cue.Seed);
+    RoadDrift->SetVariableInt(TEXT("User.DriftLayer"), int32(Cue.Layer));
+}
+
+void AMeadowHUD::SampleWeather(FIntVector Place, bool Reduced, float Seconds)
+{
+    auto Sample = [&](UNiagaraComponent *FX, bool Visible)
     {
-        if (Pollen->IsActive())
-            Pollen->DeactivateImmediate();
-        return;
-    }
+        if (!Visible || Reduced)
+        {
+            if (FX->IsActive())
+                FX->DeactivateImmediate();
+            return;
+        }
+        bool Valid = false;
+        if (FX->IsActive() && FX->GetVariableFloat(TEXT("User.BreezeSeconds"), Valid) == Seconds && Valid)
+            return;
+        FX->SetVariableFloat(TEXT("User.BreezeSeconds"), Seconds);
+        AdvanceBurst(FX, false);
+    };
+    Sample(Pollen, Place == FIntVector(1, 1, 0));
     bool Valid = false;
-    if (Pollen->IsActive() && Pollen->GetVariableFloat(TEXT("User.BreezeSeconds"), Valid) == Seconds && Valid)
-        return;
-    Pollen->SetVariableFloat(TEXT("User.BreezeSeconds"), Seconds);
-    AdvanceBurst(Pollen, false);
+    Sample(RoadDrift, RoadDrift->GetVariableInt(TEXT("User.DriftCount"), Valid) > 0 && Valid);
 }
 
 static void SamplePlumes(UNiagaraComponent *FX, FVector Vortex, FVector NearRoot, FVector FarRoot, float Size)
@@ -384,7 +403,7 @@ bool AMeadowHUD::CheckPollen()
     const FIntVector Field(1, 1, 0);
     auto Check = [&](float Seconds)
     {
-        SamplePollen(Field, false, Seconds);
+        SampleWeather(Field, false, Seconds);
         TArray<FVector> Positions, Scale;
         TArray<int32> Dye;
         if (!ReadBurst(Pollen, Positions, Scale, Dye))
@@ -413,7 +432,7 @@ bool AMeadowHUD::CheckPollen()
     };
     auto Clear = [&](FIntVector Scene, bool Reduced = false)
     {
-        SamplePollen(Scene, Reduced, 1.f);
+        SampleWeather(Scene, Reduced, 1.f);
         return !Pollen->IsActive();
     };
     if (!Check(0) || !Check(0))
@@ -421,6 +440,68 @@ bool AMeadowHUD::CheckPollen()
     Pollen->AdvanceSimulation(720, 1.f / 60);
     return Check(120) && Check(.5f) && Clear(Field, true) && Check(.5f) && Clear({1, 1, 1}) &&
            Check(3) && Clear({8, 1, 0}) && Check(4) && Clear({1, 2, 0}) && Check(0) && Clear({1, 1, 2});
+}
+
+bool AMeadowHUD::CheckDrift()
+{
+    using Layer = Meadow::DriftLayer;
+    auto Check = [&](Meadow::DriftCue Cue, float Seconds)
+    {
+        const bool Sea = Cue.Layer == Layer::Reef, Crypt = Cue.Layer == Layer::Dungeon;
+        const int Count = Sea ? 259 : Crypt ? 64 : 192;
+        SampleWeather(Sea ? FIntVector(8, 1, 0) : FIntVector(1, 2, Crypt ? 2 : 0), false, Seconds);
+        TArray<FVector> Positions, Scale;
+        TArray<int32> Dye;
+        if (Pollen->IsActive() || !ReadBurst(RoadDrift, Positions, Scale, Dye) ||
+            Positions.Num() != Count || Scale.Num() != Count || Dye.Num() != Count)
+        {
+            UE_LOG(LogTemp, Error, TEXT("Expected %d drift slots, got %d"), Count, Positions.Num());
+            return false;
+        }
+        // Replay the original sequential stream independently of Niagara's
+        // per-slot jumps. All four draws count, even for hidden diamonds.
+        FRandomStream Rng(Cue.Seed);
+        int Slot = 0;
+        for (int I = Sea ? -67 : 0; I < 192; ++I)
+        {
+            const bool Bubble = I < 0;
+            const FVector P = Bubble ? FVector(Rng.FRandRange(75, 647), Rng.FRandRange(-714, 714), Rng.FRandRange(19, 482))
+                                     : FVector(Rng.FRandRange(-222, 735), Rng.FRandRange(-645, 645), Rng.FRandRange(4, 395));
+            const double Size = Bubble ? Rng.FRandRange(1, 4) : Rng.FRandRange(.38, 1.68);
+            if (Crypt && I % 3)
+                continue;
+            const bool Hidden = !Bubble && FMath::Abs(P.Y) < 223. && P.Z < 263.;
+            const int Paint = Bubble ? 3 : Crypt ? 2 : Cue.Layer == Layer::Forest ? 1 : 0;
+            const double Phase = P.Y * .0037 + P.Z * .0031 + P.X * .0029;
+            const double T = Seconds * .82 + Phase * 3.4, S = Seconds * .62 - Phase * 1.24;
+            FVector Lift(9 * sin(.4 * T), 26 * sin(S) + 9 * cos(.73 * T), 14 * sin(T) + 6 * cos(1.51 * S));
+            if (Sea)
+                Lift *= FVector(1, 1.16, 1.87);
+            if (!Positions[Slot].Equals(P + Lift, .09) || !Scale[Slot].Equals(FVector(Hidden ? 0. : Size), .001) ||
+                Dye[Slot] != Paint)
+            {
+                UE_LOG(LogTemp, Error, TEXT("Drift slot %d at %.3f expected %s, got %s"), Slot, Seconds,
+                       *(P + Lift).ToString(), *Positions[Slot].ToString());
+                return false;
+            }
+            ++Slot;
+        }
+        return Slot == Count;
+    };
+    const Meadow::DriftCue Cases[] = {{Layer::Forest, 1277}, {Layer::Cave, -332}, {Layer::Reef, 345},
+                                      {Layer::Dungeon, 7519}, {Layer::Reef, -156}};
+    for (const auto &Cue : Cases)
+    {
+        SetDrift(Cue);
+        if (!Check(Cue, 0) || !Check(Cue, 0) || !Check(Cue, 120) || !Check(Cue, .5f))
+            return false;
+        SampleWeather({1, 2, 0}, true, .5f);
+        if (RoadDrift->IsActive() || !Check(Cue, .5f))
+            return false;
+    }
+    SetDrift({});
+    SampleWeather({1, 1, 1}, false, 2);
+    return !RoadDrift->IsActive() && !Pollen->IsActive();
 }
 
 bool AMeadowHUD::CheckEmbers()
@@ -977,10 +1058,12 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Origin = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Origin.NS_Origin"));
     auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
     auto *Field = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
+    auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
     auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
-    if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads || !Field || !Spray)
+    if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
+        !Field || !Drifting || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -996,6 +1079,7 @@ bool AMeadowHUD::PrepareImpacts()
     Origin->WaitForCompilationComplete();
     Threads->WaitForCompilationComplete();
     Field->WaitForCompilationComplete();
+    Drifting->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
     Earth->WaitForCompilationComplete();
 #endif
@@ -1028,6 +1112,7 @@ bool AMeadowHUD::PrepareImpacts()
     OriginTrail = Prepare(Origin, nullptr, 1000);
     Strands = Prepare(Threads, nullptr, 1000);
     Pollen = Prepare(Field, nullptr, 800);
+    RoadDrift = Prepare(Drifting, nullptr, 800);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     EarthSmoke = UMaterialInstanceDynamic::Create(Smoke, this);
@@ -1086,6 +1171,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckPollen())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara Sunny Fields pollen smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())

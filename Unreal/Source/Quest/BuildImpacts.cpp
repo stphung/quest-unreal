@@ -41,7 +41,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -96,7 +96,12 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Bur
         for (const auto &F : {FIntVector(0, 1, 2), FIntVector(0, 1, 3), FIntVector(1, 2, 3), FIntVector(2, 0, 3)})
             Shape.Tri(Corner[F.X], Corner[F.Y], Corner[F.Z], Dye, Corner[F.X] + Corner[F.Y] + Corner[F.Z]);
     }
-    else if (Kind == Burst::Pollen)
+    else if (Kind == Burst::Drift && Index == 3)
+    {
+        Shape.Oval(FVector::ZeroVector, FVector::OneVector, Dye, 8, true);
+        Shape.Oval(FVector(-.6, .4, .45), FVector(.41), Meadow::Finish(0x5cead6, 1, 0, 2.6), 6, true);
+    }
+    else if (Kind == Burst::Pollen || Kind == Burst::Drift)
         Shape.Quad(-FVector::RightVector, FVector::UpVector, FVector::RightVector, -FVector::UpVector, Dye,
                    -FVector::ForwardVector);
     else if (Kind == Burst::Spray && Index >= 9)
@@ -268,6 +273,26 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     FString Code;
     if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
         return;
+    // Inline shared Niagara code at build time. Cooked systems need no source files.
+    for (const TCHAR *File : {TEXT("draw_four.ush"), TEXT("drift_wind.ush")})
+    {
+        const FString Include = FString::Printf(TEXT("#include \"%s\""), File);
+        if (!Code.Contains(Include))
+            continue;
+        FString Shared;
+        if (!FFileHelper::LoadFileToString(Shared, *(FPaths::ProjectDir() / TEXT("Tools") / File)))
+            return;
+        Code.ReplaceInline(*Include, *Shared);
+    }
+    if (Kind == Burst::Drift)
+    {
+        // The original FVector constructor draws X or Z first depending on
+        // the compiler. Match the scenery generator on this build platform.
+        FRandomStream Probe(113);
+        const FVector Axes(Probe.FRand(), Probe.FRand(), Probe.FRand());
+        Probe.Reset();
+        Code.ReplaceInline(TEXT("DRIFT_AXES"), Axes.X == Probe.FRand() ? TEXT("xyz") : TEXT("zyx"));
+    }
     const bool Segments = Kind == Burst::Prism || Kind == Burst::Wind || Kind == Burst::Lightning ||
                           Kind == Burst::Origin || Kind == Burst::Strands;
     if (Segments)
@@ -301,9 +326,9 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         if (!Paint)
             return;
         auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
-        // The rails are redrawn between two moving endpoints. Reprojecting
-        // each segment as a moving object thickens the trails under TAA.
-        if (Segments)
+        // Reprojection thickens the rails between moving endpoints and
+        // brightens subpixel drift highlights compared with the scenery.
+        if (Segments || Kind == Burst::Drift)
             Renderer->MotionVectorSetting = ENiagaraRendererMotionVectorSetting::Disable;
         Renderer->Meshes.Reset();
         for (int K = 0; K < Colors.Num(); ++K)
@@ -323,10 +348,20 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         return;
     auto *Module =
         G::AddScriptModuleToStack(Spawn, *Graph->FindEquivalentOutputNode(ENiagaraScriptUsage::EmitterUpdateScript));
-    Input(Module, TEXT("Spawn Count"), Ty::GetIntDef()).DefaultValue = FString::FromInt(Count);
+    auto &SpawnCount = Input(Module, TEXT("Spawn Count"), Ty::GetIntDef());
+    SpawnCount.DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
     UNiagaraNodeInput *Samples = nullptr;
-    if (Kind == Burst::Pollen)
+    if (Kind == Burst::Drift)
+    {
+        const FNiagaraVariable Slots(Ty::GetIntDef(), TEXT("User.DriftCount"));
+        Params.AddParameter(Slots);
+        G::SetLinkedParameterValueForFunctionInput(SpawnCount, Slots, {Slots});
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.DriftLayer")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.DriftSeed")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
+    }
+    else if (Kind == Burst::Pollen)
     {
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
         FGraphNodeCreator<UNiagaraNodeInput> Creator(*Graph);
@@ -450,6 +485,9 @@ void Build()
     }
     const Meadow::Finish Gold[] = {{0xffcc77, 1, 0, 2.36}};
     BuildBurst(Burst::Pollen, TEXT("NS_Pollen"), TEXT("Tools/pollen.ush"), Draws.Num(), TEXT("SM_Pollen"), Gold, Draws);
+    const Meadow::Finish Drift[] = {{0x71fae6, 1, 0, 2.1}, {0xf1e267, 1, 0, 2.1},
+                                    {0xffb757, 1, 0, 1.7}, {0x19638b, .24, 0, .31}};
+    BuildBurst(Burst::Drift, TEXT("NS_Drift"), TEXT("Tools/drift.ush"), 0, TEXT("SM_Drift"), Drift);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));

@@ -1,19 +1,7 @@
-// One deterministic cloud per defeat. Skip four FRandomStream draws per
-// earlier ember using powers of the stream's affine step modulo 2^32.
-int ember = ExecIndex();
+// One deterministic cloud per defeat.
+int slot = ExecIndex();
 int state = User.EmberSeed;
-state = (ember & 1) != 0 ? state * 2007447089 - 151045484 : state;
-state = (ember & 2) != 0 ? state * 1298576737 + 381724904 : state;
-state = (ember & 4) != 0 ? state * 1674464961 + 27046096 : state;
-state = (ember & 8) != 0 ? state * 483798401 - 1375904352 : state;
-state = (ember & 16) != 0 ? state * 1405262593 - 1478579392 : state;
-state = (ember & 32) != 0 ? state * -245484031 - 1477634432 : state;
-state = (ember & 64) != 0 ? state * -1776260095 + 362360064 : state;
-int a = state * 196314165 + 907633515;
-int b = a * 196314165 + 907633515;
-int c = b * 196314165 + 907633515;
-int d = c * 196314165 + 907633515;
-float4 draw = float4((int4(a,b,c,d) >> 9) & 8388607) / 8388608.0;
+#include "draw_four.ush"
 float3 scatter = lerp(float3(-41., -92., -47.), float3(41., 92., 38.), draw.xyz);
 // Follow the dissolve plane in the outgoing enemy's frame of reference.
 // Vector VM requires the cubic smoothstep written out.
@@ -25,4 +13,4 @@ Tail = scatter * size + float3(0., 45. * t, (-65. + 405. * t) * .7 + 27.);
 Stretch = float3(1., 1., 1.) * (size * lerp(.5, 2.15, draw.w));
 Rotation = float4(0., 0., 0., 1.);
 // Vector VM rejects integer remainder. Gold on every third slot.
-Dye = fmod(float(ember), 3.) < .5 ? 0 : 1;
+Dye = fmod(float(slot), 3.) < .5 ? 0 : 1;
