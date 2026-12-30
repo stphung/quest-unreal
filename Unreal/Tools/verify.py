@@ -41,6 +41,8 @@ LOGS = REPO / "Unreal/Saved/Checks"
 BUILD, BLENDER = host.BUILD, host.BLENDER
 # Everything Git tracks that the editor compiles or loads as rules, except guides.
 ENGINE_INPUTS = ("Unreal/Source", "Unreal/Config", "Unreal/Quest.uproject", "Unreal/Bridge", "QuestCore")
+# What must pass here before a push that changes any of those. make smoke runs both.
+SMOKE = ("compile", "smoke")
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
 
 
@@ -829,9 +831,10 @@ def pre_push(remote, lines):
         if not find("unreal"):
             print(f"WARNING  {ref} changes engine inputs and Unreal is not installed here. "
                   "Nothing has compiled the C++, and GitHub can't.")
-        elif "compile" in missing:
-            print(f"BLOCKED  {ref} changes engine inputs and there is no record that its C++ compiles. "
-                  "Close the editor, run make check-engine, then push again.")
+        elif set(SMOKE) & set(missing):
+            print(f"BLOCKED  {ref} changes engine inputs and there is no record that these passed: "
+                  f"{', '.join(name for name in SMOKE if name in missing)}. "
+                  "Close the editor, run make smoke, then push again.")
             status = 1
         elif missing:
             print(f"WARNING  {ref} changes engine inputs. NOT VERIFIED in Unreal: {', '.join(missing)}. "

@@ -111,7 +111,10 @@ def winget(package):
 
 def compile_editor(project):
     """The command that compiles the game for the editor."""
-    return [str(BUILD), "QuestEditor", PLATFORM, "Development", f"-Project={project}", "-NoHotReloadFromIDE", "-WaitMutex"]
+    command = [str(BUILD), "QuestEditor", PLATFORM, "Development", f"-Project={project}", "-NoHotReloadFromIDE", "-WaitMutex"]
+    # Unreal's build accelerator can't follow the link that Ubuntu has for rm, so linking fails with
+    # "cannot open rm". Unreal's ordinary local build still uses every core.
+    return [*command, "-NoUBA"] if LINUX else command
 
 
 def program(path):

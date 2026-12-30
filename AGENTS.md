@@ -30,6 +30,6 @@ Test with isolated accounts. Never reset, overwrite or commit personal saves (`U
 
 ## Verify and deliver
 
-Run `make check` alone on a quiet host for every change. For C++, bridge, configuration or pin changes, close the editor, run `make check-engine` and inspect platform screenshots. Exercise the [affected path](Unreal/PLAYTEST.md#what-each-test-proves). Report platform, results, skips and limits.
+Run `make check` alone on a quiet host for every change. For C++, bridge, configuration or pin changes, close the editor, run `make check-engine` and inspect platform screenshots. Pre-push blocks these changes until `make smoke` passes. Exercise the [affected path](Unreal/PLAYTEST.md#what-each-test-proves). Report platform, results, skips and limits.
 
 Follow the [issue, regression and PR rules](Unreal/BUILD.md#deliver-a-change) through verified merge, including documentation. Keep evidence in the issue or PR. Update existing guides for lasting rules.
