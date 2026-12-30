@@ -108,6 +108,7 @@ def check(game, settings):
     # Restore defaults previews the first size and saves two other choices during the trial.
     preview(game, kept, "key R")
     host.end(game.running()["pid"])
+    game.process.wait(30)  # A Mac takes a moment to end it, and it counts as running until then.
     now = start()
     assert now["window"] == kept["window"], f"A game that died in a trial opened {now['window']}, not {kept['window']}"
     assert now["frames"][1:] == (60, 60) and now["sync"] == (0, 0, 0), now
