@@ -174,10 +174,16 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
     // A cut can change the burst size even with the clock held.
     if (RoadDrift->IsActive())
         RoadDrift->DeactivateImmediate();
-    const int Count = Cue.Layer == Layer::Flurry ? Cue.FirstCount + Cue.SecondCount :
+    const bool Flurry = Cue.Layer == Layer::Flurry || Cue.Layer == Layer::Loom;
+    const int Count = Flurry ? Cue.Shards + Cue.FirstCount + Cue.SecondCount :
                       Cue.Layer == Layer::None ? 0 : Cue.Layer == Layer::Dungeon ? 64 :
                       Cue.Layer == Layer::Reef ? 67 + 192 : 192;
-    if (Cue.Layer == Layer::Flurry)
+    if (Cue.Layer == Layer::Loom)
+    {
+        RoadDrift->SetVariableVec4(TEXT("User.Shuttle"), FVector4(Cue.Shuttle, double(Cue.Shards)));
+        RoadDrift->SetVariableLinearColor(TEXT("User.ShardColor"), Cue.ShardColor);
+    }
+    if (Flurry)
     {
         RoadDrift->SetVariableInt(TEXT("User.FlurrySplit"), Cue.FirstCount);
         RoadDrift->SetVariableLinearColor(TEXT("User.FlurryFirst"), Cue.First);
@@ -353,7 +359,8 @@ void AMeadowHUD::SampleStir(UNiagaraComponent *FX, const Arrival::Stir &Stir)
 // Exercise the generated bindings in the editor smoke test. A valid package
 // can still have an unbound input, a bad dye index or a second spawn.
 static bool ReadBurst(UNiagaraComponent *FX, TArray<FVector> &Positions, TArray<FVector> &Scale, TArray<int32> &Dye,
-                      TArray<FQuat> *Rotations = nullptr, TArray<FLinearColor> *Colors = nullptr)
+                      TArray<FQuat> *Rotations = nullptr, TArray<FLinearColor> *Colors = nullptr,
+                      TArray<FVector4> *Dynamic = nullptr)
 {
     auto *Cache = NewObject<UNiagaraSimCache>();
     FNiagaraSimCacheCreateParameters Args;
@@ -370,6 +377,8 @@ static bool ReadBurst(UNiagaraComponent *FX, TArray<FVector> &Positions, TArray<
         Cache->ReadQuatAttribute(*Rotations, TEXT("MeshOrientation"), Emitter, false);
     if (Colors)
         Cache->ReadColorAttribute(*Colors, TEXT("Color"), Emitter);
+    if (Dynamic)
+        Cache->ReadVector4Attribute(*Dynamic, TEXT("DynamicMaterialParameter"), Emitter);
     return true;
 }
 
@@ -457,34 +466,54 @@ bool AMeadowHUD::CheckDrift()
     auto Check = [&](Meadow::DriftCue Cue, float Seconds)
     {
         const bool Sea = Cue.Layer == Layer::Reef, Crypt = Cue.Layer == Layer::Dungeon;
-        const bool Flurry = Cue.Layer == Layer::Flurry;
-        const int Count = Flurry ? Cue.FirstCount + Cue.SecondCount : Sea ? 259 : Crypt ? 64 : 192;
+        const bool Loom = Cue.Layer == Layer::Loom, Flurry = Loom || Cue.Layer == Layer::Flurry;
+        const int Count = Flurry ? Cue.Shards + Cue.FirstCount + Cue.SecondCount : Sea ? 259 : Crypt ? 64 : 192;
         SampleWeather(Sea ? FIntVector(8, 1, 0) : FIntVector(1, 2, Crypt ? 2 : 0), false, Seconds);
         TArray<FVector> Positions, Scale;
         TArray<int32> Dye;
         TArray<FLinearColor> Colors;
-        if (Pollen->IsActive() || !ReadBurst(RoadDrift, Positions, Scale, Dye, nullptr, &Colors) ||
-            Positions.Num() != Count || Scale.Num() != Count || Dye.Num() != Count || Colors.Num() != Count)
+        TArray<FVector4> Dynamic;
+        if (Pollen->IsActive() || !ReadBurst(RoadDrift, Positions, Scale, Dye, nullptr, &Colors, &Dynamic) ||
+            Positions.Num() != Count || Scale.Num() != Count || Dye.Num() != Count || Colors.Num() != Count ||
+            Dynamic.Num() != Count)
         {
             UE_LOG(LogTemp, Error, TEXT("Expected %d drift slots, got %d"), Count, Positions.Num());
             return false;
         }
         // Replay the original sequential stream independently of Niagara's
-        // per-slot jumps. All four draws count, even for hidden diamonds.
+        // per-slot jumps. Hidden diamonds and glints still consume draws.
         FRandomStream Rng(Cue.Seed);
         int Slot = 0;
-        for (int I = Sea ? -67 : 0; I < (Flurry ? Count : 192); ++I)
+        for (int I = Sea ? -67 : -Cue.Shards; I < (Flurry ? Cue.FirstCount + Cue.SecondCount : 192); ++I)
         {
-            const bool Bubble = I < 0;
-            FVector P;
-            double Size;
+            const bool Bubble = Sea && I < 0;
+            FVector P, Size;
+            double Lean = 0;
             int Paint;
             bool Hidden;
             FLinearColor Color = FLinearColor::White;
-            if (Flurry)
+            if (Loom && I < 0)
+            {
+                P = Cue.Shuttle + FVector(0., Rng.FRandRange(9, 146), Rng.FRandRange(-116, 139));
+                Size = FVector::OneVector;
+                Hidden = false;
+                Paint = 6;
+                Color = Cue.ShardColor;
+            }
+            else if (Loom && I >= Cue.FirstCount)
+            {
+                P = FVector(Rng.FRandRange(227, 899), Rng.FRandRange(-811, 811), Rng.FRandRange(41, 462));
+                const FVector Tip(0., Rng.FRandRange(-7, 9), Rng.FRandRange(4, 11));
+                Hidden = FMath::Abs(P.Y) <= 293. && P.Z <= 276.;
+                Size = FVector(1., 1.3, Tip.Z);
+                Lean = Hidden ? 0. : Tip.Y;
+                Paint = 5;
+                Color = Cue.Second;
+            }
+            else if (Flurry)
             {
                 P = FVector(Rng.FRandRange(-140, 1250), Rng.FRandRange(-820, 820), Rng.FRandRange(29, 449));
-                Size = Rng.FRandRange(.57, 1.86);
+                Size = FVector(Rng.FRandRange(.57, 1.86));
                 const int Local = I < Cue.FirstCount ? I : I - Cue.FirstCount;
                 Hidden = FMath::Abs(P.Y) < 216. && P.Z < 256. && Local % 4;
                 Paint = 4;
@@ -494,7 +523,7 @@ bool AMeadowHUD::CheckDrift()
             {
                 P = Bubble ? FVector(Rng.FRandRange(75, 647), Rng.FRandRange(-714, 714), Rng.FRandRange(19, 482))
                            : FVector(Rng.FRandRange(-222, 735), Rng.FRandRange(-645, 645), Rng.FRandRange(4, 395));
-                Size = Bubble ? Rng.FRandRange(1, 4) : Rng.FRandRange(.38, 1.68);
+                Size = FVector(Bubble ? Rng.FRandRange(1, 4) : Rng.FRandRange(.38, 1.68));
                 if (Crypt && I % 3)
                     continue;
                 Hidden = !Bubble && FMath::Abs(P.Y) < 223. && P.Z < 263.;
@@ -505,7 +534,8 @@ bool AMeadowHUD::CheckDrift()
             FVector Lift(9 * sin(.4 * T), 26 * sin(S) + 9 * cos(.73 * T), 14 * sin(T) + 6 * cos(1.51 * S));
             if (Sea)
                 Lift *= FVector(1, 1.16, 1.87);
-            if (!Positions[Slot].Equals(P + Lift, .09) || !Scale[Slot].Equals(FVector(Hidden ? 0. : Size), .001) ||
+            if (!Positions[Slot].Equals(P + Lift, .09) || !Scale[Slot].Equals(Hidden ? FVector::ZeroVector : Size, .001) ||
+                !Dynamic[Slot].Equals(FVector4(Lean, 0., 0., 0.), .001) ||
                 Dye[Slot] != Paint || !Colors[Slot].Equals(Color, .001f))
             {
                 UE_LOG(LogTemp, Error, TEXT("Drift slot %d at %.3f expected %s mesh %d %s, got %s mesh %d %s"),
@@ -518,6 +548,9 @@ bool AMeadowHUD::CheckDrift()
         return Slot == Count;
     };
     const Meadow::DriftCue Cases[] = {
+        {Layer::Loom, -840, 88, 47, {1, .5f, .04f, 1.22f}, {1, .5f, .04f, 1.12f},
+         71, {920, 544, 287}, {1, .7f, .12f, .76f}},
+        {Layer::Loom, 621, 88, 47, {.2f, .3f, .4f, 1.22f}, {.2f, .3f, .4f, 1.12f}},
         {Layer::Forest, 1277}, {Layer::Cave, -332}, {Layer::Reef, 345},
         {Layer::Flurry, -157, 331, 66, {.6f, .5f, .4f, .59f}, {1, .24f, .03f, 1.54f}},
         {Layer::Flurry, 432, 88, 0, {.3f, .2f, .8f, 1.22f}},

@@ -322,8 +322,24 @@ struct Loom : Scene
         }
     }
 
-    void DustLight(uint32 Hue)
+    void DustLight(uint32 Hue, V ImpactPoint = V::ZeroVector)
     {
+        const int Shards = ImpactPoint.IsZero() ? 0 : 71;
+        if (Weather)
+        {
+            // This is the last stroke in every Loom scene. Niagara can take
+            // the rest of the stream, starting with the Last Shuttle debris.
+            *Weather = {DriftLayer::Loom, Rng.GetCurrentSeed(), 88, 47, DriftCue::Paint(Finish(Hue, 1, 0, 1.22)),
+                        DriftCue::Paint(Thread(Hue, 1.12)), Shards, ImpactPoint, DriftCue::Paint(Thread(ForgedLight))};
+            return;
+        }
+
+        // Cinematic sets still bake their lights into the scenery.
+        for (int I = 0; I < Shards; ++I)
+        {
+            V B = ImpactPoint + V(0., Pick(9., 146.), Pick(-116., 139.));
+            Dust.Tri(B - Right * 4., B + Up * 6., B + Right * 3., Thread(ForgedLight), Front);
+        }
         Flurry(Hue, 88, 1.22);
         for (int I = 0; I < 47; ++I)
         {
@@ -1357,14 +1373,7 @@ struct Loom : Scene
             }
             Spool(Ground, {281., S * 519., 29.}, 63., 161., S < 0 ? CondensedEmber : VoidEssence);
         }
-        if (Sub == 3)
-            for (int I = 0; I < 71; ++I)
-            {
-                V A = C + V(-17., 521., -17.);
-                V B = A + V(0., Pick(9., 146.), Pick(-116., 139.));
-                Dust.Tri(B - Right * 4., B + Up * 6., B + Right * 3., Thread(ForgedLight), Front);
-            }
-        DustLight(CondensedEmber);
+        DustLight(CondensedEmber, Sub == 3 ? C + V(-17., 521., -17.) : V::ZeroVector);
     }
 
     void Seam()
@@ -1660,8 +1669,16 @@ bool FQuestLoomSurfaceTest::RunTest(const FString &Parameters)
             DriftCue Weather;
             if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub, &Weather)))
                 return false;
-            TestTrue(Place + TEXT(" flurry"), Weather.Layer == DriftLayer::Flurry && Weather.FirstCount == 88 &&
-                     Weather.First.A == 1.22f && !Weather.SecondCount);
+            TestTrue(Place + TEXT(" flurry and glints"), Weather.Layer == DriftLayer::Loom &&
+                     Weather.FirstCount == 88 && Weather.First.A == 1.22f &&
+                     Weather.SecondCount == 47 && Weather.Second.A == 1.12f);
+            const bool Impact = Zone == 47 && Sub == 3;
+            TestEqual(Place + TEXT(" shards"), Weather.Shards, Impact ? 71 : 0);
+            if (Impact)
+                TestTrue(Place + TEXT(" shuttle"), Weather.Shuttle.Equals(V(920, 544, 287)) &&
+                         Weather.ShardColor.Equals(DriftCue::Paint(Country::Thread(Country::ForgedLight))));
+            if (Zone != 42) // Shattered Edge still carries its own chips.
+                TestEqual(Place + TEXT(" no baked lights"), Dust.FirstVertex(), 0);
 
             int32 Faces = 0;
             for (Mesh *Layer : {&Ground, &Vista})
