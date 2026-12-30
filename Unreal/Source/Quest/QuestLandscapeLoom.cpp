@@ -92,9 +92,10 @@ struct Loom : Scene
         // Its hue follows the material of this part of the Loom. Large
         // washes live in the mesh alongside the existing, finer stars.
         const double Phase = Zone * .61 + Sub * .27;
-        // The Origin is seen from both sides of the causeway. Continue
-        // the same vault around it, including the sky above the wheel.
-        const bool Round = Zone == 50;
+        // The Origin is seen from both sides of the causeway, and a scene
+        // looks every way. Continue the same vault around it, including
+        // the sky above the wheel.
+        const bool Round = Around || Zone == 50;
         Vista.Patch(Round ? 321 : 103, Round ? 145 : 47, [&](int I, int J) -> Mesh::PatchSample {
             const double Az = Circle * (160. - I) / 320., Alt = Circle * (J - 72.) / 288.;
             const V N = Round ? V(cos(Az) * cos(Alt), sin(Az) * cos(Alt), sin(Alt)) : -Front;
@@ -248,7 +249,21 @@ struct Loom : Scene
                 {At(1.), .021 * Size, .021 * Size}},
                Gilt, 14, true, .041);
         M.Oval(P + Front * Size * .093, V(.061, .713, .133) * Size, Iron, 23, true);
-        M.Oval(P + Front * Size * .145, V(.038, .531, .081) * Size, Thread(Dye, .46), 21, true);
+        M.Oval(P + Front * Size * .145, V(.038, .531, .081) * Size, Thread(Dye, .46), Around ? 36 : 21, true);
+        // Silk wound around the bobbin, for a camera that comes this close.
+        // Let the turns catch the light in different places as the shuttle
+        // crosses the frame.
+        for (int I = -32; Around && I <= 32; ++I)
+        {
+            const double T = I * .015, R = sqrt(1. - FMath::Square(T / .531));
+            V A = P + V(-.145, T, 0.) * Size;
+            M.Patch(2, 13, [&](int K, int J) -> Mesh::PatchSample {
+                const double Angle = (J - 6) * .24;
+                V N(-cos(Angle), 0., sin(Angle));
+                return {A + V(.041 * N.X * R, K * .011 + Angle * .004, .083 * N.Z * R) * Size,
+                        N, Thread(Dye, .33 + .21 * cos(I * 1.4))};
+            });
+        }
         for (int K = -6; K <= 6; ++K)
         {
             V A = P + V(-.177, .057 * K, 0.) * Size;
@@ -300,7 +315,7 @@ struct Loom : Scene
             const double Phase = Sub * .36 + K * .113;
             auto Point = [&](double T) {
                 double B = sin(UE_DOUBLE_PI * T);
-                return V(Depth + K * 22., (T - .5) * (Zone == 50 ? 7500. : 2890.),
+                return V(Depth + K * 22., (T - .5) * (Around || Zone == 50 ? 7500. : 2890.),
                          534. + 17. * K - Fall * B + Tilt * (T - .5) + 49. * sin(7. * T + Phase));
             };
             Stroke(Vista, Point, Thread(K % 4 ? Warp : Weft, K % 4 ? .41 : .79), K % 3 ? 1.39 : 2.63, 91);
@@ -902,7 +917,7 @@ struct Loom : Scene
     {
         Vault(0x784467, 0x201936, 0x9b5377, 619);
         Causeway(0x695168, 0x452942, Bronze, Thread(Resonance));
-        const V C(1419., -26., 332.);
+        const V C = FateKnot;
         const double SpanY = Sub == 3 ? 113. : 88.;
         // Every loose strand enters the same three-dimensional knot. The
         // linked loops cross well above the edge of the fighting line.
@@ -932,6 +947,36 @@ struct Loom : Scene
                     return FMath::Lerp(P, Tip, T) + Up * (sin(T * UE_DOUBLE_PI) * Wave);
                 };
                 Stroke(Vista, SpanLine, Thread(J % 3 ? Resonance : Silence), 1.63, 61);
+            }
+        }
+        // In the scene that opens this land, the snarl has pulled the road
+        // apart. Each fragment still hangs by the threads that used to run
+        // through its inlay.
+        if (Around)
+        {
+            Ridge(2830., -58., 412., 0x281934, 0x97395f, 1.e5, 1600.);
+            Ridge(2360., -165., 395., 0x1c1528, 0x653458, 1.e5, 1600.);
+            for (int J = -7; J <= 7; ++J)
+            {
+                const double Phase = J * 2.38;
+                for (int I = 0; I < 4; ++I)
+                {
+                    const double Drift = 38. * I * I;
+                    V StoneAt(519. + 122. * I + Drift * .31, J * (113. + 7. * I) + sin(Phase) * Drift * .26,
+                              -23. - 17. * I + Drift * (.44 * sin(Phase + I) + .21 * FMath::Abs(J) - .8));
+                    Terra::Paver(Vista, StoneAt, 52., 54., Mix(Violet, Obsidian, .5 + .39 * cos(Phase + I)));
+                    Vista.Block(StoneAt - Up * 41., {47., 49., 32.}, Obsidian);
+                    if ((J + I) % 2) continue;
+                    V Last = StoneAt;
+                    for (int K = 1; K <= 17; ++K)
+                    {
+                        double U = K / 17.;
+                        V Next = FMath::Lerp(StoneAt, Loop(.41 * J + I * 1.61, J), U) +
+                                 V(47. * sin(Phase + U * 7.), 28., -174. + J * 16.) * sin(U * UE_DOUBLE_PI);
+                        Vista.Stem(Last, Next, 1.32, 1.32, Thread(J % 3 ? Resonance : EmberEcho, .55), 5);
+                        Last = Next;
+                    }
+                }
             }
         }
         DustLight(EmberEcho);
@@ -1185,7 +1230,7 @@ struct Loom : Scene
         Vault(0x215898, 0x12163c, 0x5182ef, 1471);
         Causeway(0x615a83, 0x283151, Forging::Steel, Thread(EchoGlass));
         // The North Star, held above a broad starlit ribbon.
-        V Pole(2191., -59., 297.);
+        const V Pole = NorthStar;
         Star(Pole, Sub == 5 ? 107. : 76., Thread(EchoGlass, 1.85));
         for (double R : {89., 97., 151.})
             Halo(Vista, Pole, R, 1.46, R < 91. ? Gilt : Thread(Reflection, .62));
@@ -1215,6 +1260,45 @@ struct Loom : Scene
             }
         }
         Sweep(Reflection, EchoGlass, 1731., 303., 613., 4);
+        // For its scene, the same compass lies under the traveller's feet
+        // and in the sky. Its long point leads out along a causeway of
+        // dark glass.
+        if (Around)
+        {
+            const V Dial = NorthDial - Up * 1.14;
+            Ground.Stem(Dial - Up * 8., Dial, 192., 189., Finish(0x263765, .39, .23), 88);
+            for (double R : {65., 149., 173., 185.})
+                Ground.Patch(121, 2, [&](int I, int J) -> Mesh::PatchSample {
+                    const double A = I * Circle / 120.;
+                    return {Dial + V(cos(A), sin(A), 0.) * (R + 2.6 * J) + Up * .49, Up, R == 173. ? Gilt : Forging::Steel};
+                });
+            for (int I = 0; I < 64; ++I)
+            {
+                const double A = I * Circle / 64.;
+                V D(cos(A), sin(A), 0.), N(-D.Y, D.X, 0.);
+                Ground.Block(Dial + D * 161. + Up * .6, {I % 4 ? 3. : 8., 1.2, .43}, Gilt, D.Rotation());
+                if (I % 8) continue;
+                const V Tip = Dial + D * (I % 16 ? 83. : 143.) + Up * .93;
+                for (int S : {-1, 1})
+                    Ground.Tri(Dial + Up, Dial + N * (S * 21.) + D * 34. + Up, Tip, S > 0 ? Forging::Steel : Thread(Reflection, .41), Up);
+            }
+            for (int I = 0; I < 14; ++I)
+            {
+                double Span = 374. - 14. * I;
+                V StoneAt(529. + 136. * I, 0., -8. + 4. * I);
+                Vista.Block(StoneAt - Up * 45., {66., Span, 43.}, Obsidian);
+                Terra::Paver(Vista, StoneAt, 67., Span, Finish(0x293964, .51, .16));
+                for (int S : {-1, 1})
+                {
+                    V Edge = StoneAt + Right * (S * (Span - 19.));
+                    Vista.Block(Edge, {67., 2., 1.6}, Forging::Steel);
+                    if (I % 2) continue;
+                    V Tip = Edge + V(-9., S * 48., 213. - 9. * I + S * 38.);
+                    Crystal(Vista, Edge, Tip, 37., 0x365296, Thread(Reflection), true);
+                    Star(Tip, 11., Thread(EchoGlass, 1.25));
+                }
+            }
+        }
         DustLight(EchoGlass);
     }
 
@@ -1364,7 +1448,7 @@ struct Loom : Scene
                 Wire(1.75, -2.82, Obsidian);
                 Wire(I % 30 == 0 ? 1.32 : .72, -2.65, Gilt.Shade(.63 + .21 * sin(I * .31)));
             }
-        V C(1591., -27., 334.);
+        const V C = OriginHalo - Front * 216.;
         const Finish Gold = Thread(ForgedLight, 1.13);
         // Six colors cross the halo. At the center only one thread leaves
         // the weave. No machinery obscures the beginning or end of it.
@@ -1382,7 +1466,7 @@ struct Loom : Scene
                 Stroke(Vista, Ribbon, Thread(Hue, J ? .32 : .67), J ? 1.33 : 3.19, 144, true);
             }
         }
-        V Crown = C + Front * 216.;
+        const V Crown = OriginHalo;
         for (double R : {191., 211., 237.})
             Halo(Vista, Crown, R, R == 211. ? 4.76 : 2.3, R == 211. ? Forging::Brass : Gilt);
         for (int I = 0; I < 56; ++I)
@@ -1414,10 +1498,76 @@ struct Loom : Scene
             }
         }
         Sweep(ForgedLight, WovenReality, 979., 127., -113., 5);
+        // Its scene has one shallow stair per pattern. Six tall ribs, one
+        // for each colour in the halo, throw their shadows over the way.
+        if (Around)
+        {
+            Ridge(3270., -37., 570., 0x181738, 0x306583, 1.e5, 1800.);
+            for (int I = 0; I < 28; ++I)
+            {
+                const V Step(480. + 32. * I, 0., -6. + 3.9 * I);
+                const double Width = 391. - 144. * sin(UE_DOUBLE_PI * I / 27.);
+                Vista.Block(Step - Up * 98., {16., Width, 97.}, Obsidian);
+                Terra::Paver(Vista, Step, 15.94, Width, Mix(Iron, Bronze, .19 + .09 * sin(I * 1.9)));
+                Vista.Block(Step + Front * 15.6, {1.43, Width, .95}, Forging::Brass);
+                for (int S : {-1, 1})
+                {
+                    const V Edge = Step + Right * (S * (Width - 19.));
+                    Vista.Block(Edge, {11., 8., .62}, Gold);
+                    Vista.Block(Edge + Right * (S * 18.) - Up * 32., {16., 4., 35.}, Forging::Brass);
+                }
+            }
+            for (int I = 0; I < 6; ++I)
+            {
+                const double Sign = I % 2 ? 1. : -1.;
+                const V A(512. + 367. * (I / 2), Sign * (477. - 47. * (I / 2)), -362.);
+                const V B = A + V(33., Sign * 119., 1024. - 179. * (I / 2));
+                const Finish Yarn = Thread(Extractors[I], .91);
+                Vista.Loft({{A, 104., 97.}, {A + Up * 386., 72., 83.}, {A + Up * 443., 48., 71.},
+                            {B - Up * 56., 29., 41.}, {B, 8., 7.}}, Iron, 16, false, .3);
+                for (double H : {361., 374., 418.})
+                    Vista.Stem(A + Up * H, A + Up * (H + 7.), 86., 84., H == 374. ? Yarn : Forging::Brass, 16);
+                for (int S : {-1, 1})
+                {
+                    V Foot = A + V(-63., S * 43., 387.);
+                    Vista.Stem(Foot, B, 9., 2., Gilt, 8);
+                    Vista.Stem(Foot - Right * (Sign * 91.), B, 3., 1., Yarn, 6);
+                }
+                Jewel(Vista, B, 22., Extractors[I]);
+                Vista.HornCurve(B, B + V(119., -Sign * 155., 206.), B + V(68., -Sign * 249., 183.), 14., Gilt);
+            }
+        }
         DustLight(ForgedLight);
     }
 };
 } // namespace
+
+void LoomShuttle(Mesh &Part, uint32 Dye)
+{
+    Mesh Mist(false);
+    TGuardValue<bool> Facets(Part.KeepFacets, true);
+    Loom Tool{{Part, Part, Part, Mist, 0, 0, FRandomStream(1)}};
+    Tool.Around = true;
+    Tool.Shuttle(Part, V::ZeroVector, 160., Dye);
+}
+
+void LoomWheel(Mesh &Part, uint32 Dye)
+{
+    Mesh Mist(false);
+    TGuardValue<bool> Facets(Part.KeepFacets, true);
+    Loom Tool{{Part, Part, Part, Mist, 0, 0, FRandomStream(1)}};
+    Tool.Gear(V::ZeroVector, 211., 36, Dye, true);
+}
+
+uint32 LoomSpindle(Mesh &Part, int Extractor)
+{
+    Mesh Mist(false);
+    TGuardValue<bool> Facets(Part.KeepFacets, true);
+    Loom Tool{{Part, Part, Part, Mist, 0, 0, FRandomStream(17 + Extractor)}};
+    Tool.Spool(Part, V::ZeroVector, 72., 177., Extractors[Extractor]);
+    return Extractors[Extractor];
+}
+
 bool Weaving(Scene &Location)
 {
     TGuardValue<bool> Road(Location.Ground.KeepFacets, true);
