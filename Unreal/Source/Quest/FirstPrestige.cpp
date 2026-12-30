@@ -743,14 +743,7 @@ struct Prestige final : Film
             NextPrestigeScore(Sound, Length() + 1.6, Caught, Over, Rank);
             return;
         }
-        PrestigeCues Cue{{}, Kneel, Lay, Pile, Night, Wake, Break, Take, Face, Dawn};
-        // Every boot that lands. Half a step later comes the other one.
-        for (int I = 1; I < Trail.Far.Num(); ++I)
-        {
-            const double T = I / Trek::Rate, Now = Trail.Steps(T) * 2., Was = Trail.Steps(T - 1. / Trek::Rate) * 2.;
-            if (Trail.Walk[I] > .02 && FMath::FloorToInt(Now) > FMath::FloorToInt(Was) && Now - Was < .2)
-                Cue.Steps.Add(T);
-        }
+        const PrestigeCues Cue{Trail.Footfalls(), Kneel, Lay, Pile, Night, Wake, Break, Take, Face, Dawn};
         FirstPrestigeScore(Sound, Rest + 3.6, Cue);
     }
 
@@ -1107,16 +1100,16 @@ struct Prestige final : Film
         const V Home = Heart(Out.Hero.Kneel);
         // Close to the face it stands to one side, so that the other keeps its shape.
         const bool Near = T >= Face && T < Dawn;
-        HeartLamp->SetWorldLocation(District + Home + (Near ? V(30., 44., 14.) : V(34., -12., 4.)));
+        HeartLamp->SetRelativeLocation(District + Home + (Near ? V(30., 44., 14.) : V(34., -12., 4.)));
         HeartLamp->SetIntensity(T > Dawn ? 0. : Near ? 1500. * (1. - .3 * Ease(T, Face, Dawn)) * (1. + .05 * sin(T * 7.)) : 5200. * Ease(T, Break + 1.8, Take) * (1. - .55 * Ease(T, Take, Dawn)) + 42000. * Flash);
         const V Stone(74., -128., 146. + 58. * Fifth);
-        MarkLamp->SetWorldLocation(District + Stone);
+        MarkLamp->SetRelativeLocation(District + Stone);
         MarkLamp->SetIntensity(3800. * Ease(T, Take + .1, Take + 1.) * (Hour == Sunrise ? .35 : Near ? .12 : 1. - .55 * Ease(T, Take + .9, Take + 2.4)));
         for (int I = 0; I < 2; ++I)
         {
             const double A = T * 3.4 + I * UE_DOUBLE_PI;
             const bool Alone = !I && First1 > 0.;
-            Wisps[I]->SetWorldLocation(District + (Alone ? Spark(T) + V(4., 0., 3.) : Post + V(cos(A) * 105., sin(A) * 105., 120. + 60. * sin(T * 1.3 + I))));
+            Wisps[I]->SetRelativeLocation(District + (Alone ? Spark(T) + V(4., 0., 3.) : Post + V(cos(A) * 105., sin(A) * 105., 120. + 60. * sin(T * 1.3 + I))));
             Wisps[I]->SetIntensity(Alone ? 1500. * First1 : 9000. * Swell(T, Break + .7, Break + 1.6, Take - .4, Take + .1));
         }
     }

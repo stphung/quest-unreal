@@ -13,6 +13,9 @@ class Score
     UE_NONCOPYABLE(Score);
     static constexpr int Rate = 48000;
     explicit Score(double Seconds);
+    // Every time below then counts in the script of a scene. Now gives the second at
+    // which it is heard, and Story the way back.
+    void Follow(TFunction<double(double)> Now, TFunction<double(double)> Story);
 
     // The pitch of a note, where 69 is the A of 440 Hz.
     static double Pitch(double Note) { return 440. * FMath::Pow(2., (Note - 69.) / 12.); }
@@ -55,6 +58,7 @@ class Score
     static constexpr int Hands = 8;
     static thread_local Bus *Desk;
     int Length;
+    TFunction<double(double)> Due = [](double T) { return T; }, Told = Due;
     Bus Main;
     TArray<TFunction<void()>> Parts;
     void Clear(Bus &B) const;

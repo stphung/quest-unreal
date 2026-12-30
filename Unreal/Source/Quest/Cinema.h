@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Bestiary.h"
 #include "Debug.h"
 #include "Gait.h"
 #include "MeadowMesh.h"
@@ -8,6 +9,8 @@
 
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+class UMeshComponent;
+class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 
 // The biggest moments of Act I play as short scenes on a set of their own,
@@ -47,14 +50,16 @@ struct Fingers
     double Relax = 0., Reach = 0.;
 };
 
-// What the hero does. The distance walked drives the feet, so that a boot
-// never slides. One step here is a full cycle of both legs.
 struct Actor
 {
     // The stride of the hero in play. Theater.cpp sets it before a scene is drafted.
     static inline double StepLength = 160.;
     V Feet = V::ZeroVector;
     double Heading = 0.;           // Degrees. Zero faces +X.
+    double Dive = 0.;              // The whole body tipped forward in flight, in degrees.
+    double Aloft = 0.;             // One with both boots off the ground, so that they go with the body.
+    V Lead = V::ZeroVector, Rear = V::ZeroVector; // Each boot moved to the right, ahead and up from where it stands.
+    FQuat Facing() const { return FRotator(0., Heading - 90., Dive).Quaternion(); }
     double Walk = 0., Steps = 0.;  // How much of a walk, and how far into it.
     double Stow = 0.;              // One with the weapon on the back or belt.
     // Which leg carries while the hero stands: 1 the lead leg, -1 the rear, and
@@ -73,6 +78,7 @@ struct Actor
     double Kneel = 0.;             // Down on the right knee at one.
     double Give = 0.;              // How far the weapon has gone from the right hand's side to this place.
     V Hilt = V::ZeroVector;
+    double Slide = 0.;             // How far the hands have gone up a shaft, in centimeters.
     FQuat Steel = FQuat::Identity; // The turn of the weapon there, in the scene.
     double Clasp = 0.;             // The hand turned around what it gives, in degrees.
     bool Bare = false;             // The weapon is no longer with the hero. Give still leads the empty hand.
@@ -160,9 +166,24 @@ struct Set
     };
     // Places are measured from the middle of the set.
     TFunction<UProceduralMeshComponent *(Mesh &, EPaint, bool Shadow, FTransform Place)> Put;
-    // Only for a part that was painted as a vision, a trail or a flame.
-    TFunction<UMaterialInstanceDynamic *(UProceduralMeshComponent *)> Skin;
+    // A creature from the road, with a pose and a material of its own. Nothing without its mesh.
+    TFunction<UPoseableMeshComponent *(const Bestiary::Form &)> Creature;
+    // For a creature, a vision, a trail or a flame.
+    TFunction<UMaterialInstanceDynamic *(UMeshComponent *)> Skin;
     TFunction<UPointLightComponent *(V Place, double Radius, FLinearColor Tint, bool Shadow)> Lamp;
+};
+
+// The times that a scene was written with, and where the marks of its sequence have
+// moved them. Everything between two marks moves along.
+struct Script
+{
+    TArray<TPair<const TCHAR *, double>> Lines;
+    TArray<double> At;
+    explicit Script(TArray<TPair<const TCHAR *, double>> Written);
+    // False when a mark is missing or two of them have changed places.
+    bool Read(const TMap<FName, double> &Marks);
+    double Story(double Now) const; // The time in the script at this second of the sequence.
+    double Now(double Story) const;
 };
 
 // How far the hero has walked at each moment of a sequence, read before the draft.
@@ -172,6 +193,7 @@ struct Trek
     TArray<double> Walk, Far, Full;
     void Measure(TConstArrayView<V> Feet, TConstArrayView<double> Cuts);
     double Steps(double T) const;
+    TArray<double> Footfalls() const; // The seconds at which a boot lands in a walk.
 };
 
 // A scene plays from a Level Sequence, which has its cameras, hero, light and time.
@@ -194,6 +216,9 @@ class Film
     virtual void Draft() = 0;
     // The picture is dark while the finished pieces go onto the set.
     virtual void Raise(Set &Stage) = 0;
+    // After Dress, once the hero is in place. Effects that hold on to a hand, a boot
+    // or the weapon start here. Joint gives a bone of the hero on the set.
+    virtual void Posed(TFunctionRef<V(FName)> Joint, const FTransform &Weapon) {}
     // The camera, hero and light of a study without a sequence. SceneImport.cpp turns
     // them into a sequence, with a mark for each of the Times.
     virtual void Play(double T, Shot &Out) {}

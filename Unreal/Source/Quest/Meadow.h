@@ -212,7 +212,7 @@ class AMeadowHUD : public AHUD
     bool KeepsClothes() const;
     FHouseLights House;
     UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
-    UPROPERTY() TArray<TObjectPtr<class UProceduralMeshComponent>> FilmParts;
+    UPROPERTY() TArray<TObjectPtr<class UMeshComponent>> FilmParts;
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> FilmLamps;
     // A film changes these while nothing on the set may be wearing them.
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FilmCoats;
@@ -408,6 +408,7 @@ class AMeadowHUD : public AHUD
     // The walk itself. See Paces.cpp.
     Gait::Body WalkBuild;
     Gait::Walker Walker;
+    FVector2D AnkleHome[2]; // Where each ankle stands below the body, for a leap.
     Gait::Pose Paces;
     double PacedAt = 0;
     int PacedCut = -1;

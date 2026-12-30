@@ -40,7 +40,7 @@ class FPreview final : public FGCObject
     TSharedPtr<Reel> Marks;
     TFuture<void> Draft;
     TWeakObjectPtr<AActor> Stage;
-    TArray<TObjectPtr<UProceduralMeshComponent>> Parts;
+    TArray<TObjectPtr<UMeshComponent>> Parts;
     TArray<TObjectPtr<UPointLightComponent>> Lamps;
     TArray<TObjectPtr<UMaterialInstanceDynamic>> Coats;
     TObjectPtr<USkeletalMeshComponent> Hero;
@@ -148,6 +148,8 @@ class FPreview final : public FGCObject
         FHeroStep Step{FTransform(FRotator(0, Out.Hero.Heading - 90., 0), Out.Hero.Feet), float(Out.Hero.Steps), float(Out.Hero.Walk),
                        float(Actor::StepLength), Meadow::Build(Meadow::Figure::Rowan).Foot, V::ZeroVector, {}};
         CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Advance(Step, T, -1.f, false, 0., 0.);
+        // The stand-in has no weapon. Its place is known all the same.
+        Scene->Posed([this](FName Name) { return Hero->GetBoneLocation(Name); }, FTransform(Out.Hero.Steel, Out.Hero.Hilt));
         if (Recapture > 0 && --Recapture == 0)
             Rig.Sky->RecaptureSky();
         GEditor->RedrawLevelEditingViewports();

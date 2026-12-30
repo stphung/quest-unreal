@@ -37,7 +37,8 @@ TConstArrayView<Dial<AQuestSceneHero, Actor>> HeroDials()
         DIAL(AQuestSceneHero, Actor, Walk, .01), DIAL(AQuestSceneHero, Actor, Stow, .01),   DIAL(AQuestSceneHero, Actor, Bear, .01),
         DIAL(AQuestSceneHero, Actor, Look, .2),  DIAL(AQuestSceneHero, Actor, Nod, .2),     DIAL(AQuestSceneHero, Actor, Lean, .2),
         DIAL(AQuestSceneHero, Actor, Gather, .01), DIAL(AQuestSceneHero, Actor, Reach, .01),
-        DIAL(AQuestSceneHero, Actor, Kneel, .005), DIAL(AQuestSceneHero, Actor, Twist, .2),  DIAL(AQuestSceneHero, Actor, Bank, .2),
+        DIAL(AQuestSceneHero, Actor, Kneel, .005), DIAL(AQuestSceneHero, Actor, Dive, .2),   DIAL(AQuestSceneHero, Actor, Aloft, .005),
+        DIAL(AQuestSceneHero, Actor, Twist, .2),   DIAL(AQuestSceneHero, Actor, Bank, .2),
         DIAL(AQuestSceneHero, Actor, Breath, .02), DIAL(AQuestSceneHero, Actor, Shrug, .1),  DIAL(AQuestSceneHero, Actor, Tip, .2),
         DIAL(AQuestSceneHero, Actor, Lids, .02),   DIAL(AQuestSceneHero, Actor, Glance, .03), DIAL(AQuestSceneHero, Actor, Raise, .03)};
     return All;
@@ -95,21 +96,74 @@ double Said(const UMovieSceneTrack *Track, int Channel, FFrameTime Time)
 }
 } // namespace
 
+Script::Script(TArray<TPair<const TCHAR *, double>> Written) : Lines(MoveTemp(Written))
+{
+    for (const auto &Line : Lines)
+        At.Add(Line.Value);
+}
+bool Script::Read(const TMap<FName, double> &Marks)
+{
+    for (int I = 0; I < Lines.Num(); ++I)
+    {
+        const double *Found = Marks.Find(Lines[I].Key);
+        if (!Found || (I && *Found <= At[I - 1]))
+            return false;
+        At[I] = *Found;
+    }
+    return true;
+}
+namespace
+{
+// From one row of times to the other. Outside the marks both run at the same pace.
+double Across(double T, int Num, TFunctionRef<double(int)> From, TFunctionRef<double(int)> To)
+{
+    if (!Num || T >= From(Num - 1))
+        return Num ? T - From(Num - 1) + To(Num - 1) : T;
+    if (T <= 0.)
+        return T;
+    int I = 0;
+    while (T > From(I))
+        ++I;
+    const double A = I ? From(I - 1) : 0., B = I ? To(I - 1) : 0.;
+    return B + (T - A) * (To(I) - B) / (From(I) - A);
+}
+} // namespace
+double Script::Story(double T) const
+{
+    return Across(T, At.Num(), [this](int I) { return At[I]; }, [this](int I) { return Lines[I].Value; });
+}
+double Script::Now(double T) const
+{
+    return Across(T, At.Num(), [this](int I) { return Lines[I].Value; }, [this](int I) { return At[I]; });
+}
+
 // The steps follow from the way that the hero goes, for the stride of whoever is
-// playing. A walk that ends before the cut ends on a full step.
+// playing. A walk that ends before the cut ends on a full step. Whoever moves
+// without walking is thrown, dragged or in the air, and takes no steps.
 void Trek::Measure(TConstArrayView<V> Feet, TConstArrayView<double> Cuts)
 {
     Far.SetNumZeroed(Feet.Num());
     Full.SetNumZeroed(Feet.Num());
+    const auto Walks = [this](int I) { return Walk.IsValidIndex(I) && Walk[I] > 1e-4; };
+    // The next walk gets its own count a moment before it starts, while both boots are down.
+    constexpr int Early = Rate * .1;
+    const auto Anew = [&](int I) {
+        if (I < 1 || Walks(I) || !Walks(I + Early))
+            return false;
+        for (int J = I; J < I + Early; ++J)
+            if (Walks(J))
+                return false;
+        return true;
+    };
     for (int I = 0, From = 0; I < Feet.Num(); ++I)
     {
         const double T = I / Rate;
-        const bool Fresh = I && Cuts.ContainsByPredicate([&](double Cut) { return Cut > T - 1. / Rate + 1e-6 && Cut <= T + 1e-6; });
+        const bool Fresh = I && (Anew(I) || Cuts.ContainsByPredicate([&](double Cut) { return Cut > T - 1. / Rate + 1e-6 && Cut <= T + 1e-6; }));
         if (Fresh)
             From = I;
         else if (I)
-            Far[I] = Far[I - 1] + FVector::Dist2D(Feet[I], Feet[I - 1]);
-        const bool Over = I + 1 == Feet.Num() || Cuts.ContainsByPredicate([&](double Cut) { return Cut > T + 1e-6 && Cut <= T + 1. / Rate + 1e-6; });
+            Far[I] = Far[I - 1] + (Walks(I) || Walks(I - 1) ? FVector::Dist2D(Feet[I], Feet[I - 1]) : 0.);
+        const bool Over = I + 1 == Feet.Num() || Anew(I + 1) || Cuts.ContainsByPredicate([&](double Cut) { return Cut > T + 1e-6 && Cut <= T + 1. / Rate + 1e-6; });
         if (!Over)
             continue;
         int Stop = I;
@@ -133,6 +187,18 @@ double Trek::Steps(double T) const
     // Never blend across a cut, where the hero is somewhere else.
     const bool Same = Full[I] == Full[J] && FMath::Abs(Far[J] - Far[I]) < 20.;
     return Full[I] + (Same ? FMath::Lerp(Far[I], Far[J], At - I) : Far[I]) / Actor::StepLength;
+}
+// Half a step after one boot comes the other.
+TArray<double> Trek::Footfalls() const
+{
+    TArray<double> Heard;
+    for (int I = 1; I < Far.Num(); ++I)
+    {
+        const double T = I / Rate, Now = Steps(T) * 2., Was = Steps(T - 1. / Rate) * 2.;
+        if (Walk[I] > .02 && FMath::FloorToInt(Now) > FMath::FloorToInt(Was) && Now - Was < .2)
+            Heard.Add(T);
+    }
+    return Heard;
 }
 
 TSharedPtr<Reel> Reel::Open(const TCHAR *Path)
@@ -262,6 +328,8 @@ void Reel::See(Shot &Out, double T, const AQuestSceneHero &Who, const AQuestScen
     Out.Hero.Heading = Who.GetActorRotation().Yaw;
     Out.Hero.Palm = Who.Palm;
     Out.Hero.Sway = Who.Sway;
+    Out.Hero.Lead = Who.Lead;
+    Out.Hero.Rear = Who.Rear;
     Out.Hero.Steps = Way.Steps(T);
     for (const auto &Dial : HeroDials())
         Out.Hero.*Dial.Of = Who.*Dial.On;

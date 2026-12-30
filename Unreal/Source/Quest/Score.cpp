@@ -59,8 +59,11 @@ void Score::Add(int I, double Value, double Pan, double Space)
 }
 
 // Several players of one part, each a little out of tune and out of step.
-void Score::Sustain(Table T, double Hz, const Voice &V, int Players, double Spread, double Vibrato, double Breath)
+void Score::Sustain(Table T, double Hz, const Voice &Asked, int Players, double Spread, double Vibrato, double Breath)
 {
+    Voice V = Asked;
+    V.From = Due(Asked.From);
+    V.Until = Due(Asked.Until);
     Parts.Add([=, this, T = MoveTemp(T)] {
         FRandomStream Pick(int(Hz * 13. + V.From * 997.));
         for (int P = 0; P < Players; ++P)
@@ -89,6 +92,11 @@ void Score::Sustain(Table T, double Hz, const Voice &V, int Players, double Spre
     });
 }
 
+void Score::Follow(TFunction<double(double)> Now, TFunction<double(double)> Story)
+{
+    Due = MoveTemp(Now);
+    Told = MoveTemp(Story);
+}
 void Score::Strings(double Note, Voice V, double Bright)
 {
     const double Hz = Pitch(Note);
@@ -125,6 +133,7 @@ void Score::Horn(double Note, Voice V)
 
 void Score::Harp(double Note, double At, double Level, double Pan)
 {
+    At = Due(At);
     Parts.Add([=, this] {
         const double Hz = Pitch(Note);
         const int First = int(At * Rate), Count = int(FMath::Min(4.2, 900. / Hz + 1.2) * Rate);
@@ -140,6 +149,7 @@ void Score::Harp(double Note, double At, double Level, double Pan)
 }
 void Score::Bell(double Note, double At, double Level, double Pan, double Ring)
 {
+    At = Due(At);
     static constexpr double Ratio[] = {.5, 1., 2.003, 2.76, 4.07, 5.4}, Size[] = {.24, 1., .46, .3, .16, .08}, Fade[] = {.6, 1., 1.5, 2.1, 3.2, 4.6};
     Parts.Add([=, this] {
         const double Hz = Pitch(Note);
@@ -157,6 +167,7 @@ void Score::Bell(double Note, double At, double Level, double Pan, double Ring)
 }
 void Score::Drum(double At, double Level, double Hz)
 {
+    At = Due(At);
     FRandomStream Pick(int(At * 1000.));
     double Thud = 0., Phase = 0.;
     const int First = int(At * Rate), Count = 3 * Rate;
@@ -171,6 +182,8 @@ void Score::Drum(double At, double Level, double Hz)
 
 void Score::Wind(double From, double Until, double Low, double High, TFunctionRef<double(double)> Level, double Pan, double Space, int Seed)
 {
+    From = Due(From);
+    Until = Due(Until);
     for (int Side : {-1, 1})
     {
         FRandomStream Pick(Seed * 71 + Side);
@@ -184,12 +197,13 @@ void Score::Wind(double From, double Until, double Low, double High, TFunctionRe
             D += Down * (C - D);
             const double T = double(I) / Rate;
             const double Edge = FMath::Min(1., FMath::Min((T - From) / .05, (Until - T) / .05));
-            Add(I, (B - D) * Level(T) * Edge * 2.2, FMath::Clamp(Pan + Side * .72, -1., 1.), Space);
+            Add(I, (B - D) * Level(Told(T)) * Edge * 2.2, FMath::Clamp(Pan + Side * .72, -1., 1.), Space);
         }
     }
 }
 void Score::Bird(double At, double Level, double Pan, int Seed)
 {
+    At = Due(At);
     FRandomStream Pick(Seed);
     double Start = At;
     const double Home = Pick.FRandRange(2500.f, 4300.f);
@@ -209,6 +223,7 @@ void Score::Bird(double At, double Level, double Pan, int Seed)
 }
 void Score::Step(double At, double Level, double Pan, bool Stone, int Seed)
 {
+    At = Due(At);
     FRandomStream Pick(Seed + 5);
     double Dull = 0., Crisp = 0., Grit = 0.;
     const int Count = int(.32 * Rate);
@@ -227,6 +242,8 @@ void Score::Step(double At, double Level, double Pan, bool Stone, int Seed)
 }
 void Score::Crackle(double From, double Until, double Level, int Seed)
 {
+    From = Due(From);
+    Until = Due(Until);
     FRandomStream Pick(Seed);
     double Snap = 0., Body = 0., Pan = 0.;
     for (int I = FMath::Max(0, int(From * Rate)); I < FMath::Min(Length, int(Until * Rate)); ++I)

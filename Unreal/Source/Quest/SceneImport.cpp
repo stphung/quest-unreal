@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR
 #include "SceneCast.h"
+#include "Stagecraft.h"
 #include "CineCameraActor.h"
 #include "CineCameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -12,6 +13,8 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "LevelSequence.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/ScopeExit.h"
 #include "MovieScene.h"
 #include "MovieSceneMetaData.h"
 #include "Sections/MovieScene3DTransformSection.h"
@@ -144,6 +147,21 @@ bool ImportScene(const FString &Name)
     }
     Film->Cast({});
     Film->Draft();
+    // A camera may aim at something that moves on the set, such as a creature.
+    UWorld *World = GEditor->GetEditorWorldContext().World();
+    auto *Studio = World->SpawnActor<AActor>();
+    auto *Root = NewObject<USceneComponent>(Studio);
+    Studio->SetRootComponent(Root);
+    Root->RegisterComponent();
+    TArray<TObjectPtr<UMeshComponent>> Parts;
+    TArray<TObjectPtr<UPointLightComponent>> Lamps;
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> Coats;
+    auto Set = Stock(*Studio, District, {Parts, Lamps, Coats});
+    Film->Raise(Set);
+    ON_SCOPE_EXIT
+    {
+        Studio->Destroy();
+    };
     const int First = -FMath::RoundToInt(Away * Hertz), Last = FMath::RoundToInt((Film->Length() + Linger) * Hertz);
     TArray<Shot> All;
     for (int I = First; I <= Last; ++I)
@@ -187,7 +205,6 @@ bool ImportScene(const FString &Name)
         To.Scene->AddMarkedFrame(Made);
     }
 
-    UWorld *World = GEditor->GetEditorWorldContext().World();
     auto Cast = [&](AActor *Actor, const TCHAR *Label, FName Tag) {
         Actor->SetActorLabel(Label);
         const FGuid Id = static_cast<UMovieSceneSequence *>(Sequence)->CreateSpawnable(Actor);
@@ -222,11 +239,15 @@ bool ImportScene(const FString &Name)
               auto *Palm = To.Track<UMovieSceneDoubleVectorTrack>(Id, TEXT("Palm"), TEXT("Palm"));
               Palm->SetNumChannelsUsed(3);
               Place(*To.Section(*Palm), 0, .05, [](const Shot &One) { return One.Hero.Palm; });
-              if (!All.ContainsByPredicate([](const Shot &One) { return !One.Hero.Sway.IsZero(); }))
-                  return;
-              auto *Sway = To.Track<UMovieSceneDoubleVectorTrack>(Id, TEXT("Sway"), TEXT("Sway"));
-              Sway->SetNumChannelsUsed(3);
-              Place(*To.Section(*Sway), 0, .05, [](const Shot &One) { return One.Hero.Sway; });
+              const TPair<const TCHAR *, V Actor::*> Shifts[] = {{TEXT("Sway"), &Actor::Sway}, {TEXT("Lead"), &Actor::Lead}, {TEXT("Rear"), &Actor::Rear}};
+              for (const auto &[Field, Of] : Shifts)
+              {
+                  if (!All.ContainsByPredicate([Of](const Shot &One) { return !(One.Hero.*Of).IsZero(); }))
+                      continue;
+                  auto *Shift = To.Track<UMovieSceneDoubleVectorTrack>(Id, Field, Field);
+                  Shift->SetNumChannelsUsed(3);
+                  Place(*To.Section(*Shift), 0, .05, [Of](const Shot &One) { return One.Hero.*Of; });
+              }
           });
     auto *Light = World->SpawnActor<AQuestSceneLight>();
     for (const auto &Tint : TintDials())
