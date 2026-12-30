@@ -14,8 +14,9 @@ REPORT = "Saved/AssetReport.json"
 REFERENCES = "AssetValidator_AssetReferenceRestrictions"
 RULES = {"Deep": "QuestSceneryValidator", "Impacts": "QuestEffectValidator", "Figures": "QuestFigureValidator",
          "Legends": "QuestFigureValidator", "Motion": "QuestMotionValidator"}
-SURFACES = {"T_": "QuestSceneryValidator", "M_Deep": "QuestSceneryValidator", "M_Defeat": "QuestEffectValidator",
-            "M_Company": "QuestEffectValidator", "M_Meadow": "QuestEffectValidator", "M_Flame": "QuestEffectValidator"}
+SURFACES = {name: "QuestSceneryValidator" for name in
+            ("T_", "M_Deep", "M_Defeat", "M_Company", "M_Meadow", "M_Verge", "M_Vision")}
+SURFACES["M_Flame"] = "QuestEffectValidator"
 
 
 def expected():
