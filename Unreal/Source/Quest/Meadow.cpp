@@ -368,8 +368,13 @@ Meadow::Outfit AMeadowHUD::Loadout() const
         if (Creating)
             Roster->TryGetStringField(TEXT("figure"), Figure);
         else if (Chosen)
+        {
             Heroes[Cursor]->AsObject()->TryGetStringField(TEXT("figure"), Figure);
+            Heroes[Cursor]->AsObject()->TryGetNumberField(TEXT("ascension"), Gear.Ascension);
+        }
     }
+    else if (const auto Journal = Run.Object(TEXT("journal")))
+        Journal->TryGetNumberField(TEXT("ascension"), Gear.Ascension);
     for (const auto &Value : *Loadout)
     {
         const auto &Row = Value->AsArray();
@@ -424,6 +429,8 @@ void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
     if (!Appearance || !(Appearance->Weapon == Gear.Weapon))
         EdgeHistory.Reset();
     Meadow::Traveler ModelParts(Gear);
+    if (Gear.Ascension > 0)
+        Cinema::AscensionCrest(ModelParts.Headgear, Gear);
     ModelParts.LeadShin.Apply(LeadShin, Surface);
     ModelParts.RearShin.Apply(RearShin, Surface);
     ModelParts.LeadBoot.Apply(LeadBoot, Surface);
@@ -1541,6 +1548,15 @@ void AMeadowHUD::Pose()
     }
     Headgear->SetWorldTransform(FTransform(Look, Head.GetLocation() - Look.RotateVector(Limbs.Skull * HeadScale),
                                           FVector(HeadScale)));
+    if (Acting && Film)
+    {
+        // A scene can lead a hand to the head before the arms follow it.
+        const FQuat Facing = Staged->Facing();
+        const FTransform ToSet(Facing, Staged->Feet - Facing.RotateVector(HeroOrigin));
+        Film->AtHead(Headgear->GetComponentTransform() * ToSet, Staged.GetValue());
+        if (Staged->Reach > 0.)
+            ScenePalm = HeroOrigin + Facing.UnrotateVector(Staged->Palm - Staged->Feet);
+    }
 
     // Carry steel low and let the free arm swing from the shoulder.
     // A long weapon hangs from the back strap, clear of both hands on

@@ -268,6 +268,10 @@ class Film
     virtual void Draft() = 0;
     // The picture is dark while the finished pieces go onto the set.
     virtual void Raise(Set &Stage) = 0;
+    // Once the head is in place and before the arms are, so that a hand can meet the head.
+    // Headgear is where the helmet sits. It, Palm and Hilt count from the middle of the
+    // world here, with District in them. The preview in the editor doesn't call this.
+    virtual void AtHead(const FTransform &Headgear, Actor &Hero) {}
     // After Dress, once the hero is in place. Effects that hold on to a hand, a boot
     // or the weapon start here. Joint gives a bone of the hero on the set.
     virtual void Posed(TFunctionRef<V(FName)> Joint, const FTransform &Weapon) {}
@@ -331,6 +335,9 @@ inline constexpr int SampleRate = 48000;
 inline const V District(0., 61000., 0.);
 // How far away a painted sky stands.
 inline constexpr double SkyRadius = 240000.;
+
+// The feathers at the temples of a hero who has ascended.
+void AscensionCrest(Meadow::Mesh &Headgear, const Meadow::Outfit &Gear);
 
 // The moments of the Haven scene that are also heard.
 struct HavenCues

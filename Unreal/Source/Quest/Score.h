@@ -48,8 +48,9 @@ class Score
     // Everything drops to this share of its level between two moments, echoes too.
     void Hush(double From, double Until, double Share) { Quiet = {From, Until, Share}; }
 
-    // Adds the room, balances the whole and returns stereo samples.
-    void Finish(TArray<int16> &Out);
+    // Adds the room, balances the whole and returns stereo samples. A scene
+    // with a few hard blows takes more drive, to be as loud as the others.
+    void Finish(TArray<int16> &Out, double Drive = 1.5);
 
   private:
     static constexpr int TableSize = 2048;

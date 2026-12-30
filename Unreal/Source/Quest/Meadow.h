@@ -200,7 +200,7 @@ class AMeadowHUD : public AHUD
     bool FilmEncore = false, FilmCard = false;  // Watched again, or followed by a card.
     bool FilmOnRoad = false, FilmPaused = false; // It waits for a free road, or the player stopped it.
     bool ReelsOpen = false;
-    int ReelPick = 0;
+    int ReelPick = 0, ReelTop = 0; // The chosen row and the first on screen.
     double FilmAt = 0., FilmBeat = 0., FilmPrompt = -1., FilmReveal = -10., FilmDark = 0., LastTouched = FPlatformTime::Seconds();
     int FilmCut = 0, FilmRecapture = 0, FilmFrames = 0;
     double FilmStart = 0., FilmWorst = 0.;
