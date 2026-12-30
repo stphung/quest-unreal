@@ -28,6 +28,10 @@ So whichever one you work on, have the other do its half from the same commit:
 
 ## Build and check the game
 
+For changes to `Standalone.cpp`, build rules, targets, `Unreal/Build` or packaging settings, build and test the actual Quest Playtest package on the target host. Preserve save paths and sandbox behavior. [Steam Cloud](#set-up-steam-cloud) syncs only `Cloud/heroes.json`.
+
+Release builds, release workflows and uploads require an explicit user request. Never trigger them on push, PR, hook or schedule. Recheck both platforms for [Steam](https://github.com/stphung/quest-unreal/issues/22).
+
 Close the editor, commit your work, then run this on the platform you are building for.
 
 ```sh
