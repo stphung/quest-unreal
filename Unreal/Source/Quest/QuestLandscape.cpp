@@ -678,15 +678,24 @@ struct Realm : Scene
         }
     }
 
-    void Well(V P, double W, Finish Rock, Finish Lip)
+    void Well(V P, double W, Finish Rock)
     {
-        Vista.Loft({{P - Up * 53, W * 1.34, W * 1.18},
-                    {P + Up * 17, W * 1.03, W},
-                    {P + Up * 106, .81 * W, .73 * W},
-                    {P + Up * 148, .93 * W, .87 * W}},
-                   Rock, 15, false, .044);
-        Vista.Stem(P + Up * 139, P + Up * 155, .95 * W, .97 * W, Lip, 26);
-        Vista.Stem(P + Up * 155, P + Up * 158, .90 * W, .90 * W, Flame, 28);
+        // The suspension lugs, lower shoe and pouring rim follow the same taper.
+        const Finish Iron(Grain::Iron, 0x654043), Lip = Forging::Brass;
+        Forging::Turn(Vista, Up, {{-53., W * 1.24, .6, Iron}, {-48., W * 1.31, 1., Iron},
+                                  {-39., W * 1.31, 1., Lip}, {-35., W * 1.24, .9, Rock},
+                                  {17., W, 1.2, Rock}, {90., W * .81, .95, Rock},
+                                  {96., W * .86, .88, Iron}, {107., W * .86, 1.15, Iron},
+                                  {112., W * .81, .8, Rock}, {136., W * .92, 1., Rock},
+                                  {140., W * .97, .74, Iron}, {151., W * .98, 1., Lip},
+                                  {155., W * .95, 1.4, Lip}}, P, 0., 48);
+        Vista.Stem(P + Up * 155, P + Up * 158, .90 * W, .90 * W, Flame, 48, true);
+        for (int I = 0; I < 12; ++I)
+        {
+            const V Out(cos(I * Circle / 12.), sin(I * Circle / 12.), 0.);
+            const V Lug = P + Up * 101. + Out * (.84 * W);
+            Vista.Stem(Lug, Lug + Out * 6., 4., 3., Lip, 10, true);
+        }
         Light(P + V(-W, 0., 169.), W * 2.7, W * 1.9, 0xff671c, .53);
     }
 
@@ -734,7 +743,8 @@ struct Realm : Scene
             const V N = ((Right ^ Down).GetSafeNormal() + Right * ((.21 - .36 * Shelf) * Across)).GetSafeNormal();
             const double Flowline = .93 + .17 * sin(24. * T - 1.9 * U) + .11 * cos(13. * T + 7. * U);
             const double Cool = FMath::SmoothStep(.69, 1.3, Crust) * (.29 + .51 * FMath::Abs(Across));
-            const Finish Pigment = Mix(Heat[L], Heat[L + 1], U - L).Shade(Flowline);
+            Finish Pigment = Mix(Heat[L], Heat[L + 1], U - L).Shade(Flowline);
+            Pigment.Kind = Grain::Rock;
             const Finish Cinder = Mix(Pigment, Finish(0x88262d, .93, 0., .42), Cool);
             return {P, N, Mix(Cinder, Finish(0x51212e, .94, 0., .22), Shelf)};
         });
@@ -815,13 +825,110 @@ struct Realm : Scene
         }
     }
 
+    void KilnTower(V B, double H)
+    {
+        const Finish Brick(Grain::Brick, 0x432d3e), Slate(Grain::Stone, 0x332338);
+        const Finish Iron(Grain::Iron, 0x493344), Copper(Grain::Bronze, 0xe29456, .37, .95, .085);
+        const V Top = B + Up * H;
+        Forging::Turn(Vista, Up, {{0., 99., .6, Slate}, {21., 99., .88, Slate}, {27., 94., 1., Brick},
+                                  {H - 94., 84., .86, Brick}, {H - 91., 87., .96, Slate},
+                                  {H - 85., 87., 1.2, Slate}, {H - 83., 82., .78, Brick},
+                                  {H - 23., 79., 1., Brick}, {H - 17., 84., .63, Iron},
+                                  {H - 5., 98., .92, Iron}, {H, 99., 1., Copper}, {H + 6., 99., .86, Copper}},
+                      B, 0., 44);
+        Forging::Turn(Vista, Up, {{5., 77., 1., Slate}, {60., 27., .76, Slate}, {62., 36., 1., Copper},
+                                  {69., 34., .85, Iron}, {72., 25., 1., Iron}, {123., 1., .81, Iron}},
+                      Top, 0., 44);
+        for (int K = 0; K < 9; ++K)
+        {
+            const V Out(cos(Circle * K / 9.), sin(Circle * K / 9.), 0.);
+            // Standing seams run from the skirt to the underside of the copper cap.
+            Vista.Stem(Top + Up * 6. + Out * 76., Top + Up * 61. + Out * 26., 2.7, 1.8, Copper, 10, true);
+            const V Thorn = Top + Out * 83.;
+            Vista.Stem(Thorn + Up * 5., Thorn + Up * 44., 12., 1., Iron, 14, true);
+            Vista.Stem(Top + Out * 95. - Up * 8., Top + Out * 99. - Up * 8., 4., 3., Copper, 10, true);
+        }
+        // Radial surrounds follow the tapered wall. The hot slit sits behind the iron jambs.
+        for (int K : {-1, 0, 1})
+        {
+            const double Angle = .39 * K;
+            const V Out = Front * cos(Angle) + Right * sin(Angle);
+            const V Across = Right * cos(Angle) - Front * sin(Angle);
+            const V Slit = Top + Out * 82. - Up * 55.;
+            const FRotator Rotation = Out.Rotation();
+            Vista.Block(Slit, {2., 10., 25.}, Forging::Oxide, Rotation);
+            Vista.Block(Slit + Out * 2., {1., 4., 19.}, Flame, Rotation);
+            for (int Side : {-1, 1})
+            {
+                Vista.Block(Slit + Across * (Side * 8.), {5., 2., 23.}, Iron, Rotation);
+                Vista.Block(Slit + Up * (Side * 23.), {6., 12., 2.5}, Copper, Rotation);
+            }
+        }
+    }
+
+    void SurveyBridge(int Side)
+    {
+        const Finish Ashlar(Grain::Stone, 0x533a42), Iron(Grain::Iron, 0x684339);
+        const Finish Timber(Grain::Wood, 0x805043), Rivet(Grain::Bronze, 0xe5a356, .38, .95, .072);
+        const V Foot(972., Side * 181., -42.), Out = Right * Side;
+        for (int J = 0; J < 8; ++J)
+        {
+            const V P = Foot + Up * (15. + J * 30.);
+            const double W = 50. - J;
+            Vista.Block(P, {W, W - 9., 14.7}, Ashlar.Shade(.83 + .14 * cos(J * 3.)));
+            if (J == 1 || J == 5 || J == 7)
+                Vista.Block(P, {W + 3., W - 6., 5.}, Iron);
+        }
+        const FRotator Tilt(0., 0., Side * 7.);
+        for (int I = 0; I < 5; ++I)
+        {
+            const V P = Foot + Out * (116. * I) + Up * (204. - 15. * I);
+            Vista.Block(P, {66., 57.8, 17.}, Iron, Tilt);
+            for (int J : {-1, 1})
+            {
+                Vista.Block(P + Up * (15. * J), {69., 57.8, 3.}, Forging::Temper, Tilt);
+                Vista.Block(P + Out * (J * 29.) + Front * 67. - Up * (J * 3.5), {2., 3., 13.}, Iron, Tilt);
+                Vista.Stem(P + Out * (J * 29.) + Front * 68. - Up * (J * 3.5),
+                           P + Out * (J * 29.) + Front * 72. - Up * (J * 3.5), 3.5, 3., Rivet, 10, true);
+            }
+        }
+        const V Post = Foot + Up * 238.;
+        Vista.Stem(Post, Post + Up * 111., 8., 6., Timber, 18, true);
+        for (double H : {3., 39., 108.})
+            Vista.Stem(Post + Up * H, Post + Up * (H + 7.), 10., 10., Rivet, 18, true);
+        const V Anchor = Post + Out * 259. + Up;
+        Vista.Stem(Anchor - Up * 56., Anchor + Up * 6., 7., 6., Timber, 16, true);
+        Vista.Stem(Anchor - Up * 3., Anchor + Up * 5., 9., 9., Rivet, 16, true);
+        Vista.Stem(Post + Up * 42., Anchor, 2., 2., Forging::Temper, 10, true);
+        // The inward line hangs over the break. Its severed end turns down under its own weight.
+        const Finish Cord = Finish(0x925333).Woven(Grain::Cord);
+        const V Start = Post + Up * 46.;
+        auto Loose = [&](double T) { return Start - Out * (82. * T - 16. * T * T) - Up * (139. * T * T); };
+        for (int J = 0; J < 12; ++J)
+            Vista.Stem(Loose(J / 12.), Loose((J + 1.) / 12.), 2.6, 2.6, Cord, 10, true);
+        if (Sub == 3)
+        {
+            const V A = Foot + Front * 75. - Out * 21. + Up * 206.;
+            const V B = A + Out * 83. + Up * 92., C = A + Out * 162.;
+            Vista.Tri(A, B, C, Iron, Front);
+            for (V End : {A, C})
+                Vista.Stem(End, B, 4., 4., Rivet, 12, true);
+            Vista.Stem(A, C, 4., 4., Rivet, 12, true);
+            const V Center = (A + B + C) / 3.;
+            Vista.Block(Center - Front * 9. - Up * 17., {9., 6., 32.}, Iron);
+            Forging::Turn(Vista, Front, {{-2., 19., .7, Rivet}, {3., 18., 1., Rivet}, {5., 13., 1., Iron}}, Center);
+            Vista.Stem(Center + Front * 5., Center + Front * 9., 5., 3., Rivet, 12, true);
+        }
+    }
+
     void Furnace()
     {
         const bool Volcano = Zone == 5, Rim = Zone == 12, Kiln = Zone == 13;
-        const Finish Coal(0x38283a), Scoria(0x472237), Cinder(0x69423a);
+        const Finish Coal(Grain::Rock, 0x38283a), Scoria(Grain::Rock, 0x472237);
+        const Finish Road(Kiln ? Grain::Stone : Grain::Soil, Volcano ? 0x69423a : 0x65424c);
         Sky(Rim ? 0xff9866 : 0xf05d37, Volcano ? 0x5c3d5f : 0x581c35, .74);
-        Ridge(3120., 88., 169., 0x4b2636, 0x9c4553);
-        Ridge(1930., -63., 118., 0x341e32, 0x723346);
+        Ridge(3120., 88., 169., Finish(Grain::Rock, 0x4b2636), Finish(Grain::Rock, 0x9c4553));
+        Ridge(1930., -63., 118., Finish(Grain::Rock, 0x341e32), Finish(Grain::Rock, 0x723346));
         Light({1530., 22., 113.}, 1281, 511, 0xff6a2d, .34);
         // The molten river is hotter at its banks. Cool wrinkled crust
         // separates a fighter's arms and the weapon from the hot horizon.
@@ -830,7 +937,7 @@ struct Realm : Scene
             const double Ripple = .36 * sin(.024 * P.X + .007 * P.Y) + .14 * cos(.062 * P.X - .021 * P.Y);
             const double Margin = FMath::SmoothStep(181., 679., FMath::Abs(P.Y + 104. * Ripple));
             const double Heat = .21 + .46 * Margin + Ripple;
-            const Finish Magma = Mix(Finish(0x54233c, .91, 0., .24), Finish(0xff6719, .87, 0., 1.21), Heat);
+            const Finish Magma = Mix(Finish(Grain::Rock, 0x54233c, .91, 0., .24), Finish(0xff6719, .87, 0., 1.21), Heat);
             return {P, Up, Magma};
         });
         for (int J = 0; J < 182; ++J)
@@ -840,11 +947,11 @@ struct Realm : Scene
             const bool Center = FMath::Abs(B.Y) < 369.;
             const Finish Ember = Center ? Finish(0xcf4c25, .88, 0., .68) : Flame;
             Vista.Quad(B + Front * R * .085, B - Right * R, B - Front * R * .094, B + Right * R,
-                       J % 4 ? Ember : Finish(0x7c2d36), Up);
+                       J % 4 ? Ember : Finish(Grain::Rock, 0x7c2d36), Up);
             if (J % 4 == 0)
                 Terra::Outcrop(Vista, B - Up * R * .16, V(.55, 1.11, .36) * R, Coal);
         }
-        Path(Volcano ? Cinder : 0x65424c, Coal, Kiln);
+        Path(Road, Coal, Kiln);
         if (Volcano)
         {
             // A broad caldera with a split lip and an incandescent river
@@ -872,7 +979,7 @@ struct Realm : Scene
                 const double Rim = exp(-17. * T);
                 const double Heat = .15 + .38 * Rim + .09 * cos(A * 11. + 2.1 * T) +
                                     .09 * sin(18. * A - T * 7.4);
-                const Finish Ash = Mix(0x372237, Finish(0xd34727, .9, 0., .63), Heat);
+                const Finish Ash = Mix(Finish(Grain::Rock, 0x372237), Finish(0xd34727, .9, 0., .63), Heat);
                 return {P, Normal, Ash.Shade(.84 + .29 * sin(A * 7. + T * 2.1) + .16 * sin(21. * A))};
             });
             Vista.Patch(97, 2, [&](int I, int J) -> Mesh::PatchSample {
@@ -892,7 +999,7 @@ struct Realm : Scene
                                          (1. + .39 * cos(18. * U + K) + .14 * sin(33. * U));
                     const V P = Flank(Stream + Width * (I - 2), T) + Up * 3.7 + Front * 5.;
                     const Finish Hot = Main ? Flame : Finish(0xff5727, .85, 0., 1.09);
-                    return {P, Front, Mix(Hot, 0x722334, FMath::Abs(I - 2) * .43)};
+                    return {P, Front, Mix(Hot, 0x722334, FMath::Abs(I - 2) * .43).As(Grain::Rock)};
                 });
             }
             for (int J = 0; J < 24; ++J)
@@ -910,32 +1017,13 @@ struct Realm : Scene
                     {
                         V B(803. + 147. * J, S * (277. + 124. * J), -47.);
                         double H = 177. + J * 48. + S * 31.;
-                        // Split battlements and iron collars mark this as
-                        // a fortified kiln rather than a cluster of roofs.
-                        const V Top = B + Up * H;
-                        Vista.Stem(B, Top, 98., 79., 0x2c2334, 13);
-                        Vista.Stem(Top - Up * 23., Top, 77., 97., 0x42253a, 13);
-                        Vista.Stem(Top - Up * 2., Top + Up * 6., 98., 99., 0x975240, 13);
-                        Vista.Stem(Top + Up * 6., Top + Up * 63., 76., 27., 0x2d1e30, 13);
-                        Vista.Stem(Top + Up * 57., Top + Up * 71., 36., 33., 0x462535, 13);
-                        Vista.Stem(Top + Up * 67., Top + Up * 123., 26., 1., 0x281831, 13);
-                        for (int K = 0; K < 9; ++K)
-                        {
-                            const V Thorn = Top + V(cos(Circle * K / 9.), sin(Circle * K / 9.), .08) * 83.;
-                            Vista.Stem(Thorn, Thorn + Up * 44., 13., 1., 0x412131, 7);
-                        }
-                        for (int K : {-1, 0, 1})
-                        {
-                            const V Slit = B + V(-85. + 5. * FMath::Abs(K), K * 31., H - 61.);
-                            Vista.Block(Slit, {3., 8., 23.}, 0x1e1428);
-                            Vista.Block(Slit + Front * 4., {1., 4., 18.}, Flame);
-                        }
+                        KilnTower(B, H);
                     }
             if (Sub == 4)
                 for (int J : {-1, 1})
                 {
                     V B(1471., J * 571., -161.);
-                    Well(B, Pick(92., 143.), Coal, Brass);
+                    Well(B, Pick(92., 143.), Coal);
                     for (int I = -3; I <= 3; ++I)
                     {
                         V A = B + V(0., I * 21., 154.);
@@ -953,9 +1041,14 @@ struct Realm : Scene
                     for (int J = 0; J < 3; ++J)
                     {
                         V B(870. + J * 230., S * (375. - 86. * J), 87. + J * 63.);
-                        Well(B, 82., Coal, Brass);
+                        Well(B, 82., Coal);
                         for (int K : {-1, 1})
-                            Vista.Stem(B + V(8., 81 * K, 129.), B + V(8., 163 * K, 701.), 7., 7., Steel);
+                        {
+                            const V Lug = B + V(8., 79 * K, 132.);
+                            Vista.Block(Lug, {10., 10., 17.}, Forging::Oxide);
+                            Vista.Stem(Lug, B + V(8., 163 * K, 701.), 7., 7., Forging::BlueSteel, 16, true);
+                            Vista.Stem(Lug, Lug + Front * 14., 6., 5., Forging::Brass, 12, true);
+                        }
                         Flow({B + V(-50., -37. * S, 158.), B + V(-84., -37. * S, 157.),
                               B + V(-103., -37. * S, 117.), B + V(-121., -39. * S, -19.),
                               B + V(-143., -39. * S, -294.)},
@@ -968,36 +1061,24 @@ struct Realm : Scene
                 for (int I = 0; I < 7; ++I)
                 {
                     const double R = 133. + I * 19.;
-                    Halo(Vista, {1280., 10., 302.}, R, 2.67, I % 3 ? Scoria : Flame, I * .67,
+                    Halo(Vista, {1280., 10., 302.}, R, 2.67, I % 3 ? Forging::Oxide : Flame, I * .67,
                          Pick(1.71, 4.92));
                 }
             }
         }
-        Canyon(Rim ? 0x604047 : Scoria, !Rim);
+        Canyon(Rim ? Finish(Grain::Rock, 0x604047) : Scoria, !Rim);
         if (Rim)
         {
             // The iron survey bridge gives way over a rift.
             for (int S : {-1, 1})
-            {
-                V B(972., S * 181., -42.);
-                Vista.Block(B + Up * 113., {48, 38, 141}, Coal);
-                for (int I = 0; I < 5; ++I)
-                    Vista.Block(B + V(0., I * 116 * S, 204. - I * 15.), {66., 58., 18.}, Cinder,
-                                FRotator(0, 0, S * 7));
-                Vista.Stem(B + Up * 219., B + Up * 349., 7, 5, Bark);
-                Vista.Stem(B + Up * 277., B + V(0, 259 * S, 239.), 2, 2, Brass);
-                Vista.Stem(B + Up * 284., B + V(0, -94 * S, 147.), 2, 2, Bark);
-                if (Sub == 3)
-                    Vista.Tri(B + V(-65, -21 * S, 206), B + V(-78, 62 * S, 298), B + V(-72, 141 * S, 204),
-                              0xbe7547, Front);
-            }
-            Bluff({1740., 117., -137.}, 263., 327., -31., 0x4c2432, 0xac5b44, false);
-            Bluff({1650., -239., -168.}, 227., 343., 132., 0x4c2432, 0x98463a, false);
+                SurveyBridge(S);
+            Bluff({1740., 117., -137.}, 263., 327., -31., Finish(Grain::Rock, 0x4c2432), 0xac5b44, false);
+            Bluff({1650., -239., -168.}, 227., 343., 132., Finish(Grain::Rock, 0x4c2432), 0x98463a, false);
             Vista.Loft({{{1367., -16., -111.}, 241., 432.},
                         {{1424., 0., -24.}, 179., 279.},
                         {{1548., 53., 92.}, 151., 194.},
                         {{1651., 65., 164.}, 74., 102.}},
-                       0x623041, 13, false, .079);
+                       Finish(Grain::Rock, 0x623041), 13, false, .079);
             Flow({{1599., 69., 167.}, {1513., 73., 157.}, {1347., 66., 89.}, {1204., -19., 26.},
                   {1136., -42., -53.}},
                  12., -37.);
@@ -1013,7 +1094,7 @@ struct Realm : Scene
                 Stone(Ground, P, Pick(37., 73.), Coal.Shade(Pick(.81, 1.45)), Pick(.98, 1.82));
                 if (Rim && Sub >= 4)
                     Crystal(Ground, P, P + V(-53., S * 108., Pick(118., 202.)), 31.,
-                            Finish(0x741a31, .59, .12, .12), Finish(0xc92239, .5, 0, .54));
+                            Finish(Grain::Crystal, 0x741a31, .32, 0., .12), Finish(Grain::Crystal, 0xc92239, .22, 0, .54));
             }
             for (int J = 0; J < 4; ++J)
                 Fissure(S, Pick(413., 621.), -96. + J * 68., Pick(219., 311.), Coal, Flame);
@@ -1959,6 +2040,89 @@ void BuildAround(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, in
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFurnaceSurfaces, "Quest.Environment.FurnaceSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestFurnaceSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    // Captured before fitting the masonry. The scenery shares its random stream with Niagara.
+    constexpr int32 Seeds[] = {
+        -1870453476, 1251859155, 79204490, -375753263,
+        -442412785, -179769682, 82873421, -452840516, 391674523,
+        598375468, -1712441021, 271709786, -2039106703, -54955896,
+        -1788889824, -1187941413, -586993002, 13955409, 614903820,
+    };
+    int32 Site = 0;
+    for (int Zone : {5, 12, 13, 14})
+        for (int Sub = 1; Sub <= (Zone == 5 ? 4 : 5); ++Sub)
+        {
+            Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            DriftCue Weather;
+            const FString Place = FString::Printf(TEXT("Furnace %d.%d"), Zone, Sub);
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub, &Weather)))
+                return false;
+            TestTrue(Place + TEXT(" embers and ash"), Weather.Layer == DriftLayer::Flurry &&
+                     Weather.FirstCount == 112 && Weather.SecondCount == 70);
+            TestEqual(Place + TEXT(" ash seed"), Weather.Seed, Seeds[Site++]);
+            int32 Faces = 0;
+            for (Mesh *Layer : {&Ground, &Vista})
+            {
+                const bool Far = Layer == &Vista;
+                const FString Name = Place + (Far ? TEXT(" vista") : TEXT(" ground"));
+                Layer->Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section))
+                    return false;
+                const auto &Vertices = Section->ProcVertexBuffer;
+                const auto &Indices = Section->ProcIndexBuffer;
+                Faces += Indices.Num() / 3;
+                TSet<Grain> Found;
+                int32 Bad = 0, Mixed = 0;
+                for (const auto &P : Vertices)
+                {
+                    const Grain Kind = Grain(P.Color.A);
+                    if (Kind == Grain::Painted)
+                    {
+                        // Sky, caldera plume and luminous effects are independent of the rock beneath them.
+                        const bool Smoke = Zone == 5 && P.Position.X > 1600. && P.Position.Z > 180. && P.UV1.X >= .2;
+                        Bad += !Far || (P.UV1.X < .5 && !Smoke);
+                        continue;
+                    }
+                    Bad += Kind >= Grain::Count || P.UV1.Y >= 0. || P.Position.ContainsNaN() ||
+                           (Profile(Kind).Metal > .5f) != (P.UV0.Y > .5);
+                    Found.Add(Kind);
+                }
+                for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+                {
+                    const uint8 Kind = Vertices[Indices[I]].Color.A;
+                    Mixed += Vertices[Indices[I + 1]].Color.A != Kind || Vertices[Indices[I + 2]].Color.A != Kind;
+                }
+                TestEqual(Name + TEXT(" invalid physical finishes"), Bad, 0);
+                TestEqual(Name + TEXT(" triangles crossing finish IDs"), Mixed, 0);
+                TestTrue(Name + TEXT(" basalt"), Found.Contains(Grain::Rock));
+                if (!Far)
+                {
+                    TestTrue(Name + TEXT(" paving or ash"), Found.Contains(Zone == 13 ? Grain::Stone : Grain::Soil));
+                    if (Zone == 12 && Sub >= 4)
+                        TestTrue(Name + TEXT(" bloodglass"), Found.Contains(Grain::Crystal));
+                }
+                else if (Zone == 12 || Zone == 13 || (Zone == 5 && Sub >= 3))
+                {
+                    TestTrue(Name + TEXT(" fitted metal"), Found.Contains(Grain::Iron) && Found.Contains(Grain::Bronze));
+                    if (Zone == 12)
+                        TestTrue(Name + TEXT(" bridge"), Found.Contains(Grain::Stone) && Found.Contains(Grain::Wood) &&
+                                 Found.Contains(Grain::Cord));
+                    if (Zone == 5 && Sub == 3)
+                        TestTrue(Name + TEXT(" tower masonry"), Found.Contains(Grain::Brick));
+                }
+            }
+            TestTrue(Place + TEXT(" triangle budget"), Faces < 115000);
+        }
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSkySurfaces, "Quest.Environment.SkySurfaces",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

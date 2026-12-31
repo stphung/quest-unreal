@@ -1097,6 +1097,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-31T12:47:31-08:00",
+      "Masonry and metalwork on the volcanic roads",
+      "The Obsidian Fortress towers, broken survey bridge and hanging smelters now use shared brick, stone and metal finishes (#218, #219). A Mac replay on Smooth covered all 19 locations in zones 5, 12, 13 and 14. The original ash and ember patterns still match. Broken Survey had one 67 ms frame, tracked in #156. The linked dungeon clip is an earlier reference.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
       "2026-12-31T11:45:42-08:00",
       "Carved arches and branching coral in the Sunken Kingdom",
       "The Sunken Kingdom and Stillborn Sea now use shared finishes for stone, coral, crystal and living waterweed. A Mac playtest checked the ground and distant scenery at all nine stops. Only the distant wash still uses paint. The two shoals and the bubbles kept their timing. The linked dungeon clip shows the earlier arch reference.",
@@ -2223,7 +2230,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-31T11:45:42-08:00",
+  "updated": "2026-12-31T12:47:31-08:00",
   "videos": [
     [
       "Quest-Departure-07",

@@ -95,6 +95,12 @@ Run `Quest.Environment.ReefSurfaces` in `make check-engine` and check both `M_Ve
 
 Use the Bone profile for calcified coral, Crystal for the buds and salt highlights, and Leaf for living waterweed. Attach forks at points on the parent curve. Check that the tips move while the roots stay planted in Coral Gardens. The Stillborn Sea has no current, shoals or bubbles. Check the carved arches behind the fish, the collars against the narrowed piers and the steps below the Throne of Tides on Smooth.
 
+### Check volcanic roads and the broken bridge
+
+Run `Quest.Environment.FurnaceSurfaces` in `make check-engine`. Use `survey` to inspect both `M_Verge` sections in zones 5, 12, 13 and 14. Check all 19 locations. Keep the ash tracks on Soil, the smelter paving on Stone and the cooling crust on Rock. The sky, smoke and luminous effects retain their own paint. Preserve the Niagara seed and both particle counts when adding detail.
+
+On Smooth, check the brickwork and window reveals at Obsidian Fortress. Follow the survey bridge cable from the timber post to its outer anchor and look for a broken line on the gap side. Check the iron feet and bronze rims of the hanging smelters against the lava in Ember Ravine. Compare the silhouette of the broken rings at Heart of the Fault with the original.
+
 ### Check Mountain Pass and Frozen Tundra
 
 Run `Quest.Environment.WinterSurfaces` in `make check-engine`. It checks the ground and vista in all seven parts of zones 3 and 6. The ridge cap takes Snow only where snow collects. Its exposed flank stays Rock. Keep Ice on the frozen lake and glacier faces. Use `survey` to check both sections on the live `M_Verge` instances. The sun, sky wash and clouds retain their painted lighting.
