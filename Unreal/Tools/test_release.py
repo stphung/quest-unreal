@@ -259,13 +259,11 @@ class ContentTests(Folder):
             self.refuses("playtest tools", release.check_privacy, self.root / "game")
 
 
-class PlayTests(unittest.TestCase):
+class PlayTests(Folder):
     def runs(self):
         hero = dict(hero="Rowan", level=1, xp=0)
-        return (dict(created=True, heroes=1, closing=40, start=hero, finish=dict(hero, level=3, xp=68),
-                     scenes=dict(Haven=4.1)),
-                dict(created=False, heroes=1, closing=1, start=dict(hero, level=3, xp=68), finish=dict(hero, level=4),
-                     scenes=dict(Haven=4.1)))
+        return (dict(created=True, heroes=1, closing=40, start=hero, finish=dict(hero, level=3, xp=68)),
+                dict(created=False, heroes=1, closing=1, start=dict(hero, level=3, xp=68), finish=dict(hero, level=4)))
 
     def test_a_saved_hero_that_returns_passes(self):
         self.assertIn("reached level 3", release.judge(*self.runs()))
@@ -280,17 +278,17 @@ class PlayTests(unittest.TestCase):
         def idle(first, second):
             first["finish"] = first["start"]
 
-        def uncooked(first, second):
-            first["scenes"]["Haven"] = 0
-
-        def empty(first, second):
-            first["scenes"] = {}
-        for change in (forgotten, reset, idle, uncooked, empty):
+        for change in (forgotten, reset, idle):
             with self.subTest(change.__name__):
                 runs = self.runs()
                 change(*runs)
                 with self.assertRaises(release.Problem):
                     release.judge(*runs)
+
+    def test_a_scene_that_never_starts_fails(self):
+        self.assertIn("Haven", release.judge_scenes(dict(Haven=4.1)))
+        self.refuses("did not play: Haven", release.judge_scenes, dict(Deep=4.1, Haven=0))
+        self.refuses("the package has none", release.judge_scenes, {})
 
 
 class SigningTests(Folder):

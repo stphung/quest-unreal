@@ -202,7 +202,13 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
         PackageStep = (*Lobby)->GetStringField(TEXT("page")) == TEXT("create") ? Naming : Listing;
         PackageReport->SetBoolField(TEXT("created"), PackageStep == Naming);
         if (PackageStep == Naming)
+        {
             Shoot(TEXT("Create"));
+            // A later run only has to find the hero again. By then they have
+            // left the first road, where the opening plays.
+            PackageScenes = MakeShared<FJsonObject>();
+            PackageReport->SetObjectField(TEXT("scenes"), PackageScenes);
+        }
         return;
     case Naming:
         for (const TCHAR Letter : FString(TEXT("Rowan")))
@@ -237,9 +243,7 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
         else if (Now - PackageAt > 20.)
         {
             Shoot(TEXT("Field"));
-            PackageScenes = MakeShared<FJsonObject>();
-            PackageReport->SetObjectField(TEXT("scenes"), PackageScenes);
-            PackageStep = Opening;
+            PackageStep = PackageScenes ? Opening : Leaving;
         }
         return;
     case Opening:
@@ -247,7 +251,15 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
         // The first seconds of every scene, which a cook can lose without a word.
         if (Film)
             return;
-        const auto Scenes = Cinema::Bills();
+        // The opening goes first. It needs the first road, which the hero can
+        // leave within a minute.
+        static const auto Scenes = []() {
+            TArray<const Cinema::Billing *> All(Cinema::Bills());
+            All.StableSort([](const Cinema::Billing &A, const Cinema::Billing &B) {
+                return A.Make()->OnRoad() && !B.Make()->OnRoad();
+            });
+            return All;
+        }();
         while (Scenes.IsValidIndex(PackageScene) && !Scenes[PackageScene]->Make()->Sequence())
             ++PackageScene;
         if (!Scenes.IsValidIndex(PackageScene))
@@ -264,7 +276,8 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
     case Viewing:
         if (!Film)
             PackageStep = Opening;
-        else if (Screening == EScreening::Rolling && FilmReel && FilmReel->Rolling() && FilmAt > 4.)
+        else if (Screening == EScreening::Rolling && FilmReel && FilmReel->Rolling() &&
+                 FilmAt > FMath::Min(4., Film->Length() * .5)) // The short return is over in three seconds.
         {
             PackageScenes->SetNumberField(FilmBill->Moment, FilmAt);
             Shoot(*FString::Printf(TEXT("Scene-%s"), FilmBill->Moment));
@@ -274,7 +287,8 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
     case Skipping:
         if (!Film)
             PackageStep = Opening;
-        else if (Screening == EScreening::Rolling)
+        // A scene that asks something stays up after a skip. Escape is its "Later".
+        else if (Screening == EScreening::Rolling || Screening == EScreening::Held)
             Keys.TryKey(EKeys::Escape, 0);
         return;
     case Leaving:

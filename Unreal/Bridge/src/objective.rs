@@ -116,14 +116,50 @@ impl Session {
         let why = format!(
             "Reach P{need} with {short} more prestige {unit}. Prestige restarts the road and keeps your fishing rank."
         );
-        if !power_cores::get_unlocked_cores(&self.achievements).is_empty() {
+        let cores: u64 = power_cores::get_unlocked_cores(&self.achievements)
+            .iter()
+            .map(|core| core.pr_per_day)
+            .sum();
+        // The finished Loom pays far more than all the Power Cores together.
+        let woven = quest::loom::all_patterns_complete(&self.loom.persistent);
+        let output = crate::loom_view::rate(&self.loom, quest::loom::Resource::WovenReality);
+        let paid = if woven {
+            quest::loom::wr_pr_paid_per_hour(output)
+        } else {
+            0
+        };
+        let earned = if paid > 0 {
+            e.next(
+                AUTO,
+                "The Loom is weaving prestige ranks",
+                format!("Woven Reality brings {paid} prestige ranks an hour. You can reach P{need} without resetting your hero."),
+            );
+            "The Loom"
+        } else if woven && cores > 0 {
+            e.next(
+                ACTION,
+                "The Loom needs Woven Reality",
+                "The finished Loom turns Woven Reality into prestige ranks. None is being made right now.",
+            );
+            "The Loom"
+        } else if cores > 0 {
+            let loom = if self.loom.persistent.discovered {
+                "Once every pattern is woven, the Loom earns far more."
+            } else {
+                "You can wait for them, or Prestige when you are ready."
+            };
             e.next(
                 AUTO,
                 "Your Power Cores are gathering strength",
-                format!("Your cores grant prestige ranks over time. You can reach P{need} without resetting your hero."),
+                format!("Your cores grant {cores} prestige ranks a day without resetting your hero. {loom}"),
             );
+            "Power Cores"
+        } else {
+            ""
+        };
+        if !earned.is_empty() {
             e.note(
-                "Power Cores",
+                earned,
                 format!("P{rank} / P{need}"),
                 format!("{short} more prestige {unit} to go."),
             );
@@ -650,7 +686,7 @@ impl Session {
             e.next(
                 "Complete",
                 "View Departure options in Journey",
-                "The ship stays docked. Watching or replaying the film spends nothing.",
+                "The ship stays docked. Watching the departure spends nothing, however often you do.",
             );
             e.note(
                 "Final zone",
