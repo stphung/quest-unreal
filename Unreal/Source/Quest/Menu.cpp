@@ -517,7 +517,7 @@ void FQuestMenu::DrawSettings(Board &B)
             if (On)
                 DrawChoices(B, O, 1126, Y + 6, Width + Left - 1134, Height - 12, I, Row);
             else
-                B.Text(TEXT("Off  ·  Unavailable on this device"), 1324, Mid, 19, Mute, true, false, 380);
+                B.Text(TEXT("Off  ·  ") + Unavailable(O.Name), 1324, Mid, 19, Mute, true, false, 380);
             continue;
         }
         const FString Name = O.Name.ToString();

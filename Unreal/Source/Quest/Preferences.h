@@ -75,6 +75,8 @@ FString CustomBadge();
 FString PresetName(int Choice);
 bool ReplacesCustom(FName Name, int To);
 bool Supported(FName Name, int To);
+// What the row says in place of its choices when it is not offered.
+FString Unavailable(FName Name);
 int Selected(const FOption &O);
 FString Help(const FOption &O);
 void Reset(EPage Page);

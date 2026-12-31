@@ -1112,9 +1112,24 @@ void AMeadowHUD::Probe()
                            Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 &&
                            Setting(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16 &&
                            Setting(TEXT("r.Shadow.Virtual.Enable")) == int(Supported(Option::Shadows, 2)) &&
-                           Setting(TEXT("r.ReflectionMethod")) == 2, TEXT("High uses available features")) ||
-                !Click(TEXT("Menu:Choose:Quality:3")))
+                           Setting(TEXT("r.ReflectionMethod")) == 2, TEXT("High uses available features")))
                 return;
+            {
+                // Players on a Mac can't trace rays. Every computer can check what they get.
+                const bool Rays = Offered(Option::Hardware);
+                auto *Player = IConsoleManager::Get().FindConsoleVariable(TEXT("Quest.PlayerRays"));
+                Player->Set(1);
+                const bool Off = !Offered(Option::Hardware) && !Value(Option::Hardware) &&
+                                 Setting(TEXT("r.RayTracing.Enable")) == 0 &&
+                                 Setting(TEXT("r.Lumen.HardwareRayTracing")) == 0 &&
+                                 Setting(TEXT("r.MegaLights.HardwareRayTracing")) == 0;
+                Player->Set(0);
+                if (!Check(Off && Value(Option::Quality) == 4, TEXT("High works without rays for a player on a Mac")) ||
+                    !Check(Offered(Option::Hardware) == Rays && Setting(TEXT("r.RayTracing.Enable")) == int(Rays),
+                           TEXT("a development build keeps its rays")) ||
+                    !Click(TEXT("Menu:Choose:Quality:3")))
+                    return;
+            }
             break;
         case 22:
             if (!Check(Value(Option::Quality) == 3 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
