@@ -173,6 +173,8 @@ Each row groups faces by part, LOD, section, material slot, finish, dye and look
 
 `Painted` is not a fault by itself. Glow, water, distant scenery and small painted marks stay plain on purpose. Start with rows that are both `Painted` and `metal`, then judge them in the game. One scene shows only what it draws, so an empty survey says nothing about the others. The numbers are for finding candidates and are not a check that must pass.
 
+For imported figures and legends, Unreal Data Validation uses the same decoder as `library`. Each LOD needs vertex colors, UV0 through UV3 and at least one named finish. Each triangle must agree on its finish and packed axis. Only Rowan, Aspen, the Captain and Company recruits still allow whole triangles of plain paint. Fix the source mesh or exporter and reimport if a check names a bad LOD or triangle. Triangle numbers refer to Unreal’s index buffer after import. Use `survey` in play to check which material actually draws it.
+
 ### Use the library in another material
 
 A new color, prop or garment needs no new material. Choose a finish on the mesh as above. The ten parents (Meadow, Verge, Flurry, Defeat, Company, Vision, Squall, Deep, DeepWorks and Hide) already call the same functions in `/Game/Functions`, built by [finish_graph.py](Tools/finish_graph.py).
