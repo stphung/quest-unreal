@@ -48,7 +48,7 @@ ENTITLEMENTS = ROOT / "Build/Mac/Resources/Quest.entitlements"
 MACOS = "14.0"
 # Playing takes 20 s. On a computer that has never run the game, Unreal then
 # waits for the graphics driver to finish compiling shaders before it closes.
-PLAY_LIMIT = 300
+PLAY_LIMIT = 600
 # A made-up Steam player for the check, in the shape of a real one.
 PLAYER = "76561190000000000"
 
@@ -504,8 +504,9 @@ def play(game, user, terminal, log, player=None):
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], stdout=subprocess.DEVNULL)
             process.kill()
             process.wait()
-            raise Problem(f"the game did not {'close' if report.is_file() else 'finish playing'} within "
-                          f"{PLAY_LIMIT} s. It needs a desktop to draw on") from None
+            shots = sorted(user.rglob("Package-*.png"), key=lambda shot: shot.stat().st_mtime)
+            raise Problem(f"the game did not {'close' if report.is_file() else 'finish playing'} within {PLAY_LIMIT} s. "
+                          + (f"Its last picture was {shots[-1].name}" if shots else "It needs a desktop to draw on")) from None
     closed = time.time()
     if not report.is_file():
         raise Problem(f"the game closed without a report. Its exit status was {process.returncode}")

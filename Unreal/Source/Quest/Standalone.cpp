@@ -274,7 +274,8 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
     case Skipping:
         if (!Film)
             PackageStep = Opening;
-        else if (Screening == EScreening::Rolling)
+        // A scene that asks something stays up after a skip. Escape is its "Later".
+        else if (Screening == EScreening::Rolling || Screening == EScreening::Held)
             Keys.TryKey(EKeys::Escape, 0);
         return;
     case Leaving:
