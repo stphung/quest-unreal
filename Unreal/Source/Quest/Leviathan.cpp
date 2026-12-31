@@ -3,6 +3,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -336,10 +337,14 @@ void AMeadowHUD::StormScene()
                       (*Decision)->GetStringField(TEXT("mode")).StartsWith(TEXT("Leviathan"));
     if (!Show)
     {
+        StormRequest.Reset();
         if (HuntStage >= 0)
         {
             if (LeviathanRig)
+            {
                 LeviathanRig->SetVisibility(false);
+                LeviathanRig->SetSkinnedAssetAndUpdate(nullptr);
+            }
             for (auto &Part : GaleParts)
                 Part->SetVisibility(false);
             for (auto &Lamp : GaleLights)
@@ -373,8 +378,8 @@ void AMeadowHUD::StormScene()
         for (int I = 0; I < Count; ++I)
             GaleParts.Add(MakePart(I == Hull));
         // The scene of the landing shares these surfaces and the skiff. See OpenSea.h.
-        const auto Coat = [this](const TCHAR *Path) { return UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, Path), this); };
-        GaleSpume = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Spume.M_Spume"));
+        const auto Coat = [this](const TCHAR *Path) { return UMaterialInstanceDynamic::Create(QuestAssets::Startup<UMaterialInterface>(GetWorld(), Path), this); };
+        GaleSpume = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Spume.M_Spume"));
         Mesh Boat(false), Light(false);
         Cinema::Skiff::Build(Boat, Boat);
         Cinema::Skiff::Bilge(Boat, -1.4, -.6, 1.3, 0.);
@@ -385,20 +390,8 @@ void AMeadowHUD::StormScene()
         Light.Apply(GaleParts[Lantern], Haze);
         for (auto &Part : GaleParts)
             Part->SetWorldLocation(Reef);
-        LeviathanRig = NewObject<UPoseableMeshComponent>(Stage);
-        LeviathanRig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        LeviathanRig->SetLightingChannels(true, true, false);
-        LeviathanRig->SetCastShadow(true);
-        LeviathanRig->SetCastContactShadow(true);
-        LeviathanRig->RegisterComponent();
-        auto *Fish = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Legends/StormLeviathan.StormLeviathan"));
-        if (Fish)
-        {
-            LeviathanRig->SetSkinnedAssetAndUpdate(Fish);
-            GaleHide = Coat(TEXT("/Game/M_Hide.M_Hide"));
-            for (int32 Slot = 0; Slot < LeviathanRig->GetNumMaterials(); ++Slot)
-                LeviathanRig->SetMaterial(Slot, GaleHide);
-        }
+        LeviathanRig = Bestiary::CreateRig(*Stage);
+        GaleHide = Coat(TEXT("/Game/M_Hide.M_Hide"));
         GaleSea = Coat(TEXT("/Game/M_Sea.M_Sea"));
         GaleSea->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Reef.X, Reef.Y, Reef.Z));
         for (int Part : {Waves, Spray, Clouds, Halo, Lantern})
@@ -417,6 +410,16 @@ void AMeadowHUD::StormScene()
                                          : FLinearColor(.51, .68, 1));
             Lamp->RegisterComponent();
             GaleLights.Add(Lamp);
+        }
+    }
+    if (!LeviathanRig->GetSkinnedAsset())
+    {
+        StormRequest.Start(FSoftObjectPath(TEXT("/Game/Legends/StormLeviathan.StormLeviathan")));
+        if (auto *Fish = StormRequest.Get())
+        {
+            LeviathanRig->SetSkinnedAssetAndUpdate(Fish);
+            for (int32 Slot = 0; Slot < LeviathanRig->GetNumMaterials(); ++Slot)
+                LeviathanRig->SetMaterial(Slot, GaleHide);
         }
     }
     if (HuntStage != Chapter)
@@ -565,7 +568,7 @@ void AMeadowHUD::StormScene()
         // the renderer that nothing moved, and edges would be ragged.
         LeviathanRig->SetWorldTransform(Form);
         const auto Socket = [&](const TCHAR *Name) {
-            return LeviathanRig->GetBoneLocationByName(Name, EBoneSpaces::WorldSpace) - Reef;
+            return LeviathanRig->GetBoneLocation(Name) - Reef;
         };
         const V LeftEye = Socket(TEXT("EyeNear"));
         Lights.Glow(LeftEye + V(-14, -6, 0), East * 54, Up * 42, Finish(0x21daff, .91, 0, .48 * (1 - Fade)));

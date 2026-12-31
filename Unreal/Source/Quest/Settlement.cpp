@@ -315,7 +315,7 @@ void VillageDetails::AddWater(UProceduralMeshComponent *Part) const
                 Triangles.Append({Here - Sides, Next, Here, Here - Sides, Next - Sides, Next});
         }
     Part->CreateMeshSection(1, Points, Triangles, Normals, Drift, {}, {}, {}, Dyes, Tangents, false);
-    auto *Sea = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Sea.M_Sea"));
+    auto *Sea = QuestAssets::Startup<UMaterialInterface>(Part->GetWorld(), TEXT("/Game/M_Sea.M_Sea"));
     if (!ensure(Sea))
         return;
     auto *Pond = Part->CreateDynamicMaterialInstance(1, Sea);
@@ -388,7 +388,7 @@ void AMeadowHUD::HavenScene()
         HomeTiers.Init(-1, Count);
         HomeTimes.Init(-20.f, Count);
         // The same material as in the scenes, with nothing left to imagine.
-        auto *Coat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Vision.M_Vision"));
+        auto *Coat = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Vision.M_Vision"));
         for (int I = 0; I < Count; ++I)
         {
             HomeParts.Add(MakePart());
@@ -483,7 +483,7 @@ void AMeadowHUD::HavenScene()
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
+#include "GameplayAssetTests.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestHavenSurfaces, "Quest.Environment.HavenSurfaces",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -491,7 +491,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestHavenSurfaces, "Quest.Environment.HavenSu
 bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
 {
     using namespace Hearth;
-    auto *Part = NewObject<UProceduralMeshComponent>();
+    FTestWorldWrapper World;
+    if (!QuestAssets::PrimeTestWorld(World, *this))
+        return false;
+    auto *Part = NewObject<UProceduralMeshComponent>(World.GetTestWorld());
     // The saved parent can pass Data Validation while a runtime builder still
     // supplies plain paint or invalid positions. Read what the GPU will use.
     auto Inspect = [&](const FString &Name, Mesh &Made) {

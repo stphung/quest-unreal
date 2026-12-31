@@ -31,7 +31,7 @@ void Picture(FPostProcessSettings &Out);
 UProceduralMeshComponent *Part(AActor &Stage, bool Shadow);
 // A figure that code poses, and the mesh of a creature with its material.
 UPoseableMeshComponent *Rig(AActor &Stage);
-USkeletalMesh *Body(const Bestiary::Form &Form);
+FSoftObjectPath BodyPath(const Bestiary::Form &Form);
 const TCHAR *Coating(const Bestiary::Form &Form);
 bool Painted(const Bestiary::Form &Form); // Whether it wears the material that most creatures share.
 struct Props

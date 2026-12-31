@@ -13,6 +13,8 @@
 // what the screen shows. Nothing here decides what a press means.
 namespace QuestControls
 {
+inline constexpr TCHAR FilmSliderCommand[] = TEXT("Film:%");
+
 struct FCap
 {
     FString Text;  // What the key says.
@@ -40,14 +42,15 @@ struct FTarget
         Button, // Acts when released on the place where it was pressed.
         Quick,  // Acts when pressed, for a game that is measured in moments.
         Steer,  // Gives the direction from the hub when pressed.
-        Swipe,  // Gives the direction of a swipe, or of a click from the hub.
-        Slide   // Follows the pointer. A percentage replaces the % in Press.
+        Swipe   // Gives the direction of a swipe, or of a click from the hub.
     };
     FBox2D Area{ForceInit};
     // A line break separates keys that are pressed in turn.
     FString Press, Other, Twice;
     EKind Kind = EKind::Button;
-    double SlidePadding = 0.;
+    // A native slider occupies this target. Slate owns pointer capture.
+    FName Slider;
+    bool SliderSelected = false;
     FVector2D Heading = FVector2D::ZeroVector;
     FVector2D Hub = FVector2D::ZeroVector;
     // One of the places that a focus moves between, for keys and controllers.
@@ -194,6 +197,7 @@ class FScreen
     }
 
     // Devices. Each returns true when it used the event.
+    bool BeginSlider();
     bool Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out);
     void Point(FVector2D To, bool Real = true);
     bool Wheel(double Amount);
@@ -244,7 +248,7 @@ class FScreen
     bool SonyPad = false, Rests = false, CanRest = false, HasPointed = false;
     // The last press was a key, and the mouse has not moved since.
     bool Resting = false;
-    int DigitFirst = 0, DigitLast = -1, Chosen = 1, Slid = -1;
+    int DigitFirst = 0, DigitLast = -1, Chosen = 1;
 
     FVector2D Pointer() const
     {
@@ -255,7 +259,6 @@ class FScreen
     void Assign();
     void ListActions();
     void Fire(const FString &Press, TArray<FString> &Out);
-    void FireSlide(TArray<FString> &Out);
     bool Wake(bool ByPad);
     bool WakePad(const FSource &From);
     void Direction(const FString &Heading, FKey Button, TArray<FString> &Out);

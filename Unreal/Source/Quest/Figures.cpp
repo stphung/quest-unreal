@@ -2,12 +2,12 @@
 #include "NiagaraComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
-#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 namespace Meadow
 {
-void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig)
+void ContactPoints(Mesh &M, const Bestiary::Form &Shape, USkeletalMeshComponent *Rig)
 {
     // Feet in the reference pose have the correct spacing for their species.
     // Feather the larger contact disk into the shadow from the actual rig.

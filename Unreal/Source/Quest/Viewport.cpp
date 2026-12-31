@@ -119,8 +119,16 @@ void UQuestViewport::Draw(FViewport *Target, FCanvas *SceneCanvas)
             if (auto *Game = Cast<AMeadowHUD>(Owner->GetHUD()))
                 if (Game->BoardCoversWorld())
                     bDisableWorldRendering = true;
+#if !UE_BUILD_SHIPPING
+    // Match the ordinary HUD screenshot until the render thread has finished.
+    // RequestScreenshot saved the previous flag and ProcessScreenShots restores
+    // it after readback. A local guard would end before deferred scene drawing.
+    if (HasSliders() && FScreenshotRequest::IsScreenshotRequested() && FScreenshotRequest::ShouldShowUI())
+        GAreScreenMessagesEnabled = false;
+#endif
     Super::Draw(Target, SceneCanvas);
     bDisableWorldRendering = WasDisabled;
+    SyncSliders();
     // Hover, controller use and film idle time can change without a mouse event.
     const auto Shape = Screen.Cursor();
     const bool Large = QuestPreferences::Value(QuestPreferences::Option::Pointer) != 0;
@@ -340,7 +348,7 @@ EMouseCursor::Type UQuestViewport::GetCursor(FViewport *Target, int32 X, int32 Y
 {
     const auto Size = Target->GetSizeXY();
     if (X < 0 || Y < 0 || X >= Size.X || Y >= Size.Y || !FSlateApplication::Get().IsActive() ||
-        (!Target->HasMouseCapture() && !Target->HasFocus()) ||
+        (!Target->HasMouseCapture() && !Target->HasFocus() && !SliderFocused()) ||
         (ViewportConsole && ViewportConsole->ConsoleActive()))
         return EMouseCursor::Default;
     const auto Shape = Screen.Cursor();
@@ -365,6 +373,8 @@ EMouseCursor::Type UQuestViewport::GetCursor(FViewport *Target, int32 X, int32 Y
 
 void UQuestViewport::LostFocus(FViewport *Target)
 {
+    if (SliderFocused())
+        return;
     Super::LostFocus(Target);
     // The releases of these keys go to another window.
     Modifiers.Reset();
@@ -447,6 +457,8 @@ void UQuestViewport::TryClick(FVector2D Place, FKey Button, bool Twice)
 void UQuestViewport::TryPress(FVector2D Place, FKey Button, bool Twice)
 {
     TryPoint(Place);
+    if (Button == EKeys::LeftMouseButton && TrySlider(Place))
+        return;
     Emit(Button, Twice ? IE_DoubleClick : IE_Pressed);
 }
 

@@ -187,7 +187,9 @@ class ResultTests(Scratch):
         hud = (start + done).replace("Environment.Fabrics", "HUD.MainQuest").replace("Fabrics", "MainQuest")
         audio = [(start + done).replace("Environment.Fabrics", f"Audio.{name}").replace("Fabrics", name)
                  for name in ("FieldEvents", "Interface", "Score", "Mix")]
-        others = "".join(surfaces) + scenes + hud + "".join(audio)
+        streaming = (start + done).replace("Environment.Fabrics", "Assets.Streaming").replace("Fabrics", "Streaming")
+        required = surfaces + audio + [streaming]
+        others = "".join(required) + scenes + hud
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
             (others + start + done, 0, "PASS"),
@@ -196,8 +198,8 @@ class ResultTests(Scratch):
             (start + done + others.replace("Scenes.Owners", "Scenes.Other"), 0, "FAIL"),
             (start + done + others.replace(hud, ""), 0, "FAIL"),
             (others, 0, "FAIL"),
-            *((start + done + others.replace(test, ""), 0, "FAIL") for test in surfaces + audio),
-            *((start + done + others.replace(test, test.replace("Success", "Fail")), 0, "FAIL") for test in surfaces + audio),
+            *((start + done + others.replace(test, ""), 0, "FAIL") for test in required),
+            *((start + done + others.replace(test, test.replace("Success", "Fail")), 0, "FAIL") for test in required),
             (error + start + done + others, 0, "FAIL"),
             (done + others, 0, "FAIL"),
             (start + others, 0, "FAIL"),

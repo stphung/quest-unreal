@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from check_hero_motion import check
+from check_hero_motion import check, check_rivals
 
 
 class MotionLog(unittest.TestCase):
@@ -61,3 +61,19 @@ class MotionLog(unittest.TestCase):
             rows[frame] = f"Quest motion hero {frame} {sample}"
             with self.subTest(sample=sample), self.assertRaises(ValueError):
                 self.verify(rows)
+
+class EnemyContact(unittest.TestCase):
+    def test_missed_frame_requires_a_visible_aligned_response(self):
+        name = "femalePlainRivalBoarMiss"
+        before = f"Quest rival {name} 60 FieldBoar 1 .36 90 19 -80 118 0 0 0"
+        after = f"Quest rival {name} 61 FieldBoar 1 .40 90 19 -84 120 1 -82 119"
+        lines = [f"Quest rival {name} {i} FieldBoar 1 100 90 19 10 118 0 0 0"
+                 for i in range(12, 90) if i not in (60, 61)]
+        text = "\n".join([*lines, before, after])
+        check_rivals(text, [name])
+        for broken in (text.replace(after, ""), text.replace("1 -82", "0 -82"),
+                       text.replace("1 -82", "1 -77"), text.replace(before, after),
+                       text.replace("90 19", "90 -1"), text.replace("90 19", "95 19", 1),
+                       text.replace("FieldBoar", "GrassHare"), text.replace("FieldBoar 1", "FieldBoar 1.13")):
+            with self.assertRaises(ValueError):
+                check_rivals(broken, [name])

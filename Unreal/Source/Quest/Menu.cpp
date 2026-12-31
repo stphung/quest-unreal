@@ -295,8 +295,7 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
         const int Was = O.Kind == EKind::Action ? 0 : Value(Name);
         if (Own && Verb == TEXT("Set") && Words.Num() > 3 && O.Kind == EKind::Level)
         {
-            const double To = O.Low + FCString::Atoi(*Words[3]) * .01 * (O.High - O.Low);
-            Change(Name, FMath::RoundToInt(To / O.Step) * O.Step);
+            Change(Name, FCString::Atoi(*Words[3]));
         }
         else if (Choose || (O.Kind != EKind::Action && By && !(Go && O.Kind == EKind::Level)))
         {
@@ -563,18 +562,14 @@ void FQuestMenu::DrawSettings(Board &B)
         if (O.Kind == EKind::Level)
         {
             constexpr double Start = 1215., Track = 220.;
-            const double Part = double(Value(O.Name) - O.Low) / (O.High - O.Low);
-            QuestEnamel::Meter(B, Start, Mid - 4, Track, 8, Part, Here ? Sun : Sea);
-            const P Knob(Start + Track * Part, Mid);
-            B.Gem(Knob, 11, 14, Coal);
-            B.Gem(Knob, 9, 12, Here ? Sun : QuestEnamel::Edge);
             if (Screen)
             {
                 constexpr double Pad = 12.;
                 auto Target = Zone(Start - Pad, Y + 2, Track + 2 * Pad, Height - 4,
-                                   TEXT("Menu:Set:") + Name + TEXT(":%"), FTarget::EKind::Slide);
-                Target.SlidePadding = Pad;
-                Screen->Add(Target);
+                                   TEXT("Menu:Set:") + Name + TEXT(":%"));
+                Target.Slider = O.Name;
+                Target.SliderSelected = Here;
+                B.Touch(Target);
             }
             B.Text(Shown(O), 1486, Mid, 20, Ink, true, true, 74);
             continue;

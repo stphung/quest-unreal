@@ -1,4 +1,7 @@
 #include "Bestiary.h"
+#include "BeastMotion.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "TwoBoneIK.h"
 #include "RowanMotion.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -647,24 +650,26 @@ FName Key(const TCHAR *Stem, int Side)
 
 // Edit a hierarchy in stage space using the original bind vectors, independent
 // of the FBX bone roll. Children follow their parent until explicitly posed.
-// Publish the complete pose once, so a fast claw cannot lag a frame behind.
+// This scratch pose has no access to the visible component.
 struct Skeleton
 {
-    UPoseableMeshComponent *Rig;
     const FReferenceSkeleton &Ref;
-    TArray<T> &Local;
-    T Basis;
-    Skeleton(UPoseableMeshComponent *Mesh)
-        : Rig(Mesh), Ref(Mesh->GetSkinnedAsset()->GetRefSkeleton()), Local(Mesh->BoneSpaceTransforms)
+    FName Model;
+    TArray<T> Local;
+    T Basis = T::Identity;
+    bool HasClip = false;
+
+    Skeleton(const FReferenceSkeleton &Bones, FName Name)
+        : Ref(Bones), Model(Name), Local(Ref.GetRefBonePose())
     {
-        Basis = T::Identity;
-        Local = Ref.GetRefBonePose();
         const V Forward = At(TEXT("Forward"));
-        ensureAlwaysMsgf(Forward.Size() > .1, TEXT("Missing reference axis on %s"),
-                         *Mesh->GetSkinnedAsset()->GetName());
+        ensureAlwaysMsgf(Forward.Size() > .1, TEXT("Missing reference axis on %s"), *Name.ToString());
         Basis = T(FRotator(0, -90 - Forward.Rotation().Yaw, 0), V::ZeroVector,
                   V(100. / FMath::Max(.1, Forward.Size())));
     }
+    explicit Skeleton(USkinnedMeshComponent *Mesh)
+        : Skeleton(Mesh->GetSkinnedAsset()->GetRefSkeleton(), Mesh->GetSkinnedAsset()->GetFName()) {}
+
     int Index(FName Name) const
     {
         return Ref.FindBoneIndex(Name);
@@ -728,26 +733,28 @@ struct Skeleton
         const double L = U.Size(), R = W.Size();
         const double D = FMath::Clamp(Goal.Size(), FMath::Abs(L - R) + .03, L + R - .03);
         const V Axis = Goal.GetSafeNormal();
-        const double Along = (L * L - R * R + D * D) / (2 * D);
         const V Pole = V::VectorPlaneProject(U, (U + W).GetSafeNormal());
-        const V Elbow = Axis * Along + V::VectorPlaneProject(Pole, Axis).GetSafeNormal() *
-                                           sqrt(FMath::Max(0., L * L - Along * Along));
         Upper.SetLocation(Start);
-        Upper.SetRotation(FQuat::FindBetweenVectors(U, Elbow) * Upper.GetRotation());
-        Lower.SetLocation(Start + Elbow);
-        Lower.SetRotation(FQuat::FindBetweenVectors(W, Axis * D - Elbow) * Lower.GetRotation());
-        Paw.SetLocation(Start + Axis * D);
+        Lower.SetLocation(Start + U);
+        Paw.SetLocation(Start + U + W);
+        AnimationCore::SolveTwoBoneIK(Upper, Lower, Paw, Start + Pole, Start + Axis * D, false, 1., 1.);
         Paw.SetRotation(FRotator(0, Twist, Toe).Quaternion() * Paw.GetRotation());
         Set(A, Upper);
         Set(B, Lower);
         Set(C, Paw);
     }
-    void Publish(V Location, double Size)
+    T Placement(V Location, double Size) const
     {
         T World = Basis;
         World.SetLocation(Location);
         World.MultiplyScale3D(V(Size));
-        Rig->SetWorldTransform(World);
+        return World;
+    }
+    // Only shot-specific film rigs accept direct bone edits after this pass.
+    void PublishFilm(UPoseableMeshComponent *Rig, V Location, double Size)
+    {
+        Rig->BoneSpaceTransforms = MoveTemp(Local);
+        Rig->SetWorldTransform(Placement(Location, Size));
         Rig->MarkRefreshTransformDirty();
         Rig->RefreshBoneTransforms();
     }
@@ -1000,9 +1007,11 @@ struct Motion
         const double Brace = LowHead ? Beat(Q.HurtTime, .036, .19, .255, .374) : 0.;
         const double Pitch = Charge ? (Grazer ? -5 * Wind - 11 * Hit : -4 * Wind + 4 * Snap)
                                     : (Bear ? 24 : 12) * Rear + 5 * Air - (Lizard ? 1 : 7) * Land;
+        // The meadow clips own the weight shift, bite and ear follow-through.
+        // Keep the gait, breathing, changing support and reactive aim live.
+        const V Shift = M.HasClip ? V::ZeroVector : V(0, 9 * Wind - 11 * Hit, -(Charge ? 8 : 13) * Wind - 5 * Land);
         M.Move(TEXT("Body"),
-               V(4 * Gallop, 9 * Wind - 11 * Hit,
-                 2 * Breath + (Tusk ? 2 : 4) * Gallop - (Charge ? 8 : 13) * Wind - 5 * Land + 5 * Brace),
+               Shift + V(4 * Gallop, 0, 2 * Breath + (Tusk ? 2 : 4) * Gallop + 5 * Brace),
                Pitch + 3 * Brace + 4 * Flinch + (Hare ? 8 : 3) * Gallop, -4 * Gallop + 4 * Wind - 5 * Hit);
         M.Turn(TEXT("Spine"),
                2 * Breath - 4 * Gallop - (Charge ? 3 : 9) * Wind + (Lizard ? 17 : 5) * Hit + 3 * Flinch -
@@ -1018,20 +1027,10 @@ struct Motion
                                            : 1) *
                                      Snap -
                                  2 * Breath + 5 * Flinch);
-        M.Turn(TEXT("Head"),
-               (Boar     ? -9
-                : Charge ? -13
-                : Hare   ? 17
-                         : 20) *
-                       Wind +
-                   (Boar     ? 19
-                    : Grazer ? 6
-                    : Hare   ? -7
-                    : Tusk   ? 1
-                             : -6) *
-                       Snap +
-                   4 * Breath - 6 * Recover - 5 * Gallop + 8 * Brace,
-               7 * Flinch);
+        const double Bite = M.HasClip ? 0. :
+            (Boar ? -9 : Charge ? -13 : Hare ? 17 : 20) * Wind +
+            (Boar ? 19 : Grazer ? 6 : Hare ? -7 : Tusk ? 1 : -6) * Snap - 6 * Recover;
+        M.Turn(TEXT("Head"), Bite + 4 * Breath - 5 * Gallop + 8 * Brace, 7 * Flinch);
         M.Turn(TEXT("Chin"), 4 * Breath - 31 * Wind - 23 * Air + 18 * Snap - 12 * Recover);
         M.Turn(TEXT("Tail"), 13 * sin(Time * 6) + 22 * Wind - 18 * Hit, 19 * sin(Time * 4.4));
         for (int I = 0; I < 5; ++I)
@@ -1056,9 +1055,9 @@ struct Motion
                     M.Turn(*FString::Printf(TEXT("Filament%d%s"), I, S < 0 ? TEXT("Near") : TEXT("Far")),
                            11 * sin(Time * 6 - I * .73) + 19 * Rear - 13 * Snap, S * (11 * Wind - 18 * Hit));
             M.Turn(Key(TEXT("Ear"), S),
-                   (Hare ? 9 : 4) * sin(Time * 4.71 + S) + (Hare ? 34 : 16) * Wind + (Hare ? 22 : 9) * Air -
-                       13 * Land + 6 * Flinch,
-                   S * (7 * Breath - 13 * Hit));
+                   (Hare ? 9 : 4) * sin(Time * 4.71 + S) + 6 * Flinch +
+                       (M.HasClip ? 0. : (Hare ? 34 : 16) * Wind + (Hare ? 22 : 9) * Air - 13 * Land),
+                   S * (7 * Breath - (M.HasClip ? 0. : 13 * Hit)));
             const double Near = S < 0 ? 0. : 1.;
             const double P = (Hare ? .082 : Tusk ? .47 : .35) * Near;
             const double Reach = (Cat ? 23 : Bear ? 21 : Hare ? 14 : 9) * (Air + .61 * Snap);
@@ -1169,7 +1168,8 @@ struct Motion
         const double Flow = sin(4.8 * Time);
         if (M.Has(TEXT("Keel")))
         {
-            const bool Ray = M.Rig->GetSkinnedAsset()->GetFName() == TEXT("VelvetRay");
+            const FName Mesh = M.Model;
+            const bool Ray = Mesh == TEXT("VelvetRay");
             Height = 10 * Flow + 25 * Q.Approach + 34 * Wind + 11 * Recover + (Ray ? 14 : 0);
             M.Move(TEXT("Body"), V(7 * Flow, 6 * Wind, 3 * Breath),
                    4 * Breath + 11 * Wind - 9 * Hit + 10 * Recover, 11 * Flow - 12 * Bank,
@@ -1953,7 +1953,7 @@ struct Motion
         const bool Flying = M.Has(TEXT("Skiff"));
         if (Flying)
         {
-            const FName Mesh = M.Rig->GetSkinnedAsset()->GetFName();
+            const FName Mesh = M.Model;
             if (Mesh == TEXT("EndlessShuttle") || Mesh == TEXT("LastShuttle"))
                 return ShuttlePass(M, Mesh == TEXT("LastShuttle"));
         }
@@ -2181,7 +2181,7 @@ struct Motion
 
     void Architect(Skeleton &M)
     {
-        const FName Mesh = M.Rig->GetSkinnedAsset()->GetFName();
+        const FName Mesh = M.Model;
         if (Mesh == TEXT("WorldLoom") || Mesh == TEXT("TheOrigin"))
             return FinalWeave(M, Mesh == TEXT("TheOrigin"));
         const bool Origin = M.Has(TEXT("Origin")), Breaker = M.Has(TEXT("Sever"));
@@ -2352,7 +2352,7 @@ struct Motion
 };
 } // namespace
 
-TArray<FVector> Feet(UPoseableMeshComponent *Rig)
+TArray<FVector> Feet(USkeletalMeshComponent *Rig)
 {
     TArray<FVector> Contact;
     Skeleton M(Rig);
@@ -2367,23 +2367,20 @@ TArray<FVector> Feet(UPoseableMeshComponent *Rig)
     return Contact;
 }
 
-double GuardHeight(UPoseableMeshComponent *Rig, const Form &Shape, double Scale)
+double GuardHeight(USkeletalMeshComponent *Rig, const Form &Shape, double Scale)
 {
     Skeleton M(Rig);
     const FName Anchor = M.Has(TEXT("Head")) ? FName(TEXT("Head")) : FName(TEXT("Body"));
     return FMath::Clamp(M.At(Anchor, true).Z * Scale + Shape.Lift - 3., 71., 139.);
 }
 
-FTransform Joint(UPoseableMeshComponent *Rig, FName Name)
+FTransform Joint(USkeletalMeshComponent *Rig, FName Name)
 {
-    const auto &Ref = Rig->GetSkinnedAsset()->GetRefSkeleton();
-    FTransform Place = FTransform::Identity;
-    for (int Index = Ref.FindBoneIndex(Name); Index != INDEX_NONE; Index = Ref.GetParentIndex(Index))
-        Place = Place * Rig->BoneSpaceTransforms[Index];
-    return Place * Rig->GetComponentTransform();
+    const int32 Bone = Rig->GetBoneIndex(Name);
+    return Bone != INDEX_NONE ? Rig->GetBoneTransform(Bone) : Rig->GetComponentTransform();
 }
 
-FTransform Held(UPoseableMeshComponent *Rig, FName Hand, FName Grip)
+FTransform Held(USkeletalMeshComponent *Rig, FName Hand, FName Grip)
 {
     const auto &Ref = Rig->GetSkinnedAsset()->GetRefSkeleton();
     auto Rest = [&](FName Name) {
@@ -2395,7 +2392,8 @@ FTransform Held(UPoseableMeshComponent *Rig, FName Hand, FName Grip)
     return FTransform(Rest(Grip).GetLocation()).GetRelativeTransform(Rest(Hand)) * Joint(Rig, Hand);
 }
 
-FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Action)
+FTransform Control(const FReferenceSkeleton &Ref, FName Model, const Form &Shape, const Cue &Action,
+                   TArray<FTransform> &Pose, const TArray<FTransform> *Contact)
 {
     auto Perform = [&](Skeleton &M, Motion &Anim) {
         Anim.Grounded = Shape.Lift == 0;
@@ -2451,7 +2449,12 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
         KeyFrame.HurtTime = Rowan::Contact;
         KeyFrame.HitTime = 100.;
         KeyFrame.Approach = 0.;
-        Skeleton Sample(Rig);
+        Skeleton Sample(Ref, Model);
+        if (Contact)
+        {
+            Sample.Local = *Contact;
+            Sample.HasClip = true;
+        }
         Motion AtStrike(KeyFrame);
         AtStrike.Landing = Action.Mark;
         Perform(Sample, AtStrike);
@@ -2490,7 +2493,9 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
                                                        : -82. - Sample.At(TEXT("Impact")).Y * Action.Size;
         Anim.Landing = FMath::Clamp(End, -24., Sample.Has(TEXT("ScytheNear")) ? 241. : 224.);
     }
-    Skeleton M(Rig);
+    Skeleton M(Ref, Model);
+    M.Local = MoveTemp(Pose);
+    M.HasClip = Contact != nullptr;
     Perform(M, Anim);
     if (!AimJoint.IsNone())
         M.Turn(AimJoint, Pitch * Beat(Action.HurtTime, .143, Rowan::Contact, .402, .662));
@@ -2546,14 +2551,36 @@ FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Actio
             M.Turn(Key(TEXT("Brace"), S), -23 * Release, S * 21 * Kick);
         }
     }
-    const V Point = M.At(TEXT("Impact"));
-    const double Y = Anim.GroundY();
-    const V Position(0, Y + 566 * Action.Approach, Shape.Lift + Anim.Height - 3.);
-    M.Publish(Position, Action.Size);
-    const V Source = Position + Point * Action.Size;
-    if (M.Has(TEXT("Channel")))
+    const V Position(0, Anim.GroundY() + 566 * Action.Approach, Shape.Lift + Anim.Height - 3.);
+    Pose = MoveTemp(M.Local);
+    return M.Placement(Position, Action.Size);
+}
+
+static FVector Trace(USkinnedMeshComponent *Rig, const Cue &Action)
+{
+    const V Source = Rig->GetBoneLocation(TEXT("Impact"));
+    if (Rig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE)
         return FMath::Lerp(Source, V(-26, -82, 131), Ease(Action.HurtTime, .234, Rowan::Contact));
     return Source;
+}
+
+FVector Animate(USkeletalMeshComponent *Rig, const Form &Shape, const Cue &Action)
+{
+    if (!Cast<UBeastMotion>(Rig->GetAnimInstance()))
+        Rig->SetAnimInstanceClass(UBeastMotion::StaticClass());
+    CastChecked<UBeastMotion>(Rig->GetAnimInstance())->Advance(Shape, Action);
+    return Trace(Rig, Action);
+}
+
+FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Action)
+{
+    Skeleton M(Rig);
+    const T World = Control(M.Ref, M.Model, Shape, Action, M.Local, nullptr);
+    Rig->BoneSpaceTransforms = MoveTemp(M.Local);
+    Rig->SetWorldTransform(World);
+    Rig->MarkRefreshTransformDirty();
+    Rig->RefreshBoneTransforms();
+    return Trace(Rig, Action);
 }
 
 void Loom(UPoseableMeshComponent *Rig, const Whirl &How)
@@ -2582,7 +2609,7 @@ void Loom(UPoseableMeshComponent *Rig, const Whirl &How)
         for (int J = 0; J < 4; ++J)
             M.Turn(*FString::Printf(TEXT("Claw%d%s"), J, S < 0 ? TEXT("Near") : TEXT("Far")), 52. * How.Claws[I] + 4. * sin(Time * 2.1 + J), (J - 1.5) * -9. * FMath::Max(0., -How.Claws[I]));
     }
-    M.Publish(V::ZeroVector, How.Size);
+    M.PublishFilm(Rig, V::ZeroVector, How.Size);
     FTransform World = Rig->GetComponentTransform() * FTransform(FRotator(0., How.Heading + 90., 0.).Quaternion());
     World.AddToTranslation(How.Foot);
     Rig->SetWorldTransform(World);
@@ -2642,6 +2669,6 @@ void Lay(UPoseableMeshComponent *Rig, TFunctionRef<FTransform(double)> Path, con
             M.Set(Lid, Pose);
         }
     }
-    M.Publish(Home, How.Size);
+    M.PublishFilm(Rig, Home, How.Size);
 }
 } // namespace Bestiary

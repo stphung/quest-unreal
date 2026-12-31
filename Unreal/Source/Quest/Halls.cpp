@@ -5,11 +5,9 @@
 #include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "Misc/PackageName.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Tests/AutomationCommon.h"
 #endif
@@ -21,15 +19,6 @@ namespace
 constexpr int Whole = Rooms + 5, Far = Rooms, Trunk = Rooms + 1, Posts = Rooms + 2, Flank = Rooms + 3;
 constexpr int Most = 10; // The ride home asks for the halls of five cores and the five around the hoist.
 const TCHAR *Tiers[] = {TEXT("Shallows"), TEXT("Warrens"), TEXT("Hollows"), TEXT("Reach"), TEXT("Abyss"), TEXT("Void")};
-struct FShelf
-{
-    TSharedPtr<FStreamableHandle> Handle;
-    uint64 Used = 0;
-};
-TMap<int, FShelf> Shelves;
-TMap<FString, TSharedPtr<FStreamableHandle>> Wanted;
-uint64 Turn = 0;
-
 FString Named(int Layer, int Index)
 {
     if (Index == Trunk)
@@ -84,32 +73,51 @@ bool Read(const FString &Socket, FLamp &Out)
     return true;
 }
 
-bool Exists(int Layer)
+bool FStock::Open()
 {
-    static TMap<int, bool> Known;
-    if (const bool *Found = Known.Find(Layer))
-        return *Found;
-    return Known.Add(Layer, FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Named(Layer, Far))));
+    if (Materials.State() == QuestAssets::EState::Absent)
+    {
+        Materials.Start({FSoftObjectPath(TEXT("/Game/M_Deep.M_Deep")), FSoftObjectPath(TEXT("/Game/M_DeepWorks.M_DeepWorks")),
+                         FSoftObjectPath(TEXT("/Game/M_DeepCard.M_DeepCard")), FSoftObjectPath(TEXT("/Game/M_Company.M_Company"))},
+                        TEXT("Quest.Deep.Materials"));
+        Card.Start(FSoftObjectPath(TEXT("/Game/Deep/DeepCard.DeepCard")));
+        for (const auto &Pair : Bound)
+            Wear(Pair.Key, Pair.Value);
+    }
+    return Materials.State() == QuestAssets::EState::Ready && Card.State() == QuestAssets::EState::Ready;
 }
 
-bool Ready(int Layer)
+bool FStock::Streaming() const
 {
-    const auto *Shelf = Shelves.Find(Layer);
-    return !Exists(Layer) || (Shelf && Shelf->Handle && Shelf->Handle->HasLoadCompleted());
+    using QuestAssets::EState;
+    if (Materials.State() == EState::Pending || Card.State() == EState::Pending || !Pending.IsEmpty())
+        return true;
+    for (const auto &Pair : Shelves)
+        if (Pair.Value.Room.State() == EState::Pending)
+            return true;
+    return false;
 }
 
-void Prepare(int Layer)
+bool FStock::Ready(int Layer)
 {
-    if (!Exists(Layer))
-        return;
+    const auto State = Prepare(Layer);
+    return State == QuestAssets::EState::Absent || State == QuestAssets::EState::Ready;
+}
+
+QuestAssets::EState FStock::Prepare(int Layer)
+{
+    // Only floors carved by deep_set have rooms. A missing far mesh inside
+    // this range is a broken room, not a deliberate gap in the shaft.
+    if (Layer < 1 || Layer > Taproot::Deepest)
+        return QuestAssets::EState::Absent;
     auto &Shelf = Shelves.FindOrAdd(Layer);
     Shelf.Used = ++Turn;
-    if (!Shelf.Handle)
+    if (Shelf.Room.State() == QuestAssets::EState::Absent)
     {
         TArray<FSoftObjectPath> Parts;
         for (int I = 0; I < Whole; ++I)
-            Parts.Add(FSoftObjectPath(Named(Layer, I)));
-        Shelf.Handle = UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Parts), FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority);
+            Parts.Emplace(Named(Layer, I));
+        Shelf.Room.Start(MoveTemp(Parts), *FString::Printf(TEXT("Quest.Deep.Hall%02d"), Layer));
     }
     while (Shelves.Num() > Most)
     {
@@ -123,24 +131,83 @@ void Prepare(int Layer)
             }
         Shelves.Remove(Oldest);
     }
+    return Shelf.Room.State();
 }
 
-void Forget()
+void FStock::Close()
 {
+    if (Materials.State() == QuestAssets::EState::Absent)
+        return;
+    for (const auto &Pair : Bound)
+        Pair.Key->SetStaticMesh(nullptr);
+    Pending.Reset();
+    Props.Reset();
     Shelves.Reset();
-    Wanted.Reset();
+    Materials.Reset();
+    Card.Reset();
 }
 
-void Want(const FString &Name)
+void FStock::Want(const FString &Name)
 {
-    auto &Handle = Wanted.FindOrAdd(Name);
-    if (!Handle)
-        Handle = UAssetManager::GetStreamableManager().RequestAsyncLoad(FSoftObjectPath(FString::Printf(TEXT("/Game/Deep/%s.%s"), *Name, *Name)));
+    auto &Request = Props.FindOrAdd(Name);
+    if (Request.State() == QuestAssets::EState::Absent)
+        Request.Start(FSoftObjectPath(FString::Printf(TEXT("/Game/Deep/%s.%s"), *Name, *Name)));
 }
 
-void FProp::Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, const TCHAR *Name, bool Works)
+bool FStock::Wear(UStaticMeshComponent *Body, const FString &Name)
 {
-    Skin = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, Works ? TEXT("/Game/M_DeepWorks.M_DeepWorks") : TEXT("/Game/M_Deep.M_Deep")), Stage);
+    if (Name.IsEmpty())
+    {
+        Bound.Remove(Body);
+        Pending.Remove(Body);
+        Body->SetStaticMesh(nullptr);
+        return false;
+    }
+    if (Bound.FindRef(Body) != Name)
+        Bound.Add(Body, Name);
+    Want(Name);
+    const auto &Request = Props.FindChecked(Name);
+    if (Request.State() == QuestAssets::EState::Pending)
+        Pending.Add(Body, Name);
+    else
+    {
+        Pending.Remove(Body);
+        if (auto *Mesh = Request.Get())
+        {
+            if (Mesh != Body->GetStaticMesh())
+                Body->SetStaticMesh(Mesh);
+            return true;
+        }
+    }
+    return Request.State() == QuestAssets::EState::Pending && Body->GetStaticMesh() != nullptr;
+}
+
+void FStock::Apply()
+{
+    // Even a fixed prop named only at stage creation can finish much later.
+    // Rebinding the same component replaces its pending name.
+    for (auto It = Pending.CreateIterator(); It; ++It)
+    {
+        const auto &Request = Props.FindChecked(It.Value());
+        if (Request.State() == QuestAssets::EState::Pending)
+            continue;
+        if (auto *Mesh = Request.Get())
+            It.Key()->SetStaticMesh(Mesh);
+        It.RemoveCurrent();
+    }
+}
+
+void FProp::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, const TCHAR *Name, bool Works)
+{
+    Store = &Stock;
+    Build(Stage, Parts, Stock.Materials.Get(Works ? 1 : 0));
+    if (Name)
+        Wear(Name);
+}
+
+void FProp::Build(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, UMaterialInterface *Material)
+{
+    Skin = UMaterialInstanceDynamic::Create(Material, Stage);
     Body = NewObject<UStaticMeshComponent>(Stage);
     Body->SetMobility(EComponentMobility::Movable);
     Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -148,21 +215,11 @@ void FProp::Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, cons
     Body->SetVisibility(false);
     Body->RegisterComponent();
     Parts.Add(Body);
-    if (Name)
-        Wear(Name);
 }
 
 bool FProp::Wear(const FString &Name)
 {
-    if (Worn != Name)
-    {
-        Worn = Name;
-        auto *Mesh = Name.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Deep/%s.%s"), *Name, *Name));
-        if (!Mesh && !Name.IsEmpty())
-            UE_LOG(LogTemp, Error, TEXT("The Deep misses %s"), *Name);
-        Body->SetStaticMesh(Mesh);
-    }
-    return Body->GetStaticMesh() != nullptr;
+    return Store->Wear(Body, Name);
 }
 
 void FProp::Put(FVector At, FRotator Way, FVector Size)
@@ -187,11 +244,11 @@ void FProp::Sleep(double Part)
     Skin->SetScalarParameterValue(TEXT("Sleep"), Part);
 }
 
-void FYard::Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts)
+void FYard::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts)
 {
     for (int I = 0; I < 4; ++I)
     {
-        Houses[I].Make(Stage, Parts, nullptr, true);
+        Houses[I].Make(Stock, Stage, Parts, nullptr, true);
         auto *Lamp = Lamps[I] = NewObject<UPointLightComponent>(Stage);
         Lamp->SetMobility(EComponentMobility::Movable);
         Lamp->SetIntensityUnits(ELightUnits::Candelas);
@@ -204,7 +261,7 @@ void FYard::Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts)
         Lamp->RegisterComponent();
         Parts.Add(Lamp);
     }
-    Scaffold.Make(Stage, Parts, nullptr, true);
+    Scaffold.Make(Stock, Stage, Parts, nullptr, true);
 }
 
 void FYard::Show(int Tier, FVector Floor, int Works, int Growing, double Growth, double Bright)
@@ -249,11 +306,12 @@ void FYard::Hide()
     Scaffold.Body->SetVisibility(false);
 }
 
-void FHallSet::Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts)
+void FHallSet::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts)
 {
+    Store = &Stock;
     Owner = Stage;
     Kept = &Parts;
-    auto *Skin = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Deep.M_Deep"));
+    auto *Skin = Stock.Materials.Get(0);
     Stone = UMaterialInstanceDynamic::Create(Skin, Stage);
     Bark = UMaterialInstanceDynamic::Create(Skin, Stage);
     for (int I = 0; I < Whole; ++I)
@@ -275,11 +333,11 @@ void FHallSet::Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts)
         Parts.Add(Piece);
         Pieces.Add(Piece);
     }
-    Paper = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_DeepCard.M_DeepCard")), Stage);
+    Paper = UMaterialInstanceDynamic::Create(Stock.Materials.Get(2), Stage);
     Card = NewObject<UStaticMeshComponent>(Stage);
     Card->SetMobility(EComponentMobility::Movable);
     Card->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Card->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Deep/DeepCard.DeepCard")));
+    Card->SetStaticMesh(Stock.Card.Get());
     Card->SetMaterial(0, Paper);
     Card->SetCastShadow(false);
     Card->SetCastHiddenShadow(false);
@@ -291,29 +349,20 @@ void FHallSet::Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts)
     Parts.Add(Card);
 }
 
-bool FHallSet::Show(int Layer, FVector At, bool Now, bool Vista, bool Lit)
+bool FHallSet::Show(int Layer, FVector At, bool Vista, bool Lit)
 {
     if (Shown != Layer)
     {
-        Prepare(Layer);
-        auto *Shelf = Shelves.Find(Layer);
-        if (!Shelf || !Shelf->Handle)
+        if (Store->Prepare(Layer) != QuestAssets::EState::Ready)
             return false;
-        if (!Shelf->Handle->HasLoadCompleted())
-        {
-            if (!Now)
-                return false;
-            Shelf->Handle->WaitUntilComplete();
-        }
+        const auto &Room = Store->Shelves.FindChecked(Layer).Room;
         for (int I = 0; I < Whole; ++I)
         {
-            auto *Mesh = LoadObject<UStaticMesh>(nullptr, *Named(Layer, I));
-            if (!Mesh)
-                UE_LOG(LogTemp, Error, TEXT("The Deep misses %s"), *Named(Layer, I));
+            auto *Mesh = Room.Get(I);
             Pieces[I]->SetStaticMesh(Mesh);
             // DeepFar02 has masonry and a wear-free sky. Reset M_Deep's
-            // StoneRelief on reuse, including when the next mesh is missing.
-            const bool StoneRelief = Mesh && I == Far && Layer == 2;
+            // StoneRelief on reuse.
+            const bool StoneRelief = I == Far && Layer == 2;
             Pieces[I]->SetCustomPrimitiveDataFloat(0, StoneRelief ? 1.f : 0.f);
         }
         Shown = Layer;
@@ -333,6 +382,14 @@ bool FHallSet::Show(int Layer, FVector At, bool Now, bool Vista, bool Lit)
         Pieces[I]->SetVisibility(I == Far ? Vista : I != Posts || Lit);
     Card->SetVisibility(true);
     return true;
+}
+
+void FHallSet::Clear()
+{
+    Hide();
+    for (auto *Piece : Pieces)
+        Piece->SetStaticMesh(nullptr);
+    Shown = MIN_int32;
 }
 
 void FHallSet::Hide()
@@ -443,9 +500,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestStoneRelief, "Quest.Environment.StoneReli
 
 bool FQuestStoneRelief::RunTest(const FString &Parameters)
 {
-    // Exercise the real component pool without evicting the editor's loaded halls.
-    TGuardValue<decltype(Shelves)> KeepShelves(Shelves, {});
-    TGuardValue<uint64> KeepTurn(Turn, 0);
+    FStock Stock;
     FTestWorldWrapper World;
     if (!World.CreateTestWorld(EWorldType::EditorPreview))
     {
@@ -458,13 +513,23 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
 
     TArray<TObjectPtr<UActorComponent>> Parts;
     FHallSet Hall;
-    Hall.Make(Stage, Parts);
+    Stock.Open();
+    Stock.Materials.FinishStartup();
+    Stock.Card.FinishStartup();
+    if (!TestTrue(TEXT("Deep materials and card"), Stock.Open()))
+        return false;
+    Hall.Make(Stock, Stage, Parts);
     FProp Winch, Outpost;
-    Winch.Make(Stage, Parts, TEXT("DeepCampWinch"));
-    Outpost.Make(Stage, Parts, TEXT("DeepOutpostShallows"), true);
+    Winch.Make(Stock, Stage, Parts, TEXT("DeepCampWinch"));
+    Outpost.Make(Stock, Stage, Parts, TEXT("DeepOutpostShallows"), true);
     UStaticMeshComponent *Backdrop = nullptr;
     for (int Layer : {2, 3, 2})
     {
+        Stock.Prepare(Layer);
+        Stock.Shelves.FindChecked(Layer).Room.FinishStartup();
+        for (auto &Pair : Stock.Props)
+            Pair.Value.FinishStartup();
+        Stock.Apply();
         const FName Expected(*FString::Printf(TEXT("DeepFar%02d"), Layer));
         if (!TestTrue(Expected.ToString(), Hall.Show(Layer, FVector::ZeroVector, true)))
             return false;
@@ -493,6 +558,35 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
         }
         TestEqual(TEXT("One backdrop per hall"), Views, 1);
     }
+    TestTrue(TEXT("Camp and uncarved layers do not request rooms"),
+             Stock.Prepare(0) == QuestAssets::EState::Absent && Stock.Prepare(Taproot::Deepest + 1) == QuestAssets::EState::Absent);
+    auto &Broken = Stock.Shelves.FindChecked(3).Room;
+    const FSoftObjectPath Missing(TEXT("/Game/Deep/NoSuchQuestTestRoom.NoSuchQuestTestRoom"));
+    AddExpectedMessagePlain(Missing.ToString(), ELogVerbosity::Warning);
+    Broken.Start({FSoftObjectPath(Named(3, 0)), Missing}, TEXT("Quest.Test.BrokenRoom"));
+    Broken.FinishStartup();
+    TestFalse(TEXT("A partial room cannot replace the valid hall"), Hall.Show(3, FVector::ZeroVector));
+    TestTrue(TEXT("The old backdrop remains"), Hall.Layer() == 2 && Backdrop && Backdrop->GetStaticMesh() && Backdrop->GetStaticMesh()->GetFName() == TEXT("DeepFar02"));
+    Winch.Wear(TEXT("DeepRoot"));
+    Winch.Wear(TEXT("DeepPosts"));
+    for (auto &Pair : Stock.Props)
+        Pair.Value.FinishStartup();
+    Stock.Apply();
+    TestTrue(TEXT("Only the last prop request wins"), Winch.Body->GetStaticMesh() && Winch.Body->GetStaticMesh()->GetFName() == TEXT("DeepPosts"));
+    for (int Layer = 4; Layer <= 13; ++Layer)
+        Stock.Prepare(Layer);
+    TestEqual(TEXT("The return trip has a ten-room budget"), Stock.Shelves.Num(), Most);
+    Hall.Clear();
+    Stock.Close();
+    TestTrue(TEXT("Exit drops requests and room meshes"), Stock.Shelves.IsEmpty() && Stock.Props.IsEmpty() && !Winch.Body->GetStaticMesh());
+    Stock.Open();
+    Stock.Materials.FinishStartup();
+    Stock.Card.FinishStartup();
+    for (auto &Pair : Stock.Props)
+        Pair.Value.FinishStartup();
+    Stock.Apply();
+    TestTrue(TEXT("A new visit restores the fixed props"), Stock.Open() && Winch.Body->GetStaticMesh() &&
+             Winch.Body->GetStaticMesh()->GetFName() == TEXT("DeepPosts"));
     return true;
 }
 #endif

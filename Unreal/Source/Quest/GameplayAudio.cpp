@@ -3,8 +3,6 @@
 #include "AudioDevice.h"
 #include "AudioModulationStatics.h"
 #include "Components/AudioComponent.h"
-#include "Engine/AssetManager.h"
-#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
@@ -102,12 +100,8 @@ void UQuestGameplayAudio::OnWorldBeginPlay(UWorld &World)
         return;
     TArray<FSoftObjectPath> ShortSounds;
     for (const auto &Cue : Cues)
-    {
-        const auto Path = PathFor(Cue.Name);
-        if (FPackageName::DoesPackageExist(Path.GetLongPackageName()))
-            ShortSounds.Add(Path);
-    }
-    Effects = UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(ShortSounds));
+        ShortSounds.Add(PathFor(Cue.Name));
+    Effects.Start(MoveTemp(ShortSounds), TEXT("Quest.Audio.Effects"));
     for (const auto &Limit : Limits)
     {
         auto *Group = NewObject<USoundConcurrency>(this);
@@ -161,15 +155,16 @@ UAudioComponent *UQuestGameplayAudio::Make(USoundWave *Wave, bool IsMusic, float
 
 void UQuestGameplayAudio::Play(FName SoundName)
 {
-    if (InScene || !Effects || !Effects->HasLoadCompleted())
+    if (InScene)
         return;
-    for (const auto &Cue : Cues)
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Cues); ++Index)
     {
+        const auto &Cue = Cues[Index];
         if (Cue.Name != SoundName)
             continue;
         if (HiddenField && !AboveField(Cue))
             return;
-        auto *Wave = Cast<USoundWave>(PathFor(SoundName).ResolveObject());
+        auto *Wave = Effects.Get(Index);
         if (!Wave)
             return;
         Mix();
@@ -215,7 +210,7 @@ bool QuestAudio::FBedState::Select(FName Name)
 
 QuestAudio::FBedState::EAction QuestAudio::FBedState::Next(ELoad Load, bool Running, bool Music, double Now)
 {
-    if (Wanted.IsNone() || Load == ELoad::Missing)
+    if (Wanted.IsNone() || Load == ELoad::Absent || Load == ELoad::Failed)
     {
         if (Playing.IsNone())
             return EAction::Wait;
@@ -231,7 +226,7 @@ QuestAudio::FBedState::EAction QuestAudio::FBedState::Next(ELoad Load, bool Runn
         Playing = NAME_None;
         RestUntil = Now + (Music ? 18. : .25);
     }
-    return Load == ELoad::Complete && Now >= RestUntil ? EAction::Start : EAction::Wait;
+    return Load == ELoad::Ready && Now >= RestUntil ? EAction::Start : EAction::Wait;
 }
 
 void UQuestGameplayAudio::Follow(FLayer &Layer, FName Name, float Gain, float Pitch)
@@ -250,22 +245,9 @@ void UQuestGameplayAudio::Follow(FLayer &Layer, FName Name, float Gain, float Pi
     // Poll only the latest handle. No completion callback can revive the
     // discarded destination after a reversal or cinematic handoff.
     if (State.Select(Name))
-    {
-        if (Layer.Request)
-            Layer.Request->CancelHandle();
-        Layer.Request.Reset();
-        if (!Name.IsNone())
-        {
-            const auto Path = PathFor(Name);
-            if (FPackageName::DoesPackageExist(Path.GetLongPackageName()))
-                Layer.Request = UAssetManager::GetStreamableManager().RequestAsyncLoad(Path);
-            if (!Layer.Request)
-                UE_LOG(LogTemp, Warning, TEXT("Quest audio missing %s"), *Name.ToString());
-        }
-    }
+        Layer.Request.Start(Name.IsNone() ? FSoftObjectPath() : PathFor(Name));
     const double Now = GetWorld()->GetRealTimeSeconds();
-    const ELoad Load = !Layer.Request || Layer.Request->WasCanceled() ? ELoad::Missing
-                      : Layer.Request->HasLoadCompleted() ? ELoad::Complete : ELoad::Pending;
+    const ELoad Load = Layer.Request.State();
     switch (State.Next(Load, Voice && Voice->IsPlaying(), IsMusic, Now))
     {
     case EAction::Wait:
@@ -284,7 +266,7 @@ void UQuestGameplayAudio::Follow(FLayer &Layer, FName Name, float Gain, float Pi
     case EAction::Start:
         break;
     }
-    auto *Wave = Cast<USoundWave>(Layer.Request->GetLoadedAsset());
+    auto *Wave = Layer.Request.Get();
     if (!Wave)
     {
         Retire();
@@ -310,7 +292,7 @@ void UQuestGameplayAudio::Follow(FLayer &Layer, FName Name, float Gain, float Pi
 
 void UQuestGameplayAudio::Present(const QuestAudio::FScore &Score, bool Covered)
 {
-    if (!Effects)
+    if (Groups.IsEmpty())
         return;
     HiddenField = Covered;
     Mix();
@@ -332,11 +314,7 @@ void UQuestGameplayAudio::Present(const QuestAudio::FScore &Score, bool Covered)
 void UQuestGameplayAudio::Silence()
 {
     for (auto *Layer : {&Music, &Ambience})
-    {
-        if (Layer->Request)
-            Layer->Request->CancelHandle();
         *Layer = {};
-    }
     // This includes fading components from a previous crossing, never Films.
     for (const auto &Voice : Voices)
         if (auto *Sound = Voice.Component.Get())
@@ -348,8 +326,6 @@ void UQuestGameplayAudio::Silence()
 void UQuestGameplayAudio::Deinitialize()
 {
     Silence();
-    if (Effects)
-        Effects->CancelHandle();
     Effects.Reset();
     for (auto *Bus : {MusicBus.Get(), EffectsBus.Get()})
         if (Bus)
@@ -391,33 +367,33 @@ bool FQuestMixTest::RunTest(const FString &Parameters)
     FBed Bed;
     const FName Meadow(TEXT("Meadow")), Forest(TEXT("Forest"));
     TestTrue(TEXT("Request first destination"), Bed.Select(Meadow));
-    TestTrue(TEXT("Start after load"), Bed.Next(ELoad::Complete, false, true, 1.) == EAction::Start);
+    TestTrue(TEXT("Start after load"), Bed.Next(ELoad::Ready, false, true, 1.) == EAction::Start);
     Bed.Playing = Meadow;
     TestTrue(TEXT("Request forest"), Bed.Select(Forest));
     TestTrue(TEXT("Keep the meadow while loading"), Bed.Next(ELoad::Pending, true, true, 2.) == EAction::Wait && Bed.Playing == Meadow);
     TestTrue(TEXT("Reverse before the forest arrives"), Bed.Select(Meadow));
     TestTrue(TEXT("Preserve the original phrase"), Bed.Next(ELoad::Pending, true, true, 3.) == EAction::Adjust);
-    TestTrue(TEXT("No duplicate start"), Bed.Next(ELoad::Complete, true, true, 4.) == EAction::Adjust);
-    TestTrue(TEXT("Natural ending"), Bed.Next(ELoad::Complete, false, true, 5.) == EAction::Wait);
+    TestTrue(TEXT("No duplicate start"), Bed.Next(ELoad::Ready, true, true, 4.) == EAction::Adjust);
+    TestTrue(TEXT("Natural ending"), Bed.Next(ELoad::Ready, false, true, 5.) == EAction::Wait);
     TestFalse(TEXT("Repeating the same frame never reloads"), Bed.Select(Meadow));
-    TestTrue(TEXT("A quiet interval after the music"), Bed.Next(ELoad::Complete, false, true, 22.99) == EAction::Wait);
-    TestTrue(TEXT("Resume after eighteen seconds"), Bed.Next(ELoad::Complete, false, true, 23.) == EAction::Start);
+    TestTrue(TEXT("A quiet interval after the music"), Bed.Next(ELoad::Ready, false, true, 22.99) == EAction::Wait);
+    TestTrue(TEXT("Resume after eighteen seconds"), Bed.Next(ELoad::Ready, false, true, 23.) == EAction::Start);
     Bed.Playing = Meadow;
     Bed.Select(Forest);
-    TestTrue(TEXT("A missing destination retires the previous one"), Bed.Next(ELoad::Missing, true, true, 24.) == EAction::Retire);
+    TestTrue(TEXT("A missing destination retires the previous one"), Bed.Next(ELoad::Failed, true, true, 24.) == EAction::Retire);
     TestFalse(TEXT("No per-frame request for a missing asset"), Bed.Select(Forest));
     Bed.Select(Meadow);
     TestTrue(TEXT("A pending request yields on handoff"), Bed.Select(NAME_None));
-    TestTrue(TEXT("No late start under the scene"), Bed.Next(ELoad::Complete, false, true, 25.) == EAction::Wait);
+    TestTrue(TEXT("No late start under the scene"), Bed.Next(ELoad::Ready, false, true, 25.) == EAction::Wait);
     Bed = {};
     Bed.Select(TEXT("Stream"));
     Bed.Playing = Bed.Wanted;
-    TestTrue(TEXT("Short ambience gap"), Bed.Next(ELoad::Complete, false, false, 30.) == EAction::Wait &&
-                                       Bed.Next(ELoad::Complete, false, false, 30.25) == EAction::Start);
+    TestTrue(TEXT("Short ambience gap"), Bed.Next(ELoad::Ready, false, false, 30.) == EAction::Wait &&
+                                       Bed.Next(ELoad::Ready, false, false, 30.25) == EAction::Start);
     Bed.Playing = Bed.Wanted;
-    Bed.Next(ELoad::Complete, false, false, 31.);
+    Bed.Next(ELoad::Ready, false, false, 31.);
     Bed.Select(TEXT("Wind"));
-    TestTrue(TEXT("New destination cancels the rest"), Bed.Next(ELoad::Complete, false, false, 31.1) == EAction::Start);
+    TestTrue(TEXT("New destination cancels the rest"), Bed.Next(ELoad::Ready, false, false, 31.1) == EAction::Start);
     return true;
 }
 #endif

@@ -12,6 +12,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -115,7 +116,7 @@ struct FScene
 };
 struct FHand
 {
-    UPoseableMeshComponent *Rig = nullptr;
+    USkeletalMeshComponent *Rig = nullptr;
     FString Model, Name;
     V At = V::ZeroVector;
     V Boards = V::ZeroVector; // How far they still are from their place on the hoist when it leaves.
@@ -172,6 +173,8 @@ struct FDeepStage
     using V = FVector;
     using FHand = Descent::FHand;
     using FHall = Descent::FHall;
+    Carved::FStock Stock;
+    TMap<FString, QuestAssets::TRequest<USkeletalMesh>> Figures;
     TArray<FHall> Halls;
     UProceduralMeshComponent *Rope, *Air, *Marks, *Pines;
     Carved::FProp Deck, Gate, Way; // The hoist, the ring at the bottom, and what lies behind it.
@@ -226,7 +229,6 @@ void Perform(FHand &Hand, const Bestiary::Form &Form, const Bestiary::Cue &Cue, 
     Pose.SetRotation(Heading * Pose.GetRotation());
     Pose.SetLocation(Shaft + At + Heading.RotateVector(Local));
     Hand.Rig->SetWorldTransform(Pose);
-    Hand.Rig->RefreshBoneTransforms();
 }
 
 // A round of blows takes this long. It runs a little slower than the clock.
@@ -665,15 +667,28 @@ void AMeadowHUD::DeepScene()
             DeepStage->Placed = false;
             DeepStage->Stop = MIN_int32;
             DeepStage->Sight = {};
-            Carved::Forget();
+            for (auto &Hall : DeepStage->Halls)
+                Hall.Set.Clear();
+            for (auto &Part : DeepParts)
+                if (auto *Rig = Cast<USkeletalMeshComponent>(Part))
+                    Rig->SetSkinnedAssetAndUpdate(nullptr);
+        }
+        if (DeepStage)
+        {
+            DeepStage->Stock.Close();
+            DeepStage->Figures.Reset();
         }
         AtDeep = false;
         return;
     }
     const View Deep = *Found, World = *Here;
     if (!DeepStage)
-    {
         DeepStage = MakeShared<FDeepStage>();
+    // Keep the previous camera live while the shared surface bundle streams.
+    if (!AtDeep && !DeepStage->Stock.Open())
+        return;
+    if (!DeepCamera)
+    {
         auto &S = *DeepStage;
         DeepCamera = GetWorld()->SpawnActor<ACameraActor>(Shaft, FRotator::ZeroRotator);
         auto *Eye = DeepCamera->GetCameraComponent();
@@ -698,21 +713,21 @@ void AMeadowHUD::DeepScene()
         S.Halls.SetNum(7);
         for (auto &Hall : S.Halls)
         {
-            Hall.Set.Make(Stage, DeepParts);
-            Hall.Yard.Make(Stage, DeepParts);
-            Hall.Crust.Make(Stage, DeepParts);
-            Hall.Core.Make(Stage, DeepParts);
+            Hall.Set.Make(S.Stock, Stage, DeepParts);
+            Hall.Yard.Make(S.Stock, Stage, DeepParts);
+            Hall.Crust.Make(S.Stock, Stage, DeepParts);
+            Hall.Core.Make(S.Stock, Stage, DeepParts);
         }
         S.Rope = Part();
         for (auto **Slot : {&S.Air, &S.Marks})
             *Slot = Part(false);
-        S.Deck.Make(Stage, DeepParts, TEXT("DeepDeck"));
-        S.Gate.Make(Stage, DeepParts);
-        S.Way.Make(Stage, DeepParts, nullptr, true);
+        S.Deck.Make(S.Stock, Stage, DeepParts, TEXT("DeepDeck"));
+        S.Gate.Make(S.Stock, Stage, DeepParts);
+        S.Way.Make(S.Stock, Stage, DeepParts, nullptr, true);
         S.Way.Skin->SetScalarParameterValue(TEXT("Drop"), 0);
         S.Way.Body->SetCastShadow(false);
         for (const TCHAR *Name : {TEXT("DeepCampFar"), TEXT("DeepCampTree"), TEXT("DeepCampGround"), TEXT("DeepCampWinch"), TEXT("DeepCampHearth"), TEXT("DeepCampBooth")})
-            S.Camp.AddDefaulted_GetRef().Make(Stage, DeepParts, Name);
+            S.Camp.AddDefaulted_GetRef().Make(S.Stock, Stage, DeepParts, Name);
         // The sky has a light of its own, and never stands in the way of another.
         S.Camp[0].Body->SetLightingChannels(false, false, true);
         S.Camp[0].Body->SetCastShadow(false);
@@ -723,7 +738,7 @@ void AMeadowHUD::DeepScene()
         Forest.Apply(S.Pines, Surface);
         auto Several = [&](TArray<Carved::FProp> &Row2, int Count, const TCHAR *Name) {
             for (int I = 0; I < Count; ++I)
-                Row2.AddDefaulted_GetRef().Make(Stage, DeepParts, Name);
+                Row2.AddDefaulted_GetRef().Make(S.Stock, Stage, DeepParts, Name);
         };
         Several(S.Lamps, 15, TEXT("DeepLamp"));
         Several(S.Pale, 14, TEXT("DeepLamp"));
@@ -806,6 +821,7 @@ void AMeadowHUD::DeepScene()
         DeepParts.Add(S.Veil);
     }
     auto &S = *DeepStage;
+    S.Stock.Apply();
     ++S.Turn;
     const bool Still = Reviewing && !AnimatedReview, Calm = QuestPreferences::ReducedMotion();
     const double Draft = (Still || Calm) ? 0. : Clock;
@@ -1205,7 +1221,7 @@ void AMeadowHUD::DeepScene()
         double U = (Clock - S.Moved) / Glide;
         if (U < Cut)
             S.Waited = 0;
-        else if (U < Cut + .1 && Focus && !Carved::Ready(Focus) && S.Waited < 4)
+        else if (U < Cut + .1 && Focus && !S.Stock.Ready(Focus) && S.Waited < 4)
         {
             S.Waited += Dt;
             S.Moved = Clock - Cut * Glide;
@@ -1246,7 +1262,7 @@ void AMeadowHUD::DeepScene()
             S.Sight.Dark = Way.Dark;
             S.Chimney = Way.Chimney;
             const int There = FMath::RoundToInt(-Goal2 / Step);
-            if (Way.Blind && There > 0 && !Still && S.Waited < 6 && !(Carved::Ready(There) && Carved::Ready(FMath::Max(1, There - 1))))
+            if (Way.Blind && There > 0 && !Still && S.Waited < 6 && !(S.Stock.Ready(There) && S.Stock.Ready(FMath::Max(1, There - 1))))
             {
                 S.Waited += Dt;
                 S.Scene.At += Dt;
@@ -1389,7 +1405,7 @@ void AMeadowHUD::DeepScene()
             Slot->Layer = Layer;
             Slot->Dug = Open;
             // Nobody looks through a seal into nothing while the hall below it is still being read.
-            const bool Veiled = Open && (Stale || (Breaking && Layer == Scene.Below() && !Carved::Ready(Layer)));
+            const bool Veiled = Open && (Stale || (Breaking && Layer == Scene.Below() && !S.Stock.Ready(Layer)));
             Slot->Veil = Veiled ? 3 : 0;
             const V Place = Shaft + Up * Floor(Layer);
             if (!Open || Veiled)
@@ -1405,21 +1421,21 @@ void AMeadowHUD::DeepScene()
     if (Scene.Kind == EScene::Origin)
         for (const auto &One : Cores())
             if (One.Layer < Deepest && Floor(One.Layer) > S.Hoist - Step)
-                Carved::Prepare(One.Layer);
+                S.Stock.Prepare(One.Layer);
     if (Scene.Kind == EScene::Ride || Scene.Kind == EScene::Core)
         for (const int Layer : {Scene.Layer - 1, Scene.Below()})
             if (Layer >= 1 && Layer <= Dug)
-                Carved::Prepare(Layer);
+                S.Stock.Prepare(Layer);
     // Read what the camera reaches next, long before it does.
     for (const int Layer : {Near, Near + 1, Near - 1, Near + 2, Scene.Blocks() ? Scene.Layer : Focus, Near + 3})
         if (Layer >= 1 && Layer <= Dug)
         {
-            Carved::Prepare(Layer);
+            S.Stock.Prepare(Layer);
             for (const TCHAR *Name : {TEXT("Outpost"), TEXT("Cache"), TEXT("Watchtower"), TEXT("Bridge")})
-                Carved::Want(FString::Printf(TEXT("Deep%s%s"), Name, Region(Layer)));
-            Carved::Want(FString::Printf(TEXT("DeepHaul%s"), Region(Layer)));
+                S.Stock.Want(FString::Printf(TEXT("Deep%s%s"), Name, Region(Layer)));
+            S.Stock.Want(FString::Printf(TEXT("DeepHaul%s"), Region(Layer)));
             if (const auto *Next = CoreAt(Layer) ? CoreAt(Layer) : Beneath(Truth(Layer)))
-                Carved::Want(FString::Printf(TEXT("DeepCore%02d"), Next->Layer));
+                S.Stock.Want(FString::Printf(TEXT("DeepCore%02d"), Next->Layer));
         }
     // What lies next to a borrowed hall belongs to other layers. It is only there on the way from one to the other.
     const bool Alone = Truly > Deepest && !Scene.Blocks() && !(S.Came >= 0 && Clock - S.Moved < Glide);
@@ -1527,7 +1543,7 @@ void AMeadowHUD::DeepScene()
             // Its color comes when everybody looks.
             Hall.Core.Sleep(Waking && Hall.Layer == Scene.Layer ? 1 - Ease(T, Burst + 1.3, Burst + 2.2) : Hot ? 0 : 1);
         }
-        if (Hall.Dug && Hall.Set.Show(Hall.Layer, Shaft + Up * Floor(Hall.Layer), Opening || Still || Hall.Layer == Near, Through(Floor(Hall.Layer)), Scene.Kind != EScene::Gate))
+        if (Hall.Dug && Hall.Set.Show(Hall.Layer, Shaft + Up * Floor(Hall.Layer), Through(Floor(Hall.Layer)), Scene.Kind != EScene::Gate))
         {
             Hall.Veil = FMath::Max(0, Hall.Veil - 1);
             const auto Here2 = Row(Hall.Layer);
@@ -1622,7 +1638,7 @@ void AMeadowHUD::DeepScene()
     }
     if (Shut && FMath::Abs(Barred - Level) < 3)
         for (int I = 0; I < Stones; ++I)
-            Carved::Want(FString::Printf(TEXT("DeepSeal%s%d"), Region(Barred), I));
+            S.Stock.Want(FString::Printf(TEXT("DeepSeal%s%d"), Region(Barred), I));
 
     // ── The Gateway ────────────────────────────────────────────────────────
     const bool Ringed = !S.Chimney && Level > Deepest - 1.6 && Dug >= Deepest;
@@ -1836,26 +1852,22 @@ void AMeadowHUD::DeepScene()
         }
         if (!Hand.Rig)
         {
-            Hand.Rig = NewObject<UPoseableMeshComponent>(Stage);
-            Hand.Rig->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Hand.Rig->SetLightingChannels(true, true, false);
-            Hand.Rig->SetCastShadow(true);
-            Hand.Rig->RegisterComponent();
+            Hand.Rig = Bestiary::CreateRig(*Stage);
+            Hand.Rig->SetCastContactShadow(false);
             DeepParts.Add(Hand.Rig);
         }
-        if (Hand.Model != Name)
+        if (Hand.Model != Name || !Hand.Rig->GetSkinnedAsset())
         {
+            auto &Request = S.Figures.FindOrAdd(Name);
+            if (Request.State() == QuestAssets::EState::Absent)
+                Request.Start(FSoftObjectPath(FString::Printf(TEXT("/Game/Figures/%s.%s"), *Name, *Name)));
+            auto *Figure = Request.Get();
+            if (!Figure)
+                return false;
             Hand.Model = Name;
-            const FString Path = FString::Printf(TEXT("/Game/Figures/%s.%s"), *Name, *Name);
-            if (auto *Figure = LoadObject<USkeletalMesh>(nullptr, *Path))
-            {
-                Hand.Rig->SetSkinnedAssetAndUpdate(Figure);
-                static TWeakObjectPtr<UMaterialInterface> Person;
-                if (Who && !Person.IsValid())
-                    Person = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Company.M_Company"));
-                for (int32 Slot = 0; Slot < Hand.Rig->GetNumMaterials(); ++Slot)
-                    Hand.Rig->SetMaterial(Slot, Who && Person.IsValid() ? Person.Get() : Surface.Get());
-            }
+            Hand.Rig->SetSkinnedAssetAndUpdate(Figure);
+            for (int32 Slot = 0; Slot < Hand.Rig->GetNumMaterials(); ++Slot)
+                Hand.Rig->SetMaterial(Slot, Who ? S.Stock.Materials.Get(3) : Surface.Get());
         }
         if (Who)
         {
@@ -2562,7 +2574,7 @@ void AMeadowHUD::DeepScene()
             // of the scene, because it is gray for a moment when it is new, and at the start the picture is still dark.
             const bool Ash = Breaking;
             if (Ash && !DeepAsh)
-                DeepAsh = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Defeat.M_Defeat")), this);
+                DeepAsh = UMaterialInstanceDynamic::Create(QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Defeat.M_Defeat")), this);
             UMaterialInterface *Skin2 = Ash ? static_cast<UMaterialInterface *>(DeepAsh.Get()) : Surface.Get();
             for (int32 Slot = 0; Slot < S.Keeper.Rig->GetNumMaterials(); ++Slot)
                 if (S.Keeper.Rig->GetMaterial(Slot) != Skin2)
@@ -3116,6 +3128,26 @@ void AMeadowHUD::DeepScene()
             }
         }
     }
+}
+
+// Stills pose once and then freeze to let temporal antialiasing converge.
+// Continue doing real engine ticks until the shot can commit its assets.
+// Gameplay and motion recordings always continue at their normal cadence.
+bool AMeadowHUD::StreamingReview() const
+{
+    using QuestAssets::EState;
+    if (EncounterRequest.State() == EState::Pending || EquipmentIcons.State() == EState::Pending ||
+        StormRequest.State() == EState::Pending)
+        return true;
+    if (DeepStage)
+    {
+        if (DeepStage->Stock.Streaming())
+            return true;
+        for (const auto &Pair : DeepStage->Figures)
+            if (Pair.Value.State() == EState::Pending)
+                return true;
+    }
+    return false;
 }
 
 const FDeepSight *AMeadowHUD::DeepSight() const

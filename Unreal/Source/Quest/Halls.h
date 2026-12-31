@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "GameplayAssets.h"
 
 class AActor;
 class UActorComponent;
@@ -8,7 +9,7 @@ class UMaterialInstanceDynamic;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UPointLightComponent;
-struct FStreamableHandle;
+class UMaterialInterface;
 
 // The Deep's halls as Tools/deep_set.py carves them. Each comes in ten rooms, a
 // far view and the root. The far view also knows where every lamp of the hall
@@ -38,15 +39,48 @@ struct FMood
     FLinearColor Ember = FLinearColor(1, .27f, .05f);
     FLinearColor Wash = FLinearColor::White; // Over what lies far behind the arches.
 };
+// One per Deep stage. Components belong to that stage and outlive the
+// bindings. A second world never shares the first one's leases or requests.
+class FStock
+{
+  public:
+    bool Open();
+    bool Streaming() const;
+    void Close();
+    QuestAssets::EState Prepare(int Layer);
+    bool Ready(int Layer);
+    void Want(const FString &Name);
+    void Apply();
+    bool Wear(UStaticMeshComponent *Body, const FString &Name);
+    QuestAssets::TRequest<UMaterialInterface> Materials;
+    QuestAssets::TRequest<UStaticMesh> Card;
+
+  private:
+    friend class FHallSet;
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FQuestStoneRelief;
+#endif
+    struct FShelf
+    {
+        QuestAssets::TRequest<UStaticMesh> Room;
+        uint64 Used = 0;
+    };
+    TMap<int, FShelf> Shelves;
+    TMap<FString, QuestAssets::TRequest<UStaticMesh>> Props;
+    TMap<UStaticMeshComponent *, FString> Bound, Pending;
+    uint64 Turn = 0;
+};
+
 class FHallSet
 {
   public:
     // The components belong to the stage. Parts gets each one, for its owner to keep.
-    void Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts);
-    // True as soon as the hall stands at this place. It is read in the background unless `Now`.
+    void Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts);
+    // True as soon as the hall stands at this place. A pending or partial room never replaces it.
     // `Vista` is what lies behind its arches. It is taller than one floor. `Lit` are the two posts beside the shaft.
-    bool Show(int Layer, FVector At, bool Now, bool Vista = true, bool Lit = true);
+    bool Show(int Layer, FVector At, bool Vista = true, bool Lit = true);
     void Hide();
+    void Clear();
     void Light(const FMood &Mood);
     TConstArrayView<FLamp> Sources() const { return Lamps; }
     int Layer() const
@@ -55,6 +89,7 @@ class FHallSet
     }
 
   private:
+    FStock *Store = nullptr;
     AActor *Owner = nullptr;
     TArray<TObjectPtr<UActorComponent>> *Kept = nullptr;
     TArray<UStaticMeshComponent *> Pieces;
@@ -73,7 +108,9 @@ struct FProp
     UStaticMeshComponent *Body = nullptr;
     UMaterialInstanceDynamic *Skin = nullptr;
     // `Works` is for what goes up part by part, or opens from its middle.
-    void Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, const TCHAR *Name = nullptr, bool Works = false);
+    void Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, const TCHAR *Name = nullptr, bool Works = false);
+    // A cinematic brings its own material and mesh.
+    void Build(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, UMaterialInterface *Material);
     // The name of a model in Content/Deep. Nothing takes it away.
     bool Wear(const FString &Name);
     void Put(FVector At, FRotator Turn = FRotator::ZeroRotator, FVector Size = FVector::OneVector);
@@ -83,15 +120,13 @@ struct FProp
     void Sleep(double Part); // From its own colors to grey stone.
 
   private:
-    FString Worn;
+    FStock *Store = nullptr;
 };
-// Read a model in the background, long before somebody wears it. It stays until Forget.
-void Want(const FString &Name);
 // The four plots of one floor.
 class FYard
 {
   public:
-    void Make(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts);
+    void Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts);
     // Bit I: building I stands. Bit I + 4: only pegs show where it could.
     // One of them may be going up, with a scaffold around it.
     void Show(int Tier, FVector Floor, int Works, int Growing, double Growth, double Bright);
@@ -101,9 +136,4 @@ class FYard
     FProp Houses[4], Scaffold;
     UPointLightComponent *Lamps[4];
 };
-// Read a layer before anybody sees it. The last few stay in memory.
-void Prepare(int Layer);
-bool Exists(int Layer);
-bool Ready(int Layer);
-void Forget();
 } // namespace Carved

@@ -4,6 +4,8 @@
 #if !UE_BUILD_SHIPPING
 #include "GripStudy.h"
 #include "HeroMotion.h"
+#include "BeastMotion.h"
+#include "NiagaraComponent.h"
 #include "LegIK.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "QuestPointer.h"
@@ -242,7 +244,7 @@ static double HandleDiameter(const FProcMeshSection &Section, FVector Axis, doub
 // constraints, body turn, armor attachments and both leg solves.
 // Editor evidence only. The combat event and the weapon's aim both precede
 // this measurement. A nominal guard point can't detect a ducking opponent.
-static bool TouchesOpponent(UPoseableMeshComponent *Rig, FVector Start, FVector End)
+static bool TouchesOpponent(USkeletalMeshComponent *Rig, FVector Start, FVector End)
 {
     const auto &Lod = Rig->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
     auto *Weights = Rig->GetSkinWeightBuffer(0);
@@ -415,6 +417,31 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         const bool Check = FMath::Abs(HitTime - ContactTime) < .07;
         auto *Opponent = StrikeTarget();
         const bool Crossed = Check && Opponent && TouchesOpponent(Opponent, Grip + 24. * Direction, Tip);
+        // The in-game camera sees the attack cross contact between frames 60
+        // and 61. Read the actual effect component after the HUD has posed it.
+        if (Name.Contains(TEXT("Rival")) && Frame >= 12)
+        {
+            auto *Graph = Opponent ? Cast<UBeastMotion>(Opponent->GetAnimInstance()) : nullptr;
+            if (!Graph || !Graph->MatchesGraph())
+            {
+                UE_LOG(LogTemp, Error, TEXT("Missing final enemy graph pose on %s frame %d"), *Name, Frame);
+            }
+            else
+            {
+                const FVector Paw = Bestiary::Joint(Opponent, TEXT("FrontNearFoot")).GetLocation();
+                const FVector Muzzle = Bestiary::Joint(Opponent, TEXT("Impact")).GetLocation();
+                const FVector Burst = CounterSparks->GetComponentLocation();
+                const bool Visible = CounterSparks->IsVisible();
+                bool HasAge = false;
+                const float Age = CounterChips->GetVariableFloat(TEXT("User.ImpactAge"), HasAge);
+                if (Visible && (!HasAge || !CounterChips->GetComponentLocation().Equals(Burst, .01) ||
+                                FMath::Abs(Age - (HurtTime - ContactTime)) > .001))
+                    UE_LOG(LogTemp, Error, TEXT("Late or misplaced enemy burst on %s frame %d"), *Name, Frame);
+                UE_LOG(LogTemp, Display, TEXT("Quest rival %s %d %s %.2f %.5f %.3f %.3f %.3f %.3f %d %.3f %.3f"),
+                       *Name, Frame, *GetNameSafe(Opponent->GetSkinnedAsset()), LiveCue.Size, HurtTime,
+                       Paw.Y, Paw.Z, Muzzle.Y, Muzzle.Z, int(Visible), Burst.Y, Burst.Z);
+            }
+        }
         const FVector A = HeroRig->GetBoneLocation(TEXT("LeadFoot"));
         const FVector B = HeroRig->GetBoneLocation(TEXT("RearFoot"));
         UE_LOG(LogTemp, Display, TEXT("Quest motion %s %d %.5f %.4f %d %d %.2f %.2f %.2f %.3f %.3f %.3f %.3f %.3f %.3f"),
@@ -550,12 +577,6 @@ static bool CheckPointer()
             Target.Area = FBox2D({412, 300}, {424, 312});
             Target.Press = TEXT("Second");
             Test.Add(Target);
-            Target.Area = FBox2D({388, 340}, {512, 352});
-            Target.SlidePadding = 12;
-            Target.Kind = FTarget::EKind::Slide;
-            Target.Press = TEXT("Level:%");
-            Test.Add(Target);
-            Target = FTarget{};
             Target.Area = FBox2D({400, 400}, {600, 600});
             Target.Hub = {500, 500};
             Target.Kind = FTarget::EKind::Steer;
@@ -574,24 +595,10 @@ static bool CheckPointer()
             return Presses.Num() == 1 && Presses[0] == Expected;
         };
         if (!Click({410, 306}, TEXT("First")) || !Click({414, 306}, TEXT("Second")) ||
-            !Click({425, 346}, TEXT("Level:25")) || !Click({400, 346}, TEXT("Level:0")) ||
-            !Click({500, 346}, TEXT("Level:100")) || !Click({410, 480}, TEXT("Up")) ||
-            !Click({410, 520}, TEXT("Down")))
+            !Click({410, 480}, TEXT("Up")) || !Click({410, 520}, TEXT("Down")))
             return false;
-        // Capture follows a drag off the track until focus is lost.
-        Presses.Reset();
-        Aim({450, 346});
-        Test.Mouse(EKeys::LeftMouseButton, IE_Pressed, Presses);
-        Test.Point({Size.X + 10, 0});
-        Test.Tick(FPlatformTime::Seconds(), Presses);
-        Test.Point({-10, 0});
-        Test.Tick(FPlatformTime::Seconds(), Presses);
         Test.Release();
         Test.Point(Test.ToPixel({450, 346}), false);
-        Test.Tick(FPlatformTime::Seconds(), Presses);
-        const TArray<FString> Drag = {TEXT("Level:50"), TEXT("Level:100"), TEXT("Level:0")};
-        if (Presses != Drag)
-            return false;
         Test.Pad(EKeys::Gamepad_FaceButton_Bottom, IE_Pressed, {}, Presses);
         if (Test.Cursor() != EMouseCursor::None)
             return false;
@@ -635,7 +642,7 @@ void AMeadowHUD::Probe()
         if (ProbeFilm)
             return;
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Probe-%s-%s.png"), *ProbeMode, Label),
-                                              false, false);
+                                              Keys->HasSliders(), false, false, FIntRect(), true);
     };
     auto Passed = [&]() {
         if (ProbeFilm)
@@ -1046,6 +1053,8 @@ void AMeadowHUD::Probe()
                 return;
             break;
         case 11: {
+            if (!Check(Keys->CheckSliders(), TEXT("native slider ranges, labels and capture")))
+                return;
             // The slider leaves 12 units at both ends of its track.
             for (const auto &Target : Keys->Screen.Targets())
                 if (Target.Press.StartsWith(TEXT("Menu:Set:MusicVolume")))

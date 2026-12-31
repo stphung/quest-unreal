@@ -830,8 +830,6 @@ void AMeadowHUD::DrawFilmControls(Trials::Board &B, bool Stopped, double Y)
     if (Screen && Screen->Controller())
         QuestEnamel::Glyph(B, EKeys::Gamepad_DPad_Up, {1036, Y}, 15);
     B.Text(TEXT("Volume"), 1070, Y, 20, Mute);
-    B.Gauge(X, Y - 5, W, 10, Level * .01, Sun);
-    B.Gem({X + W * Level * .01, Y}, 9, 13, Ivory);
     B.Text(FString::Printf(TEXT("%d%%"), Level), 1504, Y, 20, Ivory, true);
     if (!Screen)
         return;
@@ -839,8 +837,7 @@ void AMeadowHUD::DrawFilmControls(Trials::Board &B, bool Stopped, double Y)
     // Include the whole knob at either end without shortening the track.
     constexpr double Pad = 12.;
     Slide.Area = FBox2D(P(X - Pad, Y - 22), P(X + W + Pad, Y + 22));
-    Slide.SlidePadding = Pad;
-    Slide.Press = TEXT("Film:%");
-    Slide.Kind = QuestControls::FTarget::EKind::Slide;
-    Screen->Add(Slide);
+    Slide.Slider = QuestPreferences::Option::Film;
+    Slide.Press = QuestControls::FilmSliderCommand;
+    B.Touch(Slide);
 }

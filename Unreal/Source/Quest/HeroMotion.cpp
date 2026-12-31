@@ -1,4 +1,7 @@
 #include "HeroMotion.h"
+#include "GameplayAssets.h"
+#include "Engine/World.h"
+#include "Misc/PackageName.h"
 #include "RowanMotion.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimNodeSpaceConversions.h"
@@ -233,7 +236,13 @@ void UHeroMotion::Bind(bool Aspen)
     }
     const FString Prefix = Aspen ? TEXT("/Game/Motion/Aspen") : TEXT("/Game/Motion/Rowan");
     auto Load = [&](const TCHAR *Action) {
-        auto *Sequence = LoadObject<UAnimSequence>(nullptr, *(Prefix + Action));
+        const FString Name = Prefix + Action;
+        const FString Path = Name + TEXT(".") + FPackageName::GetShortName(Name);
+        auto *Sequence =
+#if WITH_EDITOR
+            !GetWorld()->IsGameWorld() ? LoadObject<UAnimSequence>(nullptr, *Path) :
+#endif
+            QuestAssets::Startup<UAnimSequence>(GetWorld(), *Path);
         // A fatal log line would put this file's folder into a release.
         checkf(Sequence && Sequence->GetSkeleton() == GetSkelMeshComponent()->GetSkeletalMeshAsset()->GetSkeleton(),
                TEXT("Rebuild hero motion for %s%s"), *Prefix, Action);

@@ -590,9 +590,8 @@ void AMeadowHUD::CharacterSheet(const Trials::View &Book)
         AttributePage(B, Run);
     else if (Page == 1)
     {
-        if (!EquipmentIcons)
-            EquipmentIcons = LoadObject<UTexture2D>(nullptr, TEXT("/Game/T_Armory.T_Armory"));
-        EquipmentPage(B, Run, EquipmentIcons ? EquipmentIcons->GetResource() : nullptr);
+        const auto *Icons = EquipmentIcons.Get();
+        EquipmentPage(B, Run, Icons ? Icons->GetResource() : nullptr);
     }
     else if (Page == 2)
     {

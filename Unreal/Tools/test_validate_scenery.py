@@ -632,6 +632,17 @@ class MotionTest(RuleTest):
         self.check_asset(self.clip(rooted=True), 'moves its root')
         self.check_asset(self.clip(without='Grip'), 'no track for Grip', 'bake_motion.py')
 
+    def test_quadrupeds_use_their_own_bind_pose_and_strike_apex(self):
+        for rig in self.rules.QUADRUPEDS:
+            clip = self.clip(rig + 'Strike', 30, 1., rig=rig)
+            clip.tracks = list(self.rules.CHARGE_BONES)
+            self.check_asset(clip, 'strike apex')
+            clip.markers[0].time = .4
+            self.check_asset(clip)
+            clip.tracks.remove('FrontNearFoot')
+            self.check_asset(clip, 'no track for FrontNearFoot')
+        self.check_asset(self.clip('GrassHareStrike'), 'instead of /Game/Figures/GrassHare_Skeleton')
+
     def test_an_unknown_clip_needs_a_length(self):
         self.check_asset(self.clip('AspenJump'), 'not one of the hero clips')
         self.check_asset(self.clip('GoblinCut'), 'not one of the hero clips')

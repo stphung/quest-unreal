@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "GameplayAssets.h"
 #include "GameplayScore.h"
 #include "GameplayAudio.generated.h"
 
@@ -9,7 +10,6 @@ class UAudioComponent;
 class USoundWave;
 class USoundControlBus;
 class USoundConcurrency;
-struct FStreamableHandle;
 
 namespace QuestAudio
 {
@@ -23,7 +23,7 @@ struct FBedState
     FName Wanted, Playing;
     double RestUntil = 0.;
     bool Select(FName Name);
-    enum class ELoad { Missing, Pending, Complete };
+    using ELoad = QuestAssets::EState;
     enum class EAction { Wait, Retire, Adjust, Start };
     EAction Next(ELoad Load, bool Running, bool Music, double Now);
 };
@@ -48,7 +48,7 @@ class UQuestGameplayAudio final : public UWorldSubsystem
     struct FLayer
     {
         QuestAudio::FBedState State;
-        TSharedPtr<FStreamableHandle> Request;
+        QuestAssets::TRequest<USoundWave> Request;
         TWeakObjectPtr<UAudioComponent> Voice;
         float Gain = 0.f, Pitch = 1.f;
     };
@@ -62,7 +62,7 @@ class UQuestGameplayAudio final : public UWorldSubsystem
     TArray<FVoice> Voices;
     FRandomStream Variation{917};
     TWeakObjectPtr<UAudioComponent> WelcomeVoice;
-    TSharedPtr<FStreamableHandle> Effects;
+    QuestAssets::TRequest<USoundWave> Effects;
     UPROPERTY() TArray<TObjectPtr<USoundConcurrency>> Groups;
     UPROPERTY() TObjectPtr<USoundControlBus> MusicBus;
     UPROPERTY() TObjectPtr<USoundControlBus> EffectsBus;

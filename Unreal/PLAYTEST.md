@@ -258,6 +258,10 @@ python3 Unreal/Tools/live_check.py DepartureMouse
 
 `Mouse` types a name and then only clicks. It chooses a female hero, creates and opens them, checks Medium, switches to Low, restores the recommendation, selects High, edits Custom, tries another preset, cancels a replacement and restores Custom, checks that the clock runs behind the menu and returns to the roster. It then restarts the game and confirms that the settings came back and never reached a hero. `MouseBoards` buys trials in the Stormglass until four boards with squares have taken a click exactly under the pointer. `DepartureMouse` pauses, resumes and skips [the departure](#verify-the-end-of-act-i), and changes its volume. These tests press virtual mouse buttons inside Unreal. They can’t show how a physical mouse feels.
 
+**Check settings sliders.** `Mouse` checks each adjustable range at five scales, including both painted endpoints, the midpoint and an off-step press. It drags Main volume outside both ends through Slate, checks capture and release, and verifies the queued values. With accessibility compiled in, it also inspects the slider role, label, limits, step and read-only behavior. `DepartureMouse` checks the film controls at 0, 100 and 50 percent.
+
+In a private session, use the largest text size and change the window size while Settings is open. Hold a slider, then switch tabs, open Actions or leave the window. Check that the old slider stops moving. Return with the keyboard and controller and change the selected row by one step. Listen for a single preview when a volume changes. Check the focused label and value with VoiceOver on Mac or Narrator on Windows, and leave the slider still to check for repeated announcements. Record audible results separately from Slate inspection.
+
 **Check the sword cursor.** `Mouse` checks the painted tip at four scales, adjacent targets, a slider, hiding and waking. Its log says whether Unreal could also create native cursor handles. Hardware pointers don’t appear in Unreal screenshots. On Mac and Windows, use a physical mouse in windowed and full-screen play. Check the gold blade against the sky and the turquoise hover state on a dark button. Click a small target and drag a slider by the tip. Repeat at a second display scale. Move outside the window and back, switch to a controller, then move the mouse again. Confirm only one pointer appears, the system arrow returns outside the game, and the sword rests during film playback until the mouse moves.
 
 `python3 -B Unreal/Tools/contract.py replay` measures the targets of every recorded screen. It runs with `make check-engine`.
@@ -468,6 +472,8 @@ python3 Unreal/Tools/check_rigs.py
 ```
 
 Add `--figure female` to any travel or strike check to repeat it with the female hero. Run both after changing an arm, a carry or a strike. Each reaches with a different arm length.
+
+The rig audit compares the final skeletal component with the graph output through approach, strike, hit reaction, interruption, recovery and defeat. It reuses the same component across the roster at 1× and 1.13×. Compare `Saved/ArtReview/Bones.tsv` before and after a change. On the boar and hare, the clip’s `Contact` marker at frame 12 of 30 maps to 0.38 seconds on the combat clock. The audit steps from 49 ms before contact to 33 ms after and compares the result with a run through contact. In the encounter shots, check the planted feet, muzzle, impact light, spell source and the hero’s response. A frame skip must preserve the hit or miss already settled by QuestCore.
 
 After an import, follow the Unreal rig audit with a joint-by-joint check in a separate Blender process.
 

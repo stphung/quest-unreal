@@ -1,4 +1,6 @@
 #include "Stagecraft.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
@@ -156,9 +158,9 @@ const TCHAR *Coating(const Bestiary::Form &Form)
 {
     return Wet(Form) ? TEXT("M_Hide") : Cloud(Form) ? TEXT("M_Squall") : TEXT("M_Defeat");
 }
-USkeletalMesh *Body(const Bestiary::Form &Form)
+FSoftObjectPath BodyPath(const Bestiary::Form &Form)
 {
-    return Form.Mesh ? LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/%s/%s.%s"), Wet(Form) ? TEXT("Legends") : TEXT("Figures"), Form.Mesh, Form.Mesh)) : nullptr;
+    return Form.Mesh ? FSoftObjectPath(FString::Printf(TEXT("/Game/%s/%s.%s"), Wet(Form) ? TEXT("Legends") : TEXT("Figures"), Form.Mesh, Form.Mesh)) : FSoftObjectPath();
 }
 
 Set Stock(AActor &Stage, const V &Middle, Props Kept)
@@ -195,7 +197,7 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
         return Piece;
     };
     Made.Creature = [&Stage, Kept, Load](const Bestiary::Form &Form) -> UPoseableMeshComponent * {
-        auto *Shape = Body(Form);
+        auto *Shape = Form.Mesh ? LoadObject<USkeletalMesh>(nullptr, *BodyPath(Form).ToString()) : nullptr;
         if (!Shape)
             return nullptr;
         auto *Figure = Rig(Stage);
@@ -216,10 +218,11 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
         Kept.Parts.Add(Figure);
         return Figure;
     };
-    Made.Carving = [&Stage, Middle, Kept](const TCHAR *Name, FTransform Place) {
+    Made.Carving = [&Stage, Middle, Kept, Load](const TCHAR *Name, FTransform Place) {
         TArray<TObjectPtr<UActorComponent>> Own;
         Carved::FProp Model;
-        Model.Make(&Stage, Own, Name);
+        Model.Build(&Stage, Own, Load(TEXT("M_Deep")));
+        Model.Body->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Deep/%s.%s"), Name, Name)));
         Place.AddToTranslation(Middle);
         Model.Body->SetWorldTransform(Place);
         Model.Body->SetVisibility(true);

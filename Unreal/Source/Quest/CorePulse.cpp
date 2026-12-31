@@ -40,7 +40,7 @@ void AMeadowHUD::TickCores()
         if (!Lit)
             return;
         CorePart = MakePart(false);
-        CoreCoat = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Trail.M_Trail")), this);
+        CoreCoat = UMaterialInstanceDynamic::Create(QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Trail.M_Trail")), this);
         CoreCoat->SetScalarParameterValue(TEXT("Reach"), 1000.f);
         CoreLamp = NewObject<UPointLightComponent>(Stage);
         CoreLamp->SetMobility(EComponentMobility::Movable);

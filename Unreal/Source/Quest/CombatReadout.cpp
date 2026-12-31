@@ -1,6 +1,6 @@
 #include "Meadow.h"
 #include "GameplayAudio.h"
-#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 
 namespace
 {
@@ -28,7 +28,7 @@ FString String(const Trials::View &Frame, const TCHAR *Name)
 // Only the old opponent is still on stage when the exchange comes due.
 // Use its rig, including the metal shells of the Loom engines. The leather
 // fighters share the same skeleton as the armoured ones (bestiary/vanguard.py).
-bool Armoured(const Bestiary::Form &Form, const UPoseableMeshComponent *Rig)
+bool Armoured(const Bestiary::Form &Form, const USkeletalMeshComponent *Rig)
 {
     if (!Form.Mesh || !Rig || !Rig->GetSkinnedAsset())
         return false;
