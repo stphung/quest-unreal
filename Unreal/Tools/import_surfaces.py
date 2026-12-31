@@ -62,7 +62,7 @@ def rebuild():
     ue.SystemLibrary.execute_console_command(world, "Quest.BuildImpacts")
     for system in ("NS_Impact", "NS_Embers", "NS_Cinder", "NS_Plumes", "NS_Prism", "NS_Wind", "NS_Lightning",
                    "NS_Origin", "NS_Strands", "NS_Pollen", "NS_Drift", "NS_Crystals", "NS_Flock", "NS_Shore", "NS_Vents",
-                   "NS_Spray", "NS_Earth"):
+                   "NS_DeepAir", "NS_Spray", "NS_Earth"):
         if not isinstance(ue.load_asset("/Game/Impacts/" + system), ue.NiagaraSystem):
             raise RuntimeError(f"Missing Niagara system {system}")
 

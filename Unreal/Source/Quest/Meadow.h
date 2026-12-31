@@ -313,6 +313,9 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TArray<TObjectPtr<UActorComponent>> DeepParts;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DeepAsh; // A guardian that burns away.
     TSharedPtr<struct FDeepStage> DeepStage;
+    UPROPERTY() TObjectPtr<UNiagaraComponent> ShaftAir;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CampSmoke;
+    void SampleDeepAir(const struct FDeepAir *Cue);
     bool AtDeep = false;
     void DeepScene();
     TSharedPtr<struct FDeepErrands> DeepErrands;
@@ -660,6 +663,7 @@ class AMeadowHUD : public AHUD
     bool CheckFlock();
     bool CheckShoreLights();
     bool CheckVents();
+    bool CheckDeepAir();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);

@@ -147,7 +147,7 @@ class ContentTests(Folder):
                           "NS_Pollen", "SM_Pollen0",
                           "NS_Drift", *(f"SM_Drift{i}" for i in range(9)),
                           "NS_Shore", "SM_Shore0", "SM_Shore1",
-                          "NS_Vents", "SM_Vent0", "SM_Vent1",
+                          "NS_Vents", "SM_Vent0", "SM_Vent1", "NS_DeepAir",
                           "NS_Flock", *(f"SM_Flock{i}" for i in range(8)),
                           "NS_Crystals", *(f"SM_Crystal{i}" for i in range(7)),
                           "NS_Spray", *(f"SM_Spray{i}" for i in range(12)),

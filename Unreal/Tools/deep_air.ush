@@ -1,0 +1,43 @@
+// One local burst follows the camera down the shaft. Each group has its
+// own clock. Held review frames freeze the fire draft independently.
+int id = ExecIndex();
+bool dust = id < 64;
+bool seam = id >= 64 && id < 80;
+bool ember = id >= 80 && id < 91;
+bool puff = id >= 91;
+float i = float(id - (dust ? 0 : seam ? 64 : ember ? 80 : 91));
+float fourth = fmod(i, 4.);
+float fifth = fmod(i, 5.);
+float clock = User.AirTime.x;
+float draft = User.AirTime.y;
+float life = frac(i * .8191725134 + (dust ? clock * (.019 + .004 * fifth)
+                                  : seam ? clock * (.16 + .02 * fourth)
+                                  : draft * (.47 + .054 * fourth)));
+float arc = sin(life * 3.14159265359);
+
+// Independent offsets keep the floating dust out of rows. Reach dust falls.
+float3 mote = float3(-330. + 760. * frac(.6710436067 * i),
+                     -900. + 1800. * frac(.5497004779 * i) + 30. * sin(User.AirTime.z + i),
+                     User.AirDust.w * (life - .5) * 860.);
+float size = 1.1 + .55 * fourth;
+float a = i * 2.399;
+float3 leak = User.AirSeal.xyz + float3(-104. + 12. * sin(a),
+                 128. * sin(a * 1.7) + 7. * sin(User.AirTime.w + a), 10. + 170. * life);
+
+// At the fire the cards turn with the camera but the wind stays in the room.
+float drift = (17. + life * 31.) * sin(i * 2.2 + life * 1.7) + 22. * life * life;
+float3 coal = float3(-22. + 19. * sin(i * 1.3), drift, 32. + (106. + 15. * fifth) * life);
+float u = frac(i * .2 + draft * .27);
+float radius = 19. + 49. * u;
+float3 cloud = float3(18., 14. * sin(7. * u + i) + 84. * u * u, 72. + 206. * u);
+float3 fire = (fmod(i, 3.) > .5 ? float3(255., 64., 5.) : float3(255., 157., 43.)) / 255.;
+float2 span = dust ? float2(size, size) : seam ? float2(2.2 - life, 2.8 - 1.2 * life)
+            : ember ? float2(1.8 - life, 3.3 - 2. * life) : float2(radius, radius * 1.37);
+bool visible = dust || (seam ? User.AirSeal.w > 0. : User.AirFire.w > 0.);
+Tail = dust ? mote : seam ? leak : User.AirFire.xyz + (ember ? coal : cloud);
+Stretch = float3(1., visible ? span : float2(0., 0.));
+Rotation = dust || seam ? float4(0., 0., 0., 1.) : User.AirFacing;
+Dye = puff ? 1 : 0;
+Tone = float4(dust ? User.AirDust.rgb * arc : seam ? User.AirTint.rgb * (User.AirSeal.w * arc)
+            : ember ? fire * (2.4 * (1. - life) * User.AirFire.w) : float3(i, 1., 1.), 1.);
+Lean = float4(.13 * sin(u * 3.14159265359), float3(71., 61., 59.) / 255.);
