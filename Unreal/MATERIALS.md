@@ -67,6 +67,8 @@ The built dock uses a separate section of the same component for `M_Sea`. Its ve
 
 `NS_DeepEvents` reuses the additive card for dust and splinters when a seal slams shut, dust when a building lands and gold sparks around promoted crew. Supply the landing first, then each promoted hand with its own position, age and strength. Keep the fixed gold column and lamp in the scene. Reduce Motion preserves both dust cues and suppresses splinters and sparks. Leaving the Deep clears the burst.
 
+`NS_DeepBreak` draws the guardian’s returning light, embers and seal dust. Use the report beat for these particles. Keep the nine anchored rays, impact flash and shaft lighting in the scene. `NS_DeepRise` follows the root on the scene clock and adds the six answering cores on their individual report beats. Source zero is the moving fire. Keep its slot dark on Reduce Motion so the cores still answer in order. Both systems reuse the additive Haven card and clear on interruption.
+
 Compare the campfire in the roster, a moving descent, a breakthrough in progress and the return to the field. Dust falls in the Reach and rises elsewhere. Check an interruption, a late replay and re-entry on Smooth. The smoke check reads particle state directly because the mesh survey covers the set rather than Niagara slots.
 
 ### Check the Meadow and Dark Forest

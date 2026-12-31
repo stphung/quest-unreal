@@ -42,7 +42,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir, DeepEvents };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir, DeepEvents, DeepBreak, DeepRise };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -199,7 +199,7 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
 }
 FNiagaraVariable SceneArray(Burst Kind)
 {
-    if (Kind == Burst::DeepEvents)
+    if (Kind == Burst::DeepEvents || Kind == Burst::DeepRise)
         return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.DeepSources"));
     if (Kind == Burst::Vents)
         return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.Vents"));
@@ -222,7 +222,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     // Flurries bind the mesh renderer's particle color to dye and glow.
     if (Kind == Burst::Earth)
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
-    else if (Kind == Burst::DeepEvents)
+    else if (Kind == Burst::DeepEvents || Kind == Burst::DeepRise || Kind == Burst::DeepBreak)
         Attributes.Emplace(Ty::GetColorDef(), TEXT("Particles.Color"));
     else if (Kind == Burst::Drift || Kind == Burst::Shore || Kind == Burst::Vents || Kind == Burst::DeepAir)
     {
@@ -242,7 +242,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     if (Samples)
         Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
     const bool LiveArray = Kind == Burst::Drift || Kind == Burst::Crystals || Kind == Burst::Shore ||
-                           Kind == Burst::Vents || Kind == Burst::DeepEvents;
+                           Kind == Burst::Vents || Kind == Burst::DeepEvents || Kind == Burst::DeepRise;
     if (LiveArray)
         Node->Signature.Inputs.Emplace(SceneArray(Kind).GetType(), TEXT("Candidates"));
     if (Kind == Burst::Vents)
@@ -448,16 +448,26 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     SpawnCount.DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
     UNiagaraNodeInput *Samples = nullptr;
-    if (Kind == Burst::DeepAir || Kind == Burst::DeepEvents)
+    if (Kind == Burst::DeepAir || Kind == Burst::DeepEvents || Kind == Burst::DeepBreak || Kind == Burst::DeepRise)
     {
         const bool HasSmoke = Kind == Burst::DeepAir;
-        if (!HasSmoke)
+        if (Kind == Burst::DeepBreak)
+        {
+            for (const TCHAR *InputName : {TEXT("User.BreakMouth"), TEXT("User.BreakHeart"), TEXT("User.BreakAsh")})
+                Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), InputName));
+            for (const TCHAR *InputName : {TEXT("User.BreakTint"), TEXT("User.AshTint"), TEXT("User.DustTint")})
+                Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), InputName));
+        }
+        else if (!HasSmoke)
         {
             const FNiagaraVariable CountParam(Ty::GetIntDef(), TEXT("User.EventCount"));
             Params.AddParameter(CountParam);
             G::SetLinkedParameterValueForFunctionInput(SpawnCount, CountParam, {CountParam});
             Params.AddParameter(SceneArray(Kind));
-            Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.LandingCount")));
+            if (Kind == Burst::DeepRise)
+                Params.AddParameter(FNiagaraVariable(Ty::GetVec2Def(), TEXT("User.RootArc")));
+            else
+                Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.LandingCount")));
         }
         else
         {
@@ -645,6 +655,8 @@ void Build()
     BuildBurst(Burst::Shore, TEXT("NS_Shore"), TEXT("Tools/shore.ush"), 0, TEXT("SM_Shore"), Shore);
     const Meadow::Finish Vents[] = {{0xffffff, 1., 0., 1.}, {0xffffff, 1., 0., 1.}};
     BuildBurst(Burst::Vents, TEXT("NS_Vents"), TEXT("Tools/vents.ush"), 0, TEXT("SM_Vent"), Vents);
+    BuildBurst(Burst::DeepBreak, TEXT("NS_DeepBreak"), TEXT("Tools/deep_break.ush"), 40 + 90 + 34, nullptr, {});
+    BuildBurst(Burst::DeepRise, TEXT("NS_DeepRise"), TEXT("Tools/deep_rise.ush"), 0, nullptr, {});
     BuildBurst(Burst::DeepEvents, TEXT("NS_DeepEvents"), TEXT("Tools/deep_events.ush"), 0, nullptr, {});
     BuildBurst(Burst::DeepAir, TEXT("NS_DeepAir"), TEXT("Tools/deep_air.ush"), 64 + 16 + 11 + 5, nullptr, {});
     BuildBurst(Burst::Spray, TEXT("NS_Spray"), TEXT("Tools/spray.ush"), 37 + 2 * 31, TEXT("SM_Spray"), Spray);

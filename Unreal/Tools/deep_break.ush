@@ -1,0 +1,38 @@
+// 40 lights leave the guardian, then 90 embers and 34 puffs scatter.
+// The report can stop and seek in either direction, so derive every
+// trajectory from its authored beat on both spawn and update.
+int id = ExecIndex();
+bool flow = id < 40;
+bool ember = id >= 40 && id < 130;
+float i = float(id - (flow ? 0 : ember ? 40 : 130));
+float t = User.BreakMouth.w;
+float3 mouth = User.BreakMouth.xyz;
+float3 tint = User.BreakTint.rgb;
+float luck = frac(.7548776662 * i + (ember ? .5 : 0.));
+float life = frac(.6180339887 * i + User.BreakAsh.w);
+float arc = sin(3.14159265359 * life);
+float3 returning = lerp(User.BreakHeart.xyz, mouth, life * life) +
+                   float3(0., 18. * sin(i * 2.4 + 6. * life), 70. * arc + 26. * (luck - .5));
+
+// The last ember starts just before 0.8 seconds. Hide each one outside
+// its own lifetime, even when seeking back into the middle of the burst.
+float start = .8 * frac(.5698402910 * i);
+float age = t - start;
+float a = i * 2.399;
+float speed = 60. + 210. * luck * (1. - start);
+float3 spark = User.BreakAsh.xyz + float3(60. * sin(i * 1.7),
+    70. * cos(i * 3.1) + cos(a) * speed * age + 14. * sin(5. * age + i),
+    -90. + 220. * start + (sin(a) * speed * .7 + 90.) * age);
+float3 dust = mouth + float3(-40., cos(a) * (170. + 60. * fmod(i, 5.)) * t,
+    (260. + 40. * fmod(i, 6.)) * t - 330. * t * t + 20. * sin(a));
+
+bool live = flow ? User.BreakHeart.w > 0. : ember ? age > 0. && age <= 1.3 : t > 0. && t < 2.2;
+float size = flow ? 2.4 + 3. * luck : ember ? 3.4 - 2. * age : 12. + 34. * t;
+float gain = flow ? 1.7 * User.BreakHeart.w * arc : ember ? 2.2 * (1. - age / 1.3) : .2 * (1. - t / 2.2);
+float3 paint = flow ? (fmod(i, 4.) < .5 ? float3(1., 1., 1.) : tint)
+             : fmod(i, 3.) < .5 ? tint : ember ? User.AshTint.rgb : User.DustTint.rgb;
+Tail = flow ? returning : ember ? spark : dust;
+Stretch = live ? float3(1., size, size) : float3(0., 0., 0.);
+Rotation = float4(0., 0., 0., 1.);
+Dye = 0;
+Tone = float4(paint * (live ? gain : 0.), 1.);

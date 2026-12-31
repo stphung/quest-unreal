@@ -646,6 +646,8 @@ void AMeadowHUD::DeepScene()
         {
             SampleDeepAir(nullptr);
             SampleDeepEvents(Shaft, {});
+            SampleDeepBreak(Shaft, nullptr);
+            SampleDeepRise(Shaft, {});
             for (auto &Part : DeepParts)
                 Cast<USceneComponent>(Part)->SetVisibility(false);
             Daylight(true);
@@ -2780,6 +2782,8 @@ void AMeadowHUD::DeepScene()
         }
         SampleDeepAir(Calm ? nullptr : &Breath);
         FDeepEvents Events;
+        FDeepRise Climbing;
+        TOptional<FDeepBreak> Fracture;
         // With Reduce Motion there is no ambient dust to warm the card.
         // Start the landing dark so its first visible frame is on the beat.
         if (Shutting && T > Slam - .25 && T < Slam + 2.4)
@@ -2817,47 +2821,39 @@ void AMeadowHUD::DeepScene()
                     const double Reach = (110 + 34 * (I % 4)) * Open;
                     Air.Glow(Heart2 + Way * Reach * .8, Way * Reach, Across * (5 + 3 * (I % 3)) * Open, Meadow::Finish(I % 3 ? Color : 0xffffff, 1, 0, 1.1 * Open));
                 }
-                // This is what kept the seal shut. It runs back into the stones, and they cannot hold it.
-                for (int I = 0; I < 40 && T < Burst; ++I)
-                {
-                    const double Life = FMath::Frac(.6180339887 * I + .95 * T), Flow = Pulse(T, Felled + .3, Felled + .7, 2.78, 2.9), Luck = FMath::Frac(.7548776662 * I);
-                    const V On = FMath::Lerp(Heart2, Mouth, Life * Life) + Up * (70 * sin(UE_DOUBLE_PI * Life) + 26 * (Luck - .5)) + East * 18 * sin(I * 2.4 + 6 * Life);
-                    Air.Glow(On, East * (2.4 + 3 * Luck), Up * (2.4 + 3 * Luck), Meadow::Finish(I % 4 ? Color : 0xffffff, 1, 0, 1.7 * Flow * sin(UE_DOUBLE_PI * Life)));
-                }
             }
-            // What is left of it: embers that fly up and go out.
-            const V Ember2 = Facing + V(-20, 90, Floor(Scene.Layer) + 130);
-            for (int I = 0; I < 90 && T > Burst && T < Burst + 2.1; ++I)
+            // Let the burst warm up before the guardian's light runs back
+            // into the stones. A missing guardian only cancels the transfer.
+            if (T > Felled && T < Burst + 2.2)
             {
-                const double Luck = FMath::Frac(.7548776662 * I + .5), Start = .8 * FMath::Frac(.5698402910 * I), Age = T - Burst - Start;
-                if (Age <= 0 || Age > 1.3)
-                    continue;
-                const double A = I * 2.399, Speed = 60 + 210 * Luck * (1 - Start);
-                const V Spark = Ember2 + V(60 * sin(I * 1.7), 70 * cos(I * 3.1), -90 + 220 * Start);
-                Air.Glow(Spark + V(0, cos(A) * Speed * Age + 14 * sin(5 * Age + I), (sin(A) * Speed * .7 + 90) * Age), East * (3.4 - 2 * Age), Up * (3.4 - 2 * Age), Meadow::Finish(I % 3 ? 0xff9a3c : Color, 1, 0, 2.2 * (1 - Age / 1.3)));
+                auto &Cue = Fracture.Emplace();
+                const double Flow = Dying.IsZero() ? 0. : Pulse(T, Felled + .3, Felled + .7, 2.78, 2.9);
+                Cue.Heart = FVector4(Dying - V(130, 0, 0) - Middle, Flow);
+                Cue.Mouth = FVector4(Mouth - Middle, T - Burst);
+                Cue.Ash = FVector4(Facing + V(-20, 90, Floor(Scene.Layer) + 130) - Middle, FMath::Frac(.95 * T));
+                Cue.Tint = Tint(Color).ToFColor(false).ReinterpretAsLinear();
             }
             // Dust hangs in the shaft, lit from below.
             for (int I = 0; I < 5; ++I)
                 Air.Glow(Mouth + Up * (40 + 92 * I), East * (118 - 9 * I), Up * 120, Meadow::Finish(Color, 1, 0, .17 * Column * (1 - .16 * I)));
-            for (int I = 0; I < 34 && T > Burst && T < Burst + 2.2; ++I)
-            {
-                const double Age = T - Burst, A = I * 2.399, Speed = 170 + 60 * (I % 5);
-                const V Out = Mouth + V(-40, cos(A) * Speed * Age, (260 + 40 * (I % 6)) * Age - 330 * Age * Age + 20 * sin(A));
-                Air.Glow(Out, East * (12 + 34 * Age), Up * (12 + 34 * Age), Meadow::Finish(I % 3 ? 0x8d8494 : Color, 1, 0, .2 * (1 - Age / 2.2)));
-            }
-            if (Beat.Front > 0 && !Calm)
+            // The fire and the six answering cores overlap at home. Keep
+            // source zero for the fire even when Reduce Motion hides its trail.
+            if ((Beat.Front > 0 && !Calm) || (Last && T > Beats::Top(true) - .2))
             {
                 // The root itself burns. Around the head of the fire the air glows, and sparks fall behind.
                 const FLinearColor Lit2 = Fire / FMath::Max(.2f, Fire.GetLuminance() * 2);
                 const uint32 Ink = Lit2.GetClamped().ToFColorSRGB().ToPackedARGB() & 0xffffff;
-                const V Head = Heart(Climb) - V(150, 0, 0);
-                Air.Glow(Head, East * 190, Up * 230, Meadow::Finish(Ink, 1, 0, .16 * Beat.Front));
-                Air.Glow(Head, East * 46, Up * 80, Meadow::Finish(0xfff4dd, 1, 0, .34 * Beat.Front));
-                for (int I = 0; I < 26; ++I)
+                if (Beat.Front > 0 && !Calm)
                 {
-                    const double Life = FMath::Frac(.8191725134 * I + Clock * (.7 + .1 * (I % 3))), A = I * 2.399;
-                    Air.Glow(Heart(Climb - 420 * Life) + V(-140, cos(A) * (24 + 130 * Life), 30 * sin(A)), East * 3.4, Up * (3.4 + 9 * (1 - Life)), Meadow::Finish(Ink, 1, 0, 1.5 * Beat.Front * (1 - Life)));
+                    const V Head = Heart(Climb) - V(150, 0, 0);
+                    Air.Glow(Head, East * 190, Up * 230, Meadow::Finish(Ink, 1, 0, .16 * Beat.Front));
+                    Air.Glow(Head, East * 46, Up * 80, Meadow::Finish(0xfff4dd, 1, 0, .34 * Beat.Front));
                 }
+                // Heart repeats every floor. The three spark rates repeat
+                // every ten seconds, independently of the report clock.
+                const double Turn = 2 * UE_DOUBLE_PI / Step;
+                Climbing.Arc = FVector2D(Turn * FMath::Fmod(Climb, Step), Turn * 420.);
+                Climbing.Add(V(330 - 140, 62, Climb) - Middle, FMath::Fmod(Clock, 10.), Ink, Calm ? 0. : Beat.Front);
             }
             if (Last)
             {
@@ -2869,12 +2865,8 @@ void AMeadowHUD::DeepScene()
                     const double Mine = End - .2 + .4 * Index, Age = FMath::Max(0., T - Mine), Flare = Pulse(T, Mine, Mine + .12, Mine + .2, Mine + 1.1);
                     const V At = Knot(Index) - V(60, 0, 0);
                     Air.Glow(At, East * (60 + 70 * Flare + 50 * Together), Up * (60 + 70 * Flare + 50 * Together), Meadow::Finish(Cores()[Index].Color, 1, 0, .5 * Flare + .35 * Together));
-                    for (int I = 0; I < 12 && T > Mine; ++I)
-                    {
-                        const double Life = FMath::Frac(Age * .23 + .8191725134 * I), A = I * 2.399 + Index;
-                        Air.Glow(At + V(-30, cos(A) * (40 + 330 * Life), 30 + 420 * Life + 30 * sin(A)), East * 4.5, Up * 4.5,
-                                 Meadow::Finish(Cores()[Index].Color, 1, 0, 2.2 * sin(Life * UE_DOUBLE_PI) * Ease(Age, 0, .6)));
-                    }
+                    if (T > Mine)
+                        Climbing.Add(At - Middle, Age, Cores()[Index].Color, Ease(Age, 0, .6));
                 }
             }
         }
@@ -2961,6 +2953,8 @@ void AMeadowHUD::DeepScene()
                 Events.Add(Foot - Middle, Age, 0xffd98a, Shines);
         }
         SampleDeepEvents(Breath.Origin, Events);
+        SampleDeepBreak(Breath.Origin, Fracture.IsSet() ? &Fracture.GetValue() : nullptr);
+        SampleDeepRise(Breath.Origin, Climbing);
     }
     Air.Apply(S.Air, Haze, WorldFire);
     S.Air->SetVisibility(true);
