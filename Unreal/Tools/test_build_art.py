@@ -1047,6 +1047,19 @@ class SourceTests(unittest.TestCase):
                 # An unrecognized or ambiguous route must track the whole file.
                 self.assertNotEqual(changed["Armory"], keys(data + b"\n")["Armory"])
 
+    def test_python_315_upgrade_keeps_only_matching_paint_inputs(self):
+        # The old d0eee67 and c7fc711 recipes with these synthetic source and compiler inputs.
+        inputs = {"Tools/ground.cpp": "4" * 64, "Compiler": "Test compiler"}
+        paint = art.Recipe("Paint", "", (), inputs=inputs)
+        expected = {
+            "93b141c0fb2f51196d8847acd06d12550f5c58fca837bb7ef55dc33eb40fc90f",
+            "5cf05d8202c2a63de02838b1d13ece52e5831e9922ad4070a55ad579b2c323de",
+        }
+        with patch.object(art.art_upgrade, "digest", return_value=art.art_upgrade.CURRENT):
+            self.assertTrue(expected.issubset(art.art_upgrade.keys([paint], art.TOOLS)["Paint"]))
+            inputs["Tools/ground.cpp"] = "5" * 64
+            self.assertTrue(expected.isdisjoint(art.art_upgrade.keys([paint], art.TOOLS)["Paint"]))
+
     def test_driver_changes_only_spare_figures_for_known_data(self):
         driver = art.TOOLS / "build_art.py"
         source = driver.read_bytes()
