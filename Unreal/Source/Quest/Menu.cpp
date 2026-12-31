@@ -12,6 +12,16 @@ namespace
 {
 constexpr double Left = 897., Width = 636.;
 
+// Native handles can send many snapped values during one drag. Keep
+// distinct key and button nudges audible, and never layer over a chime.
+bool SliderTick(int Before, int After, bool Absolute, double Now, double &Next)
+{
+    if (Before == After || (Absolute && Now < Next))
+        return false;
+    Next = Now + .15;
+    return true;
+}
+
 struct FShortcut
 {
     const TCHAR *Label;
@@ -158,7 +168,7 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
     const auto OldSection = Section;
     const int OldItem = Item, OldRow = Row, OldKey = Key, OldCount = Out.Num();
     const bool WasListening = Listening;
-    bool Preview = false, Changed = false;
+    bool Preview = false, Changed = false, Moved = false;
     ON_SCOPE_EXIT
     {
         // The speaker test and volume sliders have their own calibrated cue.
@@ -169,7 +179,7 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
             QuestAudio::Cue(World, TEXT("UiWarn"));
         else if (Page != OldPage || WasListening != Listening || Changed)
             QuestAudio::Cue(World, Page == EPage::Closed || Command.EndsWith(TEXT("Escape")) ? TEXT("UiBack") : TEXT("UiAccept"));
-        else if (Section != OldSection || Row != OldRow || Item != OldItem || Key != OldKey)
+        else if (Moved || Section != OldSection || Row != OldRow || Item != OldItem || Key != OldKey)
             QuestAudio::Cue(World, TEXT("UiMove"));
     };
     if (Listening)
@@ -331,6 +341,8 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
             if (Value(Name) != Was)
                 PlayChime(World, Name);
         }
+        else if (!Loud && O.Kind == EKind::Level)
+            Moved = SliderTick(Was, Value(Name), Own && Verb == TEXT("Set"), FPlatformTime::Seconds(), NextSliderTick);
         else if (O.Kind == EKind::Choice)
             Changed = Value(Name) != Was;
     }
@@ -695,3 +707,20 @@ void FQuestMenu::DrawTrial(Board &B)
     QuestEnamel::Prompts(B, TEXT("[Enter]  Keep      [Esc]  Restore"), 800, 527, 22, Ivory, true, 610);
     B.Flush();
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSliderCueTest, "Quest.Audio.SliderCue",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestSliderCueTest::RunTest(const FString &Parameters)
+{
+    double Next = 0.;
+    TestFalse(TEXT("Focus or clamped input"), SliderTick(60, 60, true, 1., Next));
+    TestTrue(TEXT("First changed value"), SliderTick(60, 59, true, 1., Next));
+    TestFalse(TEXT("No tick per drag sample"), SliderTick(59, 58, true, 1.02, Next));
+    TestTrue(TEXT("Long drag"), SliderTick(58, 51, true, 1.2, Next));
+    TestTrue(TEXT("Discrete nudge"), SliderTick(51, 52, false, 1.21, Next));
+    return true;
+}
+#endif

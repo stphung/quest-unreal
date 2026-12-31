@@ -58,14 +58,17 @@ python3 -B Unreal/Tools/playtest.py stop
 
 ### Listen to gameplay
 
-The [Act I audio trial](https://github.com/stphung/quest-unreal/milestone/24) uses a private library. After `./Unreal/play.sh --build`, close the editor and give the importer a folder with the [named WAVs](Tools/gameplay_audio.py) in stereo 48 kHz PCM16.
+The approved [Act I gameplay mix](https://github.com/stphung/quest-unreal/milestone/24) uses 17 themes, six ambience loops and 28 effects. Keep original recordings, WAVs, comparisons and captures private. On a listening or build machine point `QUEST_AUDIO_WAVES` at the approved stereo 48 kHz PCM16 WAVs. The importer also recognizes the original local listening folder under `~/Music/Quest-M24-Playable/Waves`.
 
 ```sh
-python3 -B Unreal/Tools/gameplay_audio.py "/path/to/Waves"
+export QUEST_AUDIO_WAVES="/path/to/Waves"
+./Unreal/play.sh --build
 python3 -B Unreal/Tools/check_audio.py
 ```
 
-The importer builds and validates Sound Waves in a staging project. It keeps the previous installed set under `Saved/Audio`. The editor uses `Content/QuestAudio` automatically. This folder is ignored by Git and excluded from cooking. Keep sources, listening copies, logs and captures private. A checkout without the library retains the original audio.
+[The importer](Tools/gameplay_audio.py) checks the [approved hashes](Tools/gameplay_waves.json), imports in an isolated project and runs Unreal Data Validation. It installs only the 51 approved Sound Waves under `Content/ActOneAudio`. It keeps the receipt and replaced sets under `Saved/Audio`. A checkout without a bank or source folder still runs for development. Packaging requires the approved bank on that computer. Never put source files under Content.
+
+For the editor comparison only, close the editor and run `python3 -B Unreal/Tools/gameplay_audio.py "/path/to/Waves"` with the complete 54-file review set. That set stays in `Content/QuestAudio`, outside cooking. The editor prefers the production set except for the lighter blade comparison.
 
 Use a fresh `QUEST_PLAYTEST` name with `./Unreal/play.sh --debug`. Compare the heavier blade with `-QuestLightBlade` at the same volume. Use `-NoQuestAudio` to hear the original game and `-QuestAudioTrace` to log cue requests, bed starts, gains and scene handoffs. Repeated hits may share one voice. Listen for contact, rapid reversals, lure and reward clarity, and the quiet interval between phrases. Zone 29 leaves the cavern audible without music. Main, Music and Effects should respond during play. The welcome on first arrival still uses Effects. Story scenes retain their own mix and Films setting.
 

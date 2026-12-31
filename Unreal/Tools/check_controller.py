@@ -34,6 +34,12 @@ def pause(game, index):
 
 
 def timed(game):
+    # A result can be requested before the first flap. There is no previous
+    # flight position for the impact effect to read in that case.
+    game.send(["send Debug:Do:play.10", "wait 0.5"])
+    assert board(game)["waiting"]
+    game.send(["send Debug:Do:game.lose", "wait 0.5"])
+    assert board(game)["outcome"] == "Loss"
     for index in (11, 12, 13, 10):
         pause(game, index)
         current = board(game)

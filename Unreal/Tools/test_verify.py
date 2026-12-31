@@ -186,7 +186,7 @@ class ResultTests(Scratch):
                                  "FishingPier", "FishingWater", "FishingScenery")]
         hud = (start + done).replace("Environment.Fabrics", "HUD.MainQuest").replace("Fabrics", "MainQuest")
         audio = [(start + done).replace("Environment.Fabrics", f"Audio.{name}").replace("Fabrics", name)
-                 for name in ("FieldEvents", "Interface", "Score", "Mix")]
+                 for name in ("FieldEvents", "Interface", "Score", "Mix", "SliderCue")]
         streaming = (start + done).replace("Environment.Fabrics", "Assets.Streaming").replace("Fabrics", "Streaming")
         required = surfaces + audio + [streaming]
         others = "".join(required) + scenes + hud

@@ -204,13 +204,14 @@ struct FQuestStepCue
 // opponent's asynchronous move and any clamped Journey selection.
 struct FQuestInterfaceCue
 {
-    FName Observe(const Trials::Memory &Shown, FIntPoint Sheet, const FString &Warning, bool Visible);
+    FName Observe(const Trials::Memory &Shown, FIntPoint Sheet, const FString &Warning, bool Visible,
+                  bool Unavailable = false, bool Loading = false);
 
   private:
     Trials::View Last;
     FString LastTag, LastWarning;
     FIntPoint LastSheet{INDEX_NONE, 0};
-    bool WasVisible = false;
+    bool WasVisible = false, WasUnavailable = false;
 };
 
 UCLASS()
@@ -646,7 +647,7 @@ class AMeadowHUD : public AHUD
     QuestCombat::ENoticeExit NoticeExit = QuestCombat::ENoticeExit::None;
     bool ShowNotice() const;
     void CombatPose();
-    void DrawInterface();
+    void DrawInterface(bool &Unavailable);
     void DrawCommands(Trials::Board &B, const Trials::View &Book);
     void CharacterSheet(const Trials::View &Book);
     // This game's own menus. They never hold the clock or change a rule.

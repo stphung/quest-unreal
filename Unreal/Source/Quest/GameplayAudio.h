@@ -40,6 +40,7 @@ class UQuestGameplayAudio final : public UWorldSubsystem
     void OnWorldBeginPlay(UWorld &World) override;
     void Deinitialize() override;
     void Present(const QuestAudio::FScore &Score, bool Covered);
+    bool EffectsPending() const { return Effects.State() == QuestAssets::EState::Pending; }
     void Play(FName SoundName);
     void Arrival(USoundWave *Wave, float Gain, bool Welcome);
     void Silence();

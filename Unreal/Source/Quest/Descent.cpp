@@ -3005,6 +3005,7 @@ void AMeadowHUD::DeepScene()
     // ── What the interface may point at ────────────────────────────────────
     auto &Sight = S.Sight;
     Sight.Layer = Near == Focus ? Truly : Near;
+    Sight.HeadingToCamp = Focus == 0;
     Sight.Playing = Scene.Blocks();
     Sight.Great = Scene.Great();
     Sight.Nudged = Sight.Great && Clock - S.Nudged < 5;

@@ -244,7 +244,19 @@ impl Session {
             .any(|event| matches!(event, TickEvent::VesselSignalDiscovered));
         let mut landing_reward = String::new();
         let mut catches = Vec::new();
+        let mut drop_rarity: Option<quest::Rarity> = None;
+        let mut fallen = false;
         for event in events {
+            // The visible notice can be superseded by another event in the
+            // same tick. Keep the strongest item even when it was salvaged.
+            match &event {
+                TickEvent::ItemDropped { rarity, .. }
+                | TickEvent::DungeonTreasureFound { rarity, .. } => {
+                    drop_rarity = drop_rarity.max(Some(*rarity));
+                }
+                TickEvent::PlayerDied | TickEvent::PlayerDiedInDungeon => fallen = true,
+                _ => {}
+            }
             // Recent encounters belong to this session. Keep only the ten rows on screen.
             if let Some(entry) = journal::encounter(&event) {
                 self.encounters.push_front(entry);
@@ -452,6 +464,7 @@ impl Session {
             "saveWarning":self.save_warning(),
             "resumed":resumed,"quit":self.ui.quit,"actions":actions.join("     "),"realtime":quest::main_helpers::scene::is_realtime_minigame(s),
             "frameMs":quest::core::constants::REALTIME_FRAME_MS,"description":sub.description,
+            "dropRarity": drop_rarity.map_or("", |rarity| rarity.name()), "fallen": fallen,
             "strike": strike, "hurt": hurt, "critical": crit, "reward": award, "notice": notice.trim(), "landed":landed,
             "combat":combat_view::strip(s),
             "swingSeconds":combat_view::interval(s),"enemySwing":enemy_swing,

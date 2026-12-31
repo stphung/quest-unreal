@@ -104,6 +104,37 @@ FName Board(const FChange &Page, const FString &Kind)
     return NAME_None;
 }
 
+int RoomTier(const View &Page)
+{
+    const Trials::List *Tiers = nullptr;
+    if (!Page || !Page->TryGetArrayField(TEXT("tiers"), Tiers))
+        return INDEX_NONE;
+    int Owned = 0;
+    for (const auto &Entry : *Tiers)
+        Owned += FChange{nullptr, Entry->AsObject()}.Flag(TEXT("owned"));
+    return Owned;
+}
+
+View SquadRow(const View &Page)
+{
+    const Trials::List *Rows = nullptr;
+    int32 Index = INDEX_NONE;
+    if (Page && Page->TryGetNumberField(TEXT("selected"), Index) &&
+        Page->TryGetArrayField(TEXT("rows"), Rows) && Rows->IsValidIndex(Index))
+        return (*Rows)[Index]->AsObject();
+    return nullptr;
+}
+
+View SelectedNode(const View &Page)
+{
+    const Trials::List *Nodes = nullptr;
+    if (Page && Page->TryGetArrayField(TEXT("nodes"), Nodes))
+        for (const auto &Node : *Nodes)
+            if (FChange{nullptr, Node->AsObject()}.Flag(TEXT("selected")))
+                return Node->AsObject();
+    return nullptr;
+}
+
 FName Panel(const FChange &Page, const FString &Tag, const FString &Previous)
 {
     if (!Page.After)
@@ -126,6 +157,10 @@ FName Panel(const FChange &Page, const FString &Tag, const FString &Previous)
     if ((Tag == TEXT("lobby") || Tag == TEXT("accounts")) &&
         Page.Changed(TEXT("warning")) && !Page.S(TEXT("warning")).IsEmpty())
         return UiWarn;
+    const FChange Modal = Page.Object(TEXT("modal"));
+    if (Tag == TEXT("deep") && Modal.S(TEXT("kind")) == TEXT("PromotionUnavailable") &&
+        (Tag != Previous || Modal.Changed(TEXT("kind"))))
+        return UiWarn;
     if (!Page.Before || Tag != Previous)
         return UiAccept;
     if (Page.After->HasField(TEXT("outcome")))
@@ -140,11 +175,60 @@ FName Panel(const FChange &Page, const FString &Tag, const FString &Previous)
         if (Result.After)
             return Result.Flag(TEXT("success")) ? Milestone : UiWarn;
     }
-    const FChange Modal = Page.Object(TEXT("modal"));
-    if (Modal.Before && !Modal.After)
-        return UiBack;
-    if (Modal.After && Modal.Changed(TEXT("kind")))
-        return UiAccept;
+    if (Tag == TEXT("deep"))
+    {
+        if (Page.Changed(TEXT("lapsed")) && Page.Flag(TEXT("lapsed")))
+            return UiWarn;
+        if (Modal.Before && !Modal.After)
+            return UiBack;
+        if (Modal.After)
+        {
+            // A second mission report can replace the first without closing.
+            if (Modal.Changed(TEXT("kind")) || Modal.Changed(TEXT("id")))
+                return UiAccept;
+            return Modal.Changed(TEXT("selected")) ? UiMove : NAME_None;
+        }
+        if (Page.Increased(TEXT("rank")) || Page.Increased(TEXT("rosterCount")))
+            return UiAccept;
+        if (!Page.Changed(TEXT("mode")) && Page.S(TEXT("mode")) == TEXT("Squad"))
+        {
+            const FChange Row{SquadRow(Page.Before), SquadRow(Page.After)};
+            if (Row.Before && Row.After && !Row.Changed(TEXT("id")) && Row.Changed(TEXT("chosen")))
+                return UiAccept;
+        }
+    }
+    if (Tag == TEXT("haven") && Page.S(TEXT("phase")) == TEXT("Tree"))
+    {
+        // The next offer can be unaffordable or maxed immediately after a purchase.
+        // Stormbreaker even puts the success message in the warning field.
+        const FChange Sword = Page.Object(TEXT("stormbreaker"));
+        if (Sword.Before && Sword.Changed(TEXT("forged")) && Sword.Flag(TEXT("forged")))
+            return Milestone;
+        if (Page.Increased(TEXT("built")))
+            return UiAccept;
+        if (!Page.Changed(TEXT("cursor")) && Page.Changed(TEXT("phase")))
+        {
+            const int Before = RoomTier(Page.Before);
+            if (Before != INDEX_NONE && RoomTier(Page.After) > Before)
+                return UiAccept;
+        }
+    }
+    // An existing offer can become unavailable without a change of page.
+    // A disabled row under a moving cursor is still navigation.
+    if ((Tag == TEXT("exchange") || Tag == TEXT("haven") || Tag == TEXT("forge")) &&
+        !Page.Changed(TEXT("phase")) && !Page.Changed(TEXT("cursor")) &&
+        Page.After->HasField(TEXT("enabled")) && !Page.Flag(TEXT("enabled")) &&
+        !Page.S(TEXT("warning")).IsEmpty() &&
+        (Page.Changed(TEXT("enabled")) || FChange{nullptr, Page.Before}.S(TEXT("warning")).IsEmpty()))
+        return UiWarn;
+    if (Tag == TEXT("loom") && Page.S(TEXT("mode")) == TEXT("extractor") &&
+        !Page.Changed(TEXT("mode")) && !Page.Changed(TEXT("selected")))
+    {
+        const FChange Node{SelectedNode(Page.Before), SelectedNode(Page.After)};
+        if (Node.Before && Node.After && !Node.Changed(TEXT("id")) &&
+            Node.Changed(TEXT("busy")) && Node.Flag(TEXT("busy")))
+            return UiAccept;
+    }
     if (Page.Changed(TEXT("phase")) || Page.Changed(TEXT("mode")))
         return Page.S(TEXT("mode")) == TEXT("blocked") || !Page.S(TEXT("warning")).IsEmpty() ? UiWarn : UiAccept;
     if (Page.Changed(TEXT("confirm")) || Page.Changed(TEXT("copyReady")) || Page.Changed(TEXT("tithe")) ||
@@ -155,21 +239,25 @@ FName Panel(const FChange &Page, const FString &Tag, const FString &Previous)
     if (Page.Changed(TEXT("cursor")) || Page.Changed(TEXT("figure")) || Page.Changed(TEXT("index")) ||
         Page.Changed(TEXT("tier")) || Page.Changed(TEXT("firstWarning")) || Page.Changed(TEXT("selected")) ||
         Page.Changed(TEXT("category")) || Page.Changed(TEXT("titleSelected")) || Page.Changed(TEXT("tab")) ||
-        Modal.Changed(TEXT("selected")) || Page.Object(TEXT("build")).Changed(TEXT("cursor")))
+        Page.Object(TEXT("build")).Changed(TEXT("tier")) || Page.Object(TEXT("build")).Changed(TEXT("cursor")))
         return UiMove;
     return NAME_None;
 }
 } // namespace QuestInterfaceAudio
 
-FName FQuestInterfaceCue::Observe(const Trials::Memory &Shown, FIntPoint Sheet, const FString &Warning, bool Visible)
+FName FQuestInterfaceCue::Observe(const Trials::Memory &Shown, FIntPoint Sheet, const FString &Warning, bool Visible,
+                                 bool Unavailable, bool Loading)
 {
     using namespace QuestInterfaceAudio;
     FName Sound;
     // A rejected save stays visible even on the quit confirmation or
     // over a hidden HUD. The audio subsystem silences everything in films.
-    if (!Warning.IsEmpty() && Warning != LastWarning)
+    const bool SaveFailed = !Warning.IsEmpty() && Warning != LastWarning;
+    // A cold start can draw the error before the effects bank arrives.
+    // Recheck only while the same error is still visible. Never queue a start.
+    if (SaveFailed || (Visible && Unavailable && !WasUnavailable && !Loading))
         Sound = UiWarn;
-    else if (Visible && WasVisible)
+    else if (!Unavailable && Visible && WasVisible)
     {
         if (Shown.Last != Last)
             Sound = Panel({Last, Shown.Last}, Shown.Tag, LastTag);
@@ -180,7 +268,8 @@ FName FQuestInterfaceCue::Observe(const Trials::Memory &Shown, FIntPoint Sheet, 
     LastTag = Shown.Tag;
     LastSheet = Sheet;
     LastWarning = Warning;
-    WasVisible = Visible;
+    WasUnavailable = Unavailable && (WasUnavailable || !Loading || !Visible);
+    WasVisible = Visible && !Unavailable;
     return Sound;
 }
 
@@ -204,6 +293,21 @@ bool FQuestInterfaceCueTest::RunTest(const FString &Parameters)
     };
     using namespace QuestInterfaceAudio;
     const FName Quiet(NAME_None);
+    FQuestInterfaceCue Startup;
+    auto Error = [&](bool Failed, bool Loading, bool Visible = true) {
+        return Startup.Observe(Shown, {INDEX_NONE, 0}, {}, Visible, Failed, Loading);
+    };
+    TestEqual(TEXT("Failure before effects are loaded"), Error(true, true), Quiet);
+    TestEqual(TEXT("Visible startup failure"), Error(true, false), UiWarn);
+    TestEqual(TEXT("No redraw warning"), Error(true, false), Quiet);
+    TestEqual(TEXT("Recovery is silent"), Error(false, false), Quiet);
+    TestEqual(TEXT("Another visible failure"), Error(true, false), UiWarn);
+    Error(false, false);
+    Error(true, true);
+    TestEqual(TEXT("No warning after recovery"), Error(false, false), Quiet);
+    Error(true, true, false);
+    TestEqual(TEXT("No delayed warning after hidden state"), Error(true, false), Quiet);
+
     TestEqual(TEXT("Load silently"), Show(TEXT("lobby"), TEXT(R"({"page":"heroes","cursor":0})")), Quiet);
     TestEqual(TEXT("Roster navigation"), Show(TEXT("lobby"), TEXT(R"({"page":"heroes","cursor":1})")), UiMove);
     TestEqual(TEXT("Delete warning"), Show(TEXT("lobby"), TEXT(R"({"page":"delete","cursor":1})")), UiWarn);
@@ -217,6 +321,40 @@ bool FQuestInterfaceCueTest::RunTest(const FString &Parameters)
     TestEqual(TEXT("Browser could not open"), Show(TEXT("decision"), TEXT(R"({"mode":"BrowserLink","tip":"message"})")), UiWarn);
     Show(TEXT("decision"), TEXT(R"({"mode":"BugReport","tip":"first"})"));
     TestEqual(TEXT("Report feedback is neutral"), Show(TEXT("decision"), TEXT(R"({"mode":"BugReport","tip":"second"})")), UiMove);
+    Show(TEXT(""), {});
+    Show(TEXT("accounts"), TEXT(R"({"warning":"first"})"));
+    TestEqual(TEXT("Different account warning"), Show(TEXT("accounts"), TEXT(R"({"warning":"second"})")), UiWarn);
+    Show(TEXT("exchange"), TEXT(R"({"phase":"StormLureConfirm","enabled":true,"warning":""})"));
+    const FString Withdrawn = TEXT(R"({"phase":"StormLureConfirm","enabled":false,"warning":"a"})");
+    TestEqual(TEXT("Withdrawn offer without a phase change"), Show(TEXT("exchange"), Withdrawn), UiWarn);
+    TestEqual(TEXT("Stable refusal"), Show(TEXT("exchange"), Withdrawn), Quiet);
+    TestEqual(TEXT("No countdown or balance feedback"), Show(TEXT("exchange"),
+              TEXT(R"({"phase":"StormLureConfirm","enabled":false,"warning":"b","balance":8})")), Quiet);
+    Show(TEXT("haven"), TEXT(R"({"phase":"Build","cursor":1,"tiers":[{"owned":false}]})"));
+    TestEqual(TEXT("Last upgrade wins over next offer"), Show(TEXT("haven"),
+              TEXT(R"({"phase":"Tree","cursor":1,"tiers":[{"owned":true}],"warning":"a","enabled":false})")), UiAccept);
+    Show(TEXT("haven"), TEXT(R"({"phase":"Forge","stormbreaker":{"forged":false}})"));
+    TestEqual(TEXT("Stormbreaker success with a warning field"), Show(TEXT("haven"),
+              TEXT(R"({"phase":"Tree","stormbreaker":{"forged":true},"warning":"a","enabled":false})")), Milestone);
+    Show(TEXT("deep"), TEXT(R"({"mode":"Roster","modal":{"kind":"Promotion"}})"));
+    TestEqual(TEXT("Unavailable promotion"), Show(TEXT("deep"),
+              TEXT(R"({"mode":"Roster","modal":{"kind":"PromotionUnavailable"}})")), UiWarn);
+    Show(TEXT("deep"), TEXT(R"({"mode":"Roster","modal":{"kind":"Report","id":1}})"));
+    TestEqual(TEXT("Second report without closing"), Show(TEXT("deep"),
+              TEXT(R"({"mode":"Roster","modal":{"kind":"Report","id":2}})")), UiAccept);
+    TestEqual(TEXT("Background hire under report"), Show(TEXT("deep"),
+              TEXT(R"({"mode":"Roster","modal":{"kind":"Report","id":2},"rosterCount":4})")), Quiet);
+    Show(TEXT("deep"), TEXT(R"({"mode":"Active","modal":{"kind":"Event"},"lapsed":false})"));
+    TestEqual(TEXT("Check-in expired"), Show(TEXT("deep"),
+              TEXT(R"({"mode":"Active","modal":null,"lapsed":true})")), UiWarn);
+    Show(TEXT("deep"), TEXT(R"({"mode":"Squad","selected":0,"rows":[{"id":1,"chosen":false}]})"));
+    TestEqual(TEXT("Squad membership"), Show(TEXT("deep"),
+              TEXT(R"({"mode":"Squad","selected":0,"rows":[{"id":1,"chosen":true}]})")), UiAccept);
+    Show(TEXT("loom"), TEXT(R"({"mode":"extractor","selected":0,"nodes":[{"id":0,"selected":true,"busy":false}]})"));
+    TestEqual(TEXT("Start upgrade on same node"), Show(TEXT("loom"),
+              TEXT(R"({"mode":"extractor","selected":0,"nodes":[{"id":0,"selected":true,"busy":true}]})")), UiAccept);
+    TestEqual(TEXT("No ticks for upgrade progress"), Show(TEXT("loom"),
+              TEXT(R"({"mode":"extractor","selected":0,"nodes":[{"id":0,"selected":true,"busy":true,"fill":0.3}]})")), Quiet);
     Show(TEXT(""), {});
     TestEqual(TEXT("Journey opens"), Cue.Observe(Shown, {2, 0}, {}, true), UiAccept);
     TestEqual(TEXT("Journey selection"), Cue.Observe(Shown, {2, 1}, {}, true), UiMove);
