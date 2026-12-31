@@ -961,7 +961,7 @@ void AMeadowHUD::Probe()
         auto SmoothGraphics = [&]() {
             return Value(Option::Quality) == 1 && Setting(TEXT("r.ScreenPercentage")) == 83 &&
                    Setting(TEXT("r.AntiAliasingMethod")) == 2 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 0 &&
-                   Setting(TEXT("r.ReflectionMethod")) == 2;
+                   Setting(TEXT("r.RayTracing.Enable")) == 0 && Setting(TEXT("r.ReflectionMethod")) == 2;
         };
         auto CustomGraphics = [&]() {
             return Value(Option::Quality) == 3 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
@@ -969,7 +969,7 @@ void AMeadowHUD::Probe()
                    Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 16 &&
                    Setting(TEXT("r.Lumen.HardwareRayTracing")) == 0 && Setting(TEXT("r.MegaLights.HardwareRayTracing")) == 0 &&
                    Setting(TEXT("r.MegaLights.EnableForProject")) == 0 && Setting(TEXT("r.Shadow.Virtual.Enable")) == 0 &&
-                   Setting(TEXT("r.ReflectionMethod")) == 2;
+                   Setting(TEXT("r.RayTracing.Enable")) == 0 && Setting(TEXT("r.ReflectionMethod")) == 2;
         };
         if (ProbeMode == TEXT("MouseAgain"))
         {
@@ -1108,6 +1108,7 @@ void AMeadowHUD::Probe()
             if (!Check(Value(Option::Quality) == 4 && Setting(TEXT("r.ScreenPercentage")) == 100 &&
                            Setting(TEXT("r.AntiAliasingMethod")) == 4 &&
                            Setting(TEXT("r.Lumen.HardwareRayTracing")) == int(Supported(Option::Hardware, 1)) &&
+                           Setting(TEXT("r.RayTracing.Enable")) == int(Supported(Option::Hardware, 1)) &&
                            Setting(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 &&
                            Setting(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16 &&
                            Setting(TEXT("r.Shadow.Virtual.Enable")) == int(Supported(Option::Shadows, 2)) &&
