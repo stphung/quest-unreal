@@ -1,5 +1,5 @@
 #if WITH_EDITOR
-#include "MeadowMesh.h"
+#include "QuestLandscapeBrush.h"
 #include "Misc/FileHelper.h"
 #include "NiagaraSystem.h"
 #include "NiagaraEmitter.h"
@@ -42,7 +42,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -90,7 +90,17 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Burst Kind, int Index)
 {
     Meadow::Mesh Shape(Kind == Burst::Spray);
-    if (Kind == Burst::Earth)
+    if (Kind == Burst::Crystals)
+    {
+        using namespace Meadow;
+        const auto Cut = CrystalCut(Index);
+        const auto &Pair = Country::Mineral(Cut);
+        const bool Mirror = Cut == CrystalCut::Mirror, Root = Cut >= CrystalCut::Root;
+        const double Radius = Mirror ? 12. : !Root ? 6. : Cut == CrystalCut::LargeRoot ? 21. : 15.;
+        const double Length = Mirror ? 40. : Root ? 60. : 30.;
+        Country::Scene::Crystal(Shape, V::ZeroVector, Country::Up * Length, Radius, Dye, Pair.Shine, Mirror);
+    }
+    else if (Kind == Burst::Earth)
     {
         // One broken lump. Its corners are uneven, so it shows how it tumbles.
         const FVector Corner[] = {{1, 0, -.5}, {-.6, .8, -.4}, {-.5, -.9, -.3}, {0, 0, .8}};
@@ -167,8 +177,10 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
                                                                            FName(*Node->GetFunctionName()));
     return G::GetOrCreateStackFunctionInputOverridePin(*Node, Key, Type, {}, {});
 }
-FNiagaraVariable ReachSlots()
+FNiagaraVariable SceneArray(Burst Kind)
 {
+    if (Kind == Burst::Crystals)
+        return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.CrystalSources"));
     return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayInt32::StaticClass()), TEXT("User.ReachSlots"));
 }
 
@@ -201,8 +213,9 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Node->Signature.Inputs.Emplace(Ty::GetParameterMapDef(), TEXT("Map"));
     if (Samples)
         Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
-    if (Kind == Burst::Drift)
-        Node->Signature.Inputs.Emplace(ReachSlots().GetType(), TEXT("Candidates"));
+    const bool LiveArray = Kind == Burst::Drift || Kind == Burst::Crystals;
+    if (LiveArray)
+        Node->Signature.Inputs.Emplace(SceneArray(Kind).GetType(), TEXT("Candidates"));
     const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye"), TEXT("Tone"), TEXT("Lean")};
     for (int I = 0; I < Pins.Num(); ++I)
         Node->Signature.Outputs.Emplace(Attributes[I].GetType(), Names[I]);
@@ -213,11 +226,11 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Creator.Finalize();
     if (Samples)
         Node->FindPinChecked(TEXT("Samples"), EGPD_Input)->MakeLinkTo(Samples->FindPinChecked(TEXT("Input"), EGPD_Output));
-    if (Kind == Burst::Drift)
+    if (LiveArray)
     {
         // A standalone array input would read its baked default. Ask the
         // stack for a parameter map read and feed it to the function itself.
-        const auto Slots = ReachSlots();
+        const auto Slots = SceneArray(Kind);
         auto &Binding = Input(Set, TEXT("Candidates"), Slots.GetType());
         G::SetLinkedParameterValueForFunctionInput(Binding, Slots, {Slots});
         auto *Read = Binding.LinkedTo[0];
@@ -317,7 +330,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
             return;
         Code.ReplaceInline(*Include, *Shared);
     }
-    if (Kind == Burst::Drift)
+    if (Kind == Burst::Drift || Kind == Burst::Crystals)
     {
         // The original FVector constructor draws X or Z first depending on
         // the compiler. Match the scenery generator on this build platform.
@@ -329,6 +342,11 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         const FVector Pair(0., Probe.FRand(), Probe.FRand());
         Probe.Reset();
         Code.ReplaceInline(TEXT("DRIFT_PAIR"), Pair.Y == Probe.FRand() ? TEXT("xy") : TEXT("yx"));
+        Probe.Reset();
+        auto TipFirst = [](FVector Tip, double Radius) { return Tip.Z; };
+        const double Tip = TipFirst(FVector::UpVector * Probe.FRand(), Probe.FRand());
+        Probe.Reset();
+        Code.ReplaceInline(TEXT("ROOT_PAIR"), Tip == Probe.FRand() ? TEXT("xy") : TEXT("yx"));
     }
     const bool Segments = Kind == Burst::Prism || Kind == Burst::Wind || Kind == Burst::Lightning ||
                           Kind == Burst::Origin || Kind == Burst::Strands;
@@ -365,7 +383,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
         // Reprojection thickens the rails between moving endpoints and
         // brightens subpixel drift highlights compared with the scenery.
-        if (Segments || Kind == Burst::Drift)
+        if (Segments || Kind == Burst::Drift || Kind == Burst::Crystals)
             Renderer->MotionVectorSetting = ENiagaraRendererMotionVectorSetting::Disable;
         Renderer->Meshes.Reset();
         for (int K = 0; K < Colors.Num(); ++K)
@@ -393,7 +411,16 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     SpawnCount.DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
     UNiagaraNodeInput *Samples = nullptr;
-    if (Kind == Burst::Drift)
+    if (Kind == Burst::Crystals)
+    {
+        const FNiagaraVariable CountParam(Ty::GetIntDef(), TEXT("User.CrystalCount"));
+        Params.AddParameter(CountParam);
+        G::SetLinkedParameterValueForFunctionInput(SpawnCount, CountParam, {CountParam});
+        Params.AddParameter(SceneArray(Kind));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.CrystalCut")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
+    }
+    else if (Kind == Burst::Drift)
     {
         const FNiagaraVariable Slots(Ty::GetIntDef(), TEXT("User.DriftCount"));
         Params.AddParameter(Slots);
@@ -406,7 +433,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.Shuttle")));
         Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), TEXT("User.ShardColor")));
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
-        Params.AddParameter(ReachSlots());
+        Params.AddParameter(SceneArray(Kind));
     }
     else if (Kind == Burst::Pollen)
     {
@@ -537,6 +564,14 @@ void Build()
                                     {0xffffff, .73, .05, 1}, {0xffffff, .73, .05, 1},
                                     {0xffffff, .82, 0, 1}, {0xffffff, .89, 0, 1}};
     BuildBurst(Burst::Drift, TEXT("NS_Drift"), TEXT("Tools/drift.ush"), 0, TEXT("SM_Drift"), Drift);
+    TArray<Meadow::Finish> Crystals;
+    for (int I = 0; I <= int(Meadow::CrystalCut::LargeRoot); ++I)
+    {
+        const auto Cut = Meadow::CrystalCut(I);
+        const auto &Pair = Meadow::Country::Mineral(Cut);
+        Crystals.Add(Cut < Meadow::CrystalCut::Mirror ? Meadow::Country::Mix(Pair.Body, Pair.Shine, .16) : Pair.Body);
+    }
+    BuildBurst(Burst::Crystals, TEXT("NS_Crystals"), TEXT("Tools/crystals.ush"), 0, TEXT("SM_Crystal"), Crystals);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),
                                   FConsoleCommandDelegate::CreateStatic(&Build));

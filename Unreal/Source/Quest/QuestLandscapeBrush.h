@@ -14,6 +14,23 @@ inline Finish Mix(Finish A, Finish B, double T)
     return Terra::Blend(A, B, T);
 }
 
+// The same mineral pairs paint the fixed outcrops and the Niagara meshes.
+struct CrystalPaint
+{
+    Finish Body, Shine;
+};
+inline const CrystalPaint Minerals[] = {
+    {0x30273f, {0xea6182, .87, .02, 1.08}},
+    {0x2b2d50, {0x7ce9f7, .89, 0, .94}},
+    {0x3c1e46, {0xff4146, .71, 0, 1.43}},
+    {{Grain::Rock, 0x40213d}, {0xc86464, .73, .05, .76}},
+    {{0x5097ae, .54, .12, .097}, {0x75ece4, .61, .09, .55}},
+    {0x3c2533, {0xdf6f36, .91, 0, .81}}};
+inline const CrystalPaint &Mineral(CrystalCut Cut)
+{
+    return Minerals[int32(Cut == CrystalCut::LargeRoot ? CrystalCut::Root : Cut)];
+}
+
 struct Scene
 {
     Mesh &Ground, &Vista, &Dust, &Mist;
@@ -499,7 +516,7 @@ struct Scene
 
     // The facets on a crystal are intentional. The cutting edge has a thin
     // second plane of luminous mineral, with cold paint under the bevel.
-    void Crystal(Mesh &M, V P, V Tip, double Radius, Finish Body, Finish Shine, bool Mirror = false)
+    static void Crystal(Mesh &M, V P, V Tip, double Radius, Finish Body, Finish Shine, bool Mirror = false)
     {
         V Direction = (Tip - P).GetSafeNormal();
         V A = (Direction ^ Front).GetSafeNormal(), B = Direction ^ A;
@@ -838,8 +855,9 @@ struct Scene
         }
     }
 
-    void ShatteredEdge(Finish Rock, Finish Seams)
+    void ShatteredEdge(CrystalCut Cut)
     {
+        const auto &[Rock, Seams] = Mineral(Cut);
         for (int S : {-1, 1})
         {
             for (int I = 0; I < 4; ++I)
@@ -856,6 +874,12 @@ struct Scene
                     Crystal(Ground, A, A + V(-.16, J * .66, Pick(.71, 1.43)) * W, W * .29,
                             Mix(Rock, Seams, .087), Mix(Rock, Seams, .53), true);
                 }
+                if (Weather)
+                {
+                    Weather->Crystals.Add(Cut, Rng, B, H, S);
+                    continue;
+                }
+                // The cinematic set still draws its own floating stones.
                 for (int J = 0; J < 7; ++J)
                 {
                     double Chip = Pick(4., 19.);

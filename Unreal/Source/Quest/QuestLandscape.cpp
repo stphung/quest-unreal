@@ -1259,8 +1259,9 @@ struct Realm : Scene
     {
         const bool Cave = Zone == 7, Sun = Zone == 17;
         Finish Veil(Cave ? 0x392451 : Sun ? 0x925b60 : Zone == 16 ? 0x4a356c : 0x383967);
-        Finish Body(Cave ? 0x4969b0 : Sun ? 0x7a6392 : Zone == 16 ? 0x9289cb : 0x5097ae, .54, .12, .097);
-        Finish Shimmer(Cave ? 0x78e0ff : Sun ? 0xffdd84 : Zone == 16 ? 0xffc3f2 : 0x75ece4, .61, .09, .55);
+        const auto &Mirror = Mineral(CrystalCut::Mirror);
+        Finish Body = Zone == 15 ? Mirror.Body : Finish(Cave ? 0x4969b0 : Sun ? 0x7a6392 : 0x9289cb, .54, .12, .097);
+        Finish Shimmer = Zone == 15 ? Mirror.Shine : Finish(Cave ? 0x78e0ff : Sun ? 0xffdd84 : 0xffc3f2, .61, .09, .55);
         Sky(Sun ? 0xffb39a : Cave ? 0x7158b2 : 0x93d8eb, Sun ? 0x673974 : Cave ? 0x17193a : 0x3d448f);
         Path(Sun ? 0x9e8392 : Cave ? 0x675481 : 0x8e9dac, Veil, Zone >= 16, Zone < 16);
         Ridge(2310., 117., 179., Veil, Body);
@@ -1381,13 +1382,8 @@ struct Realm : Scene
                 Stroke(Vista, Vein, Mix(Body, Veil, .37), 9., 111);
                 Light(C + V(-563., S * 134., 179.), 241., 277., 0x6cb0ec, .17);
             }
-            if (Zone == 15)
-                for (int J = 0; J < 15; ++J)
-                {
-                    V A(Pick(933., 1580.), S * Pick(46., 651.), Pick(47., 418.));
-                    Crystal(Dust, A, A + V(0., S * Pick(-43., 17.), Pick(21., 59.)), 12., Body, Shimmer,
-                            true);
-                }
+            if (Zone == 15 && Weather)
+                Weather->Crystals.Add(CrystalCut::Mirror, Rng, V::ZeroVector, 0., S);
             if (Cave || Zone == 16)
                 for (int J = 0; J < 5; ++J)
                     Light({801., S * (223. + J * 46.), 219.}, Pick(29., 68.), 426.,

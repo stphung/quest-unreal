@@ -31,7 +31,8 @@ struct Beyond : Scene
     void Expanse()
     {
         const bool Storm = Sub == 2, Rift = Sub == 3;
-        const Finish Night(0x30273f), Slate(0x563f63), Ether(0xea6182, .87, .02, 1.08);
+        const auto &[Night, Ether] = Mineral(CrystalCut::Expanse);
+        const Finish Slate(0x563f63);
         const uint32 Dawn = Storm ? 0x315a9d : Rift ? 0x922c5c : 0xb45372;
         Sky(Dawn, 0x160f37, .57);
         Path(0x78627c, Night);
@@ -78,7 +79,7 @@ struct Beyond : Scene
                     Bluff({761. + I * 146., S * (437. + I * 83.), -137.}, 149., Pick(193., 417.), S * 81.,
                           Night, Slate, false);
         }
-        ShatteredEdge(Night, Ether);
+        ShatteredEdge(CrystalCut::Expanse);
         Flurry(0xffdbbc, 114);
     }
 
@@ -342,7 +343,8 @@ struct Beyond : Scene
 
     void Reach()
     {
-        const Finish Rock(0x2b2d50), MistStone(0x665e94), Seam(0x7ce9f7, .89, 0, .94);
+        const auto &[Rock, Seam] = Mineral(CrystalCut::Reach);
+        const Finish MistStone(0x665e94);
         const bool Last = Sub == 4;
         Sky(Last ? 0x0f1122 : 0x38559d, 0x170f33, .47, Last ? 777. : 4920.);
         if (!Last)
@@ -405,12 +407,13 @@ struct Beyond : Scene
                     Light(Bloom + Front * 4., R * 3., R * 3., 0x75dbff, .27);
                 }
         else
-            ShatteredEdge(Rock, Seam);
+            ShatteredEdge(CrystalCut::Reach);
     }
 
     void ScarRoot()
     {
-        const Finish Wood(0x66343a), BarkShade(0x3c2533), Sap(0xdf6f36, .91, 0, .81);
+        const Finish Wood(0x66343a);
+        const auto &[BarkShade, Sap] = Mineral(CrystalCut::Root);
         Sky(0x562a34, 0x23152c, .42);
         Path(0x795353, BarkShade);
         Stars(0xe99068, 154);
@@ -457,14 +460,8 @@ struct Beyond : Scene
                 Tendril(Vista, A + V(-49., 25., 0.), Bend + V(-43., -87., -121.),
                         Root + V(-51., 168., -63.), 29., BarkShade, Sap.Shade(.49));
             }
-            if (Sub == 4)
-                for (int I = 0; I < 51; ++I)
-                {
-                    double A = Circle * I / 51.;
-                    V N(0., cos(A), sin(A));
-                    V P = Core + Front * 781. + N * Pick(77., 316.);
-                    Crystal(Dust, P, P + N * Pick(21., 108.), Pick(11., 23.), BarkShade, Sap);
-                }
+            if (Sub == 4 && Weather)
+                Weather->Crystals.Add(CrystalCut::Root, Rng, Core + Front * 781., 0., 0);
             Light(Core + Front * 786., 179., 416., 0xff6923, .38);
         }
         Flurry(0xe89e64, 44, .92);
@@ -553,10 +550,11 @@ struct Beyond : Scene
 
     void OriginWound()
     {
-        const Finish Rift(0x3c1e46), Glass(0x633257), Torchlight(0xff4146, .71, 0, 1.43);
+        const auto &[Rift, Torchlight] = Mineral(CrystalCut::Wound);
+        const Finish Glass(0x633257);
         Sky(0x281333, 0x160d26, .46, 2830.);
         Path(0x745367, Rift);
-        ShatteredEdge(Rift, Torchlight);
+        ShatteredEdge(CrystalCut::Wound);
         Stars(0xd574ac, 237);
         V C(1490., -36., 298.);
         const bool Whole = Sub == 3;
@@ -686,7 +684,8 @@ bool FQuestReachStream::RunTest(const FString &Parameters)
         if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, 26, Sub, &Cue)))
             return false;
         const bool Garden = Sub == 3 || Sub == 5;
-        TestEqual(Place + TEXT(" only edge crystals remain in dust"), Dust.FirstVertex() == 0, Garden);
+        TestEqual(Place + TEXT(" no baked particles"), Dust.FirstVertex(), 0);
+        TestEqual(Place + TEXT(" edge crystals"), Cue.Crystals.Count, Garden ? 0 : 56);
         if (Sub == 4)
         {
             TestTrue(Place + TEXT(" no corridor"), Cue.Layer == DriftLayer::None && Cue.ReachSlots.IsEmpty());
