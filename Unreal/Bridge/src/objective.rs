@@ -118,7 +118,10 @@ impl Session {
         let why = format!(
             "You need {short} more prestige {unit}. Prestige restarts the road and keeps your fishing rank."
         );
-        let cores = !power_cores::get_unlocked_cores(&self.achievements).is_empty();
+        let cores: u64 = power_cores::get_unlocked_cores(&self.achievements)
+            .iter()
+            .map(|core| core.pr_per_day)
+            .sum();
         // The finished Loom pays far more than all the Power Cores together.
         let woven = quest::loom::all_patterns_complete(&self.loom.persistent);
         let output = crate::loom_view::rate(&self.loom, quest::loom::Resource::WovenReality);
@@ -135,7 +138,7 @@ impl Session {
             );
             return;
         }
-        if woven && cores {
+        if woven && cores > 0 {
             e.adjust_rates = true;
             e.next(
                 PAUSED,
@@ -144,11 +147,16 @@ impl Session {
             );
             return;
         }
-        if cores {
+        if cores > 0 {
+            let loom = if self.loom.persistent.discovered {
+                "Once every pattern is woven, the Loom earns far more."
+            } else {
+                "You can wait for them, or Prestige when you are ready."
+            };
             e.next(
                 AUTO,
-                format!("Power Cores earn ranks · {short} short of P{need}"),
-                format!("Your cores grant prestige ranks over time. You can reach P{need} without resetting your hero."),
+                format!("Power Cores earn {cores} ranks a day · {short} short of P{need}"),
+                format!("Your cores grant them without resetting your hero. {loom}"),
             );
             return;
         }

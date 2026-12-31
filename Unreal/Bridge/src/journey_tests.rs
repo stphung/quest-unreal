@@ -1109,7 +1109,7 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
 /// The cores alone would take years to reach the launch. The Loom pays many
 /// times as much, so the goal must name the Loom.
 #[test]
-fn the_last_ranks_come_from_the_loom_and_not_from_the_power_cores() {
+fn a_rank_goal_says_what_earns_the_ranks_and_how_fast() {
     use quest::loom::Resource::WovenReality;
     let mut run = Session::new();
     gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS - 1);
@@ -1120,7 +1120,23 @@ fn the_last_ranks_come_from_the_loom_and_not_from_the_power_cores() {
     for core in ALL_POWER_CORES {
         run.achievements.unlock(core.achievement_id, None);
     }
+    let daily: u64 = ALL_POWER_CORES.iter().map(|core| core.pr_per_day).sum();
+    let zone = FractureRegion::WailingReach.start_zone_id();
+    fixtures::advance_to_zone(&mut run.state, zone - 1, 1);
+    let need = get_zone(zone).unwrap().prestige_requirement;
+    run.state.prestige_rank = need - 1;
+    let slow = objective(&run);
+    assert_eq!(
+        slow["step"],
+        format!("Power Cores earn {daily} ranks a day · 1 short of P{need}")
+    );
+    assert!(slow["why"].as_str().unwrap().contains("the Loom earns"));
+    run.loom.persistent.discovered = false;
+    assert!(!objective(&run).to_string().contains("the Loom earns"));
+
     gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS);
+    fixtures::advance_to_zone(&mut run.state, LAST_LOOM_ZONE_ID, 1);
+    run.state.prestige_rank = vessel::LAUNCH_PR_COST - 200_000;
 
     let idle = objective(&run);
     assert_eq!(idle["status"], "Paused", "{idle}");
