@@ -87,6 +87,12 @@ Run `Quest.Environment.SkySurfaces` in `make check-engine`. It builds all eight 
 
 Check the mooring ropes at Cloud Docks and Sky Bridges, then follow the chain below the bridge and the grass at the island rim in motion on Smooth. At Lightning Fields check the window reveals and the gold stitches across the folds. At Generator Core look for a highlight rolling over the brass rings beside the light arcs. Compare base draws and GPU time separately. The extra geometry shares existing sections.
 
+### Check the Sunken Kingdom and the Stillborn Sea
+
+Run `Quest.Environment.ReefSurfaces` in `make check-engine` and check both `M_Verge` sections with `survey` in all nine locations. Only the two triangles of the distant wash use paint. Keep shafts in Mist and keep the Niagara shoal dye separate from the rock finish on the reef.
+
+Use the Bone profile for calcified coral, Crystal for the buds and salt highlights, and Leaf for living waterweed. Attach forks at points on the parent curve. Check that the tips move while the roots stay planted in Coral Gardens. The Stillborn Sea has no current, shoals or bubbles. Check the carved arches behind the fish, the collars against the narrowed piers and the steps below the Throne of Tides on Smooth.
+
 ### Check Mountain Pass and Frozen Tundra
 
 Run `Quest.Environment.WinterSurfaces` in `make check-engine`. It checks the ground and vista in all seven parts of zones 3 and 6. The ridge cap takes Snow only where snow collects. Its exposed flank stays Rock. Keep Ice on the frozen lake and glacier faces. Use `survey` to check both sections on the live `M_Verge` instances. The sun, sky wash and clouds retain their painted lighting.

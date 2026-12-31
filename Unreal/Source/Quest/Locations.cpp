@@ -12,7 +12,6 @@ namespace
 const V Up(0, 0, 1), Right(0, 1, 0), Front(-1, 0, 0);
 const Finish Mortar(Grain::Stone, 0x343247, .88), Iron(Grain::Iron, 0x465979);
 const Finish Brass = Forging::Brass;
-const Finish ReefBrass(0xc38939, .46, .56);
 const Finish Ash(0x453433);
 
 // A cut stop at the crown of a vault or the junction of a pier. The
@@ -108,15 +107,125 @@ void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate, bool Dres
     }
 }
 
+// The collar beds into a pair of stone courses. A curved saddle spreads
+// the weight of the stone beyond the narrow band, under both pointed ends.
+void PierCollar(Mesh &M, V Seat, double Radius)
+{
+    const Finish Rim = Forging::Gilt.Shade(1.2);
+    const Finish Sapphire(Grain::Crystal, 0x4caec6, .2, 0., .29);
+    Forging::Turn(M, Up, {
+        {-10., Radius - 5., .56, Forging::Oxide}, {-9., Radius - 1., .84, Brass},
+        {-7., Radius + 1., 1.2, Rim}, {-5., Radius + .5, .95, Brass},
+        {-4., Radius, .59, Forging::BlueSteel}, {4., Radius, 1., Forging::BlueSteel},
+        {5., Radius + .5, .92, Brass}, {7., Radius + 1., 1.31, Rim},
+        {9., Radius - 1., 1., Brass}, {10., Radius - 5., .65, Forging::Oxide}}, Seat);
+
+    // Lay out the chasing on a flat strip then wrap it onto the turned
+    // face. The two rivets, shoulders and bezel share its curvature.
+    const int32 First = M.FirstVertex();
+    const V Face = Seat + Front * Radius;
+    M.Patch(33, 9, [&](int I, int J) -> Mesh::PatchSample {
+        const double Q = (I - 16.) / 16.;
+        const double Half = 3.1 + 17. * FMath::Pow(1. - FMath::Abs(Q), 2.);
+        const double T = (J - 4.) / 4.;
+        const V Point = Face + Right * (Q * 35.) - Up * (T * Half);
+        const double Bevel = FMath::Abs(T) > .8 ? -1.6 : 1.45 + .6 * cos(T * 3.);
+        const V N = Front - Up * (T * T * T) + Right * (.43 * Q);
+        return {Point + Front * Bevel, N.GetSafeNormal(), J < 2 || J > 6 ? Brass : Forging::Steel.Shade(.72)};
+    });
+    for (int S : {-1, 1})
+    {
+        const V Stud = Face + Right * (S * 31.);
+        M.Oval(Stud, {3., 4.6, 4.6}, Forging::Oxide, 14, true);
+        M.Oval(Stud + Front * 2., {2.6, 3.1, 3.1}, Rim, 14, true);
+    }
+    CarveSeal(M, Face + Front * 2.1, Up * 17., Right * 13.5, Rim, Sapphire);
+    M.Reshape([&](V Point) {
+        const double A = (Point.Y - Seat.Y) / Radius;
+        return Seat + (Front * cos(A) + Right * sin(A)) * (Seat.X - Point.X) + Up * (Point.Z - Seat.Z);
+    }, First);
+}
+
+// The short ruins and the intact piers share a foot. Place the collar
+// against the actual neck, clear of the projecting capital.
+void ReefPier(Mesh &M, V A, double H, Finish Stone)
+{
+    const Finish Lip = Stone.Shade(1.26);
+    Forging::Turn(M, Up, {{0., 57., .67, Stone}, {18., 57., .96, Stone}, {22., 54., 1., Lip},
+                   {26., 54., .88, Stone}, {29., 49., .76, Stone}, {33., 48., 1., Lip},
+                   {H - 47., 34., .92, Stone}, {H - 15., 34., 1., Stone},
+                   {H - 10., 45., .76, Stone}, {H - 4., 45., 1., Lip}, {H, 42., .9, Stone}}, A, .054, 48);
+    PierCollar(M, A + Up * (H - 31.), 37.);
+}
+
+void TideThrone(Mesh &M, Finish Stone, Finish Pearl, Finish Glow)
+{
+    // Seven coursed steps. The coping overhangs the riser and catches
+    // the shafts from above, with a brass line below the landing.
+    for (int I = 0; I < 7; ++I)
+    {
+        const V P(658., 0., 13. * I);
+        const double X = 291. - I * 24., Y = 322. - I * 26.;
+        M.Block(P, {X, Y, 7.}, Stone.Shade(.58 + .04 * I));
+        if (I == 6)
+            M.Block(P, {X + 1., Y + 1., 2.}, Brass);
+        const int Count = 9 - 2 * (I / 3);
+        const double W = (Y + 2.) / Count;
+        for (int J = 0; J < Count; ++J)
+            Terra::Paver(M, P + V(0., (2 * J + 1 - Count) * W, 10.), X + 3., W - .48,
+                         Stone.Shade(.91 + .12 * sin(3.5 * J + I)));
+    }
+    const Finish Fan(Grain::Horn, 0x41385b, .34);
+    for (int I = -6; I <= 6; ++I)
+    {
+        const V A(729, I * 23., 86), B = A + V(24, I * 4., 276 - 16 * FMath::Abs(I));
+        const V Tip = B + V(-21, I * 11., 53);
+        M.HornCurve(A, B, Tip, 19., Fan.Shade(1.28 + .23 * cos(I * 2.)));
+        const V Socket = Terra::BendPoint(A, B, Tip, .74) + Front * 4.;
+        M.Stem(A + Front * 17., Socket, 3.7, 1.6, Brass, 10, true);
+        M.Oval(Socket, {6, 10, 14}, Brass, 16, true);
+        M.Oval(Socket + Front * 4., {5, 6, 9}, (I % 3 ? Pearl : Glow), 16, true);
+    }
+    const V Seat(650., 0., 88.);
+    M.Block(Seat + Up * 29., {76, 99, 29}, Stone);
+    M.Block(Seat + Up * 59., {79, 102, 4}, Brass);
+    M.Block(Seat + Up * 69., {77, 100, 7}, Stone.Shade(1.25));
+    M.Block(Seat + Up * 24. + Front * 75., {5., 88., 20.}, Forging::BlueSteel);
+    for (double H : {8., 47.})
+        M.Block(Seat + Up * H + Front * 79., {4., 96., 2.8}, Brass);
+    // A curved shell inside the ribs, low enough to leave the tips open.
+    M.Patch(45, 17, [&](int I, int J) -> Mesh::PatchSample {
+        const double U = (I - 22.) / 22., T = J / 16.;
+        const double Flute = cos(9. * UE_DOUBLE_PI * U);
+        const V P = Seat + V(61. - 24. * U * U + 3. * Flute, U * (84. + T * 23.),
+                             70. + T * (144. - 56. * U * U + Flute * 2.));
+        const V N = Front + Right * (.56 * sin(9. * UE_DOUBLE_PI * U) - .46 * U);
+        return {P, N.GetSafeNormal(), J == 16 ? Brass : Stone.Shade(1.18 + .31 * Flute)};
+    });
+    for (int S : {-1, 1})
+    {
+        const V Arm = Seat + Right * (S * 91.);
+        M.Block(Arm + Up * 95., {78, 13, 21}, Stone);
+        M.Stem(Arm + Up * 115. + Front * 74., Arm + Up * 115. - Front * 74., 14., 17., Brass, 28, true);
+        const V Post = Arm + Front * 74.;
+        Forging::Turn(M, Up, {{0., 21., .7, Stone}, {11., 21., 1., Brass}, {16., 17., 1., Stone},
+                       {89., 13., .91, Stone}, {93., 18., 1., Brass}, {100., 18., 1., Brass}}, Post);
+        M.Oval(Post + Up * 115., V(17.), Brass, 24, true);
+        M.Oval(Post + Up * 115. + Front * 8., V(12.), Pearl, 20, true);
+    }
+    CarveSeal(M, Seat + Front * 82. + Up * 27., Up * 21., Right * 29., Brass, Pearl);
+}
+
 // Two distinct depths. The inhabited streets have shell limestone and
 // warm anemones. Beyond the salt meridian even the reef has calcified.
 void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng, bool Still, int Sub,
           FlockCue &Flock)
 {
-    const Finish Marble(Still ? 0x586173 : 0x477789), Pearl(Still ? 0xa796a9 : 0x98cdc1);
-    const Finish Tide = Still ? Finish(0x3e485f, .81, 0, .44) : Country::ShoalDye;
+    const Finish Marble(Grain::Stone, Still ? 0x586173 : 0x477789);
+    const Finish Pearl(Grain::Crystal, Still ? 0xc9afdb : 0xb8eddf, .26, 0., .21);
+    const Finish Tide = (Still ? Finish(0x3e485f, .81, 0, .44) : Country::ShoalDye).As(Grain::Rock);
     const Finish Sun(Still ? 0x9ea4c1 : 0x54f9e5, 1, 0, .53);
-    const Finish Glow(Still ? 0xaaaee3 : 0x5cead6, 1, 0, 2.6);
+    const Finish Glow(Grain::Crystal, Still ? 0xaaaee3 : 0x5cead6, .26, 0, 1.76);
     // Split shafts lead down from the brighter shallows behind the lane.
     for (int I = 0; I < 16; ++I)
     {
@@ -148,8 +257,15 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
             V Foot(533. + Rng.FRandRange(-47., 94.), I * 36., -83.);
             double H = Rng.FRandRange(127., 203.) + (Sub == 2 ? 64. : 0.);
             V Tip = Foot + V(-13., Rng.FRandRange(-22., 29.), H);
-            Vista.Stem(Foot, Tip, 34., 21., Marble, 8);
-            Vista.Stem(Tip, Tip + Up * 31., 21., .9, Pearl, 8);
+            // Interlock tilted salt crystals along the fracture. Vary the
+            // cleaved faces without advancing the scenery random stream.
+            const double Lean = sin(2.37 * I + Sub);
+            const Finish Salt = Pearl.Shade(.57 + .22 * Lean);
+            Shelf.Crystal(Vista, Foot, Tip + V(11., 29. * Lean, 28.), 38., Tide, Salt);
+            Shelf.Crystal(Vista, Foot + Front * 17., Tip + V(-28., -19. * Lean, -H * .21),
+                          21., Marble.As(Grain::Rock), Salt);
+            if (I % 3)
+                Shelf.Crystal(Vista, Foot + Front * 29., Foot + V(-67., 23. * Lean, H * .51), 13., Salt, Pearl);
         }
         if (Sub >= 4)
             for (int S : {-1, 1})
@@ -167,38 +283,30 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
         {
             const double Rise = Sub >= 3 ? 203 : 91;
             V P(775., S * 502., -12.);
-            Archway(Vista, P, 183, Rise, Marble.Shade(.81), false);
+            Archway(Vista, P, 183, Rise, Marble.Shade(.81), false, true);
             for (int I = 0; I < 4; ++I)
             {
                 V A(430 + I * 129., S * (438 + I * 39.), -16);
                 const double H = Sub >= 3 ? 453. : I % 2 ? 93 : 314.;
-                Vista.Stem(A, A + Up * H, 50, 31, Marble.Shade(.8), 20);
-                for (double Z : {18., 42., H - 28, H - 11})
-                    Vista.Stem(A + Up * Z, A + Up * (Z + 12), 54, 55, Z == H - 28 ? ReefBrass : Marble, 20);
+                ReefPier(Vista, A, H, Marble);
             }
         }
         if (Sub == 2 || Sub == 3)
         {
-            Archway(Vista, {1196, 11, 0}, 198, Sub == 2 ? 136 : 254, Marble.Shade(.76), false);
+            Archway(Vista, {1196, 11, 0}, 198, Sub == 2 ? 136 : 254, Marble.Shade(.76), false, true);
             for (int S : {-1, 1})
             {
                 V Door(1121, 183 * S, 99);
-                Vista.Block(Door, {53, 14, 129}, Marble, FRotator(0, S * 31, 0));
-                Vista.Stem(Door - Up * 111, Door + Up * 136, 7, 8, ReefBrass, 12);
+                const FRotator Angle(0, S * 31, 0);
+                Vista.Block(Door, {53, 14, 129}, Marble, Angle);
+                const V Face = Door + Angle.RotateVector(Front) * 53.;
+                Vista.Block(Face, {4, 14, 124}, Brass, Angle);
+                for (int K : {-1, 0, 1})
+                    Vista.Oval(Face + Front * 5. + Up * K * 87., V(8.), Pearl, 14, true);
             }
         }
         if (Sub == 4)
-        {
-            for (int I = 0; I < 7; ++I)
-                Vista.Block({658, 0, 13. * I}, {291. - I * 24, 322. - I * 26, 8},
-                            Marble.Shade(.61 + .04 * I));
-            for (int I = -6; I <= 6; ++I)
-            {
-                V A(729, I * 23., 91), B = A + V(24, I * 4., 271 - 16 * FMath::Abs(I));
-                Vista.HornCurve(A, B, B + V(-21, I * 11., 53), 19, Finish(0x211837));
-                Vista.Oval(B, {6, 9, 9}, Glow, 12, true);
-            }
-        }
+            TideThrone(Vista, Marble, Pearl, Glow);
     }
     for (int S : {-1, 1})
     {
@@ -213,42 +321,49 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
         for (int I = 0; I < 19; ++I)
         {
             V A(Rng.FRandRange(-212, 416), S * Rng.FRandRange(365, 637), -11);
-            const double W = Rng.FRandRange(19, 69);
-            Ground.Oval(A, V(1, 1.34, .73) * W, Marble.Shade(Rng.FRandRange(.44, 1.)), 14, true);
+            const double Radius = Rng.FRandRange(19, 69);
+            Ground.Oval(A, V(1, 1.34, .73) * Radius, Marble.As(Grain::Rock).Shade(Rng.FRandRange(.44, 1.)),
+                        Radius < 44. ? 16 : 22, true);
             if (I % 2 == 0)
                 for (int J = 0; J < 4; ++J)
                 {
                     const V Base = A + Right * (J * 16 - 19);
                     const double H = Rng.FRandRange(41, 186);
                     const auto First = Ground.FirstVertex();
-                    Ground.Sheet( // Waterweed bends on a grid but has no weave.
+                    const Finish Weed(Still ? Grain::Bone : Grain::Leaf, Still ? 0x505878 : J % 2 ? 0x176c73 : 0x26948b);
+                    Ground.Sheet(
                         [=](double X, double Y) {
                             const double T = Y / 15.;
-                            return Base + V(6 * sin(T * 4 + J),
-                                            25 * sin(T * 6 + J) + (X - 3) * 3 * sin(T * UE_DOUBLE_PI), T * H);
+                            const double U = (X - 3.) / 3.;
+                            const double W = 9. * (.12 + .88 * sin(T * UE_DOUBLE_PI));
+                            return Base + V(6 * sin(T * 4 + J) + W * .41 * U * U,
+                                            25 * sin(T * 6 + J) + U * W, T * H);
                         },
-                        6, 15,
-                        Finish(Still   ? 0x505878
-                               : J % 2 ? 0x176c73
-                                       : 0x26948b));
+                        6, 15, Weed);
                     if (!Still)
                         Ground.Breeze(First, Base.Z, H, 6.9);
                 }
             if (I < 9)
             {
-                Finish Branch(Still ? 0xa78aa9 : I % 2 ? 0xe34a42 : 0xd86c31, .82, 0, .17);
+                const Finish Branch(Grain::Bone, Still ? 0xa78aa9 : I % 2 ? 0xff5747 : 0xf37838, .56, 0., .17);
                 const double H = Rng.FRandRange(68, 167) * (Sub == 1 ? 1.17 : .81);
-                V Top = A + V(9, S * 13, H);
-                Ground.Stem(A, Top, 13, 4, Branch, 12);
+                const V Top = A + V(9, S * 13, H), Elbow = A + V(-5, S * 18, H * .52);
+                Terra::Limb(Ground, A, Elbow, Top, 14., 3., Branch);
+                Ground.Oval(Top, V(4., 4., 6.), Branch, 12, true);
                 for (int J = 0; J < 7; ++J)
                 {
-                    V Start = FMath::Lerp(A, Top, .27 + J * .097);
-                    double Y = (J % 2 ? 1 : -1) * (58 - J * 5);
-                    V Tip = Start + V(-7, Y, 21 + H * .18);
-                    Ground.HornCurve(Start, Start + V(0, Y, 6), Tip, 7, Branch);
-                    Shelf.Shoot(Ground, Start + V(-3, Y * .45, 7), Tip - Right * Y * .42,
-                                Tip + V(3, -Y * .3, 12), 5, Branch);
-                    Ground.Oval(Tip, V(4, 4, 5), Pearl, 10, true);
+                    // Fork on the actual parent curve. Both ends have enough
+                    // thickness to sit inside the pearl or the next branch.
+                    const V Start = Terra::BendPoint(A, Elbow, Top, .27 + J * .097);
+                    const double Curl = sin(3.7 * I + 4.9 * J + S);
+                    const double Y = (J % 2 ? 1 : -1) * (58 - J * 5) * (.92 + .23 * Curl);
+                    const V Bend = Start + V(0, Y, 6), Tip = Start + V(-7 + 11. * Curl, Y, 21 + H * .18 + 13. * Curl);
+                    Terra::Limb(Ground, Start, Bend, Tip, 7., 2.8, Branch);
+                    const V Joint = Terra::BendPoint(Start, Bend, Tip, .39);
+                    const V Bud = Tip + V(3, -Y * .3, 12);
+                    Terra::Limb(Ground, Joint, Tip - Right * Y * .42, Bud, 4.4, 1.95, Branch.Shade(1.17));
+                    Ground.Oval(Tip, V(4, 4, 5), Pearl, 12, true);
+                    Ground.Oval(Bud, V(2.7, 2.7, 3.6), Branch.Shade(1.58), 8, true);
                 }
             }
         }
@@ -256,9 +371,12 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
         {
             V Base = At + V(Rng.FRandRange(-213, 60), Rng.FRandRange(-85, 48), 0);
             V Tip = Base + V(0, Rng.FRandRange(-16, 16), Rng.FRandRange(31, 93));
-            Ground.Stem(Base, Tip, 6, 15, Marble, 14);
-            Ground.Stem(Tip, Tip + Up * 5, 16, 15, Pearl, 14);
-            Ground.Oval(Tip + Up * 6, V(11, 11, 2), Glow, 12, true);
+            // Grow from below the paving and flare into a translucent lip.
+            const V Foot = Base - Up * 21.;
+            Terra::Limb(Ground, Foot, Base + Up * 4., Tip, 8., 10., Marble.As(Grain::Bone));
+            Forging::Turn(Ground, Up, {{-12., 9., .55, Marble}, {-5., 13., .92, Marble},
+                           {0., 16., 1., Pearl}, {4., 16., 1., Pearl}, {6., 13., .89, Pearl}}, Tip, 0., 24);
+            Ground.Oval(Tip + Up * 6, V(11, 11, 3), Glow, 20, true);
             Mist.Glow(Tip + Front * 11, Right * 42, Up * 55, Sun.Shade(.7));
         }
     }
@@ -335,45 +453,6 @@ void Torch(Mesh &M, Mesh &Haze, V B, double Height)
               Finish(0xff6b1e, 1., 0., .15 * Gain));
     Haze.Glow(Top + Up * 30. + Front * 17., Right * (46. * Size), Up * (55. * Size),
               Finish(0xffb645, 1., 0., .22 * Gain));
-}
-
-// The collar beds into a pair of stone courses. A curved saddle spreads
-// the weight of the stone beyond the narrow band, under both pointed ends.
-void PierCollar(Mesh &M, V Seat, double Radius)
-{
-    const Finish Rim = Forging::Gilt.Shade(1.2);
-    const Finish Sapphire(Grain::Crystal, 0x4caec6, .2, 0., .29);
-    Forging::Turn(M, Up, {
-        {-10., Radius - 5., .56, Forging::Oxide}, {-9., Radius - 1., .84, Brass},
-        {-7., Radius + 1., 1.2, Rim}, {-5., Radius + .5, .95, Brass},
-        {-4., Radius, .59, Forging::BlueSteel}, {4., Radius, 1., Forging::BlueSteel},
-        {5., Radius + .5, .92, Brass}, {7., Radius + 1., 1.31, Rim},
-        {9., Radius - 1., 1., Brass}, {10., Radius - 5., .65, Forging::Oxide}}, Seat);
-
-    // Lay out the chasing on a flat strip then wrap it onto the turned
-    // face. The two rivets, shoulders and bezel share its curvature.
-    const int32 First = M.FirstVertex();
-    const V Face = Seat + Front * Radius;
-    M.Patch(33, 9, [&](int I, int J) -> Mesh::PatchSample {
-        const double Q = (I - 16.) / 16.;
-        const double Half = 3.1 + 17. * FMath::Pow(1. - FMath::Abs(Q), 2.);
-        const double T = (J - 4.) / 4.;
-        const V Point = Face + Right * (Q * 35.) - Up * (T * Half);
-        const double Bevel = FMath::Abs(T) > .8 ? -1.6 : 1.45 + .6 * cos(T * 3.);
-        const V N = Front - Up * (T * T * T) + Right * (.43 * Q);
-        return {Point + Front * Bevel, N.GetSafeNormal(), J < 2 || J > 6 ? Brass : Forging::Steel.Shade(.72)};
-    });
-    for (int S : {-1, 1})
-    {
-        const V Stud = Face + Right * (S * 31.);
-        M.Oval(Stud, {3., 4.6, 4.6}, Forging::Oxide, 14, true);
-        M.Oval(Stud + Front * 2., {2.6, 3.1, 3.1}, Rim, 14, true);
-    }
-    CarveSeal(M, Face + Front * 2.1, Up * 17., Right * 13.5, Rim, Sapphire);
-    M.Reshape([&](V Point) {
-        const double A = (Point.Y - Seat.Y) / Radius;
-        return Seat + (Front * cos(A) + Right * sin(A)) * (Seat.X - Point.X) + Up * (Point.Z - Seat.Z);
-    }, First);
 }
 
 void Crypt(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, Finish Stone, bool Underworld)
@@ -853,14 +932,10 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Mist, int Z, int Sub, bool Fi
                          : Cave    ? 0x65409c
                          : Forest  ? (Z == 1 ? 0x458454 : 0x483c75)
                                    : Hue;
-    Finish Rock(Dungeon ? 0x3f4257 : Sea ? 0x30516a : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
-    Finish Soil(Dungeon ? 0x746775 : Sea ? (Z == 24 ? 0x776e91 : 0x759697)
-                                          : Forest ? 0x795d42 : Cave ? 0x464563 : 0x685d6c);
-    if (!Sea)
-    {
-        Rock = Rock.As(Grain::Rock);
-        Soil = Soil.As(Dungeon ? Grain::Stone : Grain::Soil);
-    }
+    const Finish Rock(Grain::Rock, Dungeon ? 0x3f4257 : Sea ? 0x30516a : Cave ? 0x443b64 : Forest ? 0x2d483f : 0x535168);
+    const Finish Soil(Dungeon || Sea ? Grain::Stone : Grain::Soil,
+                      Dungeon ? 0x746775 : Sea ? (Z == 24 ? 0x776e91 : 0x759697)
+                                               : Forest ? 0x795d42 : Cave ? 0x464563 : 0x685d6c);
     const V Horizon(2250, 0, 0);
     Vista.Quad(Horizon - Right * 2500 - Up * 620, Horizon + Right * 2500 - Up * 620, Horizon + Right * 2500 + Up * 1600,
                Horizon - Right * 2500 + Up * 1600, Finish(Color, .93, 0, Dungeon ? .51 : 1.17).Shade(Dungeon ? .28 : .43), Front);
@@ -1152,3 +1227,96 @@ void Portcullis(Mesh &M)
 }
 
 } // namespace Meadow
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestReefSurfaces, "Quest.Environment.ReefSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestReefSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    for (int Zone : {8, 24})
+        for (int Sub = 1; Sub <= (Zone == 8 ? 4 : 5); ++Sub)
+        {
+            const bool Still = Zone == 24;
+            const FString Place = FString::Printf(TEXT("Reef %d.%d"), Zone, Sub);
+            Mesh Ground(false), Vista(false), Mist(false);
+            const DriftCue Cue = Backdrop(Ground, Vista, Mist, Zone, Sub, false, false, 0, FString());
+            TestTrue(Place + TEXT(" reef bubbles"), Cue.Layer == (Still ? DriftLayer::None : DriftLayer::Reef));
+            TestEqual(Place + TEXT(" fish"), Cue.Flock.Count(), Still ? 0 : 28);
+            if (!Still)
+            {
+                // Original Niagara stream starts, before the new pier and coral cuts.
+                constexpr int32 Seeds[][3] = {{-1005594817, -260659970, 304788521}, {-1161427192, 748891643, -822797206},
+                                              {-1317259567, 1758443256, -1950382933}, {-1473091942, -1526972427, 1216998636}};
+                TestEqual(Place + TEXT(" left shoal"), Cue.Flock.FirstSeed, Seeds[Sub - 1][0]);
+                TestEqual(Place + TEXT(" right shoal"), Cue.Flock.SecondSeed, Seeds[Sub - 1][1]);
+                TestEqual(Place + TEXT(" bubbles"), Cue.Seed, Seeds[Sub - 1][2]);
+            }
+            int32 Faces = 0;
+            for (Mesh *Layer : {&Ground, &Vista})
+            {
+                const bool Far = Layer == &Vista;
+                const FString Name = Place + (Far ? TEXT(" vista") : TEXT(" ground"));
+                Layer->Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section))
+                    return false;
+                TSet<Grain> Found;
+                int32 Wrong = 0, Mixed = 0, Moving = 0;
+                bool Root = false, Tip = false;
+                const auto &Vertices = Section->ProcVertexBuffer;
+                const auto &Indices = Section->ProcIndexBuffer;
+                Faces += Indices.Num() / 3;
+                for (const auto &P : Vertices)
+                {
+                    const Grain Kind = Grain(P.Color.A);
+                    // The distant wash is a single quad. Light shafts live in Mist.
+                    if (Far && Kind == Grain::Painted && P.Position.X == 2250. && P.UV1.X > 1.)
+                        continue;
+                    Wrong += Kind >= Grain::Count || P.UV1.Y >= 0. || P.Position.ContainsNaN() ||
+                             (Profile(Kind).Metal > .5f) != (P.UV0.Y > .5);
+                    Found.Add(Kind);
+                    if (P.UV3.Y <= -1.)
+                    {
+                        Moving += Far || Still || Kind != Grain::Leaf;
+                        Root |= P.UV3.Y == -1.;
+                        Tip |= P.UV3.Y < -1.5;
+                    }
+                }
+                for (int I = 0; I + 2 < Indices.Num(); I += 3)
+                {
+                    const uint8 Kind = Vertices[Indices[I]].Color.A;
+                    Mixed += Vertices[Indices[I + 1]].Color.A != Kind || Vertices[Indices[I + 2]].Color.A != Kind;
+                }
+                TestEqual(Name + TEXT(" invalid physical vertices"), Wrong, 0);
+                TestEqual(Name + TEXT(" triangles crossing finish IDs"), Mixed, 0);
+                TestEqual(Name + TEXT(" unexpected current"), Moving, 0);
+                TestTrue(Name + TEXT(" rock"), Found.Contains(Grain::Rock));
+                if (Far)
+                {
+                    TestEqual(Name + TEXT(" bronze in the living city"), Found.Contains(Grain::Bronze), !Still);
+                    TestTrue(Name + TEXT(" masonry or salt"), Found.Contains(Still ? Grain::Crystal : Grain::Stone));
+                    if (!Still)
+                    {
+                        TestTrue(Name + TEXT(" fitted collars"), Found.Contains(Grain::Gold) && Found.Contains(Grain::Steel));
+                        TestEqual(Name + TEXT(" throne ribs"), Found.Contains(Grain::Horn), Sub == 4);
+                    }
+                }
+                else
+                {
+                    TestTrue(Name + TEXT(" paving and coral"), Found.Contains(Grain::Stone) && Found.Contains(Grain::Bone));
+                    TestTrue(Name + TEXT(" pearl buds"), Found.Contains(Grain::Crystal));
+                    if (!Still)
+                        TestTrue(Name + TEXT(" rooted waterweed"), Root && Tip);
+                }
+            }
+            TestTrue(Place + TEXT(" scenery triangle budget"), Faces < (Still ? 206000 : 230000));
+        }
+    return true;
+}
+
+#endif
