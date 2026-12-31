@@ -64,6 +64,10 @@ const FRAME_CONTRACT: &str = include_str!("../frame.contract");
 
 const GEAR_SLOTS: [quest::EquipmentSlot; 7] = [Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring];
 
+fn dungeon_name(d: &quest::dungeon::types::Dungeon) -> String {
+    format!("{:?} Dungeon", d.size)
+}
+
 /// The live hero and roster previews use the same slot order and model identities.
 fn equipment_view(gear: &quest::items::Equipment) -> [serde_json::Value; 7] {
     GEAR_SLOTS.map(|slot| {
@@ -382,7 +386,7 @@ impl Session {
                     room.connections
                 ]));
             }
-            json!({"name":format!("{:?} Dungeon",d.size),"rooms":rooms,"size":d.size.grid_size(),
+            json!({"name":dungeon_name(d),"rooms":rooms,"size":d.size.grid_size(),
                 "cleared":d.rooms_cleared,"count":d.room_count(),"key":d.has_key,"xp":d.xp_earned,
                 "room":d.current_room().map(|a|format!("{:?}",a.room_type)).unwrap_or_default(),
                 "moving":d.is_traveling,"player":d.player_position,

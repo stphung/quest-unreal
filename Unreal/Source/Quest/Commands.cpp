@@ -169,22 +169,10 @@ void AMeadowHUD::DrawCommands(Board &B, const View &Book)
         {
             const P Mark = Q + P(-20, -7);
             B.Disc(Mark, 12, Coal);
-            if (QuestCue.Automatic)
-            {
-                const C Aqua = Dye(0x7ce4dc);
-                const double Angle = QuestPreferences::ReducedMotion() ? -.8 : FMath::Fmod(Clock, 7.) * Tau / 7.;
-                B.Arc(Mark, 9, Angle, Angle + 5.25, Aqua, 2.5);
-                B.Stroke(Mark + P(0, -6), Mark, Aqua, 2);
-                B.Stroke(Mark, Mark + P(5, 3), Aqua, 2);
-            }
-            else
-            {
-                const double Age = Clock - QuestCue.Since;
-                if (Age >= 0. && Age < 2. && !QuestPreferences::ReducedMotion())
-                    B.Light(Mark, 30, 27, A(Sun, .6 * FMath::Sin(UE_DOUBLE_PI * Age / 2.)));
-                B.Tri(Mark + P(-7, -9), Mark + P(9, 0), Mark + P(-2, 0), Sun);
-                B.Tri(Mark + P(-7, 9), Mark + P(-2, 0), Mark + P(9, 0), Sun);
-            }
+            const double Age = Clock - QuestCue.Since;
+            if (!QuestCue.Automatic && Age >= 0. && Age < 2. && !QuestPreferences::ReducedMotion())
+                B.Light(Mark, 30, 27, A(Sun, .6 * FMath::Sin(UE_DOUBLE_PI * Age / 2.)));
+            QuestEnamel::JourneyMark(B, Mark, QuestCue.Automatic);
         }
         FString Label = Command.Label;
         B.Text(Label, X, 889, 15, Lit ? Ivory : Dye(0xcbd8dc), true, true, Pitch - 6);

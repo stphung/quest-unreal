@@ -1064,9 +1064,10 @@ bool FQuestStepCueTest::RunTest(const FString &Parameters)
     Cue.Observe(TEXT("Rowan"), false, TEXT("Send squad"), 12);
     TestFalse(TEXT("Hero change"), Cue.Reveal(13));
     Cue.Observe(TEXT("Rowan"), true, {}, 13);
-    Cue.Observe(TEXT("Rowan"), false, {}, 14);
-    Cue.Observe(TEXT("Rowan"), false, TEXT("Review Prestige"), 15);
-    TestFalse(TEXT("Detour is silent"), Cue.Reveal(16));
+    Cue.Observe(TEXT("Rowan"), true, {}, 14);
+    TestFalse(TEXT("An automatic detour is silent"), Cue.Reveal(15));
+    Cue.Observe(TEXT("Rowan"), false, TEXT("Prestige awaits"), 15);
+    TestTrue(TEXT("A new choice after a detour rings once"), Cue.Reveal(16));
     Cue.Observe(TEXT("Rowan"), true, {}, 16);
     Cue.Observe(TEXT("Rowan"), false, TEXT("Read reports"), 17);
     Cue.Observe(TEXT("Rowan"), true, {}, 17.1);

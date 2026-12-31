@@ -14,6 +14,7 @@ void Plane(Trials::Board &B, Trials::P A0, Trials::P A1, Trials::P B1, Trials::P
 void Beam(Trials::Board &B, Trials::P Start, Trials::P End, double Width, Trials::C From, Trials::C To);
 void Spear(Trials::Board &B, Trials::P Root, Trials::P End, double Width, Trials::C Metal);
 void Band(Trials::Board &B, Trials::P Center, double Radius, double Width, Trials::C Metal, int Count = 48);
+void JourneyMark(Trials::Board &B, Trials::P Mark, bool Automatic);
 void Pin(Trials::Board &B, Trials::P Q, double R, Trials::C Hue);
 
 FSlateFontInfo Typeface(UFont *Fallback, const FString &Text, float Size, bool Bold, bool Heading);

@@ -43,6 +43,24 @@ FSlateFontInfo Typeface(UFont *Fallback, const FString &Text, float Size, bool B
     return FSlateFontInfo(Fallback, Size, Bold ? TEXT("Bold") : TEXT("Regular"));
 }
 
+// The shortcut and its open page use the same hands and arrowhead.
+void JourneyMark(Board &B, P Mark, bool Automatic)
+{
+    if (Automatic)
+    {
+        const C Aqua = Dye(0x7ce4dc);
+        const double Angle = QuestPreferences::ReducedMotion() ? -.8 : FMath::Fmod(B.Now, 7.) * Tau / 7.;
+        B.Arc(Mark, 9, Angle, Angle + 5.25, Aqua, 2.5);
+        B.Stroke(Mark + P(0, -6), Mark, Aqua, 2);
+        B.Stroke(Mark, Mark + P(5, 3), Aqua, 2);
+    }
+    else
+    {
+        B.Tri(Mark + P(-7, -9), Mark + P(9, 0), Mark + P(-2, 0), Sun);
+        B.Tri(Mark + P(-7, 9), Mark + P(-2, 0), Mark + P(9, 0), Sun);
+    }
+}
+
 // The four sides of a bevel catch different values from the same
 // upper-left key. The brightest stroke stays on the narrow top plane.
 void Plane(Board &B, P A0, P A1, P B1, P B0, C Top, C Bottom)

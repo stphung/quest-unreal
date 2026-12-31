@@ -28,7 +28,6 @@ pub(super) enum Frontier {
 
 const AUTO: &str = "Automatic";
 const ACTION: &str = "Next step";
-const PAUSED: &str = "Paused";
 
 #[derive(Default)]
 struct Entry {
@@ -41,8 +40,6 @@ struct Entry {
     // Power Cores and the Loom can keep working during a detour.
     road: bool,
     fishing: bool,
-    // A stalled pattern needs input. A detour ends by itself.
-    adjust_rates: bool,
 }
 
 impl Entry {
@@ -61,7 +58,7 @@ impl Entry {
         json!({
             "goal":self.goal, "status":self.status, "step":self.step, "why":self.why,
             "notes":self.notes, "automatic":self.status == AUTO,
-            "playerStep":self.status == ACTION || self.adjust_rates
+            "playerStep":self.status == ACTION
         })
     }
 }
@@ -112,17 +109,23 @@ fn first_room(haven: &haven::Haven, room: HavenRoomId) -> Option<HavenRoomId> {
 impl Session {
     fn ranks(&self, e: &mut Entry, need: u64) {
         let s = &self.state;
-        let tier = get_next_prestige_tier(s.prestige_rank);
-        let short = need.saturating_sub(s.prestige_rank);
+        let rank = s.prestige_rank;
+        let tier = get_next_prestige_tier(rank);
+        let short = need.saturating_sub(rank);
         let unit = if short == 1 { "rank" } else { "ranks" };
         let why = format!(
-            "You need {short} more prestige {unit}. Prestige restarts the road and keeps your fishing rank."
+            "Reach P{need} with {short} more prestige {unit}. Prestige restarts the road and keeps your fishing rank."
         );
         if !power_cores::get_unlocked_cores(&self.achievements).is_empty() {
             e.next(
                 AUTO,
-                format!("Power Cores earn ranks · {short} short of P{need}"),
+                "Your Power Cores are gathering strength",
                 format!("Your cores grant prestige ranks over time. You can reach P{need} without resetting your hero."),
+            );
+            e.note(
+                "Power Cores",
+                format!("P{rank} / P{need}"),
+                format!("{short} more prestige {unit} to go."),
             );
             return;
         }
@@ -130,26 +133,22 @@ impl Session {
             e.next(
                 ACTION,
                 if tier.rank == need {
-                    format!("Review Prestige to reach P{need}")
+                    "One last Prestige opens the way"
                 } else {
-                    format!("Review Prestige for P{} toward P{need}", tier.rank)
+                    "Prestige awaits"
                 },
                 why,
             );
         } else {
             e.road = true;
-            e.next(
-                AUTO,
-                format!(
-                    "Fighting to level {} for Prestige · aim for P{need}",
-                    tier.required_level
-                ),
-                why,
-            );
+            e.next(AUTO, "Growing stronger for Prestige", why);
         }
         e.note(
             "Next prestige",
-            format!("Level {} / {}", s.character_level, tier.required_level),
+            format!(
+                "P{} · Level {} / {}",
+                tier.rank, s.character_level, tier.required_level
+            ),
             "Review Prestige before deciding. Level, XP, attributes and dungeon progress reset.",
         );
         let slots = self.haven.get_bonus(quest::HavenBonusType::VaultSlots) as usize;
@@ -376,7 +375,7 @@ impl Session {
             {
                 return e.next(
                     AUTO,
-                    "Your squads are out on missions",
+                    "Your squads are on expedition",
                     format!("All orders are in use. Next up is the {mission}."),
                 );
             }
@@ -429,9 +428,7 @@ impl Session {
                 } else {
                     crate::loom_view::quantity(gap)
                 };
-                missing.get_or_insert(format!(
-                    "Raise {name} production in the Loom · {short}/h short"
-                ));
+                missing.get_or_insert((name, short));
             }
             e.note(
                 name,
@@ -441,18 +438,23 @@ impl Session {
                 ),
             );
         }
+        let title = match pattern.name.as_str() {
+            "First Thread" => "the First Thread",
+            "First Weave" => "the First Weave",
+            name => name,
+        };
         if running {
             e.next(
                 AUTO,
-                format!("Sustaining {} · {clock}", pattern.name),
-                "Keep every required rate up together. Falling short pauses all unfinished timers without losing time earned.",
+                format!("Weaving {title}"),
+                format!("{clock}. Keep every required rate up together. Falling short pauses unfinished timers without losing time earned."),
             );
         } else {
-            e.adjust_rates = true;
+            let (name, short) = missing?;
             e.next(
-                PAUSED,
-                missing?,
-                format!("Adjust production for {}. All unfinished rates must hold together to restart the timers.", pattern.name),
+                ACTION,
+                format!("The Loom needs more {name}"),
+                format!("Raise {name} production by {short}/h to weave {title}. All unfinished rates must hold together."),
             );
         }
         Some(())
@@ -486,15 +488,7 @@ impl Session {
             } else {
                 format!("This costs P{cost} and leaves P{left}. You must still hold P{reserve} after ascending.")
             };
-            e.next(
-                ACTION,
-                if short > 0 {
-                    format!("Review {name} · P{left} left, {short} short of P{reserve}")
-                } else {
-                    format!("Review {name} · P{left} after spending")
-                },
-                &why,
-            );
+            e.next(ACTION, format!("{name} awaits"), &why);
             e.note("After ascending", format!("P{left} / P{reserve}"), why);
         } else {
             self.ranks(e, cost);
@@ -571,11 +565,15 @@ impl Session {
                 )
             }
         };
-        if z.fighting_boss {
-            e.next(AUTO, format!("Fighting {boss}"), why);
+        let guardian = boss.strip_prefix("The ").unwrap_or(boss);
+        let step = if z.fighting_boss {
+            format!("Facing the {guardian}")
+        } else if z.kills_until_boss() <= 2 {
+            format!("The {guardian} draws near")
         } else {
-            e.next(AUTO, "Fighting to draw out the guardian", why);
-        }
+            format!("Exploring {}", sub.name)
+        };
+        e.next(AUTO, step, why);
         e.note(
             "Local victories",
             format!(
@@ -695,7 +693,10 @@ impl Session {
                     e.road = true;
                     e.next(
                         AUTO,
-                        format!("Regrouping · clearing {} again", get_zone(id)?.name),
+                        match get_zone(id)?.name {
+                            "Meadow" => "Regaining strength in the Meadow".into(),
+                            name => format!("Regaining strength in {name}"),
+                        },
                         "After a retreat, the hero fights through the safer zone before returning to the frontier.",
                     );
                     e.note(
@@ -742,21 +743,21 @@ impl Session {
                 Unknown => return None,
             }
         }
-        let detour = if e.road && s.active_fishing.is_some() {
-            Some("fishing")
-        } else if (e.road || e.fishing) && s.active_dungeon.is_some() {
-            Some("the dungeon")
-        } else {
-            None
+        let detour = match (&s.active_fishing, &s.active_dungeon) {
+            (Some(fish), _) if e.road => Some(format!("Fishing at {}", fish.spot_name)),
+            (_, Some(dungeon)) if e.road || e.fishing => {
+                Some(format!("Exploring the {}", dungeon_name(dungeon)))
+            }
+            _ => None,
         };
         if let Some(activity) = detour {
             let step = std::mem::take(&mut e.step);
             let why = std::mem::take(&mut e.why);
             e.note("After the detour", &step, why);
             e.next(
-                PAUSED,
-                format!("Road resumes automatically after {activity}"),
-                format!("Back on the road · {step}. Your hero returns without a command."),
+                AUTO,
+                activity,
+                format!("Your hero returns to the road automatically. Up next · {step}"),
             );
         }
         (!e.step.is_empty()).then(|| e.view())
