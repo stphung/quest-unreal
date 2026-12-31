@@ -37,6 +37,12 @@ The Loom adds long glints (`SM_Drift5`) after the diamonds. Dynamic material par
 
 In the Wailing Reach, `SM_Drift7` carries the stone finish and `SM_Drift8` the bright seam. `User.ReachSlots` contains original candidate numbers, so a gap in the corridor still counts toward the every-third seam pattern. Read it from the Niagara parameter map at spawn and update. A baked array input misses the current route. Niagara sends the wind slope along each block in dynamic channels 2–4. UV2.y tilts the two ends in opposite directions. Run `Quest.Environment.ReachStream` for the five routes, including The Last Light where only edge crystals remain.
 
+### Floating crystals
+
+`NS_Crystals` shares the crystal generator and mineral pairs in `QuestLandscapeBrush.h` with the fixed scenery. The seven reusable meshes cover four shattered edges, the mirrored banks and two sizes of the root ring. Keep their local axis along +Z. Niagara samples the breeze at both ends and uses the resulting axis for mesh orientation and scale. Leave material wind off these meshes.
+
+Each pair in `User.CrystalSources` carries one group's origin and height, then the two halves of its seed and the bank side. Splitting the seed keeps all 32 bits in the float array. Advance the shared scene stream for the whole group so later scenery stays in place. Run `make smoke` to check the resulting mesh indices and endpoints against sequential draws. The Loom cinematic set still uses its own baked stones.
+
 ### Check the playable Haven
 
 Unreal Data Validation follows the shared finish function through both `M_Meadow` and `M_Vision`. The [HavenSurfaces test](Source/Quest/Settlement.cpp) in `make check-engine` also builds the landscape and every supported room tier, including the plans. It checks the actual procedural sections for missing finishes, mixed triangle IDs, incorrect metal classification and non-finite geometry. Include any new room or tier in this test. Use `survey` with the map open to check the live bindings and `visit` to inspect the joints, hardware and cloth from several angles.

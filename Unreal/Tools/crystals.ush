@@ -1,0 +1,66 @@
+// Each outcrop, mirrored bank or ring owns one segment of the scene
+// stream. No per-crystal positions or transforms come from the game.
+int cut = User.CrystalCut;
+bool mirror = cut == 4;
+bool root = cut == 5;
+int index = ExecIndex();
+int bank = root ? 0 : mirror ? index / 15 : index / 7;
+int piece = index - bank * (mirror ? 15 : 7);
+float4 source, stream;
+Candidates.Get(bank * 2, source);
+Candidates.Get(bank * 2 + 1, stream);
+int state = int(stream.x) + (int(stream.y) << 16);
+int offset = piece * (root ? 3 : mirror ? 5 : 6);
+int slot = offset >> 2;
+state = (offset & 1) != 0 ? state * 196314165 + 907633515 : state;
+state = (offset & 2) != 0 ? state * -1268468999 - 1653660526 : state;
+#include "draw_four.ush"
+int e = d * 196314165 + 907633515;
+int f = e * 196314165 + 907633515;
+float2 more = float2((int2(e,f) >> 9) & 8388607) / 8388608.;
+
+float side = stream.z;
+float chip = lerp(4., 19., draw.x);
+float3 unit = draw.yzw;
+float3 edge = lerp(float3(-31., -80., 19.), float3(61., 121., 37.), unit.DRIFT_AXES);
+float2 rise = lerp(float2(-1.64, 1.19), float2(1.92, 2.74), more.DRIFT_PAIR);
+float3 bankPos = lerp(float3(933., 46., 47.), float3(1580., 651., 418.), draw.DRIFT_AXES);
+float2 bankTip = lerp(float2(-43., 21.), float2(17., 59.), float2(draw.w, more.x).DRIFT_PAIR);
+float angle = piece * (6.28318530718 / 51.);
+float3 ray = float3(0., cos(angle), sin(angle));
+float2 measures = draw.yz;
+float2 stone = lerp(float2(21., 11.), float2(108., 23.), measures.ROOT_PAIR);
+float3 p = root ? source.xyz + ray * lerp(77., 316., draw.x)
+         : mirror ? bankPos * float3(1., side, 1.)
+         : source.xyz + float3(edge.xy, source.w * .68 + piece * edge.z);
+float3 span = root ? ray * stone.x : mirror ? float3(0., side * bankTip.x, bankTip.y)
+            : float3(-.13, side * rise.x, rise.y) * chip;
+
+// Sample the original breeze at both ends. The mesh follows the axis
+// between them so a long crystal retains its changing slant.
+float3 gradient = float3(.0029, .0037, .0031);
+float2 phase = float2(dot(p, gradient), dot(p + span, gradient));
+float2 t = User.BreezeSeconds * .82 + phase * 3.4;
+float2 s = User.BreezeSeconds * .62 - phase * 1.24;
+float2 dx = 9. * sin(.4 * t);
+float2 dy = 26. * sin(s) + 9. * cos(.73 * t);
+float2 dz = 14. * sin(t) + 6. * cos(1.51 * s);
+float3 lift = float3(dx.x, dy.x, dz.x);
+float3 axis = span + float3(dx.y, dy.y, dz.y) - lift;
+Tail = p + lift;
+bool large = root && stone.y > 18.;
+Dye = large ? 6 : cut;
+float width = root ? stone.y / (large ? 21. : 15.) : mirror ? 1. : chip * .49 / 6.;
+Stretch = float3(width, width, length(axis) / (root ? 60. : mirror ? 40. : 30.));
+
+// Scene::Crystal builds along +Z with the broad faces toward -X.
+// The mesh already includes the fixed .23 radians of twist.
+float3 z = normalize(axis);
+float3 across = normalize(cross(z, float3(1., 0., 0.)));
+float3 facing = cross(across, z);
+float twist = .26 * sin(.072 * p.y + .047 * p.x);
+float3 x = facing * cos(twist) + across * sin(twist);
+float3 y = cross(z, x);
+float4 qw = float4(y.z - z.y, z.x - x.z, x.y - y.x, 1. + x.x + y.y + z.z);
+float4 qx = float4(1. + x.x - y.y - z.z, x.y + y.x, x.z + z.x, y.z - z.y);
+Rotation = normalize(y.y + z.z > 0. ? qw : qx);

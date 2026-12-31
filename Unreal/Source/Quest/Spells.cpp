@@ -6,6 +6,7 @@
 #include "NiagaraSystem.h"
 #if WITH_EDITOR
 #include "NiagaraSimCache.h"
+#include "QuestLandscape.h"
 #endif
 #include "Components/PoseableMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -175,6 +176,16 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
     // A cut can change the burst size even with the clock held.
     if (RoadDrift->IsActive())
         RoadDrift->DeactivateImmediate();
+    if (FloatingCrystals->IsActive())
+        FloatingCrystals->DeactivateImmediate();
+    const auto &Field = Cue.Crystals;
+    FloatingCrystals->SetVariableInt(TEXT("User.CrystalCount"), Field.Count);
+    if (Field.Count)
+    {
+        FloatingCrystals->SetVariableInt(TEXT("User.CrystalCut"), int32(Field.Cut));
+        UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(
+            FloatingCrystals, TEXT("User.CrystalSources"), Field.Sources);
+    }
     const bool Flurry = Cue.Layer == Layer::Flurry || Cue.Layer == Layer::Loom;
     const bool Reach = Cue.Layer == Layer::Reach;
     const int Count = Reach ? Cue.ReachSlots.Num() : Flurry ? Cue.Shards + Cue.FirstCount + Cue.SecondCount :
@@ -200,7 +211,7 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
 
 void AMeadowHUD::SampleWeather(FIntVector Place, bool Reduced, float Seconds)
 {
-    auto Sample = [&](UNiagaraComponent *FX, bool Visible)
+    auto Sample = [&](UNiagaraComponent *FX, bool Visible, float Time)
     {
         if (!Visible || Reduced)
         {
@@ -209,14 +220,16 @@ void AMeadowHUD::SampleWeather(FIntVector Place, bool Reduced, float Seconds)
             return;
         }
         bool Valid = false;
-        if (FX->IsActive() && FX->GetVariableFloat(TEXT("User.BreezeSeconds"), Valid) == Seconds && Valid)
+        if (FX->IsActive() && FX->GetVariableFloat(TEXT("User.BreezeSeconds"), Valid) == Time && Valid)
             return;
-        FX->SetVariableFloat(TEXT("User.BreezeSeconds"), Seconds);
+        FX->SetVariableFloat(TEXT("User.BreezeSeconds"), Time);
         AdvanceBurst(FX, false);
     };
-    Sample(Pollen, Place == FIntVector(1, 1, 0));
+    Sample(Pollen, Place == FIntVector(1, 1, 0), Seconds);
     bool Valid = false;
-    Sample(RoadDrift, RoadDrift->GetVariableInt(TEXT("User.DriftCount"), Valid) > 0 && Valid);
+    Sample(RoadDrift, RoadDrift->GetVariableInt(TEXT("User.DriftCount"), Valid) > 0 && Valid, Seconds);
+    Sample(FloatingCrystals, FloatingCrystals->GetVariableInt(TEXT("User.CrystalCount"), Valid) > 0 && Valid,
+           Seconds + Gusts);
 }
 
 static void SamplePlumes(UNiagaraComponent *FX, FVector Vortex, FVector NearRoot, FVector FarRoot, float Size)
@@ -601,6 +614,100 @@ bool AMeadowHUD::CheckDrift()
     SetDrift({});
     SampleWeather({1, 1, 1}, false, 2);
     return !RoadDrift->IsActive() && !Pollen->IsActive();
+}
+
+bool AMeadowHUD::CheckCrystals()
+{
+    using namespace Meadow;
+    struct Site { int Zone, Sub, Count; CrystalCut Cut; };
+    const Site Sites[] = {{11, 1, 56, CrystalCut::Expanse}, {15, 3, 30, CrystalCut::Mirror},
+                          {26, 1, 56, CrystalCut::Reach}, {26, 4, 56, CrystalCut::Reach},
+                          {27, 4, 51, CrystalCut::Root}, {30, 3, 56, CrystalCut::Wound},
+                          {42, 3, 56, CrystalCut::Unravel}};
+    for (const Site &SiteData : Sites)
+    {
+        Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+        DriftCue Cue;
+        const auto &Field = Cue.Crystals;
+        if (!Country::Build(Ground, Vista, Dust, Mist, SiteData.Zone, SiteData.Sub, &Cue) ||
+            Dust.FirstVertex() || Field.Count != SiteData.Count || Field.Cut != SiteData.Cut)
+            return false;
+        SetDrift(Cue);
+        const FIntVector Place(SiteData.Zone, SiteData.Sub, 0);
+        for (float Seconds : {0.f, 0.f, 120.f, .5f})
+        {
+            SampleWeather(Place, false, Seconds);
+            TArray<V> Positions, Scale;
+            TArray<int32> Dye;
+            TArray<FQuat> Turns;
+            if (!ReadBurst(FloatingCrystals, Positions, Scale, Dye, &Turns) || Positions.Num() != Field.Count ||
+                Scale.Num() != Field.Count || Turns.Num() != Field.Count || Dye.Num() != Field.Count)
+                return false;
+            auto Moved = [&](V P)
+            {
+                const double Phase = P.Y * .0037 + P.Z * .0031 + P.X * .0029;
+                const double T = (Seconds + Gusts) * .82 + Phase * 3.4, S = (Seconds + Gusts) * .62 - Phase * 1.24;
+                return P + V(9 * sin(.4 * T), 26 * sin(S) + 9 * cos(.73 * T), 14 * sin(T) + 6 * cos(1.51 * S));
+            };
+            const bool Mirror = Field.Cut == CrystalCut::Mirror, Root = Field.Cut == CrystalCut::Root;
+            const int Pieces = Root ? 51 : Mirror ? 15 : 7;
+            if (Field.Sources.Num() * Pieces != Field.Count * 2)
+                return false;
+            int Slot = 0;
+            for (int B = 0; B < Field.Sources.Num(); B += 2)
+            {
+                const auto Source = Field.Sources[B], Seed = Field.Sources[B + 1];
+                FRandomStream Rng(int32(uint32(Seed.X) | (uint32(Seed.Y) << 16)));
+                auto Pick = [&](double L, double H) { return FMath::Lerp(L, H, double(Rng.FRand())); };
+                for (int I = 0; I < Pieces; ++I, ++Slot)
+                {
+                    V P, Tip;
+                    double Radius;
+                    if (Root)
+                    {
+                        const double Angle = UE_DOUBLE_TWO_PI * I / 51.;
+                        const V Ray(0., cos(Angle), sin(Angle));
+                        P = V(Source) + Ray * Pick(77., 316.);
+                        auto Measure = [&](V End, double R) { Tip = End; Radius = R; };
+                        Measure(P + Ray * Pick(21., 108.), Pick(11., 23.));
+                    }
+                    else if (Mirror)
+                    {
+                        P = V(Pick(933., 1580.), Seed.Z * Pick(46., 651.), Pick(47., 418.));
+                        Tip = P + V(0., Seed.Z * Pick(-43., 17.), Pick(21., 59.));
+                        Radius = 12.;
+                    }
+                    else
+                    {
+                        const double Chip = Pick(4., 19.);
+                        P = V(Source) + V(Pick(-31., 61.), Pick(-80., 121.), Source.W * .68 + I * Pick(19., 37.));
+                        Tip = P + V(-.13, Seed.Z * Pick(-1.64, 1.92), Pick(1.19, 2.74)) * Chip;
+                        Radius = Chip * .49;
+                    }
+                    const V End = Positions[Slot] + Turns[Slot].GetAxisZ() * Scale[Slot].Z * (Root ? 60. : Mirror ? 40. : 30.);
+                    const double Width = Radius / (Root ? (Radius > 18. ? 21. : 15.) : Mirror ? 12. : 6.);
+                    if (!Positions[Slot].Equals(Moved(P), .1) || !End.Equals(Moved(Tip), .1) ||
+                        !FMath::IsNearlyEqual(Scale[Slot].X, Width, .001) || Scale[Slot].X != Scale[Slot].Y ||
+                        Dye[Slot] != int32(Radius > 18. ? CrystalCut::LargeRoot : Field.Cut))
+                    {
+                        UE_LOG(LogTemp, Error, TEXT("Crystal %d.%d slot %d expected %s to %s, got %s to %s"),
+                               Place.X, Place.Y, Slot, *Moved(P).ToString(), *Moved(Tip).ToString(),
+                               *Positions[Slot].ToString(), *End.ToString());
+                        return false;
+                    }
+                }
+            }
+        }
+        SampleWeather(Place, true, .5f);
+        if (FloatingCrystals->IsActive())
+            return false;
+        SampleWeather(Place, false, .5f);
+        if (!FloatingCrystals->IsActive())
+            return false;
+    }
+    SetDrift({});
+    SampleWeather({1, 1, 1}, false, 2);
+    return !FloatingCrystals->IsActive();
 }
 
 bool AMeadowHUD::CheckEmbers()
@@ -1158,11 +1265,12 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
     auto *Field = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
     auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
+    auto *Crystals = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
     auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !Spray)
+        !Field || !Drifting || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -1179,6 +1287,7 @@ bool AMeadowHUD::PrepareImpacts()
     Threads->WaitForCompilationComplete();
     Field->WaitForCompilationComplete();
     Drifting->WaitForCompilationComplete();
+    Crystals->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
     Earth->WaitForCompilationComplete();
 #endif
@@ -1212,6 +1321,7 @@ bool AMeadowHUD::PrepareImpacts()
     Strands = Prepare(Threads, nullptr, 1000);
     Pollen = Prepare(Field, nullptr, 800);
     RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
+    FloatingCrystals = Prepare(Crystals, nullptr, 1650);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     EarthSmoke = UMaterialInstanceDynamic::Create(Smoke, this);
@@ -1275,6 +1385,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckCrystals())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara crystal smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckSpray())

@@ -329,8 +329,15 @@ struct Loom : Scene
         {
             // This is the last stroke in every Loom scene. Niagara can take
             // the rest of the stream, starting with the Last Shuttle debris.
-            *Weather = {DriftLayer::Loom, Rng.GetCurrentSeed(), 88, 47, DriftCue::Paint(Finish(Hue, 1, 0, 1.22)),
-                        DriftCue::Paint(Thread(Hue, 1.12)), Shards, ImpactPoint, DriftCue::Paint(Thread(ForgedLight))};
+            Weather->Layer = DriftLayer::Loom;
+            Weather->Seed = Rng.GetCurrentSeed();
+            Weather->FirstCount = 88;
+            Weather->SecondCount = 47;
+            Weather->First = DriftCue::Paint(Finish(Hue, 1, 0, 1.22));
+            Weather->Second = DriftCue::Paint(Thread(Hue, 1.12));
+            Weather->Shards = Shards;
+            Weather->Shuttle = ImpactPoint;
+            Weather->ShardColor = DriftCue::Paint(Thread(ForgedLight));
             return;
         }
 
@@ -1019,7 +1026,7 @@ struct Loom : Scene
             Vista.Tri(B - N * W, B + Front * 15. + Side * .15 * W, B + N * W + Side * W * .49,
                       Thread(Resonance, .42), Front);
         }
-        ShatteredEdge(Finish(Grain::Rock, 0x40213d), Thread(Resonance));
+        ShatteredEdge(CrystalCut::Unravel);
         DustLight(Resonance);
     }
 
@@ -1677,8 +1684,8 @@ bool FQuestLoomSurfaceTest::RunTest(const FString &Parameters)
             if (Impact)
                 TestTrue(Place + TEXT(" shuttle"), Weather.Shuttle.Equals(V(920, 544, 287)) &&
                          Weather.ShardColor.Equals(DriftCue::Paint(Country::Thread(Country::ForgedLight))));
-            if (Zone != 42) // Shattered Edge still carries its own chips.
-                TestEqual(Place + TEXT(" no baked lights"), Dust.FirstVertex(), 0);
+            TestEqual(Place + TEXT(" crystals"), Weather.Crystals.Count, Zone == 42 ? 56 : 0);
+            TestEqual(Place + TEXT(" no baked lights"), Dust.FirstVertex(), 0);
 
             int32 Faces = 0;
             for (Mesh *Layer : {&Ground, &Vista})

@@ -55,6 +55,8 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact
             "Impacts/NS_Drift", "Impacts/SM_Drift0", "Impacts/SM_Drift1", "Impacts/SM_Drift2", "Impacts/SM_Drift3",
             "Impacts/SM_Drift4", "Impacts/SM_Drift5", "Impacts/SM_Drift6", "Impacts/SM_Drift7", "Impacts/SM_Drift8",
             "M_Flurry",
+            "Impacts/NS_Crystals", "Impacts/SM_Crystal0", "Impacts/SM_Crystal1", "Impacts/SM_Crystal2",
+            "Impacts/SM_Crystal3", "Impacts/SM_Crystal4", "Impacts/SM_Crystal5", "Impacts/SM_Crystal6",
             "Impacts/NS_Spray",
             "Impacts/SM_Spray0", "Impacts/SM_Spray1", "Impacts/SM_Spray2", "Impacts/SM_Spray3",
             "Impacts/SM_Spray4", "Impacts/SM_Spray5", "Impacts/SM_Spray6", "Impacts/SM_Spray7",
@@ -65,7 +67,7 @@ SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "prism.ush", 
            "wind.ush", "lightning.ush", "origin.ush", "strands.ush", "trail_axis.ush", "vault.ush", "breeze.ush", "light.ush",
            "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush",
            "sea.ush", "wet.ush", "squall.ush", "swell.ush", "spume.ush", "tempest.ush",
-           "silk.ush", "brocade.ush", "pollen.ush", "drift.ush", "drift_wind.ush", "draw_four.ush")
+           "silk.ush", "brocade.ush", "pollen.ush", "drift.ush", "crystals.ush", "drift_wind.ush", "draw_four.ush")
 MATERIALS = ("finish_graph.py", "material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
              *SHADERS)
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
@@ -154,6 +156,7 @@ def recipes(blender, engine, compiler):
     gear = build_armory.key(ROOT, TOOLS, fingerprint, engine, blender)
     yield Recipe("Armory", gear, (ART / "Surfaces/Armory.png",))
     mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py", ROOT / "Source/Quest/BuildImpacts.cpp",
+                       ROOT / "Source/Quest/QuestLandscapeBrush.h", ROOT / "Source/Quest/QuestTerrainArt.h",
                        ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], material_driver, paint, gear, engine)
     yield Recipe("Materials", mat, tuple(Path("Content") / (p + ".uasset") for p in SURFACES))
 

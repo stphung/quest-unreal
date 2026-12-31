@@ -957,6 +957,30 @@ class Mesh
     }
 };
 
+// Mesh order in NS_Crystals. The last mesh is the detailed cut for large roots.
+enum class CrystalCut : uint8 { Expanse, Reach, Wound, Unravel, Mirror, Root, LargeRoot };
+struct CrystalField
+{
+    CrystalCut Cut = CrystalCut::Expanse;
+    TArray<FVector4> Sources;
+    int32 Count = 0;
+
+    void Add(CrystalCut Kind, FRandomStream &Stream, V Base, double Height, int Side)
+    {
+        check(!Count || Cut == Kind);
+        Cut = Kind;
+        const int32 Pieces = Cut == CrystalCut::Root ? 51 : Cut == CrystalCut::Mirror ? 15 : 7;
+        const int32 Draws = Cut == CrystalCut::Root ? 3 : Cut == CrystalCut::Mirror ? 5 : 6;
+        const uint32 Seed = Stream.GetCurrentSeed();
+        // Niagara's float array keeps both halves of the seed exact.
+        Sources.Emplace(Base, Height);
+        Sources.Emplace(Seed & 65535, Seed >> 16, Side, 0.);
+        Count += Pieces;
+        for (int32 I = 0; I < Pieces * Draws; ++I)
+            Stream.GetUnsignedInt();
+    }
+};
+
 // The scenery seed at the first particle starts Niagara. Values match drift.ush.
 enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, Flurry, Loom, Reach, None };
 struct DriftCue
@@ -970,6 +994,7 @@ struct DriftCue
     V Shuttle = V::ZeroVector;
     FLinearColor ShardColor = FLinearColor::White;
     TArray<int32> ReachSlots = {};
+    CrystalField Crystals = {};
 
     static DriftCue Reach(FRandomStream &Stream, Finish Stone, Finish Seam);
 
