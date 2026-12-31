@@ -82,6 +82,27 @@ def walk(start, end):
     return ["Down" if y > 0 else "Up"] * abs(y) + ["Right" if x > 0 else "Left"] * abs(x)
 
 
+def vault_step(start):
+    """Prefer a walk. Some openings require pushing a crate into a free cell."""
+    walls, boxes = start["walls"], start["boxes"]
+    y, x = start["hero"]
+
+    def free(cell):
+        r, c = cell
+        return (0 <= r < len(walls) and 0 <= c < len(walls[r])
+                and not walls[r][c] and cell not in boxes)
+
+    neighbors = ([y - 1, x], [y + 1, x], [y, x - 1], [y, x + 1])
+    for cell in neighbors:
+        if free(cell):
+            return cell, None
+    for cell in neighbors:
+        beyond = [2 * cell[0] - y, 2 * cell[1] - x]
+        if cell in boxes and free(beyond):
+            return cell, beyond
+    raise AssertionError(f"Vault Warden has no opening move from {start['hero']}")
+
+
 def puzzles(game):
     for index in range(10):
         game.send([f"send Debug:Do:play.{index}", "wait 0.35"])
@@ -137,10 +158,11 @@ def puzzles(game):
         elif kind == "RunicLights":
             assert move(game, "Right", "A")["moves"] == 1
         elif kind == "VaultWarden":
-            y, x = start["hero"]
-            dest = next([r, c] for r, c in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1))
-                        if not start["walls"][r][c] and [r, c] not in start["boxes"])
-            assert move(game, *walk(start["hero"], dest))["hero"] == dest
+            dest, pushed = vault_step(start)
+            after = move(game, *walk(start["hero"], dest))
+            assert after["hero"] == dest and after["moves"] == start["moves"] + 1
+            expected = [pushed if box == dest else box for box in start["boxes"]]
+            assert sorted(after["boxes"]) == sorted(expected)
         elif kind == "ShardFusion":
             # Move a tile into the first gap beside it.
             direction = next("Left" if b else "Right" for row in start["grid"]

@@ -30,6 +30,26 @@ def send(handle, key):
     return json.loads(q.quest_input(handle, key.encode(), 0))
 
 
+def advance_hero(handle, ticks):
+    # A discovery or award can take the next Escape meant for the roster.
+    for _ in range(ticks):
+        panel = json.loads(q.quest_step(handle))['panel']
+        if panel is not None:
+            assert 'decision' in panel, panel.keys()
+            resumed = send(handle, 'Enter')
+            assert resumed['panel'] is None, panel['decision']['mode']
+
+
+def return_to_roster(handle):
+    frame = send(handle, 'Escape')
+    assert frame['panel'] is not None, 'Escape left the hero on the field'
+    if 'lobby' not in frame['panel']:
+        assert frame['panel']['decision']['mode'] == 'QuitConfirm'
+        frame = send(handle, 'Enter')
+    assert 'lobby' in (frame['panel'] or {}), 'Did not return to the roster'
+    return frame
+
+
 with TemporaryDirectory() as tmp:
     os.environ.pop('QUEST_UNREAL_ROSTER', None)
     os.environ['QUEST_UNREAL_SAVE'] = '1'
@@ -57,10 +77,7 @@ with TemporaryDirectory() as tmp:
         assert awards['entries'] and not awards['lobby'] and not awards['titlesOpen']
         q.quest_poll(session, b'Escape', 0)
         assert json.loads(q.quest_poll(session, None, 0))['panel'] is None
-        for _ in range(480):
-            state = json.loads(q.quest_step(session))
-            if state['panel']:
-                send(session, 'Enter')
+        advance_hero(session, 480)
         state = send(session, '')
     finally:
         q.quest_stop(session)
@@ -105,12 +122,6 @@ with TemporaryDirectory() as tmp:
         for _ in range(count):
             frame = json.loads(q.quest_step(session))
         return frame
-
-    def home():
-        f = press('Escape')
-        if 'lobby' not in f['panel']:
-            f = press('Enter')
-        return f
 
     try:
         assert names(step(5)) == []
@@ -176,13 +187,10 @@ with TemporaryDirectory() as tmp:
         press('Escape')
         first = press('Enter')
         hero = first['hero']
-        for _ in range(500):
-            f = step(1)
-            if f['panel']:
-                press('Enter')
+        advance_hero(session, 500)
         shots['Field'] = press('')
         assert press('T')['panel'] is None
-        selection = home()
+        selection = return_to_roster(session)
         assert hero in names(selection)
         roster = press('T')
         assert not (save/'.git').exists()
@@ -198,7 +206,7 @@ with TemporaryDirectory() as tmp:
             assert snap[k]==restored[k], k
 
         # Select a renamed export and approve it using the same messages as UE.
-        home()
+        return_to_roster(session)
         original = {p.name: p.read_bytes() for p in save.glob('*.json')}
         cli.mkdir()
         exported = cli / 'my hero.json'
@@ -223,7 +231,7 @@ with TemporaryDirectory() as tmp:
         copy = press('Enter')
         assert names(copy) == [hero] and slot(copy)['account'].startswith('CLI copy')
         assert press('Enter')['hero'] == hero
-        home()
+        return_to_roster(session)
         assert sorted(names(press('Text:l','Enter'))) == sorted(previous)
         assert {p.name: p.read_bytes() for p in save.glob('*.json')} == original
         assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in cli.iterdir()} == source
@@ -343,11 +351,8 @@ def check_terminal(generator):
                     assert game['xp'] == hero['character_xp']
                     assert [row[1] for row in game['equipment']] == [
                         item['display_name'] if item else 'Empty' for item in hero['equipment'].values()]
-                    for _ in range(32):
-                        json.loads(q.quest_step(session))
-                    roster = send(session, 'Escape')
-                    if 'lobby' not in roster['panel']:
-                        roster = send(session, 'Enter')
+                    advance_hero(session, 32)
+                    roster = return_to_roster(session)
                     lobby = roster['panel']['lobby']
                     saved = json.loads((dest / key).read_bytes())
                     assert saved['character_id'] == hero['character_id']

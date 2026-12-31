@@ -114,12 +114,13 @@ def check_paid_trial(press, save):
     assert board["kind"] == chosen and board["difficulty"] == tier["name"]
     assert board["reward"] == tier["reward"]
     if board.get("waiting"):
-        asked = press("Escape")["panel"]["board"]
-        assert asked["waiting"] and asked["forfeit"]
-        # The next key only takes the question back. The one after it starts.
-        asked = press("SpaceBar")["panel"]["board"]
-        assert asked["waiting"] and not asked["forfeit"]
-        assert not press("SpaceBar")["panel"]["board"]["waiting"]
+        prompt = press("Escape")["panel"]["board"]
+        assert prompt["waiting"] and prompt["forfeit"], chosen
+        # Staying dismisses the prompt. Only a separate press starts the trial.
+        stayed = press("SpaceBar")["panel"]["board"]
+        assert stayed["waiting"] and not stayed["forfeit"], chosen
+        started = press("SpaceBar")["panel"]["board"]
+        assert not started["waiting"] and not started["forfeit"], chosen
     assert press("Escape")["panel"]["board"]["forfeit"]
     assert not press("A")["panel"]["board"]["forfeit"]
     result = press("Escape", "Escape")["panel"]["board"]
