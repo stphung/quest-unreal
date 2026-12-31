@@ -1799,7 +1799,7 @@ void Blade(Mesh &M, const Piece &Weapon, double Palm = 1.)
     const Finish Gem = Worn ? Stone(Weapon) : Bronze;
     const V Axis = Spear ? LanceAxis : Up;
     const double End = Weapon.BladeEnd();
-    const double Pommel = Spear ? -62 : Great ? -36 : -22;
+    const double Pommel = Spear ? -62 : Great ? GreatswordPommel : -22;
     // Leave room for the thumb to meet the fingertips across the welt.
     // Smaller hands already scale the whole shaft in Fit. Cut the core
     // and the binding together, before adding any of the metal fittings.
@@ -1823,7 +1823,7 @@ void Blade(Mesh &M, const Piece &Weapon, double Palm = 1.)
                 {-3.72, 5.31, .52, BlueSteel}, {-3.15, 5.51, .71, BlueSteel},
                 {-1., 5.7, 1.04, Forge::Temper}, {1.9, 5.36, .84, BlueSteel},
                 {3.73, 4.27, .62, Midnight}, {4.1, 4.19, .72, Edge},
-                {5., 4.2, 1.16, Edge}, {6., 4., .81, Edge}}, Axis * Pommel);
+                {5., 4.2, 1.16, Edge}, {PommelRise, 4., .81, Edge}}, Axis * Pommel);
     // The old domed pin sampled the apex half a facet off centre.
     // Give the new pommel the same palm clearance at that high point.
     const double Hub = Great ? 3.14 : 2.18;

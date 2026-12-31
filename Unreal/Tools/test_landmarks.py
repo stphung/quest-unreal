@@ -25,6 +25,17 @@ class LandmarkTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"Rowan/SwordArm .*expected \(-24, -2, 194\).*observed \(-23, -2, 194\)"):
             landmarks.imported(self.reference)
 
+    def test_shifted_helmet_and_breastplate_pivots(self):
+        for body, key, parent, xyz in (
+                ("Rowan", "Head", "Neck", (9, 0, 211)),
+                ("Aspen", "Head", "Neck", (8.6, 0, 19750)),  # repeated meter conversion
+                ("Rowan", "Chest", "Spine", (0, -5, 158)),  # repeated axis conversion
+                ("Aspen", "Chest", "Spine", (3.2, 0, 161))):
+            with self.subTest(body=body, key=key):
+                changed = {**self.reference[body], key.lower(): (parent.lower(), xyz)}
+                with self.assertRaisesRegex(ValueError, rf"{body}/{key} .*expected .*observed"):
+                    landmarks.imported({**self.reference, body: changed})
+
     def test_shifted_hips(self):
         for name in landmarks.HEROES:
             for key in ("RearThigh", "LeadThigh"):
@@ -54,24 +65,41 @@ class LandmarkTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Aspen/ForearmTwistR .*expected .*observed"):
             landmarks.wrists("Aspen", {-1: (5.05, -8.38, -2.09), 1: (3.95, -8.38, -2.09)})
 
-    def test_stale_attachments(self):
+    def check_edits(self, filename, changes, reference=landmarks.HEROES):
         with TemporaryDirectory() as folder:
             game = check_hands.HERE.parent / "Source/Quest"
-            for name in ("Physique.h", "Tailor.cpp", "Cloth.h", "Hand.h"):
+            for name in ("Physique.h", "Meadow.cpp", "Tailor.cpp", "Cloth.h", "Hand.h"):
                 shutil.copyfile(game / name, Path(folder) / name)
-            meadow = (game / "Meadow.cpp").read_text(encoding="utf-8")
-            changes = [
-                ("FVector(-42, -6, 114)", "FVector(-41, -6, 114)", "Rowan/HipHook"),
-                ("FVector(-2., 5., 1.)", "FVector(-2., 4., 1.)", "Aspen/HipHook"),
-                ("FVector(-3.8, .1, 4.)", "FVector(-3.8, .1, 5.)", "Aspen/ArmoredHipHook"),
-                ("Strap.Hook.Z", "Strap.Hook.Z + 1.", "Rowan/BackHook"),
-            ]
+            path = Path(folder) / filename
+            original = path.read_text(encoding="utf-8")
             for old, new, key in changes:
                 with self.subTest(key=key):
-                    self.assertEqual(meadow.count(old), 1)
-                    (Path(folder) / "Meadow.cpp").write_text(meadow.replace(old, new), encoding="utf-8")
+                    self.assertEqual(original.count(old), 1)
+                    path.write_text(original.replace(old, new), encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, rf"{key} .*expected .*observed"):
-                        check_hands.fittings(folder, Path(folder))
+                        check_hands.fittings(folder, Path(folder), reference=reference)
+
+    def test_stale_attachments(self):
+        self.check_edits("Meadow.cpp", [
+            ("FVector(-42, -6, 114)", "FVector(-41, -6, 114)", "Rowan/HipHook"),
+            ("FVector(-2., 5., 1.)", "FVector(-2., 4., 1.)", "Aspen/HipHook"),
+            ("FVector(-3.8, .1, 4.)", "FVector(-3.8, .1, 5.)", "Aspen/ArmoredHipHook"),
+            ("Strap.Hook.Z", "Strap.Hook.Z + 1.", "Rowan/BackHook"),
+        ])
+
+    def test_stale_tailor_pivots(self):
+        self.check_edits("Tailor.cpp", [
+            ("{0, 9, 210}", "{0, 9, 211}", "Rowan/Head"),
+            ("{0, 3.2, 160}", "{0, 3.2, 161}", "Aspen/Chest"),
+        ])
+
+    def test_import_and_gear_cannot_each_spend_the_tolerance(self):
+        # Each measurement is within 0.01 cm of the approved value, but on
+        # opposite sides. The helmet must fit the mesh that Unreal loaded.
+        self.reference["Rowan"]["head"] = ("neck", (9, 0, 209.991))
+        self.check_edits("Tailor.cpp", [
+            ("{0, 9, 210}", "{0, 9, 210.009}", "Rowan/Head"),
+        ], reference=landmarks.imported(self.reference))
 
 
 if __name__ == "__main__":

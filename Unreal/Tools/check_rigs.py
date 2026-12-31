@@ -5,8 +5,11 @@ import os
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
+import check_hands
 import host
+import landmarks
 
 root = Path(__file__).resolve().parents[1]
 frames = root / "Saved" / "ArtReview"
@@ -27,6 +30,11 @@ def verify(log):
                       log.read_text(errors="replace"))
     if not match or tuple(map(int, match.groups())) != (count, len(assets)):
         raise SystemExit(f"Review Unreal's rig and strike failures in {log}")
+    # Compare the compiled gear pivots to the loaded joints directly. A stale
+    # skull height can otherwise rescale the whole body in ResetPose.
+    reference = landmarks.imported(landmarks.read_reference(frames / "Reference.tsv"))
+    with TemporaryDirectory(prefix="quest-pivots-") as folder:
+        check_hands.fittings(folder, reference=reference)
     print(match.group(0))
 
 

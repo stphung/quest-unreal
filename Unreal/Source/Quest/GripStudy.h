@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MeadowMesh.h"
 #include "ProceduralMeshComponent.h"
 
 // Only used in the strike audit. Two parts can overlap along the shaft but
@@ -42,9 +43,8 @@ struct Surface
             for (int I = 0; I + 2 < Indices.Num(); I += 3)
             {
                 Face F{{Points[Indices[I]], Points[Indices[I + 1]], Points[Indices[I + 2]]}, FBox(ForceInit)};
-                // The flare ends six centimeters above the pommel center at -36.
                 // Skip the long shaft triangles, which go through the closed hand.
-                if (Pommel && FMath::Max3(F.P[0].Z, F.P[1].Z, F.P[2].Z) > -29.99)
+                if (Pommel && FMath::Max3(F.P[0].Z, F.P[1].Z, F.P[2].Z) > GreatswordLip + .01)
                     continue;
                 for (const FVector &P : F.P)
                     F.Bounds += P;

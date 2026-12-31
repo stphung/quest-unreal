@@ -26,6 +26,7 @@ class UHeroMotion : public UAnimInstance
     void Apply(class UPoseableMeshComponent *Body, const FVector &Origin) const;
     FVector Point(FName Bone) const;
     FQuat Turn(FName Bone) const;
+    FVector CutAxis() const { return AtContact; }
 
   private:
     FAnimInstanceProxy *CreateAnimInstanceProxy() override;
@@ -39,6 +40,7 @@ class UHeroMotion : public UAnimInstance
     double LastTime = -1.;
     float Previous = -1;
     float StridesPerLoop = 1, LeadPhase = 0, CutContact = 0, ThrustContact = 0;
+    FVector AtContact = FVector::RightVector;
     TArray<FTransform> Rest;
     TArray<int32> Fitted;
 };

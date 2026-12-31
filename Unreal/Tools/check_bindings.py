@@ -3,7 +3,6 @@
 Run check_rigs.py first, then python3 -B Unreal/Tools/check_bindings.py, which
 starts Blender by itself. The files stay read only.
 """
-import csv
 import math
 from pathlib import Path
 import sys
@@ -18,18 +17,11 @@ if not bpy.app.background:
     raise RuntimeError("Use a dedicated background Blender process.")
 root = Path(__file__).resolve().parents[1]
 sculpts = root / "Saved/SourceBuild/Art/Sculpt"
-source = root / "Saved/ArtReview/Reference.tsv"
-reference = {}
-with source.open(encoding="utf-8") as rows:
-    for row in csv.DictReader(rows, delimiter="\t"):
-        joints = reference.setdefault(row["mesh"], {})
-        name = row["bone"].casefold()
-        if name in joints:
-            raise ValueError(f"Duplicate bone {name} in {row['mesh']}")
-        joints[name] = row["parent"].casefold(), tuple(float(row[k]) for k in "xyz")
 sys.path.insert(0, str(root / "Tools"))
 import build_figures  # noqa: E402
 import landmarks  # noqa: E402
+
+reference = landmarks.read_reference(root / "Saved/ArtReview/Reference.tsv")
 
 # Scenery has no skeleton to compare.
 scenery = {name for group in build_figures.SCENERY for name in build_figures.names(root / "Tools", group)}
@@ -46,7 +38,7 @@ if missing := registered - exports:
 
 landmarks.source()
 landmarks.imported(reference)
-print("Checked provisional landmarks on Rowan, Aspen and both Common Vanguard bases.")
+print("Checked landmarks on Rowan, Aspen and both Common Vanguard bases.")
 
 # Each exported mesh has one armature. Compare in armature space to exclude
 # the gallery offsets in the .blend. Unreal and Blender have opposite Y axes

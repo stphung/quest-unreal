@@ -1,11 +1,26 @@
 """The private comparison must never change the inputs to an ordinary build."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import build_motion as motion
-import study_motion
+import check_hero_motion
+import kimodo_take
+
+
+class MotionSources(unittest.TestCase):
+    def test_each_performance_keeps_its_generation_record(self):
+        folder = Path(__file__).resolve().parents[1] / "Motion"
+        tracks = {p for p in folder.rglob("*.json") if not p.name.endswith(".prompt.json")}
+        self.assertIn(folder.parent / motion.CLEAVE, tracks)
+        self.assertEqual(set(folder.rglob("*.prompt.json")), {p.with_suffix(".prompt.json") for p in tracks})
+        for source in tracks:
+            with self.subTest(track=source.name):
+                record = kimodo_take.validate(source)
+                if source == folder.parent / motion.CLEAVE:
+                    self.assertEqual((record["skeleton"], record["frames"], record["fps"]), ("soma_neutral", 70, 30))
 
 
 class MotionStudy(unittest.TestCase):
@@ -19,9 +34,12 @@ class MotionStudy(unittest.TestCase):
         self.relaxed = self.sample / "Content/Characters/UEFN_Mannequin"
         for path in (self.quinn / "Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.uasset",
                      self.relaxed / "Animations/Walk/M_Relaxed_Walk_Loop_F.uasset",
-                     self.root / "bake_motion.py", self.root / "Cleave.json"):
+                     self.root / "bake_motion.py"):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
+        self.source = self.root / "Motion/Cleave.json"
+        self.source.parent.mkdir()
+        self.source.write_bytes((Path(__file__).resolve().parents[1] / "Motion/Cleave.json").read_bytes())
 
     def bake(self, name, **options):
         stage = self.root / name
@@ -37,15 +55,40 @@ class MotionStudy(unittest.TestCase):
         return stage, flags
 
     def test_private_sources_are_explicit(self):
-        study, plugins = self.bake("study", sample=self.sample, cut=self.root / "Cleave.json")
+        private = self.root / "Cleave.json"
+        take = json.loads(self.source.read_bytes())
+        take["RightHand"][34][2] -= 5
+        private.write_text(json.dumps(take))
+        study, plugins = self.bake("study", sample=self.sample, cut=private)
         self.assertTrue((study / "Content/Characters/UEFN_Mannequin").is_dir())
-        self.assertTrue((study / "Tools/Cleave.json").is_file())
+        self.assertEqual((study / "Tools/Cleave.json").read_bytes(), private.read_bytes())
         self.assertIn("-EnablePlugins=IKRig,Kimodo,AnimGenOffline,PoseSearch", plugins)
         game, plugins = self.bake("game")
         self.assertTrue((game / "Content/Characters/Mannequins").is_dir())
         self.assertFalse((game / "Content/Characters/UEFN_Mannequin").exists())
-        self.assertFalse((game / "Tools/Cleave.json").exists())
-        self.assertIn("-EnablePlugins=IKRig", plugins)
+        self.assertEqual((game / "Tools/Cleave.json").read_bytes(), self.source.read_bytes())
+        self.assertNotEqual(private.read_bytes(), self.source.read_bytes())
+        self.assertIn("-EnablePlugins=IKRig,Kimodo,AnimGenOffline", plugins)
+        self.assertTrue(any(flag.endswith("bRunPipInstallOnStartup=False") for flag in plugins))
+
+    def test_missing_source_never_falls_back_to_controls(self):
+        self.source.unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "Cleave.json"):
+            self.bake("missing")
+
+    def test_bad_tracks_fail_before_launching_the_editor(self):
+        take = json.loads(self.source.read_bytes())
+        self.assertEqual(len(take), 31)
+        for i, bad in enumerate(([], [0] * 10, [0, 0, 0, 0, 0, 0, 1, 0, 1, 1],
+                                 [float("nan"), 0, 0, 0, 0, 0, 1, 1, 1, 1])):
+            with self.subTest(sample=bad), self.assertRaisesRegex(ValueError, "RightHand"):
+                take["RightHand"][34] = bad
+                self.source.write_text(json.dumps(take))
+                self.bake("bad" + str(i))
+        take["RightHand"].pop()
+        with self.assertRaisesRegex(ValueError, "70"):
+            self.source.write_text(json.dumps(take))
+            self.bake("short")
 
     def test_missing_sample_never_substitutes_quinn(self):
         with self.assertRaisesRegex(RuntimeError, "Game Animation Sample"):
@@ -54,14 +97,19 @@ class MotionStudy(unittest.TestCase):
     def test_edge_follows_tip_through_the_actual_cue(self):
         log = self.root / "MotionCut.log"
         tip = "Quest gesture malePlain {} " + "0 " * 11 + "{} 0 0"
-        rows = [tip.format(22, -2), "Quest edge malePlain 23 1 0 0 0 1 0", tip.format(24, 2)]
+        rows = [tip.format(22, -2), "Quest edge malePlain 23 1 0 0 0 1 0", tip.format(23, 0), tip.format(24, 2)]
         log.write_text("\n".join(rows))
         shots = ["malePlain", "malePlainMiss", "malePlainCancel"]
-        self.assertEqual(study_motion.edges(log, shots), {"malePlain": 0})
+        self.assertEqual(check_hero_motion.edges(log, shots), {"malePlain": 0})
+        # The tip can cross the target going forward and immediately bounce
+        # back. Its net travel still lines up perfectly with the bevel.
+        log.write_text("\n".join([*rows[:2], tip.format(23, 3), rows[3]]))
+        with self.assertRaisesRegex(ValueError, "reverses"):
+            check_hero_motion.edges(log, shots)
         rows[1] = "Quest edge malePlain 23 0 1 0 1 0 0"
         log.write_text("\n".join(rows))
-        self.assertEqual(study_motion.edges(log, shots), {"malePlain": 90})
-        for broken in (rows[1:], rows + rows[:1], [*rows[:2], tip.format(24, "nan")]):
+        self.assertEqual(check_hero_motion.edges(log, shots), {"malePlain": 90})
+        for broken in (rows[1:], rows + rows[:1], [*rows[:3], tip.format(24, "nan")], rows[:2] + rows[3:]):
             log.write_text("\n".join(broken))
             with self.assertRaises(ValueError):
-                study_motion.edges(log, shots)
+                check_hero_motion.edges(log, shots)

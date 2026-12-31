@@ -127,13 +127,39 @@ Edit generators and original inputs. Back up generated work before hand edits. T
 
 Install **Templates and Feature Packs** with Unreal 5.9. The [motion bake](Tools/bake_motion.py) reads Quinn's forward walk from the installed template. The [Unreal license](https://www.unrealengine.com/en-US/eula/unreal) covers installed template examples. The separate Game Animation Sample needs a Fab download and is unnecessary for this build. No Epic motion goes to a model.
 
-The greatsword controls in the same script use timing, weight shifts and grip targets from offline [Kimodo SOMA-RP 1.2](https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2) work. The [model license](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) leaves responsibility for outputs with the user. The controls are editable source. Building and playing require no checkpoint, encoder, online account or generated source file.
+[Cleave.json](Motion/Cleave.json) is the editable greatsword cut for both heroes. The original performance came from Unreal 5.9’s offline Kimodo plugin with SOMA-RP 1.1, seed 153, 100 steps, five constrained poses and variation four. See the [SOMA-RP 1.1 model card](https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.1) and [model license](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/). During the bake, Unreal’s IK Retargeter maps that one performance to both skeletons. Guard comes from the first retargeted pose. The thrust still uses shared controls from the [SOMA-RP 1.2](https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2) drive study, fitted to the guard’s foot anchors.
 
-After changing a hero, close the editor and run `./Unreal/play.sh --build`. The build stages the new mesh and skeleton together, retargets the walk and solves the same sword controls on each rig. Only the resulting sequences in `Content/Motion` go into the game. Keep those packages out of Git. Verify the rebuild with `python3 -B Unreal/Tools/check_hero_motion.py` and inspect both heroes in play. Reusing an old skeleton after a proportions change can leave the old pelvis height in every clip.
+The isolated bake needs the neutral SOMA mesh from the bundled experimental Kimodo plugin. The build enables Kimodo and AnimGenOffline only in staging, with Python package installation disabled. Building from the saved tracks needs no generation, model download, encoder or online account. Only the resulting sequences in `Content/Motion` go into the game. Keep those packages out of Git.
+
+After changing the shared motion or either hero, close the editor and run `./Unreal/play.sh --build`. Changes to `Cleave.json` rebuild the motion group. The bake depends on each imported skeleton so a proportions change refreshes the fit. Verify with `python3 -B Unreal/Tools/check_hero_motion.py` and inspect both heroes in play.
 
 The same [bake](Tools/bake_motion.py) fits a strike to the field boar and grass hare. The [encounter graph](Source/Quest/BeastMotion.cpp) blends that sequence on the visible mesh. The [family controls](Source/Quest/Bestiary.cpp) solve the gait, aim, hit reaction and fall against the current bind pose. Every rig uses its own `Forward` marker to map one metre to stage −Y. The two meadow rigs have `Body → Spine → Head → Impact` and near and far `Front` and `Hind` chains ending in `Shin → Foot`. Preserve those parents when replacing a rig. Rebuild both clips after a Meadow import and run the [rig and binding checks](PLAYTEST.md#review-travel-and-attacks).
 
 Helmets and crests share the visible mesh's `Head` bone socket. The gear is modeled about the standing figure's origin. On a wardrobe or figure change, `Wear` derives the inverse bind transform after import-axis and stature correction. A replacement head needs a correctly placed Head bone and helmet geometry fitted around its rest pivot. The socket inherits pose, facing and head scale at the final bone refresh. Review mode checks the worn pivot and scale on that frame.
+
+### Record Kimodo takes
+
+Check the installed Unreal clips and the Game Animation Sample first. Retarget a suitable clip to both heroes and check it in play. Solve grip, contact and timing issues with the shared Unreal setup. Describe the missing action or the remaining problem in the issue or PR before generating new motion. Never feed Epic animation data to a model.
+
+For every Kimodo export, including private experiments, use [kimodo_take.save(path, tracks, generation)](Tools/kimodo_take.py) once per variation. Use a fresh directory under `Unreal/Saved` for each round and a distinct JSON filename per variation. Pass the actual settings from the generation request as in [Cleave.prompt.json](Motion/Cleave.prompt.json). The helper supplies `track` from the filename and writes the matching `.prompt.json` beside the tracks.
+
+With `Unreal/Tools` on the Python path, save the whole batch from the exporter. Here `settings` holds the request fields except `track` and `variation_index`.
+
+```python
+import kimodo_take
+
+for index, tracks in enumerate(variations):
+    path = round_dir / f"Cut{index}.json"
+    kimodo_take.save(path, tracks, dict(settings, variation_index=index))
+```
+
+The exporter refuses to overwrite either file. `study_motion.py --cut` verifies the pair before creating a project. The project tests check all shared records.
+
+- Preserve the exact prompt, including whitespace. Set `prompt` to `""` only when the run intentionally used constraints alone. If a historical prompt is unknown, report that gap and keep the take private.
+- Record the generator, model, skeleton, seed, preset, steps, post-processing, frame count, frame rate, batch size, zero-based variation index and any pose or trajectory constraints. Keep the original record alongside any hand edits and describe those edits separately.
+- To compare wording, hold the other inputs fixed. Retarget each take to both heroes with the same cue, equipment, opponent and camera. Keep all rounds for comparison. Commit only the reviewed original tracks and matching record under `Unreal/Motion`. Only the tracks drive the bake.
+
+### Compare motion privately
 
 To compare motion privately, first build normally. Run the following from the repository root. Omit either option to keep the normal source for that action. Omit both for a matching control project.
 
@@ -142,11 +168,11 @@ python3 -B Unreal/Tools/record.py --journey
 python3 -B Unreal/Tools/study_motion.py --sample "/path/to/GameAnimationSample" --cut "/path/to/Cleave.json"
 ```
 
-The [study](Tools/study_motion.py) keeps each disposable project under `Unreal/Saved/MotionStudies`. Only the temporary bake needs the sample or the experimental Kimodo plugin. The sample supplies `M_Relaxed_Walk_Loop_F`. The route owns distance, so the bake removes root travel. Both walks keep their L/R markers. The fitted lead heel starts the route cycle and the number of left footfalls sets the stride count. The sample also contributes its contact, speed, warping and phase keys.
+The [study](Tools/study_motion.py) keeps each disposable project under `Unreal/Saved/MotionStudies`. Only a comparison with `--sample` needs the Game Animation Sample. The sample supplies `M_Relaxed_Walk_Loop_F`. The route owns distance, so the bake removes root travel. Both walks keep their L/R markers. The fitted lead heel starts the route cycle and the number of left footfalls sets the stride count. The sample also contributes its contact, speed, warping and phase keys.
 
-The cut input is a local JSON object keyed by Unreal Kimodo neutral SOMA bone names. Each bone has 70 parent-relative samples at 30 Hz, with XYZ translation in cm, XYZW quaternion and XYZ scale in Unreal axes. Keep root travel fixed. Both heroes use the first pose for guard, key 34 for contact and the remaining keys for recovery. A new source needs its own contact timing. Keep unapproved takes, model files, Epic packages and previews private.
+To change the cut once for both heroes, edit the shared file or try a private alternative with `--cut`. The JSON object uses Unreal Kimodo neutral SOMA bone names. Each bone has 70 parent-relative samples at 30 Hz, with XYZ translation in cm, XYZW quaternion and XYZ scale in Unreal axes. Keep scale at one and the action in place. Both heroes use the first pose for guard, key 34 for contact and the remaining keys for recovery. A new source needs its own contact timing. Keep unapproved takes, model files, Epic packages and previews private.
 
-Use the same Trail recording for both projects. The study checks the walk and runs the moving-target cut and thrust checks on both heroes. It flags edge errors above eight degrees. Compare its `Saved/ArtReview/MotionCut.log` with the control, then inspect edge direction, fitted grips, boots, gear and turns in the study project before adopting a clip. Contact alone cannot establish that a take fits.
+Use the same Trail recording for both projects. The study checks the walk and runs the moving-target cut and thrust checks on both heroes. It flags stalls, reversals at contact and edge errors above eight degrees. Compare its `Saved/ArtReview/MotionCut.log` with the control, then inspect edge direction, fitted grips, boots, gear and turns in the study project before adopting a clip. Contact alone cannot establish that a take fits.
 
 | What you want to edit | Source | Local result |
 | --- | --- | --- |

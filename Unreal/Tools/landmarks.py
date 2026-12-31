@@ -1,18 +1,21 @@
 """Rest marks in cm (lateral, forward, up). See PLAYTEST.md.
 
-Rowan uses his approved fitted guard. The other marks retain the 26814bf baseline.
+Hero pivots follow the approved bodies in #262. Recruits retain the 26814bf baseline.
 """
+import csv
 import math
 
 TOLERANCE = .01  # Existing FBX comparison allowance, one tenth of a millimeter.
 HEROES = {
-    "Rowan": dict(SwordArm=(-24, -2, 194), GuardArm=(22, 8, 192),
+    "Rowan": dict(Chest=(0, 5, 158), Head=(0, 9, 210),
+                  SwordArm=(-24, -2, 194), GuardArm=(22, 8, 192),
                   ForearmTwistR=(-29.62, 29.59, 153.18), ForearmTwistL=(16.96, 39.59, 181.42),
                   Grip=(-24, 38.32, 155.36), GuardGrip=(12.76, 48.32, 183.6),
                   RearThigh=(-11, 0, 119), LeadThigh=(11, 0, 119),
                   RearCalf=(-13.5, -12.396, 64.344), LeadCalf=(13.5, 24.498, 68.594),
                   RearFoot=(-16, -34, 13), LeadFoot=(16, 28, 13)),
-    "Aspen": dict(SwordArm=(-13.6, -1.6, 181.5), GuardArm=(13.9, 6.6, 179.5),
+    "Aspen": dict(Chest=(0, 3.2, 160), Head=(0, 8.6, 197.5),
+                  SwordArm=(-13.6, -1.6, 181.5), GuardArm=(13.9, 6.6, 179.5),
                   ForearmTwistR=(-17.65, 31.52, 139.91), ForearmTwistL=(8.35, 39.62, 168.71),
                   Grip=(-13.6, 39.9, 142), GuardGrip=(4.4, 48, 170.8),
                   RearThigh=(-11, 0, 116), LeadThigh=(11, 0, 116),
@@ -48,7 +51,7 @@ RECRUITS = {
 
 # The two skeletons can put a joint in the same place with a different
 # parent. Pin these links even when the source and export change together.
-HERO_PARENTS = dict(SwordArm="ClavicleR", GuardArm="ClavicleL",
+HERO_PARENTS = dict(Chest="Spine", Head="Neck", SwordArm="ClavicleR", GuardArm="ClavicleL",
                     ForearmTwistR="Forearm", ForearmTwistL="GuardForearm",
                     Grip="Forearm", GuardGrip="GuardForearm",
                     RearThigh="Pelvis", LeadThigh="Pelvis",
@@ -77,9 +80,9 @@ def wrists(body, heels):
         compare(body, "grip to wrist", {wrist: marks[wrist]}, {wrist: seat})
 
 
-def runtime(body, observed):
-    pivots = ("SwordArm", "GuardArm", "RearCalf", "LeadCalf", "RearFoot", "LeadFoot")
-    expected = {key: HEROES[body][key] for key in pivots}
+def runtime(body, observed, reference=HEROES):
+    pivots = ("Chest", "Head", "SwordArm", "GuardArm", "RearCalf", "LeadCalf", "RearFoot", "LeadFoot")
+    expected = {key: reference[body][key] for key in pivots}
     expected["BackHook"] = STOWED[body]["BackHook"]
     x, _, z = expected["SwordArm"]
     expected["GreatswordHook"] = (x, expected["BackHook"][1], z)
@@ -88,7 +91,21 @@ def runtime(body, observed):
     compare(body, "runtime", expected, observed)
 
 
+def read_reference(path):
+    """Read the mesh reference poses written by Bestiary::Audit before gameplay scaling."""
+    reference = {}
+    with path.open(encoding="utf-8") as rows:
+        for row in csv.DictReader(rows, delimiter="\t"):
+            joints = reference.setdefault(row["mesh"], {})
+            name = row["bone"].casefold()
+            if name in joints:
+                raise ValueError(f"Duplicate bone {name} in {row['mesh']}")
+            joints[name] = row["parent"].casefold(), tuple(float(row[k]) for k in "xyz")
+    return reference
+
+
 def imported(reference):
+    fitted = {}
     for body, marks in {**HEROES, **RECRUITS}.items():
         parents = HERO_PARENTS if body in HEROES else RECRUIT_PARENTS
         observed = {}
@@ -101,6 +118,8 @@ def imported(reference):
                 # Invert FBX's Y flip and the two distinct generator conventions.
                 observed[key] = (-y, x, z) if body in HEROES else (-y, -x, z)
         compare(body, "Unreal", marks, observed)
+        fitted[body] = observed
+    return fitted
 
 
 def source():

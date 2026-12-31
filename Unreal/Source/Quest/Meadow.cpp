@@ -1830,15 +1830,33 @@ void AMeadowHUD::Pose()
         BladeRotation = RightWrist = LedHands->RightWrist;
     }
     FVector StrikeEdge = Edge;
+    // A straight lead arm drives the front cuff through the supporting
+    // glove. Open the elbow under load for both the cut and the drive.
+    const double GripLoad = NativeGuard && Swing >= 0. ? EdgeSet : 0.;
+    const double ElbowOut = Action.Elbow * ActionWeight + 4. * GripLoad;
     if (NativeGuard && Carrying < 1.)
     {
         FVector Main = HeroOrigin + Playback->Point(TEXT("Grip"));
         const FVector Back = HeroOrigin + Playback->Point(TEXT("GuardGrip"));
         FVector Axis = (Main - Back).GetSafeNormal();
+        // A descending two-handed cut stays in the plane of the encounter.
+        // Hilt and bevel must agree even when the two retargeted wrists
+        // have different lateral offsets. The thrust still follows the point.
+        const FVector Plane = FVector::ForwardVector;
+        if (!Drive && Swing >= 0.)
+        {
+            const double Align = Motion(Swing, .069, .313) * (1. - Motion(Swing, .84, 1.067));
+            Main = FMath::Lerp(Main, FVector::PointPlaneProject(Main, HeroOrigin, Plane), Align);
+            Axis = FMath::Lerp(Axis, FVector::VectorPlaneProject(Axis, Plane).GetSafeNormal(), Align).GetSafeNormal();
+            Mark = FVector::PointPlaneProject(Mark, HeroOrigin, Plane);
+        }
+        const FVector Left = HeroRig->GetBoneLocationByName(TEXT("GuardArm"), Space);
+        const FVector Right = HeroRig->GetBoneLocationByName(TEXT("SwordArm"), Space);
         if (Meet > 0.)
         {
             const FVector BladeAim = (Mark - Main).GetSafeNormal();
-            Axis = FMath::Lerp(Axis, BladeAim, Meet).GetSafeNormal();
+            const FVector Aimed = Drive ? BladeAim : FQuat::FindBetweenNormals(Playback->CutAxis(), BladeAim).RotateVector(Axis);
+            Axis = FMath::Lerp(Axis, Aimed, Meet).GetSafeNormal();
             // Let a charging foe meet the blade closer to the hilt. Forcing
             // tip contact with a diving head lifts the hands over the helmet.
             const double Length = Weapon.BladeEnd();
@@ -1846,17 +1864,21 @@ void AMeadowHUD::Pose()
             const double Reach = FMath::Clamp((Mark - Main).Size(), FMath::Clamp(MinReach, 28., Length - 4.), Length - 4.);
             Main = FMath::Lerp(Main, Mark - Reach * BladeAim, Meet);
             StrikeEdge.Z = FMath::Lerp(EdgeLength, Reach, Meet);
+
+            // Bring the grip towards the supporting shoulder without
+            // moving the cutting point. Both hands must clear the cuffs.
+            const FVector StrikePoint = Main + Axis * StrikeEdge.Z;
+            Main.X = FMath::Lerp(Main.X, Left.X, FMath::Sqrt(Meet) * .7);
+            Axis = (StrikePoint - Main).GetSafeNormal();
         }
         const FQuat Held = FRotationMatrix::MakeFromZX(Axis, FVector::ForwardVector).ToQuat();
-        const FVector Left = HeroRig->GetBoneLocationByName(TEXT("GuardArm"), Space);
-        const FVector Right = HeroRig->GetBoneLocationByName(TEXT("SwordArm"), Space);
         // Project the shared hilt into both arms' reach before either hand
         // commits. Sliding just the rear palm leaves it floating in recovery.
         const FVector Slide(0, .5 * Action.Reach * ActionWeight, -2 * Action.Drive * ActionWeight + EaseUp);
         for (int Round = 0; Round < 4; ++Round)
         {
-            Main -= SwordSide.Short(Main - Right, Held, Chest, 0., Action.Elbow * ActionWeight,
-                                    ShoulderSlide, 94. * Limbs.Reach);
+            Main -= SwordSide.Short(Main - Right, Held, Chest, GripLoad, ElbowOut,
+                                    ShoulderSlide, (94. - 8. * GripLoad) * Limbs.Reach);
             Main -= GuardSide.Short(Main - Axis * Meadow::GreatswordSpacing - Left, Held, Chest, 1.,
                                     .45 * Action.Coil, Slide, 94. * Limbs.Reach);
         }
@@ -1869,7 +1891,7 @@ void AMeadowHUD::Pose()
     // out as a grip closes or a scene takes control of the hand.
     const double FollowArm = IsAspen && !LedHands ? .70 * Carrying : 0.;
     const FVector Hand = SwordSide.Place(HeroRig, Base + Target, RightWrist, Chest,
-                                         Single + Share, Action.Elbow * ActionWeight - .55 * Hangs, Incline.RotateVector(ShoulderSlide),
+                                         Single + Share + GripLoad, ElbowOut - .55 * Hangs, Incline.RotateVector(ShoulderSlide),
                                          HoldsRight, FollowArm * Unarmed, 0., Fitted && FitArms, .9 * Relax);
     RightHand->Bend(SwordSide.ForearmInHand);
     RightHand->Update(RightGlove);
@@ -2263,7 +2285,10 @@ void AMeadowHUD::Pose()
                 UE_LOG(LogTemp, Error, TEXT("Hero motion pose mismatch on %s"), *Bone.ToString());
         }
     }
-    if (AuditMotion && !Reviewing && !Studying && NativeGuard && Swing >= 0.)
+    static const bool AuditOffHand = FParse::Param(FCommandLine::Get(), TEXT("QuestOffHandAudit"));
+    if (AuditOffHand && !Reviewing && !Studying && OnRoad && Beast && Travel >= 1. && Sword->IsVisible())
+        TraceStrike(IsAspen ? TEXT("Aspen") : TEXT("Rowan"), int32(GFrameCounter));
+    else if (AuditMotion && !Reviewing && !Studying && NativeGuard && Swing >= 0.)
         TraceStrike(FString::Printf(TEXT("%s-%s-%s"), IsAspen ? TEXT("Aspen") : TEXT("Rowan"),
                                    Drive ? TEXT("Thrust") : TEXT("Cut"),
                                    StrikeTarget() == FallenRig.Get() ? TEXT("Falling") : *Name.Replace(TEXT(" "), TEXT("_"))),

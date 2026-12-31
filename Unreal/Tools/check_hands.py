@@ -39,7 +39,7 @@ def bodies():
         yield from (str(float(x)) for x in values)
 
 
-def fittings(folder, game=HERE.parent / "Source/Quest"):
+def fittings(folder, game=HERE.parent / "Source/Quest", *, reference=landmarks.HEROES):
     """Compile the actual rest measurements and stow calculation with identity transforms."""
     def fragment(file, pattern):
         match = re.search(pattern, (game / file).read_text(encoding="utf-8"), re.S)
@@ -74,6 +74,8 @@ int main() {
         auto emit = [&](const char *key, FVector p) {
             std::printf("%s %s %.8f %.8f %.8f\n", Limbs.Mesh, key, p.X, p.Y, p.Z);
         };
+        emit("Chest", Limbs.Ribs);
+        emit("Head", Limbs.Skull);
         emit("SwordArm", Limbs.SwordArm);
         emit("GuardArm", Limbs.GuardArm);
         emit("RearCalf", Limbs.Knee(false));
@@ -106,7 +108,7 @@ int main() {
         body, key, *xyz = line.split()
         values[body][key] = tuple(map(float, xyz))
     for body, observed in values.items():
-        landmarks.runtime(body, observed)
+        landmarks.runtime(body, observed, reference)
 
 
 def main():

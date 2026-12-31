@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TAKES = ROOT / "Saved/ArtReview"
 LOGS = ROOT / "Saved/Playtests"
 EDITOR = host.EDITOR
-MEASUREMENT = re.compile(r"Quest (handle|spear point|hand gap|grip fit|mace gap|edge|support|missed|gesture) ")
+MEASUREMENT = re.compile(r"Quest (handle|spear point|hand gap|grip fit|mace gap|edge|support|missed|gesture|offhand) ")
 STROKES = ("FirstCut", "ReturnCut", "Crosscut", "Drive")
 # The original take uses a low Beetle. Exercise the same rig at middle
 # height and at the upper end of Bestiary::GuardHeight's clamped range.
@@ -131,19 +131,22 @@ def measurements(lines):
             yield match[1], line[match.end():].split(), line
 
 
+def rehearse(take, move, port, path, *options):
+    cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
+           "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
+           "-QuestReview", "-QuestStudy", "-QuestForms", f"-QuestTake={take}",
+           "-QuestStrikeAudit", f"-QuestStroke={move}", f"-ModelContextProtocolPort={port}", "-ExecCmds=t.MaxFPS 0",
+           *options]
+    with path.open("w") as stream:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+        subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
+                       check=True, timeout=200)
+
+
 def record(move, port, reuse, figure, contact=False):
     path = LOGS / f"{STROKES[move]}-{figure}.log"
     if not reuse:
-        cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
-               "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
-               "-QuestReview", "-QuestStudy", "-QuestForms", f"-QuestTake=ArmoryAudit_{figure}",
-               "-QuestStrikeAudit", f"-QuestStroke={move}", f"-ModelContextProtocolPort={port}", "-ExecCmds=t.MaxFPS 0"]
-        if contact:
-            cmd.append("-QuestGripContact")
-        with path.open("w") as stream:
-            env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
-            subprocess.run(cmd, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
-                           check=True, timeout=200)
+        rehearse(f"ArmoryAudit_{figure}", move, port, path, *(["-QuestGripContact"] if contact else []))
 
     def add(samples, key, value):
         assert key not in samples, ("duplicate strike measurement", line)

@@ -984,6 +984,7 @@ class SourceTests(unittest.TestCase):
             ("build_armory.py", {"Armory", "Materials"}),
             ("build_motion.py", {"Motion"}),
             ("bake_motion.py", {"Motion"}),
+            ("Cleave.json", {"Motion"}),
             ("import_sculpts.py", {"Motion"} | {"Import " + g for g in art.figures.GROUPS if g not in art.figures.SCENERY}),
             ("import_generated.py", {"Materials", "Motion", *("Import " + g for g in art.figures.GROUPS)}),
         ]:

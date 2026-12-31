@@ -94,34 +94,26 @@ def walk(mesh, mannequin, source, clip, target):
     return poses
 
 
-# Shared, editable controls in cm, based on the offline Kimodo constraint passes
-# (SOMA-RP 1.2, cut 153 and drive 154). No source mesh, model or clip is shipped.
-# Key, hip travel and drop, torso pitch and yaw, hilt centre, elevation and sweep.
-GUARD = (0, -6, 5, -7, -4, 49, 133, 52, -6)
+# The cut comes from the shared SOMA take. The thrust still uses the
+# SOMA-RP 1.2 drive study's controls until its own performance passes review.
 CUT_CONTACT, THRUST_CONTACT = 34, 36
-CUT = [
-    (0, GUARD), (9, (-2, -7, 4, -9, -6, 46, 136, 59, -8)),
-    (22, (-10, -11, 3, -31, -22, 27, 181, 126, -19)),
-    (28, (-6, -9, 8, -14, -11, 52, 172, 87, -5)),
-    (CUT_CONTACT, (7, -13, 12, 19, 5, 73, 133, 5, 9)),
-    (42, (9, -12, 15, 31, 20, 53, 109, -24, 28)),
-    (51, (1, -9, 10, 9, 8, 46, 119, 17, 9)), (62, GUARD), (69, GUARD),
-]
+# Key, hip travel and drop, torso pitch and yaw, hilt centre, elevation and sweep.
+READY = (0, -6, 5, -7, -4, 49, 133, 52, -6)
 THRUST = [
-    (0, GUARD), (10, GUARD), (22, (-9, -11, 14, -24, -17, 34, 125, 9, -7)),
+    (0, READY), (10, READY), (22, (-9, -11, 14, -24, -17, 34, 125, 9, -7)),
     (31, (21, -14, 11, 8, 2, 70, 144, 3, 0)),
     (THRUST_CONTACT, (27, -16, 12, 11, 2, 78, 140, 1, 0)),
-    (48, (1, -9, 7, -10, -9, 39, 126, 15, -2)), (60, GUARD), (69, GUARD),
+    (48, (1, -9, 7, -10, -9, 39, 126, 15, -2)), (60, READY), (69, READY),
 ]
 
 
-def keys(points):
-    for (first, start), (last, end) in zip(points, points[1:]):
+def thrust_keys():
+    for (first, start), (last, end) in zip(THRUST, THRUST[1:]):
         for frame in range(first, last):
             t = (frame - first) / (last - first)
             t *= t * (3 - 2 * t)
             yield tuple(a + t * (b - a) for a, b in zip(start, end))
-    yield points[-1][1]
+    yield THRUST[-1][1]
 
 
 def limbs(mesh):
@@ -139,10 +131,7 @@ def limbs(mesh):
     return asset
 
 
-STANCE = (("LeadFoot", V(17, 28, 13)), ("RearFoot", V(-21, -30, 13)))
-
-
-def strike(mesh, solver, control, feet=STANCE):
+def thrust(mesh, solver, control, feet):
     travel, drop, pitch, yaw, x, y, z, angle, sweep = control
     pose = POSE.get_reference_pose(mesh.skeleton)
     hips = position(pose, "Pelvis")
@@ -189,21 +178,19 @@ def sequence(mesh, name, folder, count, tracks):
 def take(path):
     mesh = ue.load_asset("/Kimodo/Characters/Soma/soma_neutral")
     if not mesh:
-        raise RuntimeError("The editor study needs the Kimodo SOMA mesh")
+        raise RuntimeError("Install the bundled Unreal 5.9 Kimodo plugin for its neutral SOMA mesh")
     data = json.loads(path.read_text())
     expected = {str(b) for b in POSE.get_bone_names(POSE.get_reference_pose(mesh.skeleton))}
     if set(data) != expected:
         raise ValueError(f"Wrong SOMA tracks, check {sorted(expected ^ set(data))}")
 
     def local(row):
-        if len(row) != 10 or not all(math.isfinite(x) for x in row) or abs(math.hypot(*row[3:7]) - 1) > .001:
-            raise ValueError("Expected a finite SOMA transform with a unit quaternion")
         transform = ue.Transform()
         transform.translation, transform.rotation, transform.scale3d = V(*row[:3]), ue.Quat(*row[3:7]), V(*row[7:])
         return transform
 
     tracks = ((bone, [local(row) for row in data[bone]]) for bone in data)
-    return mesh, rig(mesh, True, soma=True), sequence(mesh, "Cleave", "/Game/Work", 70, tracks)
+    return mesh, rig(mesh, True, soma=True), sequence(mesh, "Cleave", "/Game/Work", len(data["root"]), tracks)
 
 
 def save(mesh, action, poses, marker=None, walk_source=None):
@@ -266,8 +253,7 @@ def charge(mesh, hare, frame):
 
 
 folder = Path(__file__).parent
-candidate = folder / "Cleave.json"
-cleave = take(candidate) if candidate.is_file() else None
+cleave = take(folder / "Cleave.json")
 if (folder.parent / "Content/Characters/UEFN_Mannequin").is_dir():
     mannequin = ue.load_asset("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin")
     loop = ue.load_asset("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Loop_F")
@@ -282,17 +268,13 @@ for hero in ("Aspen", "Rowan"):
     body = ue.load_asset("/Game/Figures/" + hero)
     target = rig(body, False)
     save(body, "Walk", walk(body, mannequin, source, loop, target), ("LeadHeel", lead), loop)
-    solver = limbs(body)
-    if cleave:
-        cut = retarget(body, *cleave, target)
-    else:
-        cut = [strike(body, solver, key) for key in keys(CUT)]
+    cut = retarget(body, *cleave, target)
     save(body, "Guard", [cut[0], cut[0]])
     save(body, "Cut", cut, ("Contact", CUT_CONTACT / 30))
-    # A replacement guard can have a different stance. Keep the same feet
-    # through the thrust, including entry and return to the new guard.
-    feet = tuple((bone, position(cut[0], bone)) for bone, _ in STANCE) if cleave else STANCE
-    save(body, "Thrust", [strike(body, solver, key, feet) for key in keys(THRUST)], ("Contact", THRUST_CONTACT / 30))
+    # Keep the guard's planted feet through thrust entry and recovery.
+    feet = [(bone, position(cut[0], bone)) for bone in ("LeadFoot", "RearFoot")]
+    solver = limbs(body)
+    save(body, "Thrust", [thrust(body, solver, key, feet) for key in thrust_keys()], ("Contact", THRUST_CONTACT / 30))
 for creature in ("FieldBoar", "GrassHare"):
     body = ue.load_asset("/Game/Figures/" + creature)
     save(body, "Strike", [charge(body, creature == "GrassHare", i) for i in range(31)], ("Contact", 12 / 30))

@@ -307,6 +307,34 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const double Spacing = FMath::Clamp((Grip - Support) | Direction, Meadow::MinGreatswordSpacing, Meadow::GreatswordSpacing);
     const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
                         : Long ? FVector::Distance(Support, Grip - Direction * Spacing) : 0.;
+    // Sample the same rendered hand in a live encounter and in the fixed-rate
+    // rehearsal. The glove includes the fingers even on the starter outfit.
+    static const bool AuditOffHand = FParse::Param(FCommandLine::Get(), TEXT("QuestOffHandAudit"));
+    if (AuditOffHand)
+    {
+        if (!Sword->IsVisible() || !LeftGlove->IsVisible() || !LeftGlove->GetNumSections())
+            return;
+        const FQuat Palm = LeftGlove->GetComponentQuat();
+        const FVector Delta = LeftGlove->GetComponentLocation() - Grip;
+        const double Bend = FMath::RadiansToDegrees(FMath::Acos(GuardSide.ForearmInHand.GetSafeNormal().Y));
+        // A closed supporting palm must touch the shaft. For a free hand
+        // check the entire weapon, including the pommel, against actual faces.
+        TOptional<Meadow::GripStudy::Surface> Steel;
+        const auto Crosses = [&](UProceduralMeshComponent *Part) {
+            if (!Part->IsVisible() || !Part->GetNumSections() || !Part->Bounds.GetBox().Intersect(Sword->Bounds.GetBox()))
+                return false;
+            if (!Steel)
+                Steel.Emplace(Sword.Get(), Pose);
+            return Steel->Touches(Meadow::GripStudy::Surface(Part, Pose));
+        };
+        UE_LOG(LogTemp, Display,
+               TEXT("Quest offhand %s %d %s %s %d %.5f %.5f %.7f %.7f %.7f %.7f %.3f %.3f %.3f %d %d %d"),
+               *Name, Frame, Appearance->Body == Meadow::Figure::Aspen ? TEXT("Aspen") : TEXT("Rowan"),
+               Piece.Worn() ? *Piece.Model : TEXT("Starter"), Gesture.Played ? int(Gesture.Move) : -1, Clock, HitTime,
+               Palm.X, Palm.Y, Palm.Z, Palm.W, Bend, Delta | Direction, (Delta ^ Direction).Size(),
+               int(!Long && !Spear && Crosses(LeftGlove)), int(Crosses(OffHand)), int(Crosses(GuardShoulder)));
+        return;
+    }
     static const bool CheckGrip = FParse::Param(FCommandLine::Get(), TEXT("QuestGripContact"));
     if (CheckGrip && Long && Frame >= 10 && Frame < 47)
         Meadow::GripStudy::Trace(Name, Frame, Sword, RightGlove, LeftGlove, Vambrace, OffHand);
@@ -357,11 +385,10 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
                     }
                 }
         }
-        // The pommel extends six centimetres above its centre at -36.
         // The audit requires a sample for every frame, so a missing glove fails it.
         if (Upper < DBL_MAX && Lower > -DBL_MAX)
             UE_LOG(LogTemp, Display, TEXT("Quest hand gap %s %d %.4f %.4f %.4f"),
-                   *Name, Frame, (Grip - Support) | Direction, Upper - Lower, End + 30.);
+                   *Name, Frame, (Grip - Support) | Direction, Upper - Lower, End - Meadow::GreatswordLip);
     }
     if (Hammer && Gesture.Move == Rowan::Stroke::Rise && HitTime <= ContactTime)
     {
