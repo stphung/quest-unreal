@@ -270,7 +270,7 @@ void AMeadowHUD::BeginPlay()
     {
         const TCHAR *Name = Meadow::Build(Preset).Mesh;
         auto *Sculpted = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Figures/%s.%s"), Name, Name));
-        for (const TCHAR *Bone : {TEXT("Pelvis"), TEXT("Chest"), TEXT("Neck"), TEXT("Blink"), TEXT("GuardGrip")})
+        for (const TCHAR *Bone : {TEXT("Pelvis"), TEXT("Chest"), TEXT("Neck"), TEXT("Head"), TEXT("Blink"), TEXT("GuardGrip")})
             if (!Sculpted || Sculpted->GetRefSkeleton().FindBoneIndex(Bone) == INDEX_NONE)
             {
                 UE_LOG(LogTemp, Error, TEXT("Missing %s mesh or rig. Check Content/Figures."), Name);
@@ -466,6 +466,12 @@ void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
     Bodice = {};
     Appearance = Gear;
     ResetPose(HeroRig, FVector::ZeroVector, Hero().Skull.Z);
+    // Helmet geometry is authored about the standing figure's origin.
+    // Rebind to the imported head after every figure or wardrobe swap.
+    const FName HeadBone(TEXT("Head"));
+    const FTransform Bind = HeroRig->GetBoneTransformByName(HeadBone, EBoneSpaces::WorldSpace);
+    Headgear->AttachToComponent(HeroRig, FAttachmentTransformRules::KeepRelativeTransform, HeadBone);
+    Headgear->SetRelativeTransform(Bind.Inverse());
     Measure(Gear);
 }
 
@@ -491,7 +497,7 @@ void AMeadowHUD::WalkRig()
                                           Facing * Local.GetRotation());
     };
     Place(HeroRig);
-    for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Headgear, Shoulder, GuardShoulder, Arm, OffHand,
+    for (auto Part : {Legs, LeadBoot, RearBoot, LeadShin, RearShin, Body, Shoulder, GuardShoulder, Arm, OffHand,
                       Vambrace, LeftGlove, RightGlove, Sword, LeadContact, RearContact})
         Place(Part);
     if (Acting && Staged->Aloft > .5)
@@ -1592,14 +1598,13 @@ void AMeadowHUD::Pose()
         Face(TEXT("Focus"), FVector(Gaze, 0, Down) * (Portrait * (1. - Blink)));
         Face(TEXT("Jaw"), FVector(0, -.17, -.51) * (Exhale * Portrait));
     }
-    Headgear->SetWorldTransform(FTransform(Look, Head.GetLocation() - Look.RotateVector(Limbs.Skull * HeadScale),
-                                          FVector(HeadScale)));
     if (Acting && Film)
     {
         // A scene can lead a hand to the head before the arms follow it.
         const FQuat Facing = Staged->Facing();
         const FTransform ToSet(Facing, Staged->Feet - Facing.RotateVector(HeroOrigin));
-        Film->AtHead(Headgear->GetComponentTransform() * ToSet, Staged.GetValue());
+        // This hand target is needed before the final bone refresh updates attached children.
+        Film->AtHead(Headgear->GetRelativeTransform() * Head * ToSet, Staged.GetValue());
         if (Staged->Reach > 0.)
             ScenePalm = HeroOrigin + Facing.UnrotateVector(Staged->Palm - Staged->Feet);
     }
@@ -1838,7 +1843,7 @@ void AMeadowHUD::Pose()
         Base + FMath::Lerp(K.Free + FVector(0, -4 * Flinch, 1.4 * Idle),
                            Swept + HandsLate,
                            Carrying);
-    const double Support = LedHands ? LedHands->Armed : (Spear || Great) ? 1 - Motion(FMath::Max(Carrying, Unarmed), 0, .78) : 0;
+    const double Support = !TwoHands ? 0. : LedHands ? LedHands->Armed : 1. - Motion(FMath::Max(Carrying, Unarmed), 0, .78);
     // Uncurl on the moving shaft before the palm starts to leave it.
     // Keep the shaft as the wrist reference until the fingers are clear.
     constexpr double FingersClear = .219;
@@ -1892,6 +1897,8 @@ void AMeadowHUD::Pose()
         Guide = Hand + Direction * Offset;
     }
     Free = FMath::Lerp(Free, Origin + Chest.RotateVector(FVector(12, 35, 131)), Wound);
+    if (LedHands)
+        Free = Base + LedHands->Left;
     Free = FMath::Lerp(Free, Guide, Support);
     const bool Casting = Fish && Travel > PoleUp;
     const bool InHand = (Casting || Retrieving) && TakeRod > 0;
@@ -1956,6 +1963,8 @@ void AMeadowHUD::Pose()
                                     GuardSlide, FVector::Distance(Left, Elbow) + FVector::Distance(Elbow, Joint(TEXT("GuardGrip"))));
         Free = Over;
     }
+    if (LedHands)
+        LeftWrist = LedHands->LeftWrist;
     LeftWrist = FQuat::Slerp(LeftWrist, SupportWrist, Support);
     if (ReleaseRod)
     {
@@ -1967,11 +1976,6 @@ void AMeadowHUD::Pose()
     else
         LeftWrist = FQuat::Slerp(LeftWrist, RodRotation, Grip);
     LeftWrist = FQuat::Slerp(LeftWrist, FRotator(0, 90, 90).Quaternion(), Share);
-    if (LedHands)
-    {
-        Free = Base + LedHands->Left;
-        LeftWrist = LedHands->LeftWrist;
-    }
     // A scene can bring this hand to the weapon as well. There it closes on it.
     const double Together = Acting && Sword->IsVisible() ? (1. - Unarmed) * (1. - FMath::SmoothStep(30., 45., FVector::Distance(Free, Hand))) : 0.;
     const double HoldsLeft = FMath::Max3(FMath::Max(Support, Together), LeftSeat, Share);
@@ -2036,6 +2040,14 @@ void AMeadowHUD::Pose()
         Skirt->Drape(Legs, Body, Sword, HeroRig, Acting ? FilmAt : Clock, Scene, Breeze);
     }
     DrapeCloak(Strap);
+#if WITH_EDITOR
+    if (Reviewing && (Headgear->GetAttachParent() != HeroRig ||
+                      Headgear->GetAttachSocketName() != TEXT("Head") ||
+                      !Headgear->GetComponentTransform().TransformPosition(Limbs.Skull).Equals(
+                          HeroRig->GetBoneLocation(TEXT("Head")), .1) ||
+                      !Headgear->GetComponentScale().Equals(FVector(HeadScale), .001)))
+        UE_LOG(LogTemp, Error, TEXT("Head attachment lost its pivot or scale on %s"), Limbs.Mesh);
+#endif
     if (Acting && Film)
     {
         FTransform Held = Sword->GetComponentTransform();

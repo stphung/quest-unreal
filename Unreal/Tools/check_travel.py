@@ -96,15 +96,17 @@ def trace(name, figure, read_book=False):
     return LOGS / f"{'Book' if read_book else 'Walk'}-{name}-{figure}.log"
 
 
-def run(name, port, figure, read_book=False):
+def run(name, port, figure, read_book=False, *, project=ROOT):
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
-    LOGS.mkdir(parents=True, exist_ok=True)
-    log = trace(name, figure, read_book)
+    log = project / "Saved/Playtests" / trace(name, figure, read_book).name
+    log.parent.mkdir(parents=True, exist_ok=True)
+    folder = project / "Saved/ArtReview"
+    folder.mkdir(parents=True, exist_ok=True)
     # The recordings hold the male hero. Dress the other in the same journey.
     take = f"Walk_{name}_{figure}"
     states = json.loads((TAKES / f"{name}.json").read_text())
-    (TAKES / f"{take}.json").write_text(json.dumps({k: dict(v, figure=figure) for k, v in states.items()}))
-    cmd = [host.EDITOR, ROOT / "Quest.uproject", "-game", "-nullrhi", "-unattended",
+    (folder / f"{take}.json").write_text(json.dumps({k: dict(v, figure=figure) for k, v in states.items()}))
+    cmd = [host.EDITOR, project / "Quest.uproject", "-game", "-nullrhi", "-unattended",
            "-NoSplash", "-NoSound", "-NoP4", "-QuestReview", "-QuestMotion",
            f"-QuestTake={take}", "-QuestRouteAudit", "-stdout", "-FullStdOutLogOutput",
            "-ExecCmds=t.MaxFPS 0", f"-ModelContextProtocolPort={port}"]
@@ -113,7 +115,7 @@ def run(name, port, figure, read_book=False):
     if read_book:
         cmd.append("-QuestReadBook")
     with log.open("w") as stream:
-        subprocess.run(cmd, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT,
+        subprocess.run(cmd, cwd=project, stdout=stream, stderr=subprocess.STDOUT,
                        timeout=360, check=True, env=env)
     return log
 
@@ -322,7 +324,8 @@ def check(name, log, verbose=False):
     take = json.loads((TAKES / f"{name}.json").read_text())
     tick = next(iter(take.values()))["tickMs"]
     lines = log.read_text(errors="replace").splitlines()
-    assert not any("Hero motion pose mismatch" in line for line in lines), (name, "visible pose diverged", log)
+    assert not any("Hero motion pose mismatch" in line or "Head attachment lost" in line for line in lines), (
+        name, "visible pose diverged", log)
     if name == "BossEnrage":
         assert any("Quest review clock 1209600" in line for line in lines), "missing late-session replay"
     samples = [Sample.read(line) for line in lines if TAG in line]

@@ -97,6 +97,10 @@ class ResultTests(Scratch):
             self.assertEqual((result.status, result.detail, attempts), ("PASS", "done", locks + 1))
             self.assertEqual(count.read_text(), "x")
 
+    def test_numbered_crash_reporter_log_after_multiple_editor_runs(self):
+        result, attempts = self.editor_cleanup("print('done')", 2, filename="CrashReportClient_2.log")
+        self.assertEqual((result.status, attempts), ("PASS", 3))
+
     def test_persistent_lock_keeps_the_check_diagnostics(self):
         for code, reason in (("print('done')", "busy"), ("print('early')", "never matched"),
                              ("print('LogJson: Warning: lost field'); raise SystemExit(3)", "exit status 3")):
@@ -112,6 +116,7 @@ class ResultTests(Scratch):
 
     def test_other_cleanup_errors_fail_without_waiting(self):
         for options in (dict(filename="other.log"), dict(filename="sub/CrashReportClient.log"),
+                        dict(filename="CrashReportClient_old.log"), dict(filename="sub/CrashReportClient_2.log"),
                         dict(winerror=5), dict(editor=False)):
             result, attempts = self.editor_cleanup("print('done')", 1, **options)
             self.assertEqual((result.status, attempts), ("FAIL", 1))

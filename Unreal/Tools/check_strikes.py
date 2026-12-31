@@ -234,11 +234,18 @@ def spacing(p):
     return sum(d * (g - h) for d, g, h in zip(axis, p.grip, p.guard_grip)) / math.hypot(*axis)
 
 
+MAX_EDGE_DEGREES = 8
+
+
 def angle_error(poses, frame, single_edge):
     """Angle between the fitted edge and transverse tip travel, measured in world space."""
     p = poses[frame]
-    travel = [b - a for a, b in pairs(poses[frame - 1].tip, poses[frame + 1].tip)]
-    along, across = (sum(a * b for a, b in pairs(travel, axis)) for axis in (p.bevel, p.side))
+    return cutting_angle(poses[frame - 1].tip, poses[frame + 1].tip, p.bevel, p.side, single_edge)
+
+
+def cutting_angle(before, after, bevel, side, single_edge):
+    travel = [b - a for a, b in pairs(before, after)]
+    along, across = (sum(a * b for a, b in pairs(travel, axis)) for axis in (bevel, side))
     # A stationary or purely axial tip would make atan2(0, 0) appear aligned.
     if math.hypot(along, across) < 1:
         return 180.
@@ -304,7 +311,7 @@ def check(takes, verbose):
                     error = angle_error(poses, contact.frame, label == "Axe")
                     cuts.append(error)
                     stats["edge_degrees"] = error
-                    if error > 8:
+                    if error > MAX_EDGE_DEGREES:
                         problems.append((name, move, "edge off cutting plane", error))
                     if move == "Crosscut":
                         window = max(angle_error(poses, p.frame, label == "Axe") for p in planted)

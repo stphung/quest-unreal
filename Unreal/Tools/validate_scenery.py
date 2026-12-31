@@ -363,8 +363,25 @@ def clip_errors(clip):
     if not skeleton or skeleton.get_path_name() != wanted:
         fixes.append(f"uses the skeleton {skeleton.get_path_name() if skeleton else 'nothing'} instead of {wanted}")
     frames, seconds = library.get_num_frames(clip), library.get_sequence_length(clip)
-    if frames != CLIPS[action] or abs(seconds - CLIPS[action] / 30) > .001:
+    # Quinn and the relaxed sample cover two and four complete strides.
+    if action == 'Walk':
+        sides = [str(m.marker_name).upper() for m in library.get_animation_sync_markers(clip)
+                 if str(m.marker_name).upper() in ('L', 'R')]
+        strides = {45: 2, 123: 4}.get(frames)
+        if not strides or abs(seconds - frames / 30) > .001 or ''.join(sides) not in ('LR' * strides, 'RL' * strides):
+            fixes.append('needs alternating L/R markers for every stride at 30 Hz')
+        if frames == 123:
+            curves = library.get_animation_curve_names(clip, ue.RawCurveTrackTypes.RCT_FLOAT)
+            missing = absent(('contact_l', 'contact_r', 'movedata_speed', 'enable_warping', 'phase'), curves)
+            if missing:
+                fixes.append(f"lost sample curves {', '.join(missing)}")
+    elif frames != CLIPS[action] or abs(seconds - CLIPS[action] / 30) > .001:
         fixes.append(f'lasts {frames} frames and {seconds:.3f} s instead of {CLIPS[action]} frames at 30 Hz')
+    if action != 'Guard':
+        cue = 'LeadHeel' if action == 'Walk' else 'Contact'
+        times = [m.time for m in library.get_animation_sync_markers(clip) if str(m.marker_name).casefold() == cue.casefold()]
+        if len(times) != 1 or not (0 <= times[0] < seconds) or (action != 'Walk' and times[0] == 0):
+            fixes.append(f'needs one valid {cue} sync marker')
     if library.is_root_motion_enabled(clip):
         fixes.append('moves its root, which would add to the route')
     missing = absent(HERO_BONES, library.get_animation_track_names(clip))

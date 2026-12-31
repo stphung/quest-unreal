@@ -7,7 +7,7 @@
   check_arms.py --film FOLDER       film light and heavy armor from four sides, one movie each
 
 The hands hang, reach ahead, overhead and aside, go to the brow and across the chest,
-hold a weapon together and swing it. The game's own frame dresses the hero. No save,
+swing a weapon with its equipped grip. The game's own frame dresses the hero. No save,
 inventory or game clock is used. Build QuestEditor first.
 """
 import argparse
@@ -41,6 +41,7 @@ LIMITS = {
     "sunk": (14., "percent of the plate that went into the chest, neck or head"),
     "ribs": (5., "cm that the elbow went into the ribs"),
     "bow": (.1, "degrees between the forearm skin at the wrist and the line to the elbow"),
+    "wrist": (60., "degrees the hand turned in a single 30 Hz frame"),
     "wrung": (25., "degrees between the skin above the elbow and the way the elbow bends"),
 }
 
@@ -69,6 +70,35 @@ def unreal(take, log, *options, size=(640, 360), timeout=1200):
     return text
 
 
+def check_grips(lines, figure):
+    """Measure the final off-hand bone relative to the actual weapon during the entire hold."""
+    seen = set()
+    faults = []
+    for line in lines:
+        if "Quest shaft crosses chest " in line:
+            suit, frame = line.partition("Quest shaft crosses chest ")[2].split()
+            faults.append(f"{figure} {suit} frame {frame}, spear crosses the chest")
+        if "Quest exercise grip " not in line:
+            continue
+        suit, frame, along, across = line.partition("Quest exercise grip ")[2].split()
+        frame, along, across = int(frame), float(along), float(across)
+        if (suit, frame) in seen or not all(map(math.isfinite, (along, across))):
+            raise ValueError(f"Duplicate or invalid grip in {line}")
+        seen.add((suit, frame))
+        weapon = WARDROBE[suit][0] if WARDROBE[suit] else "Starter"
+        if weapon == "Greatsword":
+            valid = -21.5 <= along <= -17.5 and 0 <= across <= .5
+        elif weapon == "Spear":
+            valid = 18 <= along <= 87 and 0 <= across <= .5
+        else:
+            valid = across > 7 and math.hypot(along, across) > 22
+        if not valid:
+            faults.append(f"{figure} {suit} frame {frame}, guide {along:g} cm along and {across:g} cm off {weapon}")
+    if seen != {(suit, frame) for suit in WARDROBE for frame in range(252, 313)}:
+        raise ValueError(f"Incomplete weapon hold in {figure} exercise")
+    return faults
+
+
 def measure(figure, suits, reuse):
     log = LOGS / f"Arms-{figure}.log"
     if not reuse:
@@ -77,7 +107,8 @@ def measure(figure, suits, reuse):
     found = defaultdict(dict)
     coats = set(WARDROBE) if figure == "female" else set()
     backs = set(WARDROBE) if figure == "male" else set()
-    for line in log.read_text(errors="replace").splitlines():
+    lines = log.read_text(errors="replace").splitlines()
+    for line in lines:
         if "Quest rear fit " in line:
             parts = line.partition("Quest rear fit ")[2].split()
             if len(parts) != 7 or parts[0] not in backs:
@@ -144,7 +175,7 @@ def measure(figure, suits, reuse):
     wanted = {(suit, side) for suit in WARDROBE for side in ("right", "left")}
     if set(found) != wanted or any(set(row) != set(LIMITS) for row in found.values()):
         raise SystemExit(f"Some fittings were not measured. Read {log}")
-    return found
+    return found, check_grips(lines, figure)
 
 
 def judge(figure, found):
@@ -216,8 +247,11 @@ def main():
         for figure in figures:
             inspect_armor(args.film.resolve() if args.film else TAKES / "Arms", suits[figure], args.height, args.still)
         return
-    faults = [fault for figure in figures
-              for fault in judge(figure, measure(figure, suits and suits[figure], args.logs))]
+    faults = []
+    for figure in figures:
+        found, grips = measure(figure, suits and suits[figure], args.logs)
+        faults.extend(judge(figure, found))
+        faults.extend(grips)
     if faults:
         raise SystemExit("\n".join(["", *faults, f"{len(faults)} faults"]))
     print(f"\nThe armor stayed on both arms in {len(figures) * len(WARDROBE)} fittings")

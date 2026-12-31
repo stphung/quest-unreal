@@ -243,6 +243,22 @@ void UHeroMotion::Bind(bool Aspen)
     Guard = Load(TEXT("Guard"));
     Cut = Load(TEXT("Cut"));
     Thrust = Load(TEXT("Thrust"));
+    // Resolve authored timing once when this figure is bound. The route and the
+    // combat clock still own distance, hit time and cancellation.
+    auto Cue = [](const UAnimSequence *Clip, FName Name) {
+        const auto *Mark = Clip->AuthoredSyncMarkers.FindByPredicate(
+            [Name](const FAnimSyncMarker &M) { return M.MarkerName == Name; });
+        checkf(Mark, TEXT("Rebuild %s with its %s marker"), *Clip->GetName(), *Name.ToString());
+        return Mark ? Mark->Time : 0.f;
+    };
+    StridesPerLoop = 0;
+    for (const auto &Marker : Walk->AuthoredSyncMarkers)
+        if (Marker.MarkerName == TEXT("L"))
+            ++StridesPerLoop;
+    checkf(StridesPerLoop > 0, TEXT("Rebuild walk with source foot markers"));
+    LeadPhase = Cue(Walk, TEXT("LeadHeel")) / Walk->GetPlayLength();
+    CutContact = Cue(Cut, TEXT("Contact"));
+    ThrustContact = Cue(Thrust, TEXT("Contact"));
 }
 
 void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, bool Drive, double Extension, double Meet)
@@ -251,9 +267,7 @@ void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, bool D
     auto &Graph = GetProxyOnGameThread<FHeroGraph>();
     Graph.Guard.SetSequence(Guard);
     Graph.Walk.SetSequence(Walk);
-    // The two-stride Quinn loop starts mid-stance. Its lead heel lands at
-    // key 16 of 45 intervals, where the route clock starts a new stride.
-    const float Cycle = Step.Strides * .5f + 16.f / 45.f;
+    const float Cycle = Step.Strides / StridesPerLoop + LeadPhase;
     Graph.Walk.SetExplicitTime((Cycle - FMath::FloorToFloat(Cycle)) * Walk->GetPlayLength());
     Graph.Locomotion.Alpha = Step.Weight;
     Graph.Route.Weight = Step.Weight;
@@ -273,8 +287,7 @@ void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, bool D
     }
     if (Attack)
     {
-        // The cut crosses its mark on key 34, the point arrives on 36.
-        const float Contact = (Drive ? 36.f : 34.f) / 30.f;
+        const float Contact = Drive ? ThrustContact : CutContact;
         const float Time = Swing <= Rowan::Contact ? Contact * Swing / Rowan::Contact :
                            FMath::Lerp(Contact, Next->GetPlayLength(), (Swing - Rowan::Contact) / (1.067f - Rowan::Contact));
         Montage_SetPosition(Attack, Time);

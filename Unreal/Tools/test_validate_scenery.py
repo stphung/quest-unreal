@@ -193,8 +193,11 @@ def fake_unreal():
         get_input_node_output_names_for_material_expression=lambda n: [pin for v, pin in n.inputs.values()],
         get_scalar_parameter_names=named("scalars"), get_vector_parameter_names=named("vectors"),
         has_material_usage=lambda asset, usage: usage in asset.usages)
+    unreal.RawCurveTrackTypes = SimpleNamespace(RCT_FLOAT=0)
     unreal.AnimationLibrary = SimpleNamespace(
+        get_animation_curve_names=lambda clip, kind: clip.curves,
         get_num_frames=named("frames"), get_sequence_length=named("seconds"),
+        get_animation_sync_markers=named("markers"),
         is_root_motion_enabled=named("rooted"), get_animation_track_names=named("tracks"))
     unreal.GameplayStatics = SimpleNamespace(get_all_actors_of_class=lambda world, kind: [
         actor for actor in world.actors if type(actor) is kind])
@@ -590,7 +593,12 @@ class FigureTest(RuleTest):
 class MotionTest(RuleTest):
     def clip(self, name='AspenCut', frames=69, seconds=2.3, rooted=False, rig='Aspen', without=None):
         path = f'/Game/Figures/{rig}_Skeleton.{rig}_Skeleton'
-        return AnimSequence(name, frames=frames, seconds=seconds, rooted=rooted,
+        cue = 'LeadHeel' if name.endswith('Walk') else 'Contact'
+        markers = [SimpleNamespace(marker_name=cue, time=seconds / 2)]
+        if name.endswith('Walk'):
+            markers += [SimpleNamespace(marker_name=side, time=i * .35) for i, side in enumerate('LR' * (4 if frames == 123 else 2))]
+        return AnimSequence(name, frames=frames, seconds=seconds, rooted=rooted, markers=markers,
+                            curves=['contact_l', 'contact_r', 'movedata_speed', 'phase', 'enable_warping'],
                             tracks=[bone.lower() for bone in self.rules.HERO_BONES if bone != without],
                             skeleton=SimpleNamespace(get_path_name=lambda: path) if rig else None)
 
@@ -600,6 +608,23 @@ class MotionTest(RuleTest):
                 self.check_asset(self.clip(hero + action, frames, frames / 30, rig=hero))
         self.check_asset(self.clip(frames=40, seconds=40 / 30), '40 frames', 'instead of 69 frames at 30 Hz')
         self.check_asset(self.clip(seconds=69 / 24), 'instead of 69 frames at 30 Hz')
+
+    def test_reject_missing_ambiguous_or_invalid_contact(self):
+        for times in ([], [1., 1.5], [0.], [2.3], [float('nan')]):
+            clip = self.clip()
+            clip.markers = [SimpleNamespace(marker_name='Contact', time=t) for t in times]
+            self.check_asset(clip, 'one valid Contact')
+        clip = self.clip('AspenWalk', frames=45, seconds=1.5)
+        clip.markers[0].marker_name = 'Contact'
+        self.check_asset(clip, 'one valid LeadHeel')
+
+    def test_walk_uses_source_strides_and_preserves_sample_curves(self):
+        clip = self.clip('AspenWalk', frames=123, seconds=4.1)
+        self.check_asset(clip)
+        clip.curves.remove('phase')
+        self.check_asset(clip, 'lost sample curves phase')
+        clip.markers.pop()
+        self.check_asset(clip, 'alternating L/R')
 
     def test_rig_root_and_tracks(self):
         self.check_asset(self.clip(rig='Rowan'), 'Rowan_Skeleton', 'instead of /Game/Figures/Aspen_Skeleton')

@@ -131,6 +131,21 @@ The greatsword controls in the same script use timing, weight shifts and grip ta
 
 After changing a hero, close the editor and run `./Unreal/play.sh --build`. The build stages the new mesh and skeleton together, retargets the walk and solves the same sword controls on each rig. Only the resulting sequences in `Content/Motion` go into the game. Keep those packages out of Git. Verify the rebuild with `python3 -B Unreal/Tools/check_hero_motion.py` and inspect both heroes in play. Reusing an old skeleton after a proportions change can leave the old pelvis height in every clip.
 
+Helmets and crests share the visible mesh's `Head` bone socket. The gear is modeled about the standing figure's origin. On a wardrobe or figure change, `Wear` derives the inverse bind transform after import-axis and stature correction. A replacement head needs a correctly placed Head bone and helmet geometry fitted around its rest pivot. The socket inherits pose, facing and head scale at the final bone refresh. Review mode checks the worn pivot and scale on that frame.
+
+To compare motion privately, first build normally. Run the following from the repository root. Omit either option to keep the normal source for that action. Omit both for a matching control project.
+
+```sh
+python3 -B Unreal/Tools/record.py --journey
+python3 -B Unreal/Tools/study_motion.py --sample "/path/to/GameAnimationSample" --cut "/path/to/Cleave.json"
+```
+
+The [study](Tools/study_motion.py) keeps each disposable project under `Unreal/Saved/MotionStudies`. Only the temporary bake needs the sample or the experimental Kimodo plugin. The sample supplies `M_Relaxed_Walk_Loop_F`. The route owns distance, so the bake removes root travel. Both walks keep their L/R markers. The fitted lead heel starts the route cycle and the number of left footfalls sets the stride count. The sample also contributes its contact, speed, warping and phase keys.
+
+The cut input is a local JSON object keyed by Unreal Kimodo neutral SOMA bone names. Each bone has 70 parent-relative samples at 30 Hz, with XYZ translation in cm, XYZW quaternion and XYZ scale in Unreal axes. Keep root travel fixed. Both heroes use the first pose for guard, key 34 for contact and the remaining keys for recovery. A new source needs its own contact timing. Keep unapproved takes, model files, Epic packages and previews private.
+
+Use the same Trail recording for both projects. The study checks the walk and runs the moving-target cut and thrust checks on both heroes. It flags edge errors above eight degrees. Compare its `Saved/ArtReview/MotionCut.log` with the control, then inspect edge direction, fitted grips, boots, gear and turns in the study project before adopting a clip. Contact alone cannot establish that a take fits.
+
 | What you want to edit | Source | Local result |
 | --- | --- | --- |
 | Both heroes, boar, hare | [sculpt.py](Tools/sculpt.py), [rowan.py](Tools/rowan.py), [aspen.py](Tools/aspen.py), their shared [figure.py](Tools/figure.py), their [two bodies](Tools/company/physique) as [road.py](Tools/company/road.py) fits them to the overworld, [meadow_beasts.py](Tools/meadow_beasts.py) | Meadow.blend and four FBX files |
@@ -207,7 +222,7 @@ Unreal’s Data Validation checks the generated art in three places. The build v
 | `M_Meadow`, `M_Defeat`, `M_Company` | A missing usage flag. A cooked game would draw the default material. |
 | Particles in `/Game/Impacts` | A mesh with a material that it must not have, or a system with no enabled emitter |
 | Figures and legends | A missing or scaled bone, a grip or foot on the wrong joint, a figure that faces the wrong way, no ray tracing, or [lost or mixed finishes](MATERIALS.md#find-surfaces-that-are-still-plain-paint). Heroes need clothes in slot 0 and hands in slot 1, so that gloves can hide bare hands. |
-| Hero clips in `/Game/Motion` | The wrong skeleton, length or frame rate, root motion, or a missing track |
+| Hero clips in `/Game/Motion` | The wrong skeleton, length or frame rate, root motion, or a missing track, timing marker or sample curve |
 | Levels | A static light, or a volume that turns Lumen off. Quest builds its scenes at runtime, so this is only for a level that someone authors. |
 | Everything | A reference to a missing package. Unreal supplies this check and leaves it off. |
 
