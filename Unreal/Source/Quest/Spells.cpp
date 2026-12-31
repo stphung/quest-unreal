@@ -1,6 +1,7 @@
 #include "Meadow.h"
 #include "Preferences.h"
 #include "QuestShore.h"
+#include "HavenKit.h"
 #include "Camera/CameraActor.h"
 #include "NiagaraComponent.h"
 #include "NiagaraDataInterfaceArrayFunctionLibrary.h"
@@ -169,6 +170,56 @@ static void AdvanceBurst(UNiagaraComponent *FX, bool Rewind)
     // Each module reads its own cue age directly, without integrating.
     FX->AdvanceSimulation(1, 1.f / 120);
     FX->MarkRenderDynamicDataDirty();
+}
+
+// Hearth's Chance() hashes a double through sin and a large multiplier.
+// VectorVM uses floats (and an approximate sine on ARM), so even rounding
+// the key changes the pattern. Keep the original random stream in pages.
+// Niagara decides which births are visible and how they move.
+void AMeadowHUD::SampleVents(TConstArrayView<Hearth::VentCue> Sources, FQuat Facing)
+{
+    if (Sources.IsEmpty())
+    {
+        if (HomeAir->IsActive())
+            HomeAir->DeactivateImmediate();
+        HomePages.Reset();
+        return;
+    }
+    if (HomePages.Num() != Sources.Num())
+    {
+        if (HomeAir->IsActive())
+            HomeAir->DeactivateImmediate();
+        HomeAir->SetVariableInt(TEXT("User.VentCount"), Sources.Num() * 28);
+    }
+    TArray<FVector4> Mouths;
+    TArray<FVector2D> Pages;
+    for (const auto &Source : Sources)
+    {
+        const double Now = Source.Beat();
+        const double Birth = FMath::FloorToDouble(Now), Page = FMath::FloorToDouble(Birth / 32.) * 32.;
+        Pages.Emplace(Source.Key, Page);
+        Mouths.Emplace(Source.Mouth, Source.Size);
+        Mouths.Emplace(double(Source.Kind), Source.Much, Now - Birth, Birth - Page);
+    }
+    using Arrays = UNiagaraDataInterfaceArrayFunctionLibrary;
+    if (Pages != HomePages)
+    {
+        TArray<FVector4> Marks;
+        Marks.Reserve(Pages.Num() * 128);
+        for (const auto &Page : Pages)
+            for (int I = -32; I < 32; ++I)
+            {
+                using Hearth::Chance;
+                const double Mark = (Page.Y + I) * 1.618 + Page.X;
+                Marks.Emplace(Chance(Mark), Chance(Mark + .2), Chance(Mark + .4), Chance(Mark + .6));
+                Marks.Emplace(Chance(Mark + .3), Chance(Mark + .5), Chance(Mark + .7), Chance(Mark + .9));
+            }
+        Arrays::SetNiagaraArrayVector4(HomeAir, TEXT("User.VentMarks"), Marks);
+        HomePages = MoveTemp(Pages);
+    }
+    Arrays::SetNiagaraArrayVector4(HomeAir, TEXT("User.Vents"), Mouths);
+    HomeAir->SetVariableQuat(TEXT("User.VentFacing"), Facing);
+    AdvanceBurst(HomeAir, false);
 }
 
 void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
@@ -652,6 +703,82 @@ bool AMeadowHUD::CheckDrift()
 // of up to .0011 (VectorSin in UnrealMathNeon.h). It grows with the radius that
 // the sine is multiplied by.
 constexpr double SineError = PLATFORM_CPU_ARM_FAMILY ? .0011 : 0.;
+
+bool AMeadowHUD::CheckVents()
+{
+    using namespace Meadow;
+    using Kind = Hearth::Vent::EKind;
+    // Compare Niagara's actual corners, opacity and paint with the held
+    // scene cards, including an upgrade and a seek across random pages.
+    const Hearth::Vent Fixtures[] = {{Kind::Smoke, {-11, 3, 83}, 5.4}, {Kind::Steam, {6, -34, 13}, 5.},
+                                     {Kind::Fire, {21, 0, 28}, 9.}, {Kind::Forge, {-1, 0, 16}, 11.}};
+    auto *Card = NewObject<UProceduralMeshComponent>();
+    for (double Time : {0., .19, 31., 31., 7200.25, .04})
+    {
+        const bool Calm = Time == .04;
+        const FQuat Facing = FRotator(-Hearth::Angle, Calm ? 33. : 0., 0.).Quaternion();
+        const FTransform Place(FQuat::Identity, V(-160, 108, 0), V(1, 1, Time == .19 ? .72 : 1.));
+        const double Fade = Time == .19 ? .45 : 1.;
+        TArray<Hearth::VentCue> Sources;
+        const int Count = Time == 0. ? 1 : 4;
+        for (int I = 0; I < Count; ++I)
+            Sources.Emplace(Fixtures[I], Place, Calm && I >= 2 ? 0. : Time, Fade);
+        SampleVents(Sources, Facing);
+        TArray<V> Points, Scale;
+        TArray<int32> Meshes;
+        TArray<FQuat> Turns;
+        TArray<FLinearColor> Colors;
+        TArray<FVector4> Parameters;
+        const int N = Count * 28;
+        if (!ReadBurst(HomeAir, Points, Scale, Meshes, &Turns, &Colors, &Parameters) ||
+            Points.Num() != N || Scale.Num() != N || Meshes.Num() != N || Turns.Num() != N ||
+            Colors.Num() != N || Parameters.Num() != N)
+            return false;
+        for (int I = 0; I < Count; ++I)
+        {
+            const bool Spark = I >= 2;
+            Mesh Smoke(false), Light(false);
+            Hearth::Exhale(Smoke, Light, Fixtures[I], Place, Sources[I].Clock, Facing.GetAxisY(), Facing.GetAxisZ(), Fade);
+            (Spark ? Light : Smoke).Apply(Card, nullptr);
+            const auto *Section = Card->GetProcMeshSection(0);
+            if (!Section || Section->ProcVertexBuffer.Num() % 4 != 0)
+                return false;
+            const auto &Vertices = Section->ProcVertexBuffer;
+            const int Live = Vertices.Num() / 4 - int(Spark); // exclude the fixed fire glow
+            if (Live <= 0 || Live > 28)
+                return false;
+            for (int J = 0; J < 28; ++J)
+            {
+                const int K = I * 28 + J;
+                if (J >= Live)
+                {
+                    if (Scale[K].Y != 0. || Scale[K].Z != 0.)
+                        return false;
+                    continue;
+                }
+                const V U = Turns[K].GetAxisY() * Scale[K].Y, W = Turns[K].GetAxisZ() * Scale[K].Z;
+                const auto &A = Vertices[J * 4];
+                const FLinearColor Tint = A.Color.ReinterpretAsLinear();
+                const FVector4 Gain(A.UV1.X, Tint.R, Tint.G, Tint.B);
+                const bool Painted = Spark ? V(Colors[K]).Equals(V(Tint) * A.UV1.X, .001)
+                                           : Parameters[K].Equals(Gain, .004) &&
+                                             FMath::IsNearlyEqual(double(Colors[K].R), A.UV1.Y, .001);
+                if (!Painted || Meshes[K] != int(Spark) ||
+                    !(Points[K] - U - W).Equals(A.Position, .1) ||
+                    !(Points[K] + U - W).Equals(Vertices[J * 4 + 1].Position, .1) ||
+                    !(Points[K] + U + W).Equals(Vertices[J * 4 + 3].Position, .1))
+                {
+                    UE_LOG(LogTemp, Error, TEXT("Haven vent %d slot %d at %.3f got %s expected %s tint %s gain %s"),
+                           I, J, Time, *(Points[K] - U - W).ToString(), *A.Position.ToString(),
+                           *Colors[K].ToString(), *Parameters[K].ToString());
+                    return false;
+                }
+            }
+        }
+    }
+    SampleVents({}, FQuat::Identity);
+    return !HomeAir->IsActive() && HomePages.IsEmpty();
+}
 
 bool AMeadowHUD::CheckShoreLights()
 {
@@ -1444,13 +1571,14 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Field = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
     auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
     auto *ShoreSystem = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
+    auto *Vents = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Vents.NS_Vents"));
     auto *Flock = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Flock.NS_Flock"));
     auto *Crystals = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
     auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !ShoreSystem || !Flock || !Crystals || !Spray)
+        !Field || !Drifting || !ShoreSystem || !Vents || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -1468,6 +1596,7 @@ bool AMeadowHUD::PrepareImpacts()
     Field->WaitForCompilationComplete();
     Drifting->WaitForCompilationComplete();
     ShoreSystem->WaitForCompilationComplete();
+    Vents->WaitForCompilationComplete();
     Flock->WaitForCompilationComplete();
     Crystals->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
@@ -1504,6 +1633,7 @@ bool AMeadowHUD::PrepareImpacts()
     Pollen = Prepare(Field, nullptr, 800);
     RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
     ShoreLights = Prepare(ShoreSystem, nullptr, 1300);
+    HomeAir = Prepare(Vents, nullptr, 950);
     UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(
         ShoreLights, TEXT("User.Cascades"), Meadow::Country::CascadeSources());
     ShoreLights->SetVariableLinearColor(TEXT("User.Falling"), Meadow::DriftCue::Paint(Meadow::Finish(0xbdfdfa, .79, 0., .54)));
@@ -1573,6 +1703,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckVents())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Haven vent smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckShoreLights())

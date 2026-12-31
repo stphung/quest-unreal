@@ -485,6 +485,10 @@ class EffectTest(RuleTest):
     def test_only_dust_uses_smoke(self):
         smoke = Material('/Game/M_Smoke')
         self.check_asset(StaticMesh('/Game/Impacts/SM_Dust', 'Dye', paint=smoke))
+        for index, expected in enumerate(('M_Smoke', 'M_Haze')):
+            path = f'/Game/Impacts/SM_Vent{index}'
+            self.check_asset(StaticMesh(path, 'Dye', paint=Material('/Game/' + expected)))
+            self.check_asset(StaticMesh(path, 'Dye', paint=Material('/Game/M_Meadow')), 'must use only ' + expected)
         self.check_asset(StaticMesh('/Game/Impacts/SM_Dust', 'Dye', paint=Material('/Game/M_Meadow')), 'must use only M_Smoke')
         self.check_asset(StaticMesh('/Game/Impacts/SM_Clod0', 'Dye', paint=smoke), 'must use only M_Meadow')
         self.check_asset(Material('/Game/M_Smoke', usages=()), 'MATUSAGE_NIAGARA_MESH_PARTICLES', 'vision.py')

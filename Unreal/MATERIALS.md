@@ -51,6 +51,10 @@ Niagara uses the slope of the current along each mesh to turn and scale the silh
 
 ### Check the playable Haven
 
+On the map, `NS_Vents` draws chimney smoke, alchemy steam and sparks from the Hearthstone fire and Storm Forge. Keep the fixed halo and fuel flames on the building. Give Niagara the transformed mouth, camera orientation, tier fade and deterministic random stream. Reduce Motion holds the sparks at time zero while smoke and steam rise. The discovery and ending scenes retain their own cards.
+
+Check the empty plan, a tier change, a fully built map and a return to the field. Use `visit` for the Hearthstone, Armory, Alchemy Lab, Bedroom, Workshop and Storm Forge. Run `make smoke` to compare the Niagara cards against the scene geometry, including time jumps and replay.
+
 Unreal Data Validation follows the shared finish function through both `M_Meadow` and `M_Vision`. The [HavenSurfaces test](Source/Quest/Settlement.cpp) in `make check-engine` also builds the landscape and every supported room tier, including the plans. It checks the actual procedural sections for missing finishes, mixed triangle IDs, incorrect metal classification and non-finite geometry. Include any new room or tier in this test. Use `survey` with the map open to check the live bindings and `visit` to inspect the joints, hardware and cloth from several angles.
 
 Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep the discovery sequence on its approved finishes. The ground uses `M_Meadow` and the buildings use `M_Vision`. Align wooden beams, posts and seats along the full length of the piece, including the cut faces. The test checks UV3.x against the beam axis on tilted examples.

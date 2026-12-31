@@ -957,6 +957,7 @@ class SourceTests(unittest.TestCase):
             ("pollen.ush", {"Materials"}),
             ("drift.ush", {"Materials"}),
             ("shore.ush", {"Materials"}),
+            ("vents.ush", {"Materials"}),
             ("flock.ush", {"Materials"}),
             ("crystals.ush", {"Materials"}),
             ("QuestLandscapeBrush.h", {"Materials"}),

@@ -281,8 +281,10 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<ACameraActor> HomeCamera;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> HomeParts;
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> HomeCoats;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> HomeSmoke;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> HomeSparks;
+    UPROPERTY() TObjectPtr<UProceduralMeshComponent> HomeFlames;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> HomeAir;
+    TArray<FVector2D> HomePages;
+    void SampleVents(TConstArrayView<Hearth::VentCue> Sources, FQuat Facing);
     TArray<TArray<Hearth::Vent>> HomeVents;
     UPROPERTY() TObjectPtr<UPointLightComponent> HomeLight;
     TArray<int> HomeTiers;
@@ -657,6 +659,7 @@ class AMeadowHUD : public AHUD
     bool CheckCrystals();
     bool CheckFlock();
     bool CheckShoreLights();
+    bool CheckVents();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);

@@ -1,0 +1,54 @@
+// One group per vent. Even a fully lit forge has at most 28 live sparks.
+// The cue gives the mouth, size, kind, strength and local stream position.
+int id = ExecIndex();
+int source = int((id + .5) / 28.);
+int slot = id - 28 * source;
+float4 mouth, cue;
+Candidates.Get(2 * source, mouth);
+Candidates.Get(2 * source + 1, cue);
+bool steam = cue.x == 1.;
+bool spark = cue.x >= 2.;
+bool forge = cue.x == 3.;
+float life = spark ? (forge ? 27.3 : 11.2) : (steam ? 5.72 : 9.6);
+float age = (slot + cue.z) / life;
+float u = saturate(age);
+float s = mouth.w;
+bool live = age < 1. && cue.y >= .01;
+
+// The random sequence is shared with the hand-painted scene. Its first
+// half page reaches back into the previous group of births on a seek.
+int draw = 2 * (64 * source + 32 + int(cue.w + .5) - slot);
+float4 a, b;
+Marks.Get(draw, a);
+Marks.Get(draw + 1, b);
+
+// Wind bows the column only after it clears the roof.
+float rise = (steam ? 7. : 21.) * (1.25 * u - .25 * u * u);
+float lean = (steam ? 1.5 : 12.) * u * u;
+float3 puff = float3(.35 * lean + (a.x - .5) * u, -lean + (b.x - .5) * 3.2 * u, rise);
+float cloud = (steam ? .9 + 2.1 * u : .85 + 4.6 * pow(u, .75)) * (.85 + .3 * b.z);
+float fade = saturate(u / .08);
+float body = (steam ? .34 : .72) * fade * fade * (3. - 2. * fade) * pow(1. - u, 1.3);
+float3 thick = steam ? float3(.3, .85, .55) : float3(.2, .19, .215);
+float3 thin = steam ? float3(.5, .75, .62) : float3(.62, .55, .52);
+float3 smoke = floor(lerp(thick, thin, u) * 255. + .5) / 255.;
+
+// Glowing specks from the logs or the forge. The fixed halo stays on the fuel.
+float angle = a.x * 6.28318530718;
+float reach = (forge ? .9 : .5) * a.y;
+float3 ember = float3(cos(angle) * reach + cos(angle + u * 5.) * .5 * u,
+                      sin(angle) * reach + sin(angle * 1.7 + u * 6.) * .6 * u - u * u,
+                      (forge ? 6. : 4.6) * u * (.6 + .7 * a.z));
+float coal = (.055 + .05 * a.w) * (1. - .6 * u);
+float3 fire = (u < .4 ? float3(255., 164., 50.) : float3(255., 65., 8.)) / 255.;
+
+// Rotate about the camera's forward axis after the map tilts.
+float4 q = User.VentFacing;
+float roll = spark ? 0. : (b.y - .5) * .7 + u * (b.w - .5) * .9;
+float radius = live ? s * (spark ? coal : cloud) : 0.;
+Tail = mouth.xyz + s * (spark ? ember : puff);
+Stretch = float3(1., radius, radius);
+Rotation = normalize(q * cos(roll) + float4(q.w, q.z, -q.y, -q.x) * sin(roll));
+Dye = spark ? 1 : 0;
+Tone = float4(spark ? fire * (4. * (1. - u) * cue.y) : float3(a.x * 7., 1., 1.), 1.);
+Lean = float4(body * cue.y, smoke);

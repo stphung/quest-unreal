@@ -152,6 +152,7 @@ if not (defeat or scenery or company or flurry):
            else ue.AssetToolsHelpers.get_asset_tools().create_asset(
                "M_Haze", "/Game", ue.Material, ue.MaterialFactoryNew()))
     lib.delete_all_material_expressions(mat)
+    lib.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_NIAGARA_MESH_PARTICLES)
     mat.set_editor_property("two_sided", True)
     mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_ADDITIVE)
     mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
@@ -159,6 +160,7 @@ if not (defeat or scenery or company or flurry):
     glow.set_editor_property("description", "Atmospheric falloff")
     glow.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
     inputs = {"Pigment": node(ue.MaterialExpressionVertexColor, -900, -150),
+              "Spark": node(ue.MaterialExpressionParticleColor, -900, -300),
               "Coord": uv(0), "Gain": uv(1)}
     pins = []
     for name in inputs:
@@ -168,7 +170,7 @@ if not (defeat or scenery or company or flurry):
     glow.set_editor_property("inputs", pins)
     glow.set_editor_property("code", """
     float strength = saturate(1.-dot(Coord,Coord));
-    return Pigment.rgb*Gain.x*strength*strength*strength;
+    return Pigment.rgb*Spark.rgb*Gain.x*strength*strength*strength;
     """)
     for name, src in inputs.items():
         wire(src, glow, name)

@@ -913,21 +913,48 @@ void Pavilion(Mesh &M, V P, double Radius, double Wall, double Rise, Finish Dye,
     Lathe(M, Top + Z * (Rise - 3.), Z, {{3., 0., Hue::Gold.Shade(.7)}, {2.6, 2., Hue::Gold.Shade(1.2)}, {1.6, 5., Hue::Gold}}, 10);
 }
 
-void Exhale(Mesh &Smoke, Mesh &Light, const Vent &From, const FTransform &Place, double Clock, V Wide, V Tall, double Much)
+VentCue::VentCue(const Vent &From, const FTransform &Place, double Time, double Strength)
+    : Kind(From.Kind), Mouth(Place.TransformPosition(From.At)), Size(From.Size * Place.GetScale3D().X),
+      Key(From.At.X * .37 + From.At.Y * .71), Clock(Time), Much(Strength)
+{
+}
+
+double VentCue::Beat() const
+{
+    const double Rate = Kind == EKind::Steam ? 2.2 : Kind == EKind::Smoke ? 1.5 : Kind == EKind::Forge ? 13. : 7.;
+    return Clock * Rate + Key;
+}
+
+void VentCue::Illuminate(Mesh &Light, V Wide, V Tall) const
 {
     if (Much < .01)
         return;
-    using EKind = Vent::EKind;
-    const V Mouth = Place.TransformPosition(From.At);
-    const double S = From.Size * Place.GetScale3D().X, Key = From.At.X * .37 + From.At.Y * .71;
-    if (From.Kind == EKind::Wick || From.Kind == EKind::Bowl || From.Kind == EKind::Logs)
+    const double S = Size;
+    if (!Emits())
     {
-        const bool Wick = From.Kind == EKind::Wick;
-        const auto Fuel = Wick ? Mesh::Fuel::Wick : From.Kind == EKind::Logs ? Mesh::Fuel::Wood : Mesh::Fuel::Torch;
+        const bool Wick = Kind == EKind::Wick;
+        const auto Fuel = Wick ? Mesh::Fuel::Wick : Kind == EKind::Logs ? Mesh::Fuel::Wood : Mesh::Fuel::Torch;
         // Keep the foot planted as the map tilts and a room comes into view.
         Light.Burn(Mouth, Wide * (S * (Wick ? .74 : 1.28)), (Z + Tall * .22) * (S * 2.02), Fuel, Key, Much);
-        return;
     }
+    else if (Kind == EKind::Forge || Kind == EKind::Fire)
+    {
+        const double Pulse = 1. + .09 * sin(Clock * 11. + Key) + .06 * sin(Clock * 17.3 + Key * 2.);
+        Light.Glow(Mouth + Z * (S * .5), Wide * (S * 2.7), Tall * (S * 2.7),
+                   Finish(Kind == EKind::Forge ? 0xffa548 : 0xff8a32, 1., 0., .34 * Pulse * Much));
+    }
+}
+
+void Exhale(Mesh &Smoke, Mesh &Light, const Vent &From, const FTransform &Place, double Clock, V Wide, V Tall, double Much)
+{
+    using EKind = Vent::EKind;
+    const VentCue Cue(From, Place, Clock, Much);
+    if (!Cue.Emits())
+        return Cue.Illuminate(Light, Wide, Tall);
+    if (Much < .01)
+        return;
+    const V Mouth = Cue.Mouth;
+    const double S = Cue.Size, Key = Cue.Key;
     // Each breath is told by its number, so that it keeps its shape from one
     // picture to the next.
     auto Breaths = [&](double Rate, double Life, auto Draw) {
@@ -960,8 +987,7 @@ void Exhale(Mesh &Smoke, Mesh &Light, const Vent &From, const FTransform &Place,
         const double R = S * (.055 + .05 * Chance(Mark + .6)) * (1. - .6 * U);
         Light.Glow(At, Wide * R, Tall * R, Finish(U < .4 ? 0xffd27a : 0xff8a32, 1., 0., 4. * (1. - U) * Much));
     });
-    const double Beat = 1. + .09 * sin(Clock * 11. + Key) + .06 * sin(Clock * 17.3 + Key * 2.);
-    Light.Glow(Mouth + Z * (S * .5), Wide * (S * 2.7), Tall * (S * 2.7), Finish(Forge ? 0xffa548 : 0xff8a32, 1., 0., .34 * Beat * Much));
+    Cue.Illuminate(Light, Wide, Tall);
 }
 
 void Crystal(Mesh &M, V P, V Axis, double Tall, double Wide, Finish Dye)
