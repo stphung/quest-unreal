@@ -42,7 +42,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir, DeepEvents, DeepBreak, DeepRise };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir, DeepEvents, DeepBreak, DeepRise, DeepGateway };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -199,7 +199,7 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
 }
 FNiagaraVariable SceneArray(Burst Kind)
 {
-    if (Kind == Burst::DeepEvents || Kind == Burst::DeepRise)
+    if (Kind == Burst::DeepEvents || Kind == Burst::DeepRise || Kind == Burst::DeepGateway)
         return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.DeepSources"));
     if (Kind == Burst::Vents)
         return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.Vents"));
@@ -222,7 +222,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     // Flurries bind the mesh renderer's particle color to dye and glow.
     if (Kind == Burst::Earth)
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
-    else if (Kind == Burst::DeepEvents || Kind == Burst::DeepRise || Kind == Burst::DeepBreak)
+    else if (Kind == Burst::DeepEvents || Kind == Burst::DeepRise || Kind == Burst::DeepGateway || Kind == Burst::DeepBreak)
         Attributes.Emplace(Ty::GetColorDef(), TEXT("Particles.Color"));
     else if (Kind == Burst::Drift || Kind == Burst::Shore || Kind == Burst::Vents || Kind == Burst::DeepAir)
     {
@@ -242,7 +242,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     if (Samples)
         Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
     const bool LiveArray = Kind == Burst::Drift || Kind == Burst::Crystals || Kind == Burst::Shore ||
-                           Kind == Burst::Vents || Kind == Burst::DeepEvents || Kind == Burst::DeepRise;
+                           Kind == Burst::Vents || Kind == Burst::DeepEvents || Kind == Burst::DeepRise || Kind == Burst::DeepGateway;
     if (LiveArray)
         Node->Signature.Inputs.Emplace(SceneArray(Kind).GetType(), TEXT("Candidates"));
     if (Kind == Burst::Vents)
@@ -448,7 +448,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     SpawnCount.DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
     UNiagaraNodeInput *Samples = nullptr;
-    if (Kind == Burst::DeepAir || Kind == Burst::DeepEvents || Kind == Burst::DeepBreak || Kind == Burst::DeepRise)
+    if (Kind == Burst::DeepAir || Kind == Burst::DeepEvents || Kind == Burst::DeepBreak || Kind == Burst::DeepRise || Kind == Burst::DeepGateway)
     {
         const bool HasSmoke = Kind == Burst::DeepAir;
         if (Kind == Burst::DeepBreak)
@@ -464,7 +464,13 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
             Params.AddParameter(CountParam);
             G::SetLinkedParameterValueForFunctionInput(SpawnCount, CountParam, {CountParam});
             Params.AddParameter(SceneArray(Kind));
-            if (Kind == Burst::DeepRise)
+            if (Kind == Burst::DeepGateway)
+            {
+                for (const TCHAR *InputName : {TEXT("User.GateTime"), TEXT("User.GateAngles")})
+                    Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), InputName));
+                Params.AddParameter(FNiagaraVariable(Ty::GetVec2Def(), TEXT("User.GateSky")));
+            }
+            else if (Kind == Burst::DeepRise)
                 Params.AddParameter(FNiagaraVariable(Ty::GetVec2Def(), TEXT("User.RootArc")));
             else
                 Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.LandingCount")));
@@ -657,6 +663,7 @@ void Build()
     BuildBurst(Burst::Vents, TEXT("NS_Vents"), TEXT("Tools/vents.ush"), 0, TEXT("SM_Vent"), Vents);
     BuildBurst(Burst::DeepBreak, TEXT("NS_DeepBreak"), TEXT("Tools/deep_break.ush"), 40 + 90 + 34, nullptr, {});
     BuildBurst(Burst::DeepRise, TEXT("NS_DeepRise"), TEXT("Tools/deep_rise.ush"), 0, nullptr, {});
+    BuildBurst(Burst::DeepGateway, TEXT("NS_DeepGateway"), TEXT("Tools/deep_gateway.ush"), 0, nullptr, {});
     BuildBurst(Burst::DeepEvents, TEXT("NS_DeepEvents"), TEXT("Tools/deep_events.ush"), 0, nullptr, {});
     BuildBurst(Burst::DeepAir, TEXT("NS_DeepAir"), TEXT("Tools/deep_air.ush"), 64 + 16 + 11 + 5, nullptr, {});
     BuildBurst(Burst::Spray, TEXT("NS_Spray"), TEXT("Tools/spray.ush"), 37 + 2 * 31, TEXT("SM_Spray"), Spray);

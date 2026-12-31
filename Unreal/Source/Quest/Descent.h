@@ -36,6 +36,13 @@ struct FDeepRise : FDeepSources
     FVector2D Arc = FVector2D::ZeroVector; // Angle at the fire and angle swept by a spark.
 };
 
+// An opening report reserves the first source for the leader's light,
+// even when the squad is empty. Each lit stone carries its ring index.
+struct FDeepGateway : FDeepSources
+{
+    double Report = -1., Inward = 0., Seconds = 0., Stars = 0., Wind = 0.;
+};
+
 // What is spoken for before Quest knows of it: the squads that go out again as
 // soon as every report is read, and the guild's next rank.
 struct FDeepBooked

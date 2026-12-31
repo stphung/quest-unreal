@@ -1,0 +1,62 @@
+// When the gate is opening, source zero is the squad leader's tip.
+// The remaining sources are the lit stones, in their original ring order.
+// Inward lights and the double thread follow report time. Stone lights,
+// stars and wind keep moving on the independent scene clock.
+int id = ExecIndex();
+float t = User.GateTime.x;
+bool opening = t >= 0.;
+int first = opening ? 104 : 0;
+int sky = first + int(User.GateTime.w);
+int gust = sky + (User.GateSky.x > 0. ? 60 : 0);
+bool inward = opening && id < 40;
+bool threadLight = opening && id >= 40 && id < 104;
+bool mote = id >= first && id < sky;
+bool star = id >= sky && id < gust;
+int group = mote ? int((id - first + .5) / 9.) : 0;
+int source = mote && opening ? group + 1 : group;
+float4 anchor, tint;
+Candidates.Get(2 * source, anchor);
+Candidates.Get(2 * source + 1, tint);
+float i = float(id - (inward ? 0 : threadLight ? 40 : mote ? first + group * 9 : star ? sky : gust));
+float clock = User.GateTime.z;
+float a = i * 2.399;
+float pi = 3.14159265359;
+float pair = fmod(i, 2.);
+float life = frac(inward ? .8191725134 * i + t * .34 :
+                  threadLight ? .6180339887 * i + t * 1.3 :
+                  mote ? .6180339887 * i + clock * .16 + anchor.w * .29 :
+                  .8191725134 * i + clock * (.22 + .05 * fmod(i, 3.)));
+float arc = sin(pi * life);
+float radius = 720. - 600. * life;
+float3 falling = float3(-150. * life, cos(a) * radius, sin(a) * radius * .7);
+float swirl = life * 11. - t * 4. + pair * pi;
+float3 threadPos = anchor.xyz * (1. - life) + float3(0., cos(swirl), sin(swirl)) * (30. * arc);
+
+// The ring's tangent comes from the actual stone position. Its original
+// index stays in anchor.w even if a dim stone did not emit this frame.
+float sway = 26. * sin(life * 5. + User.GateAngles.x + anchor.w);
+float3 stream = lerp(anchor.xyz, float3(-20., 0., 0.), life)
+              + float3(0., -anchor.z, anchor.y) * (sway / 272.);
+float angle = i * 2.39996 + User.GateAngles.y;
+float spread = 226. * sqrt((i + .5) / 60.);
+float3 stars = float3(6., cos(angle) * spread, sin(angle) * spread);
+float twinkle = sin(User.GateAngles.z + fmod(i, 7.) * User.GateAngles.w + i);
+float width = 40. + 150. * frac(i * .57) + 330. * life;
+float3 wind = float3(-820. * life, cos(a) * width, sin(a) * width * .6 - 110. * life);
+
+float luck = frac(i * .7548776662);
+float size = inward ? 5. : threadLight ? 3. + 4. * luck : mote ? 4.5 : star ? 2.4 + 4.2 * luck * luck : 3. + 15. * life;
+float gain = inward ? 2. * arc * User.GateTime.y : threadLight ? 2.6 * tint.w * (.4 + .6 * life)
+           : mote ? 2.4 * tint.w * arc : star ? User.GateSky.x * (1.6 + 1.2 * twinkle) : 1.7 * User.GateSky.y * arc;
+// Match the linear vertex bytes of the ring, starlight and wind.
+bool third = fmod(i, 3.) < .5;
+float3 paint = inward ? (pair < .5 ? float3(229., 59., 152.) / 255. : tint.rgb)
+             : threadLight ? (third ? float3(255., 222., 147.) / 255. : tint.rgb)
+             : mote ? tint.rgb
+             : star ? (fmod(i, 4.) < .5 ? float3(133., 198., 255.) : float3(255., 222., 183.)) / 255.
+             : (third ? float3(206., 231., 134.) : float3(255., 177., 226.)) / 255.;
+Tail = inward ? falling : threadLight ? threadPos : mote ? stream : star ? stars : wind;
+Stretch = gain > 0. ? float3(1., size, id >= gust ? 2.6 : size) : float3(0., 0., 0.);
+Rotation = float4(0., 0., 0., 1.);
+Dye = 0;
+Tone = float4(paint * gain, 1.);

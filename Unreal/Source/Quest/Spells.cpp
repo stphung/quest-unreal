@@ -294,6 +294,24 @@ static bool SetDeepSources(UNiagaraComponent *FX, FVector Origin, const FDeepSou
     return true;
 }
 
+void AMeadowHUD::SampleDeepGateway(FVector Origin, const FDeepGateway &Cue)
+{
+    const bool Opening = Cue.Report >= 0.;
+    const int Motes = 9 * (Cue.Sources.Num() / 2 - (Opening ? 1 : 0));
+    const int Count = (Opening ? 40 + 64 : 0) + Motes + (Cue.Stars > 0. ? 60 : 0) + (Cue.Wind > 0. ? 56 : 0);
+    if (!SetDeepSources(ShaftGate, Origin, Cue, Count, DeepGateCount))
+        return;
+    // All linear rates repeat after 100 seconds. Wrap each angular rate
+    // separately before converting to floats, including the twinkle step.
+    const double Seconds = Cue.Seconds;
+    ShaftGate->SetVariableVec4(TEXT("User.GateTime"), FVector4(Cue.Report, Cue.Inward, FMath::Fmod(Seconds, 100.), Motes));
+    ShaftGate->SetVariableVec4(TEXT("User.GateAngles"), FVector4(
+        FMath::Fmod(.8 * Seconds, 2. * UE_DOUBLE_PI), FMath::Fmod(.02 * Seconds, 2. * UE_DOUBLE_PI),
+        FMath::Fmod(1.1 * Seconds, 2. * UE_DOUBLE_PI), FMath::Fmod(.13 * Seconds, 2. * UE_DOUBLE_PI)));
+    ShaftGate->SetVariableVec2(TEXT("User.GateSky"), FVector2D(Cue.Stars, Cue.Wind));
+    AdvanceBurst(ShaftGate, false);
+}
+
 void AMeadowHUD::SampleDeepRise(FVector Origin, const FDeepRise &Cue)
 {
     const int Sources = Cue.Sources.Num() / 2;
@@ -807,6 +825,75 @@ bool AMeadowHUD::CheckDrift()
 // of up to .0011 (VectorSin in UnrealMathNeon.h). It grows with the radius that
 // the sine is multiplied by.
 constexpr double SineError = PLATFORM_CPU_ARM_FAMILY ? .0011 : 0.;
+
+bool AMeadowHUD::CheckDeepGateway()
+{
+    const FVector Origin(0., 120000., -22000.);
+    TArray<FVector> Points, Scale;
+    TArray<int32> Meshes;
+    TArray<FLinearColor> Colors;
+    auto Read = [&](const FDeepGateway &Cue, int Count)
+    {
+        SampleDeepGateway(Origin, Cue);
+        if (!ReadBurst(ShaftGate, Points, Scale, Meshes, nullptr, &Colors) || Points.Num() != Count ||
+            Scale.Num() != Count || Meshes.Num() != Count || Colors.Num() != Count)
+            return false;
+        for (int I = 0; I < Count; ++I)
+            if (Meshes[I] || Points[I].ContainsNaN() || Scale[I].ContainsNaN() || !FMath::IsFinite(Colors[I].R))
+                return false;
+        return true;
+    };
+    // Keep the leader's place when the squad is empty. Hold and rewind
+    // the report without advancing the scene clock or adding particles.
+    for (double Age : {1., 3.1, 3.1, 4., 3.1, 1.})
+    {
+        FDeepGateway Cue;
+        Cue.Report = Age;
+        Cue.Inward = .75;
+        Cue.Add(FVector(-500., 60., 10.), 0., 0xffc4ee, Age == 3.1 ? 1. : 0.);
+        if (!Read(Cue, 104) ||
+            !FMath::IsNearlyEqual(Points[0].X, -150. * FMath::Frac(.34 * Age), .02) ||
+            !FMath::IsNearlyEqual(Points[40].X, -500. * (1. - FMath::Frac(1.3 * Age)), .02) ||
+            (Scale[40].Y > 0.) != (Age == 3.1) || (Colors[40].R > 0.) != (Age == 3.1))
+            return false;
+    }
+    {
+        FDeepGateway Cue;
+        Cue.Report = 1.;
+        Cue.Add(FVector::ZeroVector, 0., 0xffc4ee, 0.);
+        Cue.Add(FVector(-62., 272., 0.), 1., 0xffffff);
+        if (!Read(Cue, 113) || !FMath::IsNearlyEqual(Points[104].Y, 272. * (1. - .29), .02))
+            return false;
+    }
+    // A missing stone must not shift the phase of the next one. Check
+    // the stars with and without wind, even after two weeks of play.
+    for (double Seconds : {3.25, 1209603.25, 3.25})
+    {
+        FDeepGateway Cue;
+        Cue.Seconds = Seconds;
+        Cue.Add(FVector(-62., 272., 0.), 0., 0xffffff);
+        Cue.Add(FVector(-62., -272., 0.), 3., 0xffffff, .5);
+        if (!Read(Cue, 18))
+            return false;
+        const double Life = FMath::Frac(.16 * Seconds + 3. * .29);
+        if (!FMath::IsNearlyEqual(Points[9].Z, -26. * sin(Life * 5. + Seconds * .8 + 3.), .02 + 26. * SineError) ||
+            !FMath::IsNearlyEqual(double(Colors[9].R), 1.2 * sin(Life * UE_DOUBLE_PI), .001 + 1.2 * SineError))
+            return false;
+        Cue.Stars = 1.;
+        for (double Wind : {1., 0., 1.})
+        {
+            Cue.Wind = Wind;
+            if (!Read(Cue, Wind > 0. ? 134 : 78) ||
+                !FMath::IsNearlyEqual(Points[18].Z, 226. * sqrt(.5 / 60.) * sin(Seconds * .02), .02 + 21. * SineError) ||
+                !FMath::IsNearlyEqual(double(Colors[24].R), 1.6 + 1.2 * sin(Seconds * (1.1 + 6. * .13) + 6.), .001 + 1.2 * SineError) ||
+                (Wind > 0. && (!FMath::IsNearlyEqual(Points[78].X, -820. * FMath::Frac(Seconds * .22), .04) ||
+                              !FMath::IsNearlyEqual(Scale[78].Z, 2.6, .001))))
+                return false;
+        }
+    }
+    SampleDeepGateway(Origin, {});
+    return !ShaftGate->IsActive();
+}
 
 bool AMeadowHUD::CheckDeepBreak()
 {
@@ -1880,6 +1967,7 @@ bool AMeadowHUD::PrepareImpacts()
     const int32 ShoreSystemIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
     const int32 VentsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Vents.NS_Vents"));
     const int32 FractureIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepBreak.NS_DeepBreak"));
+    const int32 GateLightsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepGateway.NS_DeepGateway"));
     const int32 ClimbingIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepRise.NS_DeepRise"));
     const int32 EventsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepEvents.NS_DeepEvents"));
     const int32 BelowIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepAir.NS_DeepAir"));
@@ -1903,6 +1991,7 @@ bool AMeadowHUD::PrepareImpacts()
     auto *ShoreSystem = Impacts.Get(ShoreSystemIndex);
     auto *Vents = Impacts.Get(VentsIndex);
     auto *Fracture = Impacts.Get(FractureIndex);
+    auto *GateLights = Impacts.Get(GateLightsIndex);
     auto *Climbing = Impacts.Get(ClimbingIndex);
     auto *Events = Impacts.Get(EventsIndex);
     auto *Below = Impacts.Get(BelowIndex);
@@ -1912,7 +2001,7 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Earth = Impacts.Get(EarthIndex);
     auto *Smoke = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !ShoreSystem || !Vents || !Below || !Events || !Fracture || !Climbing || !Flock || !Crystals || !Spray)
+        !Field || !Drifting || !ShoreSystem || !Vents || !Below || !Events || !Fracture || !Climbing || !GateLights || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -1935,6 +2024,7 @@ bool AMeadowHUD::PrepareImpacts()
     Events->WaitForCompilationComplete();
     Fracture->WaitForCompilationComplete();
     Climbing->WaitForCompilationComplete();
+    GateLights->WaitForCompilationComplete();
     Flock->WaitForCompilationComplete();
     Crystals->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
@@ -1976,6 +2066,7 @@ bool AMeadowHUD::PrepareImpacts()
     ShaftBreak->SetVariableLinearColor(TEXT("User.AshTint"), Meadow::DriftCue::Paint(Meadow::Finish(0xff9a3c)));
     ShaftBreak->SetVariableLinearColor(TEXT("User.DustTint"), Meadow::DriftCue::Paint(Meadow::Finish(0x8d8494)));
     ShaftRise = Prepare(Climbing, nullptr, 1800);
+    ShaftGate = Prepare(GateLights, nullptr, 1100);
     ShaftEvents = Prepare(Events, nullptr, 1800);
     ShaftAir = Prepare(Below, nullptr, 1800); // Seal within 1.6 floors of the camera, plus the lens offset.
     CampSmoke = UMaterialInstanceDynamic::Create(Smoke, this);
@@ -2049,6 +2140,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDeepGateway())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Deep Gateway smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDeepBreak())
