@@ -2,6 +2,7 @@
 
 #include "QuestLandscape.h"
 #include "QuestTerrainArt.h"
+#include "Forging.h"
 
 namespace Meadow::Country
 {
@@ -491,11 +492,13 @@ struct Scene
                            -7. - F * (44. + Tear) + 5 * sin(C * 7.)) * S;
         };
         const Finish Canvas = Cloth.Woven(Grain::Canvas, 1, Tattered ? .6f : .1f).Shade(1.23);
-        if (Zone == 37 || Zone == 3)
+        if (Pole.Kind == Grain::Wood)
         {
             auto Flag = [&](double T, double U) { return Fabric(10. * T, 18. * U); };
             Drape(Flag, 40, 26, 75. * S, 63. * S, Canvas);
             const Finish Braid = Finish(0xffc967, .72, 0., .12).Woven(Grain::Braid);
+            if (Zone == 9 || Zone == 10)
+                Stroke(Ground, [&](double T) { return Flag(T, .078) + Front; }, Braid, 1.1 * S, 38);
             for (double U : {.899, .965})
                 Stroke(Ground, [&](double T) { return Flag(T, U) + Front; }, Braid, .72 * S, 38);
             for (int K : {0, 1})
@@ -507,7 +510,7 @@ struct Scene
         // missing stitches on flags still standing after a long siege.
         const Finish Gold = Finish(0xd99f48, .84, .12, .18).Woven(Grain::Braid);
         auto Stitch = [&](double X, double Y) { return Fabric(X, Y) + Front * S * 1.67; };
-        if (Zone == 3)
+        if (Pole.Kind == Grain::Wood && Zone != 37)
         {
             for (double Y : {4., 7.2})
                 for (int Side : {-1, 1})
@@ -949,10 +952,14 @@ struct Scene
 
     // The towers of the Storm Citadel, and the iron that carries the storm. Returns where
     // its light is.
-    void Watchtower(V P, double H, double W)
+    // StormsEnd uses the original painted towers and conductors in its review cut.
+    void Watchtower(V P, double H, double W, bool Dressed = false)
     {
         V Top = P + Up * H;
-        const Finish Stone(0x353957), Edge(0x738298);
+        const Finish Stone = Dressed ? Finish(Grain::Brick, 0x353957) : Finish(0x353957);
+        const Finish Edge = Dressed ? Finish(Grain::Stone, 0x738298) : Finish(0x738298);
+        const Finish Trim = Dressed ? Forging::Brass : Brass;
+        const Finish Roof = Dressed ? Finish(Grain::WornSteel, 0x324266) : Finish(0x222943);
         Vista.Loft({{P, W * 1.13, W * 1.19},
                     {P + Up * H * .39, W * .96, W * .98},
                     {Top - Up * W * .43, W * .77, W * .81},
@@ -962,46 +969,66 @@ struct Scene
                     {Top + Up * W * .21, W * .92, W * .97},
                     {Top + Up * W * 1.17, W * .63, W * .62},
                     {Top + Up * W * 2.74, 1, 1}},
-                   0x222943, 13, false, .081);
+                   Roof, 13, false, .081);
         for (int I : {-1, 1})
         {
             V EdgePost = Top + V(-.48, I * 1., 0.) * W;
             Vista.Stem(EdgePost - Up * H, EdgePost, W * .23, W * .155, Edge, 10);
-            Vista.Stem(EdgePost, EdgePost + Up * W * .89, W * .23, 1., Brass, 10);
+            Vista.Stem(EdgePost, EdgePost + Up * W * .89, W * .23, 1., Trim, 10);
             for (int J = 0; J < 3; ++J)
             {
                 V Q = Top + V(-.99, I * .34, -1. - J * .91) * W;
-                Vista.Block(Q, V(.092, .098, .32) * W, 0x26223a);
+                if (Dressed)
+                {
+                    // Seat the window in the taper, with a deep reveal and a projecting sill.
+                    Vista.Block(Q - Front * (.16 * W), V(.24, .14, .37) * W, Edge.Shade(.77));
+                    Vista.Block(Q + Front * (.075 * W), V(.02, .098, .31) * W, Forging::Oxide);
+                    Vista.Block(Q - Up * (.32 * W), V(.14, .17, .043) * W, Edge);
+                }
+                else
+                    Vista.Block(Q, V(.092, .098, .32) * W, 0x26223a);
                 Vista.Block(Q + Front * (.057 * W), V(.052, .052, .22) * W,
-                            Finish(0xffbe66, .91, 0., J == 0 ? .81 : .42));
+                            Dressed ? Finish(Grain::Crystal, 0xffbe66, .34, 0., J == 0 ? .81 : .42) :
+                                      Finish(0xffbe66, .91, 0., J == 0 ? .81 : .42));
                 Vista.Stem(Q - Up * (W * .31) - Right * (.11 * W), Q - Up * (W * .31) + Right * (.11 * W),
                            .041 * W, .041 * W, Edge);
             }
         }
         for (int I : {-1, 0, 1})
-            Vista.Stem(Top + Up * W * .15 * I, Top + Up * W * (.15 * I + .06), W * 1.17, W * 1.19, Brass, 18);
+            Vista.Stem(Top + Up * W * .15 * I, Top + Up * W * (.15 * I + .06), W * 1.17, W * 1.19, Trim, 18);
         for (int K = 1; K <= 3; ++K)
         {
             const double T = K * .517, R = W * (1.06 - .34 * T);
             const V A = Top + Up * (W * T);
-            Vista.Stem(A, A + Up * (.06 * W), R * 1.07, R, K == 1 ? Edge : Stone, 17);
+            Vista.Stem(A, A + Up * (.06 * W), R * 1.07, R, K == 1 ? Edge : Dressed ? Trim : Stone, 17);
         }
-        Vista.Stem(Top + Up * 2.53 * W, Top + Up * 3.11 * W, 4, 2, Brass);
-        Vista.Oval(Top + Up * 3.11 * W, V(.11, .11, .18) * W, ArcLight, 12, true);
+        Vista.Stem(Top + Up * 2.53 * W, Top + Up * 3.11 * W, 4, 2, Trim);
+        Vista.Oval(Top + Up * 3.11 * W, V(.11, .11, .18) * W, Dressed ? ArcLight.As(Grain::Crystal) : ArcLight, 12, true);
     }
 
-    V Conductor(V Coils)
+    V Conductor(V Coils, bool Dressed = false)
     {
         for (int I = 0; I < 6; ++I)
         {
             const V Q = Coils + Up * I * 44;
+            if (Dressed)
+            {
+                const double R = 57. - I * 5.;
+                const Finish Band = I % 2 ? Forging::Brass : ArcLight.As(Grain::Crystal);
+                Forging::Turn(Ground, Up, {{0., R, .78, Forging::Oxide}, {3., R, 1., Forging::Steel},
+                              {6., R - 2., 1., Forging::BlueSteel}, {27., R - 5., .89, Forging::BlueSteel},
+                              {30., R + 2., .67, Forging::Oxide}, {32., R + 4., 1., Band},
+                              {38., R + 4., 1., Band}, {40., R + 2., 1., Forging::Steel},
+                              {44., R - 5., .78, Forging::Oxide}}, Q, .027, 48);
+                continue;
+            }
             Ground.Stem(Q, Q + Up * 43, 57. - I * 5, 51. - I * 5, Steel, 18);
             Ground.Stem(Q + Up * 31, Q + Up * 39, 61. - I * 5, 61. - I * 5, I % 2 ? Brass : ArcLight, 18);
         }
         for (int K : {-1, 1})
-            Ground.HornCurve(Coils + Up * 261., Coils + V(0, K * 61, 327), Coils + V(0, K * 13, 377), 19., Brass);
+            Ground.HornCurve(Coils + Up * 261., Coils + V(0, K * 61, 327), Coils + V(0, K * 13, 377), 19., Dressed ? Forging::Brass : Brass);
         const V Ball = Coils + Up * 321;
-        Ground.Oval(Ball, {23, 23, 28}, ArcLight, 18, true);
+        Ground.Oval(Ball, {23, 23, 28}, ArcLight, Dressed ? 40 : 18, true);
         return Ball;
     }
 };

@@ -1097,6 +1097,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-31T10:07:35-08:00",
+      "Moorings on the Floating Isles and windows in Storm Citadel",
+      "Eight locations now use shared finishes for the island ground, foliage, dock ropes, roof metal and tower masonry (#218, #219). A private Mac playtest on Smooth found the same base draw counts at Cloud Docks and Lightning Fields. In a matched Lightning Fields replay, median frame time rose from 9.37 to 10.03 ms. The linked dungeon clip is earlier reference footage.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
       "2026-12-31T08:26:42-08:00",
       "Shared materials and finer branches in Haven",
       "All seven physical surface materials now share Unreal functions (#221). The village uses wood for gates and shutters and a fibrous finish for the Bedroom thatch (#218). A private Mac playtest on Smooth compared the new fir silhouettes beside the Training Yard and Hearthstone (#219). The village map kept its 16 base draws. The close Hearthstone view used 1.27 ms more median GPU time in this sample. The linked dungeon recording is earlier reference footage.",
@@ -2209,7 +2216,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-31T08:26:42-08:00",
+  "updated": "2026-12-31T10:07:35-08:00",
   "videos": [
     [
       "Quest-Departure-07",

@@ -81,6 +81,12 @@ Run `Quest.Environment.Woodland` and `Quest.Environment.GroveSurfaces` in `make 
 
 Use Bark for branches, Leaf for foliage and fleshy mushroom caps, Satin for web silk and Water for dew. Apply the surface before a dye blend, which keeps the first finish. On moving branches, retain the same resting coordinates as the leaves for wind. Use local grain orientation on stationary timber. Check the fork stays still and the leaf tips move when the wind rises.
 
+### Check the Floating Isles and Storm Citadel
+
+Run `Quest.Environment.SkySurfaces` in `make check-engine`. It builds all eight locations through `Country::Build`. Use `survey` on both sections of `M_Verge`. Keep the sky, sun and clouds before the first landmark. Lightning, the generator disc and light arcs, and the two conductor discharges use painted light. The glowing bands and tower windows are physical Crystal.
+
+Check the mooring ropes at Cloud Docks and Sky Bridges, then follow the chain below the bridge and the grass at the island rim in motion on Smooth. At Lightning Fields check the window reveals and the gold stitches across the folds. At Generator Core look for a highlight rolling over the brass rings beside the light arcs. Compare base draws and GPU time separately. The extra geometry shares existing sections.
+
 ### Check Mountain Pass and Frozen Tundra
 
 Run `Quest.Environment.WinterSurfaces` in `make check-engine`. It checks the ground and vista in all seven parts of zones 3 and 6. The ridge cap takes Snow only where snow collects. Its exposed flank stays Rock. Keep Ice on the frozen lake and glacier faces. Use `survey` to check both sections on the live `M_Verge` instances. The sun, sky wash and clouds retain their painted lighting.

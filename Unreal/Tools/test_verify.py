@@ -182,7 +182,7 @@ class ResultTests(Scratch):
         surfaces = [(start + done).replace("Fabrics", name)
                     for name in ("SharedSteel", "Survey", "Soulforge", "StoneRelief", "FlurryStream", "ReachStream", "LoomSurfaces",
                                  "DungeonSurfaces", "TombSurfaces",
-                                 "HavenSurfaces", "WinterSurfaces", "Woodland", "GroveSurfaces",
+                                 "HavenSurfaces", "WinterSurfaces", "SkySurfaces", "Woodland", "GroveSurfaces",
                                  "FishingPier", "FishingWater", "FishingScenery")]
         hud = (start + done).replace("Environment.Fabrics", "HUD.MainQuest").replace("Fabrics", "MainQuest")
         audio = [(start + done).replace("Environment.Fabrics", f"Audio.{name}").replace("Fabrics", name)
