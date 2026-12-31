@@ -38,6 +38,7 @@ class UHeroMotion : public UAnimInstance
     UPROPERTY() TObjectPtr<UAnimSequence> Playing;
     double LastTime = -1.;
     float Previous = -1;
+    float StridesPerLoop = 1, LeadPhase = 0, CutContact = 0, ThrustContact = 0;
     TArray<FTransform> Rest;
     TArray<int32> Fitted;
 };

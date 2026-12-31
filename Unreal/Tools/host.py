@@ -267,13 +267,16 @@ def home(folder):
 
 def remove_check_home(folder, editor):
     """Allow up to three seconds for the editor's crash reporter to close its log."""
-    log = Path(folder.name) / "AppData/Local/CrashReportClient/Saved/Logs/CrashReportClient.log"
+    logs = Path(folder.name) / "AppData/Local/CrashReportClient/Saved/Logs"
     try:
         folder.cleanup()
         return
     except PermissionError as error:
-        if (not WINDOWS or not editor or getattr(error, "winerror", None) != 32
-                or not error.filename or Path(error.filename) != log):
+        if not WINDOWS or not editor or getattr(error, "winerror", None) != 32 or not error.filename:
+            raise
+        # Consecutive launches in one check can leave a numbered reporter log.
+        log = Path(error.filename)
+        if log.parent != logs or not re.fullmatch(r"CrashReportClient(?:_[0-9]+)?\.log", log.name, re.I):
             raise
     # Older Python versions detach the temporary folder's finalizer on the
     # first cleanup. Retry just the busy file, then remove what remains once.

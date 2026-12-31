@@ -100,18 +100,20 @@ def check_stowed(shots):
         raise ValueError(f"Unexpected rear fittings {seen ^ set(backs)}")
 
 
-def main():
+def outfits():
     for key in tuple(os.environ):
         if key.startswith("QUEST_"):
             del os.environ[key]
     lib = bridge.load(release=True)
     session = lib.quest_start()
     try:
-        shots = cases(json.loads(lib.quest_step(session)))
+        return cases(json.loads(lib.quest_step(session)))
     finally:
         lib.quest_stop(session)
-    check_stowed(shots)
-    folder = ROOT / "Saved/ArtReview"
+
+
+def rehearse(project, shots):
+    folder = project / "Saved/ArtReview"
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json", dir=folder, delete=False) as take:
         json.dump(shots, take)
@@ -120,16 +122,22 @@ def main():
         for move, name in ((0, "Cut"), (3, "Thrust")):
             log = folder / f"Motion{name}.log"
             with log.open("w") as stream:
-                subprocess.run([host.EDITOR, ROOT / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
+                subprocess.run([host.EDITOR, project / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
                                 "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
                                 "-windowed", "-ResX=960", "-ResY=540", "-ForceRes",
                                 "-QuestReview", "-QuestStudy", "-QuestForms", "-QuestStrikeAudit", "-QuestMotionAudit",
                                 "-QuestTake=" + path.stem, f"-QuestStroke={move}", "-ExecCmds=t.MaxFPS 30",
-                                f"-ModelContextProtocolPort={host.free_port()}"], cwd=ROOT, stdout=stream,
+                                f"-ModelContextProtocolPort={host.free_port()}"], cwd=project, stdout=stream,
                                stderr=subprocess.STDOUT, check=True, timeout=300)
             check(log, shots)
     finally:
         path.unlink()
+
+
+def main():
+    shots = outfits()
+    check_stowed(shots)
+    rehearse(ROOT, shots)
     print("Verified both hero graphs and moving targets")
 
 

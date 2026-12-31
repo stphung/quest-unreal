@@ -388,6 +388,8 @@ Each hand on `Cinema::Actor` accepts `Relax`, `Open`, `Reach`, `Spread`, `Point`
 
 ### Check Aspen’s travelling coat
 
+Run `python3 -B Unreal/Tools/check_arms.py` for the full weapon exercise. The audit follows the final off-hand bone against the equipped shaft on every frame from 252 through 312 at 30 Hz. Check the starter sword with an open hand, the spear with a forward guide and both greatsword outfits with a rear grip. Compare front and side views at 255, 279, 288 and 312. For the spear, it checks the centerline between the palms against the chest armor. The shoulder limits still apply even when the glove sits on the handle. The light and heavy film presets both equip a greatsword.
+
 Run `python3 -B Unreal/Tools/check_arms.py --figure female` to check Aspen’s eight outfits. The probes sample both sides of the coat opening below the buckle, both sides of the chest and the outer curve behind the clasp. Compare the front and both three-quarter views as the sword arm draws back. Look for the shirt breaking through the red vent or an edge of the armor.
 
 With Aspen in road clothes, run `python3 -B Unreal/Tools/check_cloth.py`. The [tunic study](Tools/tunic_study.cpp) uses the game’s [split hem](Source/Quest/SplitHem.h) at 30 and 60 fps. It checks the pins, seam, separate front edges, leg, forearm and pommel contact, settling, Reduced Motion and recovery after a cut or jump. Its test figure uses simple shapes. Check the imported figure too.

@@ -17,7 +17,7 @@ class ArmLog(unittest.TestCase):
         self.logs = Path(folder.name)
         self.lines = [f"{arms.TAG}{suit} {side} {name} {limit} 0"
                       for suit in arms.WARDROBE for side in ("left", "right")
-                      for name, (limit, _) in arms.LIMITS.items()]
+                      for name, (limit, _) in arms.LIMITS.items()] + list(holds())
 
     def read(self, lines, figure="test"):
         (self.logs / f"Arms-{figure}.log").write_text("\n".join(lines))
@@ -58,7 +58,8 @@ class ArmLog(unittest.TestCase):
         self.assertEqual(float(output[1] % 1.504), 1.504)
 
     def test_limits(self):
-        rows = self.read(self.lines)
+        rows, faults = self.read(self.lines)
+        self.assertEqual(faults, [])
         with redirect_stdout(StringIO()):
             self.assertEqual(arms.judge("test", rows), [])
             row = next(iter(rows.values()))
@@ -67,3 +68,35 @@ class ArmLog(unittest.TestCase):
                 faults = arms.judge("test", rows)
                 self.assertEqual(len(faults), 1)
                 self.assertIn(str(value), faults[0])
+
+
+def holds():
+    for suit in arms.WARDROBE:
+        offset = {"Lancer": "46 0", "Legendary": "-21 0", "God": "-18 0"}.get(suit, "12 40")
+        for frame in range(252, 313):
+            yield f"Quest exercise grip {suit} {frame} {offset}"
+
+
+class WeaponExercise(unittest.TestCase):
+    def test_full_hold(self):
+        self.assertEqual(arms.check_grips(holds(), "male"), [])
+
+    def test_correct_palms_cannot_hide_an_intersection(self):
+        rows = [*holds(), "Quest shaft crosses chest Lancer 279"]
+        fault, = arms.check_grips(rows, "female")
+        self.assertIn("Lancer frame 279, spear crosses the chest", fault)
+
+    def test_wrong_side_and_missed_shaft(self):
+        for name, offset in (("Bare", "-21 0"), ("Lancer", "-21 0"), ("Lancer", "46 4"),
+                             ("Lancer", "110 0"), ("Legendary", "21 0"), ("God", "-21 2")):
+            with self.subTest(name=name, offset=offset):
+                prefix = f"Quest exercise grip {name} 279 "
+                samples = [prefix + offset if line.startswith(prefix) else line for line in holds()]
+                error, = arms.check_grips(samples, "female")
+                self.assertIn(f"{name} frame 279", error)
+
+    def test_incomplete_duplicate_and_nonfinite(self):
+        lines = list(holds())
+        for broken in (lines[1:], lines + lines[:1], lines + ["Quest exercise grip Bare 251 nan 0"]):
+            with self.assertRaises(ValueError):
+                arms.check_grips(broken, "male")

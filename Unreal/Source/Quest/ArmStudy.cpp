@@ -41,8 +41,8 @@ const Beat Exercise[] = {
     {0., Hang, Hang},           {.4, Hang, Hang},          {1.2, Ahead, Ahead},       {2., Above, Above},
     {2.3, Above, Above},        {3.1, Aside, Aside},       {3.9, Hang, Hang},         {4.7, Brow, Hang},
     {5., Brow, Hang},           {5.8, Hang, Brow},         {6.1, Hang, Brow},         {6.8, Across, Hang},
-    {7.6, Hang, Across},        {8.4, Ready, Ready, 1.},   {8.7, Ready, Ready, 1.},   {9.3, Wound, Wound, 1.},
-    {9.6, Through, Through, 1.}, {9.8, Through, Through, 1.}, {10.4, Ready, Ready, 1.}, {11., Behind, Behind},
+    {7.6, Hang, Across},        {8.4, Ready, Hang, 1.},   {8.7, Ready, Hang, 1.},   {9.3, Wound, Hang, 1.},
+    {9.6, Through, Hang, 1.}, {9.8, Through, Hang, 1.}, {10.4, Ready, Hang, 1.}, {11., Behind, Behind},
     {11.5, Hang, Hang}};
 
 // The hand swings about the shoulder. It never cuts through the chest.
@@ -58,7 +58,7 @@ FQuat Palm(const Hold &At, double Side)
 }
 } // namespace
 
-Reaching At(double Seconds, const Physique &Body)
+Reaching At(double Seconds, const Physique &Body, bool Spear)
 {
     int I = 0;
     while (I < int(UE_ARRAY_COUNT(Exercise)) - 2 && Seconds > Exercise[I + 1].At)
@@ -71,9 +71,18 @@ Reaching At(double Seconds, const Physique &Body)
     Out.Left = Body.GuardArm + Swing(A.Left.At, B.Left.At, T) * Body.Reach;
     Out.RightWrist = FQuat::Slerp(Palm(A.Right, -1.), Palm(B.Right, -1.), T);
     Out.LeftWrist = FQuat::Slerp(Palm(A.Left, 1.), Palm(B.Left, 1.), T);
-    // The second hand holds the same handle, a hand's breadth further down.
-    Out.Left = FMath::Lerp(Out.Left, Out.Right - Out.RightWrist.GetUpVector() * Meadow::GreatswordSpacing, Out.Armed);
-    Out.LeftWrist = FQuat::Slerp(Out.LeftWrist, Out.RightWrist, Out.Armed);
+    if (Spear && Out.Armed > 0.)
+    {
+        // The spear's main arc is a thrust. The exercise has no combat torso
+        // turn, so keep the hilt at least as far forward as its ready pose.
+        const Rowan::Weapon Pole{false, false, true, false, false};
+        const Rowan::Phrase Thrust{Rowan::Stroke::Cleave, Rowan::Guard::Ready, false, true};
+        const auto Key = Rowan::Strike(FMath::Max(0., Seconds - (9.6 - Rowan::Contact)), Pole, Thrust);
+        FVector Hilt = Body.Hand(Key.Hilt, true);
+        Hilt.Y = FMath::Max(Hilt.Y, Body.SwordArm.Y + Ready.At.Y * Body.Reach);
+        Out.Right = FMath::Lerp(Out.Right, Hilt, Out.Armed);
+        Out.RightWrist = FQuat::Slerp(Out.RightWrist, FRotator(0, Key.Yaw, Key.Blade).Quaternion(), Out.Armed);
+    }
     return Out;
 }
 } // namespace Meadow::ArmStudy
@@ -96,6 +105,7 @@ struct Watched
     TArray<FVector> Last, First;
     TArray<int32> Crown, Hem;                       // The top and the bottom of the plate.
     FVector LastHand, LastElbow, FirstCrown, FirstMiddle;
+    FQuat LastPalm = FQuat::Identity;
     double FirstInside = 0.;
     TMap<FString, Meadow::ArmStudy::Worst> Found;
     bool Invalid = false;
@@ -124,7 +134,8 @@ double Degrees(const FVector &A, const FVector &B)
 void AMeadowHUD::StudyArms(const FString &Shot, int Frame)
 {
     using namespace Meadow;
-    LedHands = ArmStudy::At(FMath::Max(0, Frame) / double(ArmStudy::Rate), Hero());
+    const bool Spear = Appearance && Appearance->Weapon.Is(TEXT("Spear"));
+    LedHands = ArmStudy::At(FMath::Max(0, Frame) / double(ArmStudy::Rate), Hero(), Spear);
     Clock = 5.f;
     SpawnTime = 4;
     HitTime = HurtTime = 100;
@@ -230,6 +241,30 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
         Arms.Add({TEXT("left"), {GuardShoulder, OffHand, LeftGlove}, TEXT("GuardArm"), TEXT("ArmTwistL"), TEXT("GuardForearm"), TEXT("ForearmTwistL"), TEXT("GuardGrip"), 53.5});
     }
     const auto Bone = [&](FName Name) { return HeroRig->GetBoneTransformByName(Name, World); };
+    if (LedHands->Armed >= 1.)
+    {
+        const bool Spear = Appearance->Weapon.Is(TEXT("Spear"));
+        const auto Shaft = Spear ? LanceAxis.GetSafeNormal() : FVector::UpVector;
+        const FVector Axis = Sword->GetComponentQuat().RotateVector(Shaft);
+        const FVector Offset = Bone(TEXT("GuardGrip")).GetLocation() - Sword->GetComponentLocation();
+        UE_LOG(LogTemp, Display, TEXT("Quest exercise grip %s %d %.4f %.4f"), *Shot, Frame,
+               (Offset | Axis), (Offset ^ Axis).Size());
+        // Both wrists can meet the pole while its middle cuts through the armor.
+        if (const auto *Panel = Spear ? Body->GetProcMeshSection(0) : nullptr)
+        {
+            const FVector A = Chest.InverseTransformPosition(Sword->GetComponentLocation());
+            const FVector B = Chest.InverseTransformPosition(Sword->GetComponentLocation() + Axis * (Offset | Axis));
+            const auto &Indices = Panel->ProcIndexBuffer;
+            auto Vertex = [&](int32 I) { return Panel->ProcVertexBuffer[Indices[I]].Position; };
+            FVector Hit, Normal;
+            for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+                if (FMath::SegmentTriangleIntersection(A, B, Vertex(I), Vertex(I + 1), Vertex(I + 2), Hit, Normal))
+                {
+                    UE_LOG(LogTemp, Display, TEXT("Quest shaft crosses chest %s %d"), *Shot, Frame);
+                    break;
+                }
+        }
+    }
     // How far a bone has turned since the rest pose, in the scene.
     const auto &Skeleton = HeroRig->GetSkinnedAsset()->GetRefSkeleton();
     const auto Turned = [&](FName Name) {
@@ -330,6 +365,10 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
             return Palms.CommonAxis ? FMath::Max(WristAngle, Degrees(Turned(A.Lower).RotateVector(A.Back), Back)) : WristAngle;
         };
         A.Found.FindOrAdd(TEXT("bow")).Take(Wristed ? Bow() : 180., Frame);
+        const FQuat Palm = Bone(A.Palm).GetRotation();
+        if (Frame > 0)
+            A.Found.FindOrAdd(TEXT("wrist")).Take(FMath::RadiansToDegrees(Palm.AngularDistance(A.LastPalm)), Frame);
+        A.LastPalm = Palm;
         A.Last = Now;
         A.LastHand = Hand;
         A.LastElbow = Elbow;

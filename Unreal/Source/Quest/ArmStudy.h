@@ -7,7 +7,7 @@ namespace Meadow
 struct Physique;
 
 // Where a study puts both hands, about the foot of the rig like every target
-// in Pose. Armed is one while both hold the weapon.
+// in Pose. Armed weights the weapon grip. The loadout decides if it needs two hands.
 struct Reaching
 {
     FVector Right = FVector::ZeroVector, Left = FVector::ZeroVector;
@@ -20,7 +20,7 @@ namespace ArmStudy
 {
 inline constexpr int Rate = 30, Frames = 345;
 // The hands at one second of the exercise, for any body.
-Reaching At(double Seconds, const Physique &Body);
+Reaching At(double Seconds, const Physique &Body, bool Spear);
 } // namespace ArmStudy
 #endif
 } // namespace Meadow
