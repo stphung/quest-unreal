@@ -7,6 +7,7 @@ Either flag replaces only those meshes and rigs in Meadow.blend and exports
 only their FBXs. Without a flag all five actors are generated from scratch.
 Back up any hand edits to the selected characters first.
 """
+import os
 import runpy
 import sys
 from pathlib import Path
@@ -23,22 +24,39 @@ flags = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 heroes_only, beasts_only = '--heroes-only' in flags, '--beasts-only' in flags
 if heroes_only and beasts_only:
     raise ValueError("Select one group or omit both flags to regenerate the whole scene.")
-if heroes_only or beasts_only:
-    bpy.ops.wm.open_mainfile(filepath=str(output / 'Meadow.blend'), load_ui=False)
+actors = [('Rowan', 'Rowan', 'Rowan Rig'), ('Aspen', 'Aspen', 'Aspen Rig'),
+          ('Field Boar', 'FieldBoar', 'Boar Rig'), ('Grass Hare', 'GrassHare', 'Hare Rig'),
+          ('Captain', 'Captain', 'Captain Rig')]
+wanted = {actor for _, actor, _ in actors}
+if heroes_only:
+    wanted = {'Aspen', 'Rowan'}
+elif beasts_only:
+    wanted = {'FieldBoar', 'GrassHare'}
+elif os.environ.get('QUEST_SCULPT_MODE') == 'update':
+    wanted = set(os.environ['QUEST_FIGURE'].split(','))
+refresh = len(wanted) < len(actors)
+if refresh:
+    # Load as an untitled scene. Otherwise Blender embeds the random staging path in every FBX.
+    bpy.context.preferences.filepaths.use_scripts_auto_execute = False
+    bpy.ops.wm.read_homefile(filepath=str(output / 'Meadow.blend'), load_ui=False)
     scene = bpy.context.scene
-    replace = [('Rowan', 'Rowan', 'Rowan Rig'), ('Aspen', 'Aspen', 'Aspen Rig')] if heroes_only else [
-        ('Field Boar', 'FieldBoar', 'Boar Rig'), ('Grass Hare', 'GrassHare', 'Hare Rig')]
-    for label, actor, skeleton in replace:
+    for label, actor, skeleton in actors:
+        if actor not in wanted:
+            continue
         target = bpy.data.collections[label]
         prior = [target.objects[k] for k in (actor, skeleton)]
         if set(target.objects) != set(prior) or any(len(o.users_collection) > 1 for o in prior):
             raise RuntimeError(f"Custom objects in {label}. Preserve these by hand before replacing {actor}.")
         for obj in prior:
             source = obj.data
+            finishes = list(source.materials) if obj.type == 'MESH' else []
             owner = bpy.data.meshes if obj.type == 'MESH' else bpy.data.armatures
             bpy.data.objects.remove(obj, do_unlink=True)
             if not source.users:
                 owner.remove(source)
+            for material in finishes:
+                if material and not material.users:
+                    bpy.data.materials.remove(material)
 else:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -66,7 +84,7 @@ else:
 
 def collection(name):
     global group
-    if heroes_only or beasts_only:
+    if refresh:
         group = bpy.data.collections[name]
     else:
         group = bpy.data.collections.new(name)
@@ -200,18 +218,21 @@ def traveler(name):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from figure import CLOTH, HAND_L, HAND_R, cloth_pattern
-if not heroes_only:
+if 'FieldBoar' in wanted:
     collection('Field Boar')
     boar_rig, boar_body = beast_rig('FieldBoar')
     boar_rig.location.x = 330
     boar_rig.name = 'Boar Rig'
+if 'GrassHare' in wanted:
     collection('Grass Hare')
     hare_rig, hare_body = beast_rig('GrassHare', True)
     hare_rig.location.x = 630
     hare_rig.name = 'Hare Rig'
-if not beasts_only:
+if 'Aspen' in wanted:
     traveler('Aspen').location.x = -300
+if 'Rowan' in wanted:
     traveler('Rowan')
+if 'Captain' in wanted:
     # Somebody who only plays in scenes. See DeepFound.cpp.
     traveler('Captain').location.x = -600
 active(bpy.data.objects['Rowan Rig'])

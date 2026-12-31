@@ -72,8 +72,10 @@ def claim(step, stack, *, home=None):
                 raise
             print(f"Waiting for another worktree · {step.name}", flush=True)
             host.lock(stream)
+        return True
     except OSError as exc:
         print(f"Cannot coordinate {step.name} · {exc}. Building locally.", flush=True)
+        return False
 
 
 def reason(step, prior, paths, force):
@@ -106,10 +108,10 @@ def reason(step, prior, paths, force):
     return f"recipe changed · {step.key[:12]}"
 
 
-def store(step, root, files, *, relative_to=Path(), home=None):
+def store(step, root, files, *, relative_to=Path(), home=None, refresh=False):
     """Keep a finished recipe. A full disk or a race only costs the next build time."""
     entry = (home or HOME) / step.name / step.key
-    if entry.exists():
+    if entry.exists() and not refresh:
         return
     try:
         entry.parent.mkdir(parents=True, exist_ok=True)
@@ -118,13 +120,39 @@ def store(step, root, files, *, relative_to=Path(), home=None):
             clone([(root / path.relative_to(relative_to), made / path) for path in step.outputs])
             (made / "files.json").write_text(json.dumps({p: info["sha256"] for p, info in files.items()}))
             (made / "inputs.json").write_text(json.dumps(step.inputs, sort_keys=True))
-            made.rename(entry)
+            if getattr(step, "models", None):
+                (made / "models.json").write_text(json.dumps({"models": step.models, "inputs": step.inputs}))
+            # Only a builder holding the recipe claim refreshes a forced result.
+            backup = Path(folder) / "previous"
+            if refresh and entry.exists():
+                entry.rename(backup)
+            try:
+                made.rename(entry)
+            except OSError:
+                if backup.exists() and not entry.exists():
+                    backup.rename(entry)
+                raise
         kept = sorted((p for p in entry.parent.iterdir() if not p.name.startswith(".")),
                       key=lambda p: p.stat().st_mtime, reverse=True)
         for old in kept[KEEP:]:
             shutil.rmtree(old, ignore_errors=True)
     except (OSError, subprocess.CalledProcessError) as problem:
         print(f"Could not share {step.name}. {problem}", flush=True)
+
+
+def model_versions(step):
+    """Offer possible bases for an empty checkout. The caller verifies each key and every reused file."""
+    try:
+        versions = list((HOME / step.name).glob("*/models.json"))
+    except OSError:
+        return
+    for path in versions:
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            yield {**data, "key": path.parent.name}
 
 
 def restore(step, stage_path, paths=None, *, home=None):

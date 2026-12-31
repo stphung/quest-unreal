@@ -113,7 +113,21 @@ def export():
     wanted = set(os.environ.get("QUEST_FIGURE", ",".join(names())).split(","))
     if not wanted <= set(names()):
         raise ValueError(f"Unknown mercenaries {sorted(wanted - set(names()))}")
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if os.environ.get("QUEST_SCULPT_MODE") == "update":
+        # Keep the source filename out of the FBX, as in a clean export.
+        bpy.context.preferences.filepaths.use_scripts_auto_execute = False
+        bpy.ops.wm.read_homefile(filepath=str(output / "Warband.blend"), load_ui=False)
+        for name in wanted:
+            mesh, rig = bpy.data.objects[name], bpy.data.objects[name + " rig"]
+            if mesh.parent != rig or mesh.type != "MESH" or rig.type != "ARMATURE":
+                raise RuntimeError(f"Unexpected pair in the staged Warband for {name}")
+            for obj, owner in ((mesh, bpy.data.meshes), (rig, bpy.data.armatures)):
+                data = obj.data
+                bpy.data.objects.remove(obj, do_unlink=True)
+                if not data.users:
+                    owner.remove(data)
+    else:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.context.scene.unit_settings.system = "METRIC"
     bpy.context.scene.unit_settings.scale_length = .01

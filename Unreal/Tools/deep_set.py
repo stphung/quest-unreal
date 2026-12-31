@@ -118,8 +118,10 @@ def main():
                     trunk = root.body()
                 studio.occlude([made["hall"], made["far"]], [trunk], samples=samples)
                 for part in made["hall"].divide((ROOMS, room)):
-                    studio.export(part, output)
-                studio.export(made["far"], output, made["lamps"])
+                    if not only or part.name in only:
+                        studio.export(part, output)
+                if not only or made["far"].name in only:
+                    studio.export(made["far"], output, made["lamps"])
             print(f"Layer {layer} took {time.monotonic() - start:.1f} s", flush=True)
     for name in PIECES:
         if not share or name != "DeepGateWay":
