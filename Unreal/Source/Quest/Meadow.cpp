@@ -222,7 +222,7 @@ void AMeadowHUD::BeginPlay()
     Shade.Apply(FootShade, ContactShade);
     FootShade->SetWorldLocation(FVector(0, 0, -2.3));
     EnemyShade = MakePart(false);
-    Motes = MakePart(false);
+    FishingWater = MakePart(false);
     Legs = MakePart();
     LeadShin = MakePart();
     RearShin = MakePart();

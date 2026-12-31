@@ -340,10 +340,11 @@ class AMeadowHUD : public AHUD
     void BreakLight(float Blend);
     void SwitchSetCamera(ACameraActor *NextCamera);
     void FollowRoad();
-    UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Motes;
+    UPROPERTY() TObjectPtr<class UProceduralMeshComponent> FishingWater;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> Pollen;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> RoadDrift;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> FloatingCrystals;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> DistantFlock;
     void SetDrift(Meadow::DriftCue Cue);
     void SampleWeather(FIntVector Place, bool Reduced, float Seconds);
     UProceduralMeshComponent *MakePart(bool Shadow = true);
@@ -652,6 +653,7 @@ class AMeadowHUD : public AHUD
     bool CheckPollen();
     bool CheckDrift();
     bool CheckCrystals();
+    bool CheckFlock();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);

@@ -55,9 +55,5 @@ Rotation = float4(0., 0., 0., 1.);
 Dye = reach ? (seam ? 8 : 7) : shard ? 6 : glint ? 5 : loom ? 4 : sea ? (bubble ? 3 : 0) : layer;
 float3 gain = sea ? float3(1., 1.16, 1.87) : float3(1., 1., 1.);
 #include "drift_wind.ush"
-// Long blocks lean as the breeze varies along Y. Take the slope of
-// drift_wind at the center and send the displacement of the +Y end.
-float3 slope = float3(9.*.4*3.4*cos(.4*t),
-                      -26.*1.24*cos(s) - 9.*.73*3.4*sin(.73*t),
-                      14.*3.4*cos(t) + 6.*1.51*1.24*sin(1.51*s));
+// Send the displacement of the +Y end of each long block.
 Lean = float4(glint && !clear ? tip.x : 0., slope * (reach ? .0037 * Stretch.y : 0.));

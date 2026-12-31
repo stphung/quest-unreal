@@ -1,5 +1,9 @@
-// Match the remaining scenery in breeze.ush at each particle center.
+// Shared center displacement for road weather, flocks and shoals.
 float drift = p.y*.0037 + p.z*.0031 + p.x*.0029;
 float t = User.BreezeSeconds*.82 + drift*3.4;
 float s = User.BreezeSeconds*.62 - drift*1.24;
 Tail = p + gain * float3(9.*sin(.4*t), 26.*sin(s) + 9.*cos(.73*t), 14.*sin(t) + 6.*cos(1.51*s));
+// Change in displacement per unit of breeze phase.
+float3 slope = float3(9.*.4*3.4*cos(.4*t),
+                      -26.*1.24*cos(s) - 9.*.73*3.4*sin(.73*t),
+                      14.*3.4*cos(t) + 6.*1.51*1.24*sin(1.51*s));

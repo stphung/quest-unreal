@@ -178,6 +178,15 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
         RoadDrift->DeactivateImmediate();
     if (FloatingCrystals->IsActive())
         FloatingCrystals->DeactivateImmediate();
+    if (DistantFlock->IsActive())
+        DistantFlock->DeactivateImmediate();
+    DistantFlock->SetVariableInt(TEXT("User.FlockCount"), Cue.Flock.Count());
+    if (Cue.Flock.Count())
+    {
+        DistantFlock->SetVariableInt(TEXT("User.FlockKind"), int32(Cue.Flock.Kind));
+        DistantFlock->SetVariableInt(TEXT("User.FirstSeed"), Cue.Flock.FirstSeed);
+        DistantFlock->SetVariableInt(TEXT("User.SecondSeed"), Cue.Flock.SecondSeed);
+    }
     const auto &Field = Cue.Crystals;
     FloatingCrystals->SetVariableInt(TEXT("User.CrystalCount"), Field.Count);
     if (Field.Count)
@@ -228,6 +237,7 @@ void AMeadowHUD::SampleWeather(FIntVector Place, bool Reduced, float Seconds)
     Sample(Pollen, Place == FIntVector(1, 1, 0), Seconds);
     bool Valid = false;
     Sample(RoadDrift, RoadDrift->GetVariableInt(TEXT("User.DriftCount"), Valid) > 0 && Valid, Seconds);
+    Sample(DistantFlock, DistantFlock->GetVariableInt(TEXT("User.FlockCount"), Valid) > 0 && Valid, Seconds + Gusts);
     Sample(FloatingCrystals, FloatingCrystals->GetVariableInt(TEXT("User.CrystalCount"), Valid) > 0 && Valid,
            Seconds + Gusts);
 }
@@ -614,6 +624,83 @@ bool AMeadowHUD::CheckDrift()
     SetDrift({});
     SampleWeather({1, 1, 1}, false, 2);
     return !RoadDrift->IsActive() && !Pollen->IsActive();
+}
+
+bool AMeadowHUD::CheckFlock()
+{
+    using namespace Meadow;
+    for (const int Zone : {8, 9, 22, 24})
+    {
+        Mesh Ground(false), Vista(false), Mist(false);
+        const auto Cue = Backdrop(Ground, Vista, Mist, Zone, 1, false, false, 0, FString());
+        const FIntVector Place(Zone, 1, 0);
+        SetDrift(Cue);
+        if (Zone == 24)
+        {
+            SampleWeather(Place, false, .5f);
+            return !DistantFlock->IsActive() && !RoadDrift->IsActive();
+        }
+        const int Count = Zone == 8 ? 28 : Zone == 9 ? 7 : 15;
+        for (float Seconds : {0.f, 0.f, 120.f, .5f})
+        {
+            SampleWeather(Place, false, Seconds);
+            TArray<V> Positions, Scale;
+            TArray<int32> Indices;
+            TArray<FQuat> Turns;
+            if (!RoadDrift->IsActive() || !ReadBurst(DistantFlock, Positions, Scale, Indices, &Turns) ||
+                Positions.Num() != Count || Scale.Num() != Count || Turns.Num() != Count || Indices.Num() != Count)
+                return false;
+            FRandomStream Stream(Cue.Flock.FirstSeed);
+            for (int I = 0; I < Count; ++I)
+            {
+                V P;
+                int Index = 0;
+                double Size = 1., Angle = 0.;
+                if (Zone == 8)
+                {
+                    if (I == 14)
+                        Stream.Initialize(Cue.Flock.SecondSeed);
+                    Index = I < 14 ? 1 : 2;
+                    P = V(Stream.FRandRange(810, 1066), (I < 14 ? -1 : 1) * Stream.FRandRange(53, 539),
+                          Stream.FRandRange(221, 367));
+                    Size = Stream.FRandRange(6, 19);
+                }
+                else if (Zone == 9)
+                    P = V(Stream.FRandRange(1250, 1683), Stream.FRandRange(-236, 289), Stream.FRandRange(243, 347));
+                else
+                {
+                    Index = 3 + I % 5;
+                    Angle = UE_DOUBLE_TWO_PI * I / 15.;
+                    P = V(967. + 28. * sin(3. * Angle), 134. * cos(Angle), 378. + 101. * sin(Angle));
+                }
+                auto Moved = [&](V Point)
+                {
+                    const double Phase = Point.Y * .0037 + Point.Z * .0031 + Point.X * .0029;
+                    const double T = (Seconds + Gusts) * .82 + Phase * 3.4, S = (Seconds + Gusts) * .62 - Phase * 1.24;
+                    const V Lift(9 * sin(.4 * T), 26 * sin(S) + 9 * cos(.73 * T), 14 * sin(T) + 6 * cos(1.51 * S));
+                    return Point + (Zone == 8 ? Lift * V(1., 1.16, 1.87) : Lift);
+                };
+                // A short chord through the original current gives the projected tangent.
+                const V Axis(0., cos(Angle), sin(Angle));
+                const V Span = (Moved(P + Axis) - Moved(P - Axis)) * (.5 * Size);
+                const V Along = Turns[I].GetAxisY() * Scale[I].Y;
+                if (!Positions[I].Equals(Moved(P), .1) || Indices[I] != Index || Scale[I].Z <= 0. ||
+                    !Along.Equals(V(0., Span.Y, Span.Z), .03) || !FMath::IsNearlyEqual(Scale[I].X, Size, .001))
+                {
+                    UE_LOG(LogTemp, Error, TEXT("Flock %d slot %d at %.2f expected %s along %s, got %s along %s"),
+                           Zone, I, Seconds, *Moved(P).ToString(), *Span.ToString(), *Positions[I].ToString(), *Along.ToString());
+                    return false;
+                }
+            }
+        }
+        SampleWeather(Place, true, .5f);
+        if (DistantFlock->IsActive() || RoadDrift->IsActive())
+            return false;
+        SampleWeather(Place, false, .5f);
+        if (!DistantFlock->IsActive())
+            return false;
+    }
+    return false;
 }
 
 bool AMeadowHUD::CheckCrystals()
@@ -1265,12 +1352,13 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
     auto *Field = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
     auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
+    auto *Flock = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Flock.NS_Flock"));
     auto *Crystals = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
     auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !Crystals || !Spray)
+        !Field || !Drifting || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -1287,6 +1375,7 @@ bool AMeadowHUD::PrepareImpacts()
     Threads->WaitForCompilationComplete();
     Field->WaitForCompilationComplete();
     Drifting->WaitForCompilationComplete();
+    Flock->WaitForCompilationComplete();
     Crystals->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
     Earth->WaitForCompilationComplete();
@@ -1321,6 +1410,7 @@ bool AMeadowHUD::PrepareImpacts()
     Strands = Prepare(Threads, nullptr, 1000);
     Pollen = Prepare(Field, nullptr, 800);
     RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
+    DistantFlock = Prepare(Flock, nullptr, 1750); // Birds reach X=1683 before the breeze.
     FloatingCrystals = Prepare(Crystals, nullptr, 1650);
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
@@ -1385,6 +1475,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckFlock())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara flock smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckCrystals())

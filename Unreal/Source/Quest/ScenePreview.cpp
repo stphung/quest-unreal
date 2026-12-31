@@ -196,8 +196,8 @@ class FPreview final : public FGCObject
         {
             // The game has a road already. Here it is part of the set, in its own light.
             // The glow around the sun follows the camera there, and stays away here.
-            Mesh Ground(false), Vista(false), Dust(false), Mist(false), Sun(false);
-            Meadow::Backdrop(Ground, Vista, Dust, Mist, 1, 1, false, false, 0, FString(), &Sun);
+            Mesh Ground(false), Vista(false), Mist(false), Sun(false);
+            Meadow::Backdrop(Ground, Vista, Mist, 1, 1, false, false, 0, FString(), &Sun);
             Kit.Put(Ground, Set::EPaint::Living, true, FTransform::Identity);
             Kit.Put(Vista, Set::EPaint::Living, false, FTransform::Identity);
             Kit.Put(Mist, Set::EPaint::Glow, false, FTransform::Identity);

@@ -31,6 +31,34 @@ inline const CrystalPaint &Mineral(CrystalCut Cut)
     return Minerals[int32(Cut == CrystalCut::LargeRoot ? CrystalCut::Root : Cut)];
 }
 
+inline const Finish ShoalDye(0x174963, .81, 0, .44);
+
+// Three turns of the fold over fifteen pages give five distinct curls.
+// The Niagara renderer rotates local +Y along the radius of the ring.
+inline void ArchivePage(Mesh &Paper, int Curl)
+{
+    const double A = Circle * Curl / 15.;
+    const Finish Vellum(Grain::Rawhide, 0xe9d6ac, .83, 0., .39), Ink(Grain::Rawhide, 0x655166);
+    auto Leaf = [&](double U, double T) {
+        return Right * T + Up * U +
+               Front * (2.97 * sin(.13 * T + 3. * A) + .27 * U * cos(A * 3.));
+    };
+    Paper.Patch(3, 8, [&](int J, int K) -> Mesh::PatchSample {
+        return {Leaf((J - 1) * 13., (K - 3.5) * 5.), Front,
+                Vellum.Shade(.88 + .17 * cos(1.1 * K + 3. * A))};
+    });
+    for (int J = 0; J < 3; ++J)
+    {
+        const double Baseline = -8. + J * 4.;
+        const double End = J == 2 ? 1.7 : 7.9;
+        Paper.Quad(Leaf(-8., Baseline) + Front, Leaf(End, Baseline) + Front,
+                  Leaf(End, Baseline + 1.4) + Front, Leaf(-8., Baseline + 1.4) + Front, Ink, Front);
+    }
+    const V Seal = Leaf(3., 9.) + Front * 2.;
+    Paper.Quad(Seal - Right * 4., Seal + Up * 3., Seal + Right * 4., Seal - Up * 3.,
+              Finish(Grain::Rawhide, 0x8b3948), Front);
+}
+
 struct Scene
 {
     Mesh &Ground, &Vista, &Dust, &Mist;

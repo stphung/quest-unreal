@@ -280,8 +280,8 @@ void AMeadowHUD::TravelPose()
         OnLocation = true;
         if (!WalkPath.Room)
         {
-            Meadow::Mesh Ground(false), Vista(false), Dust(false), Mist(false), Sun(false);
-            SetDrift(Meadow::Backdrop(Ground, Vista, Dust, Mist, LastScene.X, LastScene.Y, LastScene.Z == 1,
+            Meadow::Mesh Ground(false), Vista(false), Mist(false), Sun(false);
+            SetDrift(Meadow::Backdrop(Ground, Vista, Mist, LastScene.X, LastScene.Y, LastScene.Z == 1,
                                       LastScene.Z == 2, Run.Number(TEXT("sceneColor")), Destination, &Sun));
             if (FromScene.Z == 1 && LastScene.Z == 0)
                 Meadow::Country::TrailLanding(Ground, Mist, Departed);
@@ -293,8 +293,8 @@ void AMeadowHUD::TravelPose()
             Vista.Apply(VistaPart, LandscapeSurface);
             Mist.Apply(MistPart, Haze, WorldFire);
             Sun.Apply(SunPart, Haze);
-            Dust.Drift(LastScene.Z == 0 && (LastScene.X == 8 || LastScene.X == 24));
-            Dust.Apply(Motes, LandscapeSurface);
+            if (FromScene.Z == 1)
+                FishingWater->ClearAllMeshSections();
             PolePhase.Reset();
             ShoreFrame = -1;
         }
@@ -316,7 +316,7 @@ void AMeadowHUD::TravelPose()
             ShoreFrame = Sample;
             Meadow::Mesh Water(false);
             Meadow::Country::FishingSurface(Water, OnLocation ? Destination : Departed, Sample / 30.);
-            Water.Apply(Motes, Surface);
+            Water.Apply(FishingWater, Surface);
         }
     }
     if (Here.Z == 2 && OnLocation && !WaitingRoom)
