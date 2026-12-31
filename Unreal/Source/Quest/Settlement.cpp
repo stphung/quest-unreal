@@ -3,6 +3,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "HavenKit.h"
 #include "HavenMap.h"
+#include "NiagaraComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -347,8 +348,8 @@ void AMeadowHUD::HavenScene()
                 SwitchSetCamera(RoadCamera);
             for (auto &Part : HomeParts)
                 Part->SetVisibility(false);
-            HomeSmoke->SetVisibility(false);
-            HomeSparks->SetVisibility(false);
+            SampleVents({}, FQuat::Identity);
+            HomeFlames->SetVisibility(false);
             HomeLight->SetVisibility(false);
         }
         AtHome = false;
@@ -394,21 +395,20 @@ void AMeadowHUD::HavenScene()
             HomeCoats.Add(Own);
         }
         HomeVents.SetNum(Count);
-        HomeSmoke = MakePart(false);
-        HomeSparks = MakePart(false);
-        for (auto *Part : {HomeSmoke.Get(), HomeSparks.Get()})
-            Part->SetWorldLocation(District);
+        HomeFlames = MakePart(false);
+        HomeFlames->SetWorldLocation(District);
+        HomeAir->SetWorldLocation(District);
     }
     if (!AtHome)
     {
         for (auto &Part : HomeParts)
             Part->SetVisibility(true);
-        HomeSmoke->SetVisibility(true);
-        HomeSparks->SetVisibility(true);
+        HomeFlames->SetVisibility(true);
         HomeLight->SetVisibility(true);
         SwitchSetCamera(HomeCamera);
     }
-    Mesh Fumes(false), Fires(false);
+    Mesh Fires(false);
+    TArray<VentCue> Sources;
     const bool Calm = QuestPreferences::ReducedMotion();
     const FRotationMatrix Frame(HomeCamera->GetActorRotation());
     for (int I = 0; I < Count; ++I)
@@ -450,7 +450,10 @@ void AMeadowHUD::HavenScene()
         for (const Vent &From : HomeVents[I])
         {
             const bool IsFire = From.Kind == Vent::EKind::Fire || From.Kind == Vent::EKind::Forge;
-            Exhale(Fumes, Fires, From, Here, Calm && IsFire ? 0. : Clock, Frame.GetUnitAxis(EAxis::Y), Frame.GetUnitAxis(EAxis::Z), T);
+            const VentCue Cue(From, Here, Calm && IsFire ? 0. : Clock, T);
+            Cue.Illuminate(Fires, Frame.GetUnitAxis(EAxis::Y), Frame.GetUnitAxis(EAxis::Z));
+            if (Cue.Emits())
+                Sources.Add(Cue);
         }
         if (Room->GetBoolField(TEXT("selected")))
         {
@@ -460,8 +463,8 @@ void AMeadowHUD::HavenScene()
                                                                           : FLinearColor(.46, .73, 1.));
         }
     }
-    Fumes.Apply(HomeSmoke, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke")));
-    Fires.Apply(HomeSparks, Haze, WorldFire);
+    SampleVents(Sources, HomeCamera->GetActorQuat());
+    Fires.Apply(HomeFlames, Haze, WorldFire);
     AtHome = true;
 #if !UE_BUILD_SHIPPING
     auto *Lens = HomeCamera->GetCameraComponent();
@@ -561,7 +564,16 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
             Room->SetNumberField(TEXT("tier"), Tier);
             Mesh Made(false);
             VillageDetails Map;
-            Structure(Made, Room, nullptr, &Map);
+            TArray<Vent> Vents;
+            Structure(Made, Room, &Vents, &Map);
+            const FString RoomId(Id);
+            const bool Pair = RoomId == TEXT("Hearthstone") || RoomId == TEXT("AlchemyLab");
+            const bool Single = RoomId == TEXT("Armory") || RoomId == TEXT("Bedroom") ||
+                                RoomId == TEXT("Workshop") || RoomId == TEXT("StormForge");
+            int32 Sources = 0;
+            for (const auto &From : Vents)
+                Sources += VentCue(From, FTransform::Identity, 0., 1.).Emits();
+            TestEqual(Name + TEXT(" particle sources"), Sources, Tier == 0 ? 0 : Pair ? 2 : Single ? 1 : 0);
             const auto Found = Inspect(Name, Made);
             TestTrue(Name + TEXT(" masonry"), Found.Contains(Grain::Stone));
             TestEqual(Name + TEXT(" live pond"), !Map.Piles.IsEmpty(), Dock && Tier > 0);

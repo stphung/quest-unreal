@@ -158,6 +158,7 @@ g = Graph(mat)
 tone = g.node(ue.MaterialExpressionDynamicParameter)
 smoke = g.custom("A billow", (tools / "smoke.ush").read_text(), 1, {
     "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
+    "Pattern": (g.node(ue.MaterialExpressionParticleColor), "R"),
     "Sun": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Sun",
                   default_value=ue.LinearColor(-.75, .5, 0., 0.)),
     "Lit": g.node(ue.MaterialExpressionVectorParameter, parameter_name="Lit",

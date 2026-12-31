@@ -42,7 +42,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -90,7 +90,9 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Burst Kind, int Index)
 {
     Meadow::Mesh Shape(Kind == Burst::Spray);
-    if (Kind == Burst::Flock)
+    if (Kind == Burst::Vents)
+        Shape.Puff(FVector::ZeroVector, FVector::RightVector, FVector::UpVector, FLinearColor::White, 1.f, 1.f);
+    else if (Kind == Burst::Flock)
     {
         using namespace Meadow;
         if (Index == 0)
@@ -197,6 +199,8 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
 }
 FNiagaraVariable SceneArray(Burst Kind)
 {
+    if (Kind == Burst::Vents)
+        return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.Vents"));
     if (Kind == Burst::Shore)
         return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.Cascades"));
     if (Kind == Burst::Crystals)
@@ -216,7 +220,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     // Flurries bind the mesh renderer's particle color to dye and glow.
     if (Kind == Burst::Earth)
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
-    else if (Kind == Burst::Drift || Kind == Burst::Shore)
+    else if (Kind == Burst::Drift || Kind == Burst::Shore || Kind == Burst::Vents)
     {
         Attributes.Emplace(Ty::GetColorDef(), TEXT("Particles.Color"));
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
@@ -233,9 +237,11 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Node->Signature.Inputs.Emplace(Ty::GetParameterMapDef(), TEXT("Map"));
     if (Samples)
         Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
-    const bool LiveArray = Kind == Burst::Drift || Kind == Burst::Crystals || Kind == Burst::Shore;
+    const bool LiveArray = Kind == Burst::Drift || Kind == Burst::Crystals || Kind == Burst::Shore || Kind == Burst::Vents;
     if (LiveArray)
         Node->Signature.Inputs.Emplace(SceneArray(Kind).GetType(), TEXT("Candidates"));
+    if (Kind == Burst::Vents)
+        Node->Signature.Inputs.Emplace(SceneArray(Kind).GetType(), TEXT("Marks"));
     const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye"), TEXT("Tone"), TEXT("Lean")};
     for (int I = 0; I < Pins.Num(); ++I)
         Node->Signature.Outputs.Emplace(Attributes[I].GetType(), Names[I]);
@@ -246,17 +252,20 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Creator.Finalize();
     if (Samples)
         Node->FindPinChecked(TEXT("Samples"), EGPD_Input)->MakeLinkTo(Samples->FindPinChecked(TEXT("Input"), EGPD_Output));
-    if (LiveArray)
+    auto BindArray = [&](const TCHAR *PinName, const FNiagaraVariable &Slots)
     {
         // A standalone array input would read its baked default. Ask the
         // stack for a parameter map read and feed it to the function itself.
-        const auto Slots = SceneArray(Kind);
-        auto &Binding = Input(Set, TEXT("Candidates"), Slots.GetType());
+        auto &Binding = Input(Set, PinName, Slots.GetType());
         G::SetLinkedParameterValueForFunctionInput(Binding, Slots, {Slots});
         auto *Read = Binding.LinkedTo[0];
-        Node->FindPinChecked(TEXT("Candidates"), EGPD_Input)->MakeLinkTo(Read);
+        Node->FindPinChecked(PinName, EGPD_Input)->MakeLinkTo(Read);
         Binding.GetOwningNode()->RemovePin(&Binding);
-    }
+    };
+    if (LiveArray)
+        BindArray(TEXT("Candidates"), SceneArray(Kind));
+    if (Kind == Burst::Vents)
+        BindArray(TEXT("Marks"), FNiagaraVariable(SceneArray(Kind).GetType(), TEXT("User.VentMarks")));
     auto *Map = Node->FindPin(TEXT("Map"), EGPD_Input);
     if (!Map)
         return false;
@@ -404,7 +413,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
         // Reprojection thickens the rails between moving endpoints and
         // brightens subpixel drift highlights compared with the scenery.
-        if (Segments || WindDriven || Kind == Burst::Shore)
+        if (Segments || WindDriven || Kind == Burst::Shore || Kind == Burst::Vents)
             Renderer->MotionVectorSetting = ENiagaraRendererMotionVectorSetting::Disable;
         Renderer->Meshes.Reset();
         for (int K = 0; K < Colors.Num(); ++K)
@@ -412,6 +421,8 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
             const FString MeshName = Prefix + FString::FromInt(K);
             const bool Tinted = Kind == Burst::Shore || (Kind == Burst::Drift && K >= int32(Meadow::DriftLayer::Flurry));
             auto *Surface = Tinted ? LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Flurry.M_Flurry")) : Paint;
+            if (Kind == Burst::Vents)
+                Surface = LoadObject<UMaterial>(nullptr, K ? TEXT("/Game/M_Haze.M_Haze") : TEXT("/Game/M_Smoke.M_Smoke"));
             if (!Surface)
                 return;
             auto *M = PaintedMesh(MeshName, Colors[K], Surface, Kind, K);
@@ -432,7 +443,16 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     SpawnCount.DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
     UNiagaraNodeInput *Samples = nullptr;
-    if (Kind == Burst::Shore)
+    if (Kind == Burst::Vents)
+    {
+        const FNiagaraVariable CountParam(Ty::GetIntDef(), TEXT("User.VentCount"));
+        Params.AddParameter(CountParam);
+        G::SetLinkedParameterValueForFunctionInput(SpawnCount, CountParam, {CountParam});
+        Params.AddParameter(SceneArray(Kind));
+        Params.AddParameter(FNiagaraVariable(SceneArray(Kind).GetType(), TEXT("User.VentMarks")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetQuatDef(), TEXT("User.VentFacing")));
+    }
+    else if (Kind == Burst::Shore)
     {
         const FNiagaraVariable CountParam(Ty::GetIntDef(), TEXT("User.ShoreCount"));
         Params.AddParameter(CountParam);
@@ -576,6 +596,8 @@ void Build()
         {0xb2fbff, .55, 0, .94}, {0x64cee1, .54, 0, .54}, {0x30a8ba, .46, 0, .42}, {0xb9ffff, .47, 0, .97}};
     const Meadow::Finish Shore[] = {{0xffffff, .86}, {0xffffff, .79}};
     BuildBurst(Burst::Shore, TEXT("NS_Shore"), TEXT("Tools/shore.ush"), 0, TEXT("SM_Shore"), Shore);
+    const Meadow::Finish Vents[] = {{0xffffff, 1., 0., 1.}, {0xffffff, 1., 0., 1.}};
+    BuildBurst(Burst::Vents, TEXT("NS_Vents"), TEXT("Tools/vents.ush"), 0, TEXT("SM_Vent"), Vents);
     BuildBurst(Burst::Spray, TEXT("NS_Spray"), TEXT("Tools/spray.ush"), 37 + 2 * 31, TEXT("SM_Spray"), Spray);
     BuildBurst(Burst::Impact, TEXT("NS_Impact"), TEXT("Tools/impact.ush"), 22, TEXT("SM_Chip"), Chips);
     BuildBurst(Burst::Embers, TEXT("NS_Embers"), TEXT("Tools/embers.ush"), 74, TEXT("SM_Ember"), Embers);

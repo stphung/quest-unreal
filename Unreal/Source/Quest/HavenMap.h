@@ -20,6 +20,18 @@ struct Vent
     FVector At;
     double Size;
 };
+// The transformed source follows the roof throughout a tier change.
+struct VentCue
+{
+    using EKind = Vent::EKind;
+    EKind Kind;
+    FVector Mouth;
+    double Size, Key, Clock, Much;
+    VentCue(const Vent &From, const FTransform &Place, double Time, double Strength);
+    bool Emits() const { return Kind == EKind::Smoke || Kind == EKind::Steam || Kind == EKind::Fire || Kind == EKind::Forge; }
+    double Beat() const;
+    void Illuminate(Meadow::Mesh &Light, FVector Wide, FVector Tall) const;
+};
 // Keep the signed-off discovery sequence on its original finishes.
 struct VillageDetails
 {
@@ -28,8 +40,7 @@ struct VillageDetails
     void AddWater(UProceduralMeshComponent *Part) const;
 };
 void Structure(Meadow::Mesh &M, const Trials::View &Data, TArray<Vent> *Vents = nullptr, VillageDetails *Map = nullptr);
-// Smoke, steam and sparks that a room gives off at one moment, for a room that
-// stands at Place. Wide and Tall lie in the picture. Much fades it all.
+// The signed-off scenes use their original cards. The map uses Niagara.
 void Exhale(Meadow::Mesh &Smoke, Meadow::Mesh &Light, const Vent &From, const FTransform &Place, double Clock, FVector Wide, FVector Tall,
             double Much = 1.);
 #if !UE_BUILD_SHIPPING

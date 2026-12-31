@@ -19,7 +19,9 @@ struct Billow
     }
 } billow;
 float2 at = Coord.xy;
-float2 seed = float2(Gain.y * 17.3, Gain.y * 9.1);
+// Niagara vents vary the seed per puff. The particle multiplier is
+// white on ordinary scene cards and the existing dust renderer.
+float2 seed = (Gain.y * Pattern) * float2(17.3, 9.1);
 float broad = billow.soft(at * 1.9 + seed + Seconds * .13), fine = billow.soft(at * 4.7 - seed + Seconds * .21);
 float edge = 1. - length(at) + (broad - .5) * .62 + (fine - .5) * .26;
 float2 curl = 0.;
