@@ -1443,14 +1443,14 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
     auto *Field = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
     auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
-    auto *Shore = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
+    auto *ShoreSystem = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
     auto *Flock = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Flock.NS_Flock"));
     auto *Crystals = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
     auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !Shore || !Flock || !Crystals || !Spray)
+        !Field || !Drifting || !ShoreSystem || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -1467,7 +1467,7 @@ bool AMeadowHUD::PrepareImpacts()
     Threads->WaitForCompilationComplete();
     Field->WaitForCompilationComplete();
     Drifting->WaitForCompilationComplete();
-    Shore->WaitForCompilationComplete();
+    ShoreSystem->WaitForCompilationComplete();
     Flock->WaitForCompilationComplete();
     Crystals->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
@@ -1503,7 +1503,7 @@ bool AMeadowHUD::PrepareImpacts()
     Strands = Prepare(Threads, nullptr, 1000);
     Pollen = Prepare(Field, nullptr, 800);
     RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
-    ShoreLights = Prepare(Shore, nullptr, 1300);
+    ShoreLights = Prepare(ShoreSystem, nullptr, 1300);
     UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(
         ShoreLights, TEXT("User.Cascades"), Meadow::Country::CascadeSources());
     ShoreLights->SetVariableLinearColor(TEXT("User.Falling"), Meadow::DriftCue::Paint(Meadow::Finish(0xbdfdfa, .79, 0., .54)));
