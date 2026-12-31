@@ -316,6 +316,9 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UNiagaraComponent> ShaftAir;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CampSmoke;
     void SampleDeepAir(const struct FDeepAir *Cue);
+    UPROPERTY() TObjectPtr<UNiagaraComponent> ShaftEvents;
+    int DeepEventCount = 0;
+    void SampleDeepEvents(FVector Origin, const struct FDeepEvents &Cue);
     bool AtDeep = false;
     void DeepScene();
     TSharedPtr<struct FDeepErrands> DeepErrands;
@@ -664,6 +667,7 @@ class AMeadowHUD : public AHUD
     bool CheckShoreLights();
     bool CheckVents();
     bool CheckDeepAir();
+    bool CheckDeepEvents();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);

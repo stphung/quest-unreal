@@ -11,6 +11,15 @@ struct FDeepAir
     FQuat Facing = FQuat::Identity;
 };
 
+// A seal or building can land while several people are being promoted.
+// Landing comes first. Every other source is one hand, with its own age.
+struct FDeepEvents
+{
+    int Landing = 0;
+    TArray<FVector4> Sources;
+    void Add(FVector Point, double Age, uint32 Color, double Strength = 1.);
+};
+
 // What is spoken for before Quest knows of it: the squads that go out again as
 // soon as every report is read, and the guild's next rank.
 struct FDeepBooked
