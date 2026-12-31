@@ -1139,6 +1139,13 @@ receiveQuestStatus({
       null
     ],
     [
+      "2026-12-28T22:18:06-08:00",
+      "Windows playtests wait for their logs (#247)",
+      "On Windows with Unreal 5.9 and Python 3.13, Roster and Quit finished their assertions while the crash reporter still held the last game log. Both checks now wait for their launcher and retry only a sharing violation on that log for up to ten seconds. Two traced runs of each check and the full engine suite passed with no new account directories left behind. A persistent lock still reports the file, and a failed assertion stays visible. All 20 project checks and 15 engine checks passed on Windows.",
+      "roster",
+      null
+    ],
+    [
       "2026-12-28T22:15:47-08:00",
       "Shared fabrics for the road, armor and Haven",
       "For #213, both heroes wear the heavier wool cape with linen tails. The seven new finishes share one library with recruits, enemies and scenery. On Mac, 17 Unreal checks passed, including the fitted sleeves, scarf joins, carved talisman and a regenerated apron and tent. In three runs per build on Smooth at 1600 × 900, median frame time rose 0.01 to 0.07 ms across seven scenes compared with 1f4586f. Rowan’s red facing shows a more distinct triangular edge in extreme close-up. Windows and the blind review in #156 remain open.",

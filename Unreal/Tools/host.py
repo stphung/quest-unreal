@@ -456,6 +456,10 @@ def free_gpu_memory():
         return None
 
 
+def sharing_violation(error):
+    return getattr(error, "winerror", None) == 32
+
+
 def lock(stream, wait=True):
     """Hold this open file, once no other process does. Closing it lets go. Without wait, raise OSError instead."""
     if not WINDOWS:

@@ -1,6 +1,8 @@
 """Keep a terminal in step with the game that it plays."""
+import io
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -151,6 +153,80 @@ class AnswerTests(unittest.TestCase):
         path.read_bytes.side_effect = PermissionError()
         with mock.patch.object(playtest.time, "monotonic", side_effect=[0, 11]):
             self.assertRaises(PermissionError, playtest.written, path)
+
+
+class DisposableTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = mock.patch.object(playtest, "ROOT", Path(folder.name))
+        root.start()
+        self.addCleanup(root.stop)
+
+    def locked(self, game):
+        path = game.home / "Drive" / "run" / "game.log"
+        path.parent.mkdir(parents=True)
+        path.touch()
+        error = PermissionError(13, "sharing violation", str(path))
+        error.winerror = 32
+        return error
+
+    def test_stop_and_reap_before_removing_only_this_game(self):
+        with mock.patch.object(playtest.time, "sleep") as sleep:
+            with playtest.disposable("Roster-") as game:
+                sibling = game.home.parent / "another"
+                sibling.mkdir()
+                game.process = mock.Mock()
+                game.running = mock.Mock(return_value=True)
+                game.stop = mock.Mock()
+                game.process.wait.side_effect = lambda **kw: self.assertTrue(game.home.exists())
+            game.stop.assert_called_once_with()
+            game.process.wait.assert_called_once()
+            sleep.assert_not_called()
+            self.assertFalse(game.home.exists())
+            self.assertTrue(sibling.exists())
+
+    def test_delayed_log_release(self):
+        remove = shutil.rmtree
+        with mock.patch.object(playtest.time, "sleep") as sleep, mock.patch.object(shutil, "rmtree") as cleanup:
+            with playtest.disposable("Quit-") as game:
+                error = self.locked(game)
+
+                def attempt(path):
+                    if cleanup.call_count <= 2:
+                        raise error
+                    remove(path)
+
+                cleanup.side_effect = attempt
+            self.assertEqual(2, sleep.call_count)
+            self.assertFalse(game.home.exists())
+
+    def test_permanent_lock_fails_and_keeps_the_log(self):
+        with mock.patch.object(playtest.time, "monotonic", side_effect=[0, 11]), \
+                mock.patch.object(shutil, "rmtree") as cleanup:
+            with self.assertRaisesRegex(PermissionError, "game.log"):
+                with playtest.disposable("Quit-") as game:
+                    cleanup.side_effect = self.locked(game)
+            self.assertTrue(Path(cleanup.side_effect.filename).exists())
+
+    def test_other_files_and_access_errors_fail_immediately(self):
+        for name, code in (("save.json", 32), ("game.log", 5)):
+            with self.subTest(name=name, code=code), mock.patch.object(shutil, "rmtree") as cleanup:
+                with self.assertRaises(PermissionError):
+                    with playtest.disposable("Quit-") as game:
+                        error = PermissionError(13, "busy", str(game.home / name))
+                        error.winerror = code
+                        cleanup.side_effect = error
+                cleanup.assert_called_once()
+
+    def test_assertion_survives_cleanup_failure(self):
+        with mock.patch.object(shutil, "rmtree", side_effect=PermissionError("access denied")) as cleanup, \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            with self.assertRaisesRegex(AssertionError, "wrong hero"):
+                with playtest.disposable("Roster-"):
+                    raise AssertionError("wrong hero")
+            cleanup.assert_called_once()
+            self.assertIn("access denied", errors.getvalue())
 
 
 class StopTests(unittest.TestCase):
