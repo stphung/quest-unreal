@@ -275,6 +275,21 @@ void Squall(Mesh &Air, Mesh &Fog, double Bolt, int Cycle, int Stage)
 }
 } // namespace Gale
 
+bool Gale::PrepareShot(int Chapter, QuestAssets::TRequest<USkeletalMesh> &Creature)
+{
+    // The first encounter shows only the shadow painted into the water.
+    if (Chapter == 1)
+    {
+        Creature.Reset();
+        return true;
+    }
+    if (Creature.State() == QuestAssets::EState::Absent)
+        Creature.Start(FSoftObjectPath(TEXT("/Game/Legends/StormLeviathan.StormLeviathan")));
+    // Keep the current view and leave Quest ticking while the mesh loads.
+    // A failed request has already logged its path. Allow the sea fallback.
+    return Creature.State() != QuestAssets::EState::Pending;
+}
+
 void AMeadowHUD::StormScene()
 {
     using namespace Gale;
@@ -306,6 +321,8 @@ void AMeadowHUD::StormScene()
     // A missed catch has its own animation and no numbered encounter.
     int Chapter = 0;
     (*Decision)->TryGetNumberField(TEXT("level"), Chapter);
+    if (!PrepareShot(Chapter, StormRequest))
+        return;
     const FRotator Pitch(-14, 0, 0), Heading(0, 62, 0);
     const V Eye = Reef + Up * 143 - Pitch.Vector() * 1760.;
     if (!GaleCamera)
@@ -359,15 +376,12 @@ void AMeadowHUD::StormScene()
             GaleLights.Add(Lamp);
         }
     }
-    if (!LeviathanRig->GetSkinnedAsset())
+    if (auto *Fish = StormRequest.Get(); Fish != LeviathanRig->GetSkinnedAsset())
     {
-        StormRequest.Start(FSoftObjectPath(TEXT("/Game/Legends/StormLeviathan.StormLeviathan")));
-        if (auto *Fish = StormRequest.Get())
-        {
-            LeviathanRig->SetSkinnedAssetAndUpdate(Fish);
+        LeviathanRig->SetSkinnedAssetAndUpdate(Fish);
+        if (Fish)
             for (int32 Slot = 0; Slot < LeviathanRig->GetNumMaterials(); ++Slot)
                 LeviathanRig->SetMaterial(Slot, GaleHide);
-        }
     }
     if (HuntStage != Chapter)
     {
@@ -377,6 +391,8 @@ void AMeadowHUD::StormScene()
             Lamp->SetVisibility(true);
         HuntStart = Clock;
         HuntStage = Chapter;
+        UE_LOG(LogTemp, Verbose, TEXT("Quest storm cut chapter %d at %.3f pending=%d mesh=%d"),
+               Chapter, Clock, StormRequest.State() == QuestAssets::EState::Pending, LeviathanRig->GetSkinnedAsset() != nullptr);
         Mesh Skyline(false), Fog(false);
         Horizon(Skyline, Fog, Chapter);
         Skyline.Apply(GaleParts[Coast], Surface);

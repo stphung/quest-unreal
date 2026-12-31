@@ -163,6 +163,7 @@ bool UQuestGameplayAssets::Prime()
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/StaticMesh.h"
+#include "Gale.h"
 #include "Misc/AutomationTest.h"
 
 namespace QuestAssets
@@ -223,6 +224,39 @@ bool FQuestStreamingTest::RunTest(const FString &Parameters)
     TestTrue(TEXT("Re-entry after failure"), First.State() == EState::Ready && First.Get() == Second.Get(1));
     First.Start(FSoftObjectPath());
     TestTrue(TEXT("Empty selection releases"), First.State() == EState::Absent && !First.Get());
+
+    // Exercise the actual shot decision with a stalled handle, even if the
+    // creature is already resident from another editor test.
+    const FSoftObjectPath Fish(TEXT("/Game/Legends/StormLeviathan.StormLeviathan"));
+    TRequest<USkeletalMesh> Storm;
+    auto StallStorm = [&]() {
+        Storm.Reset();
+        Storm.Required = USkeletalMesh::StaticClass();
+        Storm.Expected = {Fish};
+        Storm.Status = EState::Pending;
+        Storm.Handle = UAssetManager::GetStreamableManager().RequestAsyncLoad(
+            Fish, FStreamableDelegate(), FStreamableManager::DefaultAsyncLoadPriority, false, true);
+        return Storm.Handle;
+    };
+    auto Miss = StallStorm();
+    TestFalse(TEXT("A miss keeps the previous view while loading"), Gale::PrepareShot(0, Storm));
+    Storm.Reset();
+    TestTrue(TEXT("Exit before the cut cancels the load"), Miss && Miss->WasCanceled());
+    auto Breach = StallStorm();
+    TestFalse(TEXT("A breach cannot start without its creature"), Gale::PrepareShot(6, Storm));
+    TestTrue(TEXT("The shadow needs no mesh"), Gale::PrepareShot(1, Storm) && Storm.State() == EState::Absent &&
+             Breach && Breach->WasCanceled());
+    auto Return = StallStorm();
+    if (!TestTrue(TEXT("Re-entry has a new request"), Return.IsValid()))
+        return false;
+    Return->StartStalledHandle();
+    Storm.FinishStartup();
+    TestTrue(TEXT("Re-entry can cut with the resolved mesh"), Gale::PrepareShot(0, Storm) && FSoftObjectPath(Storm.Get()) == Fish);
+    Storm.Reset();
+    TestFalse(TEXT("Leaving releases the resolved mesh"), Return->IsActive());
+    AddExpectedMessagePlain(Missing.ToString(), ELogVerbosity::Warning);
+    Storm.Start(Missing);
+    TestTrue(TEXT("A missing mesh allows the sea fallback"), Gale::PrepareShot(6, Storm) && Storm.State() == EState::Failed && !Storm.Get());
     return true;
 }
 } // namespace QuestAssets

@@ -1,5 +1,12 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "GameplayAssets.h"
+
+class USkeletalMesh;
+namespace Gale
+{
+bool PrepareShot(int Chapter, QuestAssets::TRequest<USkeletalMesh> &Creature);
+}
 
 // Shared by the playable encounter's water mesh, boat and Niagara spray.
 struct FGaleSwell
