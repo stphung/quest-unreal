@@ -117,6 +117,22 @@ def compiler_cache():
     return setting("QUEST_COMPILER_CACHE", CACHES / "QuestUnreal").absolute()
 
 
+# A Development editor module and the metadata Unreal loads alongside it.
+EDITOR_MODULE = "libUnrealEditor-Quest.dylib"
+EDITOR_FILES = tuple(map(Path, (EDITOR_MODULE, "UnrealEditor.modules", "UnrealEditor.uclasses", "QuestEditor.target")))
+
+
+def mac_build_configs(project):
+    folders = [project / "Saved", ENGINE / "Saved", Path("/usr/share/Unreal Engine"),
+               Path.home() / "Library/Application Support/Unreal Engine", Path.home() / "Documents/Unreal Engine"]
+    return [folder / "UnrealBuildTool/BuildConfiguration.xml" for folder in folders]
+
+
+def mac_toolchain():
+    return [subprocess.check_output(command, text=True, timeout=10).strip() for command in
+            (["xcrun", "clang", "--version"], ["xcrun", "--sdk", "macosx", "--show-sdk-build-version"])]
+
+
 def rust_cache(env, repo):
     """Share compiler results, never Cargo targets. Leave configured wrappers alone."""
     if (WINDOWS or os.environ.get("QUEST_RUST_CACHE") == "0"

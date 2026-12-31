@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 
+import binary_cache
 from bridge import cargo_environment
 import host
 
@@ -48,12 +49,23 @@ def script(name, *options, env=None):
 def compile_game(rules):
     """Compile the rules and the game at once. The game loads the rules, but does not link them."""
     env = cargo_environment()
-    cargo = subprocess.Popen(["cargo", "build", "--release", "--locked", "--manifest-path",
-                              str(ROOT / "Bridge/Cargo.toml"), *rules], cwd=ROOT, env=env) if rules else None
-    with host.editor_cache() as options:
-        game = subprocess.run([*host.compile_editor(PROJECT), *options], cwd=ROOT, env=ubt_environment(env)).returncode
-    # Wait for both, so that neither is still writing files when this ends.
-    status = (cargo.wait() if cargo else 0) or game
+
+    def rust():
+        result = subprocess.run(["cargo", "build", "--release", "--locked", "--manifest-path",
+                                 str(ROOT / "Bridge/Cargo.toml"), *rules], cwd=ROOT, env=env)
+        return result.returncode, True
+
+    def editor():
+        with host.editor_cache() as options:
+            result = subprocess.run([*host.compile_editor(PROJECT), *options], cwd=ROOT, env=ubt_environment(env))
+            return result.returncode, "-VFS" in options
+
+    with ThreadPoolExecutor(1) as pool:
+        if rules:
+            flavor = "Playtest" if "playtest" in rules else "Bridge"
+            cargo = pool.submit(binary_cache.build, ROOT, flavor, rust)
+        game = binary_cache.build(ROOT, "QuestEditor", editor)
+        status = (cargo.result() if rules else 0) or game
     if status:
         raise Stop(status)
 

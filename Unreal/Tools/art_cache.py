@@ -2,8 +2,8 @@
 
 A recipe's key covers every input and tool that shaped its files, so two
 checkouts with the same key need the same art. Files are cloned, which takes no
-extra space on APFS until one changes. Only build_art.py writes here, and it
-checks every file again on the way out. Delete the folder at any time.
+extra space on APFS until one changes. The launcher uses the same storage helpers
+with a separate home for finished binaries. Delete the folder at any time.
 """
 from hashlib import sha256
 import errno
@@ -59,9 +59,9 @@ def clone(pairs):
         host.copy(sources, folder)
 
 
-def claim(step, stack):
+def claim(step, stack, *, home=None):
     """One producer per key. Keep the lock outside entries so eviction cannot unlink it."""
-    path = HOME / ".locks" / step.name / step.key
+    path = (home or HOME) / ".locks" / step.name / step.key
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         stream = stack.enter_context(path.open("a+b"))
@@ -106,9 +106,9 @@ def reason(step, prior, paths, force):
     return f"recipe changed · {step.key[:12]}"
 
 
-def store(step, root, files, *, relative_to=Path()):
+def store(step, root, files, *, relative_to=Path(), home=None):
     """Keep a finished recipe. A full disk or a race only costs the next build time."""
-    entry = HOME / step.name / step.key
+    entry = (home or HOME) / step.name / step.key
     if entry.exists():
         return
     try:
@@ -127,9 +127,9 @@ def store(step, root, files, *, relative_to=Path()):
         print(f"Could not share {step.name}. {problem}", flush=True)
 
 
-def restore(step, stage_path, paths=None):
+def restore(step, stage_path, paths=None, *, home=None):
     """Check only the requested outputs. Return their stamps and verified hashes, or a miss."""
-    entry = HOME / step.name / step.key
+    entry = (home or HOME) / step.name / step.key
     try:
         expected = json.loads((entry / "files.json").read_text())
     except FileNotFoundError:
