@@ -144,8 +144,67 @@ class HostTests(unittest.TestCase):
                            for one in both)
         self.assertLessEqual(turns[0][1], turns[1][0])
 
+    def test_a_parent_slice_can_limit_memory_and_cpu(self):
+        gib = 2 ** 30
+        with TemporaryDirectory() as root, mock.patch.object(host, "LINUX", True), \
+                mock.patch.object(host, "physical_memory", return_value=(32, 25)), \
+                mock.patch.object(os, "process_cpu_count", return_value=16, create=True):
+            parent = Path(root)
+            job = parent / "builder"
+            job.mkdir()
+            (job / "cpu.max").write_text("max 100000")
+            (parent / "cpu.max").write_text("250000 100000")
+            (parent / "memory.high").write_text(str(10 * gib))
+            (parent / "memory.max").write_text(str(12 * gib))
+            (parent / "memory.current").write_text(str(6 * gib))
+            (parent / "memory.stat").write_text(f"anon {3 * gib}\ninactive_file {2 * gib}\n")
+            (job / "memory.high").write_text("max")
+            (job / "memory.max").write_text(str(11 * gib))
+            with mock.patch.object(host, "cgroups", return_value=(job, parent)):
+                self.assertEqual(host.capacity(), host.Capacity(3, 10, 6))
+                (parent / "memory.current").write_text(str(15 * gib))
+                self.assertEqual(host.capacity().available, 0)
+                (parent / "cpu.max").write_text("bad value")
+                self.assertEqual(host.logical_cpus(), 16)
+
+    def test_memory_availability_from_each_system(self):
+        with mock.patch.object(host, "WINDOWS", False), mock.patch.object(host, "LINUX", False), \
+                mock.patch("os.sysconf", side_effect={"SC_PAGE_SIZE": 16384, "SC_PHYS_PAGES": 1572864}.get, create=True), \
+                mock.patch("subprocess.check_output", return_value="Pages free: 262144.\nPages active: 890000.\nPages inactive: 131072.\n") as vm:
+            self.assertEqual(host.physical_memory(), (24, 6))
+            vm.side_effect = OSError
+            self.assertEqual(host.physical_memory(), (24, 24))
+            with mock.patch.object(host, "LINUX", True), mock.patch.object(Path, "read_text", return_value="MemAvailable: 8388608 kB\n"):
+                self.assertEqual(host.physical_memory(), (24, 8))
+
+        def memory_status(address):
+            value = address._obj
+            self.assertEqual(value.length, 64)
+            value.total = 48 * 2 ** 30
+            value.available = 20 * 2 ** 30
+            return 1
+
+        with mock.patch.object(host, "WINDOWS", True), mock.patch.object(host.ctypes, "windll", create=True) as windows:
+            windows.kernel32.GlobalMemoryStatusEx.side_effect = memory_status
+            self.assertEqual(host.physical_memory(), (48, 20))
+
+    def test_gpu_memory_is_optional_and_not_pooled_across_cards(self):
+        with mock.patch.object(host.shutil, "which", return_value=None) as tool, \
+                mock.patch("subprocess.check_output", return_value="23552\n6144\n") as query:
+            self.assertIsNone(host.free_gpu_memory())
+            query.assert_not_called()
+            tool.return_value = "nvidia-smi"
+            self.assertEqual(host.free_gpu_memory(), 6)
+            query.return_value = "[N/A]\n"
+            self.assertIsNone(host.free_gpu_memory())
+            query.side_effect = subprocess.TimeoutExpired("nvidia-smi", 3)
+            self.assertIsNone(host.free_gpu_memory())
+
     def test_the_computer_describes_itself(self):
-        self.assertGreater(host.memory(), 1)
+        machine = host.capacity()
+        self.assertGreater(machine.total, 1)
+        self.assertTrue(0 <= machine.available <= machine.total)
+        self.assertGreaterEqual(machine.cpus, 1)
         with TemporaryDirectory() as folder:
             found = subprocess.run([sys.executable, "-c", "from pathlib import Path; print(Path.home())"],
                                    env={**os.environ, **host.home(folder)}, stdout=subprocess.PIPE, text=True).stdout

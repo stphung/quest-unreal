@@ -11,23 +11,36 @@ import numpy as np
 MIRROR = np.array([1, -1, 1], np.float32)
 
 
+def lighting_device(context):
+    """Use a device that Cycles can actually run with the installed driver."""
+    prefs = context.preferences.addons['cycles'].preferences
+    kinds = [entry[0] for entry in prefs.get_device_types(context) if entry[0] != 'NONE']
+    # Keep Blender's native choice (Metal on Apple silicon). When a card
+    # offers both NVIDIA backends, OptiX can accelerate the shadow rays.
+    kinds.sort(key=lambda kind: (kind != prefs.compute_device_type, kind != 'OPTIX'))
+    for kind in kinds:
+        devices = prefs.get_devices_for_type(kind)
+        usable = {device.id for device in devices if device.type == kind and device.meets_driver_requirement}
+        if not usable:
+            continue
+        prefs.compute_device_type = kind
+        for device in prefs.devices:
+            device.use = device.id in usable
+        if prefs.has_active_device():
+            names = ', '.join(device.name for device in prefs.devices if device.use)
+            print(f'Deep lighting · {kind} · {names}', flush=True)
+            return 'GPU'
+    print('Deep lighting · CPU', flush=True)
+    return 'CPU'
+
+
 def clean():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.unit_settings.system = 'METRIC'
     scene.unit_settings.scale_length = .01
     scene.render.engine = 'CYCLES'
-    prefs = bpy.context.preferences.addons['cycles'].preferences
-    # Whatever this computer has. A computer that knows two ways lists the faster one last.
-    for kind in reversed([entry[0] for entry in prefs.get_device_types(bpy.context)]):
-        prefs.compute_device_type = kind
-        prefs.refresh_devices()
-        found = [device for device in prefs.devices if device.type == kind]
-        if found:
-            break
-    for device in prefs.devices:
-        device.use = device in found
-    scene.cycles.device = 'GPU' if found else 'CPU'
+    scene.cycles.device = lighting_device(bpy.context)
     scene.world = bpy.data.worlds.new('Deep')
     scene.world.use_nodes = True
     return scene
@@ -367,3 +380,8 @@ def export(model, folder, lamps=()):
     for one in (*hooks, thing):
         bpy.data.objects.remove(one, do_unlink=True)
     return path
+
+
+if __name__ == '__main__' and bpy.app.background:
+    # The --workers probe starts its own factory session and makes no art.
+    lighting_device(bpy.context)

@@ -52,7 +52,7 @@ Close the editor first, and run one of these at a time from the root.
 
 - **Smoke** compiles the game and plays a disposable hero offscreen. It needs the art from the first build. Look at `Live-Field.png` in `Unreal/Saved/Screenshots`, even after a pass. If it is gray, shaders were still compiling, so run it again.
 - **Blocked push.** Pre-push needs a passing smoke test for the exact engine files being pushed. Run `make smoke` and push again. Never use `--no-verify`.
-- **Long builds.** A cold art build can take tens of minutes. Run one build in the background and read its real exit status. Start with the [automatic process limits](Unreal/BUILD.md#choose-art-workers). If memory is tight, lower `QUEST_BLENDER_JOBS` for generation or `QUEST_IMPORTERS` for Unreal import. Check the active stage before retrying.
+- **Long builds.** A cold art build can take tens of minutes. Run one build in the background and read its real exit status. Let the build [choose workers for this host](Unreal/BUILD.md#choose-art-workers). Check `python3 -B Unreal/Tools/build_art.py --workers` in the same environment before tuning. If memory is tight, lower `QUEST_BLENDER_JOBS` for generation or `QUEST_IMPORTERS` for Unreal import. Check the active stage before retrying.
 - **Releases.** Follow [the release steps](Unreal/RELEASING.md#release-to-steam-step-by-step) in order. The user signs in to Steam and runs every upload.
 
 ## Verify and deliver

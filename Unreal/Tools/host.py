@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+from typing import NamedTuple
 
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"
@@ -219,28 +220,119 @@ def free_port():
         return server.getsockname()[1]
 
 
-def memory():
-    """This computer's memory in GB."""
-    if not WINDOWS:
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
-    kilobytes = ctypes.c_ulonglong()
-    ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kilobytes))
-    return kilobytes.value / 2 ** 20
+def physical_memory():
+    """Total and currently available RAM in GiB. Include reclaimable pages."""
+    if WINDOWS:
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32),
+                        ("total", ctypes.c_uint64), ("available", ctypes.c_uint64),
+                        ("other", ctypes.c_uint64 * 5)]
+
+        status = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return status.total / 2**30, status.available / 2**30
+        kilobytes = ctypes.c_ulonglong()
+        ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kilobytes))
+        return (kilobytes.value / 2**20,) * 2
+
+    page = os.sysconf("SC_PAGE_SIZE") / 2**30
+    total = os.sysconf("SC_PHYS_PAGES") * page
+    try:
+        if LINUX:
+            for line in Path("/proc/meminfo").read_text().splitlines():
+                if line.startswith("MemAvailable:"):
+                    return total, int(line.split()[1]) / 2**20
+        else:
+            stats = subprocess.check_output(["/usr/bin/vm_stat"], text=True, timeout=3)
+            pages = dict(line.split(":", 1) for line in stats.splitlines() if ":" in line)
+            return total, sum(int(pages[k].strip().rstrip(".")) for k in ("Pages free", "Pages inactive")) * page
+    except (OSError, subprocess.SubprocessError, IndexError, KeyError, ValueError):
+        pass
+    return total, total
+
+
+def cgroups():
+    """The Linux job and its parents can each impose a stricter limit."""
+    if LINUX:
+        try:
+            root = Path("/sys/fs/cgroup")
+            for line in Path("/proc/self/cgroup").read_text().splitlines():
+                if line.startswith("0::/"):
+                    parts = Path(line[3:]).parts[1:]
+                    if ".." not in parts:
+                        for end in range(len(parts), -1, -1):
+                            yield root.joinpath(*parts[:end])
+        except OSError:
+            pass
 
 
 def logical_cpus():
-    """Prefer this process's CPU allocation when Python exposes it."""
-    return getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    """Respect affinity and the CPU time granted to this process."""
+    cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    if not hasattr(os, "process_cpu_count") and hasattr(os, "sched_getaffinity"):
+        cpus = min(cpus, len(os.sched_getaffinity(0)))
+    for group in cgroups():
+        try:
+            quota, period = map(int, (group / "cpu.max").read_text().split())
+            if period > 0:
+                cpus = min(cpus, (quota + period - 1) // period)
+        except (OSError, ValueError):  # "max" means no quota.
+            continue
+    return max(1, cpus)
 
 
-def process_limit(setting, maximum, *, threads=1):
-    """Limit concurrent processes to the CPU allocation and any lower user cap."""
-    cpus = logical_cpus()
-    limit = max(1, min((cpus + threads - 1) // threads, maximum))
+class Capacity(NamedTuple):
+    cpus: int
+    total: float
+    available: float
+
+    def limit(self, setting, maximum, *, threads=1):
+        """Apply a user cap after the CPU, memory and workload limits."""
+        limit = max(1, min((self.cpus + threads - 1) // threads, int(maximum)))
+        try:
+            return max(1, min(limit, int(os.environ.get(setting, limit))))
+        except ValueError:
+            raise ValueError(f"{setting} must be a number of processes") from None
+
+
+def capacity():
+    """Sample once per build stage, before any of its workers start."""
+    total, available = physical_memory()
+    for group in cgroups():
+        limits = []
+        for name in ("memory.high", "memory.max"):
+            try:
+                limits.append(int((group / name).read_text()))
+            except (OSError, ValueError):
+                continue
+        if not limits:
+            continue
+        limit = min(limits)
+        total = min(total, limit / 2**30)
+        try:
+            used = int((group / "memory.current").read_text())
+        except (OSError, ValueError):
+            continue
+        try:
+            stats = dict(line.split() for line in (group / "memory.stat").read_text().splitlines())
+            used -= int(stats.get("inactive_file", 0))
+        except (OSError, ValueError):
+            pass
+        available = min(available, (limit - max(0, used)) / 2**30)
+    return Capacity(logical_cpus(), total, max(0, min(total, available)))
+
+
+def free_gpu_memory():
+    """Free GiB on the smallest visible NVIDIA card. Unified memory is already in the RAM budget."""
+    tool = shutil.which("nvidia-smi")
+    if not tool:
+        return None
     try:
-        return max(1, min(limit, int(os.environ.get(setting, limit))))
-    except ValueError:
-        raise ValueError(f"{setting} must be a number of processes") from None
+        lines = subprocess.check_output([tool, "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                                        text=True, stderr=subprocess.DEVNULL, timeout=3)
+        return min(int(line) for line in lines.splitlines()) / 1024
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
 
 
 def lock(stream, wait=True):

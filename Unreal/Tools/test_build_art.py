@@ -352,7 +352,7 @@ class CacheTests(unittest.TestCase):
                 self.assertEqual((self.root / path).read_bytes(), PACKAGE)
             return art_cache.digest(file)
 
-        with patch.object(art.host, "logical_cpus", return_value=2), patch.object(art, "digest", read):
+        with patch.object(art.host, "logical_cpus", return_value=4), patch.object(art, "digest", read):
             art.publish(self.stage, self.steps, {self.name: set(paths)}, previous, set())
         for threads in readers.values():
             self.assertEqual(len(threads), 2)
@@ -544,12 +544,14 @@ class CacheTests(unittest.TestCase):
             (tools / "import_sculpts.py").write_text("for source in sources: assert source.is_file()\n")
             (tools / "validate_scenery.py").write_text(
                 "from pathlib import Path\n"
-                "def require(models): Path(__file__).with_name('validated').write_text(' '.join(models))\n")
+                "def require(models, batch):\n"
+                "    assert batch in (1, 12, 24)\n"
+                "    Path(__file__).with_name('validated').write_text(' '.join(models))\n")
             (tools / "validated").touch()
 
         project(self.stage)
         with patch.object(art, "editor", commandlet), patch.object(art, "staging_project", project), \
-                patch.object(art, "importers", lambda models: 3), \
+                patch.object(art, "importers", return_value=3), \
                 patch.dict(os.environ, UE_ZenDataPath="", UE_ZenSubprocessDataPath="", UE_LocalDataCachePath=""):
             art.import_assets(self.stage, dirty)
         self.assertEqual(len({p for p, _ in requested}), 3)
@@ -596,36 +598,86 @@ class CacheTests(unittest.TestCase):
 
 class SourceTests(unittest.TestCase):
     def test_process_limits_respect_memory_cpu_and_independent_overrides(self):
-        with patch.object(os, "process_cpu_count", return_value=8, create=True) as cpus, \
-                patch.object(art.host, "memory", return_value=15) as memory, patch.dict(os.environ):
+        capacity = art.host.Capacity
+        with patch.dict(os.environ):
             os.environ.pop("QUEST_BLENDER_JOBS", None)
             os.environ.pop("QUEST_IMPORTERS", None)
-            self.assertEqual(art.figures.jobs(), 5)
-            self.assertEqual(art.importers(824), 3)
-            self.assertEqual(art.importers(59), 1)
-            self.assertEqual(art.importers(60), 2)
+            # Capacity in logical CPUs, total GiB and currently available GiB.
+            for spec, jobs, editors, readers in (
+                    ((8, 15, 13), 5, 3, 4), ((8, 15, 6), 3, 1, 4),
+                    ((10, 24, 20), 8, 4, 5), ((10, 24, 9), 4, 2, 5),
+                    ((8, 8, 6), 2, 1, 4), ((12, 32, 24), 10, 4, 6),
+                    ((32, 64, 55), 21, 6, 8), ((2, 64, 30), 2, 1, 1),
+                    ((1, 3, 0), 1, 1, 1)):
+                machine = capacity(*spec)
+                with self.subTest(machine=machine):
+                    self.assertEqual(art.figures.jobs(machine), jobs)
+                    self.assertEqual(art.importers(824, machine), editors)
+                    self.assertEqual(art.readers(machine.cpus), readers)
+            machine = capacity(8, 15, 13)
+            self.assertEqual(art.importers(59, machine), 1)
+            self.assertEqual(art.importers(60, machine), 2)
             os.environ["QUEST_BLENDER_JOBS"] = "1"
-            self.assertEqual(art.figures.jobs(), 1)
-            self.assertEqual(art.importers(824), 3)
+            self.assertEqual(art.figures.jobs(machine), 1)
+            self.assertEqual(art.importers(824, machine), 3)
             os.environ.update(QUEST_IMPORTERS="1", QUEST_BLENDER_JOBS="99")
-            self.assertEqual(art.importers(824), 1)
-            self.assertEqual(art.figures.jobs(), 5)
+            self.assertEqual(art.importers(824, machine), 1)
+            self.assertEqual(art.figures.jobs(machine), 5)
             os.environ["QUEST_IMPORTERS"] = "99"
-            memory.return_value = 16
-            self.assertEqual((art.figures.jobs(), art.importers(824)), (5, 3))
-            memory.return_value = 24
-            cpus.return_value = 10
-            self.assertEqual((art.figures.jobs(), art.importers(824)), (8, 4))
-            memory.return_value = 64
-            cpus.return_value = 32
-            self.assertEqual(art.importers(824), 6)
-            cpus.return_value = 2
-            self.assertEqual((art.figures.jobs(), art.importers(824)), (2, 1))
-            memory.return_value = 3
-            self.assertEqual((art.figures.jobs(), art.importers(824)), (1, 1))
+            self.assertEqual(art.importers(824, machine), 3)
             os.environ["QUEST_BLENDER_JOBS"] = "many"
             with self.assertRaisesRegex(ValueError, "QUEST_BLENDER_JOBS"):
-                art.figures.jobs()
+                art.figures.jobs(machine)
+            os.environ["QUEST_IMPORTERS"] = "many"
+            with self.assertRaisesRegex(ValueError, "QUEST_IMPORTERS"):
+                art.importers(824, machine)
+
+    def test_only_scenery_uses_the_graphics_memory_limit(self):
+        machine = art.host.Capacity(16, 64, 40)
+        with patch.object(art.host, "free_gpu_memory") as free:
+            self.assertEqual(art.figures.shares(art.TOOLS, "Warband", 16, machine), 10)
+            self.assertEqual(art.figures.shares(art.TOOLS, "Bestiary", 16, machine), 16)
+            self.assertEqual(art.figures.shares(art.TOOLS, "Meadow", 16, machine), 1)
+            free.assert_not_called()
+            for gib, expected in ((7.4, 3), (23.4, 11), (None, 13), (0, 1)):
+                free.return_value = gib
+                self.assertEqual(art.figures.shares(art.TOOLS, "Deep", 16, machine), expected)
+            free.return_value = None
+            self.assertEqual(art.figures.shares(art.TOOLS, "Deep", 8, art.host.Capacity(10, 24, 20)), 6)
+            self.assertEqual(art.figures.shares(art.TOOLS, "Deep", 8, art.host.Capacity(10, 24, 7)), 2)
+
+    def test_validation_leaves_room_for_the_editor(self):
+        for gib, batch in ((5, 24), (3.5, 12), (1, 1)):
+            self.assertEqual(art.validation_batch(art.host.Capacity(2, 8, gib), 1), batch)
+
+    def test_two_cpus_keep_checks_serial(self):
+        with patch.object(art.host, "logical_cpus", return_value=2):
+            readers = list(art.file_checks([1, 2, 3], lambda _: current_thread()))
+        self.assertEqual(readers, [current_thread()] * 3)
+
+    def test_cycles_checks_the_driver_and_handles_cpu_only_machines(self):
+        with patch.dict(sys.modules, bpy=MagicMock(), numpy=MagicMock()):
+            choose = runpy.run_path(str(art.TOOLS / "deepset/studio.py"))["lighting_device"]
+        for advertised, usable, expected in (
+                (("NONE", "OPTIX", "CUDA"), ("CUDA", "OPTIX"), "OPTIX"),
+                (("NONE", "CUDA", "OPTIX"), ("CUDA",), "CUDA"),
+                (("NONE", "METAL"), ("METAL",), "METAL"),
+                (("NONE", "HIP"), ("HIP",), "HIP"),
+                (("NONE", "ONEAPI"), ("ONEAPI",), "ONEAPI"),
+                (("NONE", "CUDA"), (), None),
+                (("NONE",), (), None), ((), (), None)):
+            with self.subTest(advertised=advertised, usable=usable):
+                prefs = MagicMock(compute_device_type="NONE")
+                prefs.devices = [SimpleNamespace(type=k, name=k, id=k, use=True, meets_driver_requirement=k in usable)
+                                 for k in (*advertised, "CPU") if k != "NONE"]
+                prefs.get_device_types.return_value = [(kind,) for kind in advertised]
+                prefs.get_devices_for_type.side_effect = lambda k: [d for d in prefs.devices if d.type in (k, "CPU")]
+                prefs.has_active_device.side_effect = lambda: prefs.compute_device_type in usable
+                context = SimpleNamespace(preferences=SimpleNamespace(addons={"cycles": SimpleNamespace(preferences=prefs)}))
+                self.assertEqual(choose(context), "GPU" if expected else "CPU")
+                if expected:
+                    self.assertEqual(prefs.compute_device_type, expected)
+                    self.assertEqual([device.type for device in prefs.devices if device.use], [expected])
 
     def test_generation_limit_includes_every_library_joins_and_portraits(self):
         work = []
@@ -649,8 +701,9 @@ class SourceTests(unittest.TestCase):
         for limit in (1, 2):
             work.clear()
             with self.subTest(limit=limit), TemporaryDirectory() as temp, \
-                    patch.object(art, "CACHE", Path(temp)), patch.object(art.host, "memory", return_value=16), \
+                    patch.object(art, "CACHE", Path(temp)), patch.object(art.host, "capacity", return_value=art.host.Capacity(8, 16, 12)), \
                     patch.object(art.figures, "jobs", return_value=limit), patch.object(art.figures, "names", return_value=set()), \
+                    patch.object(art.host, "free_gpu_memory", return_value=None), \
                     patch.object(art.build_armory, "export", portraits), patch("subprocess.run", generate), \
                     patch.object(art.host, "compile_cpp"), patch.object(art, "PAINT", {"grain.cpp": "Grain.dds"}):
                 art.generate(Path(temp), {*art.figures.GROUPS, "Armory", "Paint"})

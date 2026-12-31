@@ -702,9 +702,12 @@ class GateTest(RuleTest):
     def test_validation_does_not_keep_every_model_in_memory(self):
         # Unreal keeps what it loads unless told otherwise. A 15 GB computer ran out during an import.
         names = [f'Figures/Model{i}' for i in range(49)]
-        self.run_gate([f'{name}.uasset' for name in names], {f'/Game/{name}': self.valid for name in names})
-        self.assertIs(self.settings.get('unload_assets_loaded_for_validation'), True)
-        self.assertEqual(self.batches, [24, 24, 1])
+        for size, expected in ((24, [24, 24, 1]), (12, [12] * 4 + [1]), (1, [1] * len(names))):
+            with self.subTest(size=size):
+                self.run_gate([f'{name}.uasset' for name in names], {f'/Game/{name}': self.valid for name in names},
+                              batch=size)
+                self.assertIs(self.settings.get('unload_assets_loaded_for_validation'), True)
+                self.assertEqual(self.batches, expected)
 
     def test_failures_stop_the_build(self):
         broken = ('INVALID', ['Aspen lost a bone'], {})

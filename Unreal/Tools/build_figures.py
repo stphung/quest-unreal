@@ -108,9 +108,29 @@ def names(tools: Path, group=None) -> set[str]:
     return result
 
 
-def jobs() -> int:
-    """Budget 3 GiB per process across the whole generation stage."""
-    return host.process_limit("QUEST_BLENDER_JOBS", int(host.memory() // 3))
+def jobs(machine) -> int:
+    """Allow 3 GiB installed and at least 2 GiB currently available per worker."""
+    return machine.limit("QUEST_BLENDER_JOBS", min(machine.total // 3, machine.available // 2))
+
+
+def shares(tools, library, limit, machine):
+    """Cap the heavier libraries within the common pool."""
+    if library == "Bestiary":
+        return limit
+    if library not in ("Warband", "Deep"):
+        return 1
+    count = min(limit, machine.total // 4, machine.available // 3)
+    if library == "Warband":
+        script = tools / _SCRIPTS[library]
+        casts = len(_registry(script, "WARBAND")) * len(_registry(script, "CASTS"))
+        count = min(count, casts)
+    else:
+        # Every scenery process owns its own Cycles scene and GPU context.
+        free = host.free_gpu_memory()
+        if free is not None:
+            print(f"Deep · {free:.1f} GiB of NVIDIA memory available", flush=True)
+            count = min(count, free // 2)
+    return max(1, int(count))
 
 
 @contextmanager
@@ -166,16 +186,11 @@ def workspace(tools: Path, output: Path, blender: Path, group=None):
         stage.rename(output)
 
 
-def submit(pool, limit, run, library, out):
+def submit(pool, count, run, library, out):
     """Start the shares now. Wait and join outside the process pool."""
-    count = limit if library == "Bestiary" else 1
-    if library in ("Deep", "Warband"):
-        count = max(1, min(limit, int(host.memory() // 4)))
-    if library == "Warband":
-        count = min(count, 10)  # Five classes on two heroes, one cast per claim.
     # Only numbered shares write partial libraries that require a join.
-    shares = [str(i) for i in range(count)] if count > 1 else [""]
-    pending = [pool.submit(run, library, share) for share in shares]
+    parts = [str(i) for i in range(count)] if count > 1 else [""]
+    pending = [pool.submit(run, library, share) for share in parts]
 
     def finish():
         results = [job.result() for job in pending]
@@ -190,11 +205,12 @@ def submit(pool, limit, run, library, out):
 
 
 def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> None:
-    limit = jobs()
+    machine = host.capacity()
+    limit = jobs(machine)
     with workspace(tools, output, blender, group) as run, ThreadPoolExecutor(limit) as pool, \
             (log.open("w") if log else nullcontext(sys.stdout)) as out:
         for library in _groups(group):
-            finish = submit(pool, limit, run, library, out)
+            finish = submit(pool, shares(tools, library, limit, machine), run, library, out)
             finish()
 
 

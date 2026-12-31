@@ -149,30 +149,33 @@ The [build driver](Tools/build_art.py) creates a temporary Unreal project with t
 
 ### Choose art workers
 
-Start with `./Unreal/play.sh --build` on its own. The build prints the generation limit and the number of import editors when those stages run. They run in sequence. Each program can use several CPU threads.
-
-| Stage | Automatic limit | Lower it with |
-| --- | --- | --- |
-| Generate models, join Blender libraries, paint maps and make portraits | One shared pool, up to one process per logical CPU and one per 3 GiB of RAM. Deep and Warband each use at most one worker per 4 GiB of RAM. | `QUEST_BLENDER_JOBS` |
-| Import into separate Unreal projects | Up to six editors. Allow one per three logical CPUs (round up), one per 4 GiB after reserving 3 GiB, and one per 30 models (round down). | `QUEST_IMPORTERS` |
-
-The smallest limit wins, with at least one worker for a stage that has work. The calculation uses total RAM. Leave room for other programs and lower the limit if swapping slows the machine. Changing the limits alone keeps cached art valid.
-
-On an eight-thread Linux machine with 15 GiB of RAM, this gives five generation processes, then three import editors. In the [full build trials](https://github.com/stphung/quest-unreal/issues/361), five generation workers finished ahead of four, six and eight. Three editors imported and validated the same 824 models in 9m 26s. Two took 12m 05s and used about 2 GiB less at peak. A four-editor trial exceeded its 11.7 GiB memory and 960 MiB swap budget.
-
-For a ten-thread machine with 24 GiB the calculated limits are eight and four. Use the stage timings to compare the defaults with lower limits on your machine.
-
-To see the current limits for a full rebuild without starting one, run this from the repository root.
+Run one build at a time. Let the build choose the counts for this machine. To see the current limits for a full build, run the following from the repository root. If Blender is installed it also checks the lighting device in a fresh background session. It makes no art and starts no Unreal editor.
 
 ```sh
-(cd Unreal/Tools && python3 -B -c 'import build_art as b; print("Generation", b.figures.jobs(), "Import", b.importers(len(b.figures.names(b.TOOLS))))')
+python3 -B Unreal/Tools/build_art.py --workers
 ```
+
+The build samples the resources available to the process at the start of generation and again before import. The two stages run in sequence. A partial build can use fewer workers. The smallest applicable limit wins, with at least one worker when a stage has work. The optional environment variables can only lower those limits. A change of worker count keeps cached art valid.
+
+| Stage | Allow one process for each | Optional cap |
+| --- | --- | --- |
+| Generate models, join libraries, paint maps and make portraits together | One logical CPU, 3 GiB of total RAM and 2 GiB currently available | `QUEST_BLENDER_JOBS` |
+| Deep and Warband, each within that pool | 4 GiB total and 3 GiB available. Deep also budgets 2 GiB per process when free NVIDIA memory is known. Warband has ten independent casts. | Same shared cap |
+| Import into separate Unreal projects | Three logical CPUs (round up), 4 GiB of available RAM and 30 models (round down). Also reserve 3 GiB of total RAM for the system. Use at most six editors. | `QUEST_IMPORTERS` |
+
+Available memory is an estimate. Linux also checks the process's CPU quota, memory throttle and hard limit in the cgroup v2 hierarchy. Windows reports available physical memory. On macOS the build counts free and inactive pages. If the availability reading fails the total RAM limits still apply. A large program opening mid-build can still affect the result.
+
+**GPU use.** Blender chooses a [supported Cycles device](https://docs.blender.org/manual/en/latest/render/cycles/gpu_rendering.html) for the Deep's ambient shadows. Look for `Deep lighting` in `Unreal/Saved/SourceBuild/Deep.log`. On RTX cards Blender can use OptiX, then CUDA if the driver does not support OptiX. On Apple silicon it can use Metal. CPU baking works if no GPU is available. The build checks the devices that Blender reports and leaves personal preferences alone.
+
+Each scenery process has its own scene. When `nvidia-smi` reports free VRAM, the build uses the lowest reading across cards. A Mac [shares memory between the CPU and GPU](https://developer.apple.com/documentation/metal/mtldevice/hasunifiedmemory). The same RAM budget covers both. Faster graphics do not increase the number of C++ compilers or import editors. Most model construction uses the CPU and the import projects run without rendering.
+
+On an eight-thread Linux PC with 15 GiB of RAM and an RTX 3070, a quiet machine allowed five generation processes and then three import editors. In the [full build trials](https://github.com/stphung/quest-unreal/issues/361#issuecomment-8242888014), five finished ahead of four and six with the same character limit. Three editors imported and validated 824 models in 9m 26s. Two took 12m 05s and used about 2 GiB less at peak. A ten-thread computer with 24 GiB total and 20 GiB available would allow eight generation processes and four editors. Use the stage timings to compare limits on your own machine.
 
 The editors take the largest FBX first, then the rest in name order. This starts the slowest level-of-detail work early and spreads out the other large meshes. Each editor takes the next available model when it finishes one. With a custom local cache path, the first editor starts the Zen cache before the others join.
 
-Each editor validates up to 24 assets at a time. The build combines the projects only after validation passes and every requested model has arrived exactly once. The full asset audit still checks individual assets so it can report which validators ran on each one.
+Each editor validates up to 24 assets at a time. With less than 4 GiB available per editor the batch falls to 12, and below 3 GiB the editor checks one at a time. The build combines the projects only after validation passes and every requested model has arrived exactly once. The full asset audit still checks individual assets so it can report which validators ran on each one.
 
-During installation and `--verify`, the build uses up to four threads to read and hash independent files. All checks finish before the build replaces any installed files. On an unchanged repeat the build checks file metadata and reuses the recorded checksums.
+For cache restores, installation and `--verify`, the build uses one file reader per two logical CPUs (round up), up to eight. All checks finish before the build replaces any installed files. On an unchanged repeat the build checks file metadata and reuses the recorded checksums.
 
 ### When the art build runs out of memory
 

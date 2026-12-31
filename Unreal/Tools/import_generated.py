@@ -35,5 +35,5 @@ if request["models"]:
 # Import does not ask for validation by itself. The build installs nothing if this fails.
 if chosen or request["surfaces"]:
     import validate_scenery
-    validate_scenery.require(models=chosen)
+    validate_scenery.require(models=chosen, batch=request["batch"])
 (tools / "complete").write_text(json.dumps(chosen))

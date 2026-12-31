@@ -139,7 +139,7 @@ class PlayTest(unittest.TestCase):
                     os.environ.pop(prefix + name, None)
             result = self.play("--build")[0]
             self.assertEqual(result.returncode, 0, result.stdout)
-            cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+            cpus = host.logical_cpus()
             self.assertIn(f"Editor build 1 1 1 {hex(cpus + 1)}", result.stdout)
             self.assertIn("Cargo build None None None None", result.stdout)
             custom = self.play("--build", DOTNET_TC_QuickJit="0", COMPlus_TC_QuickJitForLoops="0",
