@@ -9,7 +9,7 @@ import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from hashlib import sha256
 import json
@@ -71,6 +71,7 @@ SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "prism.ush", 
            "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush",
            "sea.ush", "wet.ush", "squall.ush", "swell.ush", "spume.ush", "tempest.ush",
            "silk.ush", "brocade.ush", "pollen.ush", "drift.ush", "crystals.ush", "flock.ush", "drift_wind.ush", "draw_four.ush")
+MATERIAL_SOURCES = ("BuildImpacts.cpp", "QuestLandscapeBrush.h", "QuestTerrainArt.h")
 MATERIALS = ("finish_graph.py", "material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
              *SHADERS)
 IMPORTERS = ("import_sculpts.py", "import_scenery.py", "import_generated.py")
@@ -92,6 +93,7 @@ class Recipe:
     key: str
     outputs: tuple[Path, ...]
     importer: str = ""
+    inputs: dict[str, str] = field(default_factory=dict)
 
 
 def import_key(generator, importer):
@@ -109,8 +111,9 @@ def driver_keys():
             continue
         name = node.targets[0].id
         # Python scripts share staging with model importers. Accept only
-        # simple shader filenames and package names, never computed values.
-        pattern = {"SHADERS": r"[A-Za-z0-9_]+\.ush",
+        # simple source filenames and package names, never computed values.
+        pattern = {"MATERIAL_SOURCES": r"[A-Za-z0-9_]+\.(?:h|cpp)",
+                   "SHADERS": r"[A-Za-z0-9_]+\.ush",
                    "SURFACES": r"[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*"}.get(name)
         if pattern and all(isinstance(item, ast.Constant) and isinstance(item.value, str)
                            and re.fullmatch(pattern, item.value) for item in node.value.elts):
@@ -124,21 +127,31 @@ def recipes(blender, engine, compiler):
     driver, material_driver = driver_keys()
     source_hash = lru_cache(maxsize=None)(digest)
 
-    def fingerprint(paths, *dependencies):
+    inputs = {}
+
+    def fingerprint(paths, **dependencies):
         h = sha256(driver.encode())
+        sources = {"build_art.py": driver}
         for path in sorted(paths):
-            h.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
-            h.update(source_hash(path).encode())
-        for token in dependencies:
+            name = path.relative_to(ROOT).as_posix()
+            sources[name] = source_hash(path)
+            h.update(name.encode() + b"\0")
+            h.update(sources[name].encode())
+        for token in dependencies.values():
             h.update(b"\0" + token.encode())
-        return h.hexdigest()
+        key = h.hexdigest()
+        inputs[key] = {**sources, **dependencies}
+        return key
+
+    def recipe(name, key, outputs, importer=""):
+        return Recipe(name, key, outputs, importer, inputs[key])
 
     for group in figures.GROUPS:
         source = [ROOT / "Source/Quest/Grain.h", TOOLS / "build_figures.py", *figures.sources(TOOLS, group)]
-        key = fingerprint(source, blender)
+        key = fingerprint(source, Blender=blender)
         models = sorted(figures.names(TOOLS, group))
         files = (*(() if group in figures.SCENERY else (group + ".blend",)), *(name + ".fbx" for name in models))
-        yield Recipe(group, key, tuple(ART / "Sculpt" / p for p in files))
+        yield recipe(group, key, tuple(ART / "Sculpt" / p for p in files))
         # Scenery and figures arrive by different scripts, and one must not import the other again.
         script = "import_scenery.py" if group in figures.SCENERY else "import_sculpts.py"
         settings = [TOOLS / script, TOOLS / "import_generated.py",
@@ -146,22 +159,27 @@ def recipes(blender, engine, compiler):
         importer = ""
         if group in ("Meadow", "Warband"):
             importer = fingerprint([*settings, TOOLS / "build_figures.py", TOOLS / "figure_fbx.py"],
-                                   blender, engine)
-        package_key = import_key(key, importer) if importer else fingerprint(settings, key, engine)
-        yield Recipe("Import " + group, package_key,
+                                   Blender=blender, Unreal=engine)
+        if importer:
+            package_key = import_key(key, importer)
+            inputs[package_key] = {**inputs[importer], group: key}
+        else:
+            package_key = fingerprint(settings, **{group: key}, Unreal=engine)
+        yield recipe("Import " + group, package_key,
                      tuple(path for model in models for path in packages(model)), importer)
         if group == "Meadow":
             # The skeleton and every motion track share a single bind pose.
-            yield Recipe("Motion", fingerprint([TOOLS / "build_motion.py", TOOLS / "bake_motion.py"],
-                                               package_key, engine), MOTION)
-    paint = fingerprint([ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], compiler)
-    yield Recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))
+            yield recipe("Motion", fingerprint([TOOLS / "build_motion.py", TOOLS / "bake_motion.py"],
+                                               MeadowImport=package_key, Unreal=engine), MOTION)
+    paint = fingerprint([ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], Compiler=compiler)
+    yield recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))
     gear = build_armory.key(ROOT, TOOLS, fingerprint, engine, blender)
-    yield Recipe("Armory", gear, (ART / "Surfaces/Armory.png",))
-    mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py", ROOT / "Source/Quest/BuildImpacts.cpp",
-                       ROOT / "Source/Quest/QuestLandscapeBrush.h", ROOT / "Source/Quest/QuestTerrainArt.h",
-                       ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"], material_driver, paint, gear, engine)
-    yield Recipe("Materials", mat, tuple(Path("Content") / (p + ".uasset") for p in SURFACES))
+    yield recipe("Armory", gear, (ART / "Surfaces/Armory.png",))
+    mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py",
+                       *(ROOT / "Source/Quest" / p for p in MATERIAL_SOURCES),
+                       ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"],
+                      MaterialDefinitions=material_driver, Paint=paint, Armory=gear, Unreal=engine)
+    yield recipe("Materials", mat, tuple(Path("Content") / (p + ".uasset") for p in SURFACES))
 
 
 def tools():
@@ -526,7 +544,7 @@ def publish(stage, steps, dirty, previous, preserve, restored=None):
         for path, src, info in file_checks(paths, record, parallel=len(checked) != len(paths)):
             files[str(path)] = info
             changes.append((src, path))
-        state[step.name] = {"key": step.key, "files": files}
+        state[step.name] = {"key": step.key, "inputs": step.inputs, "files": files}
     # A changed recipe can rewrite a file that appeared current on the warm
     # path. Check its bytes before letting any prior copy become disposable.
     known = {name: info for step in previous.values() for name, info in step["files"].items()}
@@ -615,8 +633,17 @@ def build(*, verify=False, force=False, detected=None):
         return
     print("Art to build · " + ", ".join(dirty), flush=True)
     if verify:
+        for step in steps:
+            if step.name in dirty:
+                print(f"{step.name} · {art_cache.reason(step, previous.get(step.name), dirty[step.name], force)}")
         raise RuntimeError("Use ./Unreal/play.sh --build to update missing or stale files")
     start = time.monotonic()
+    with ExitStack() as claims:
+        build_dirty(steps, previous, baseline, dirty, preserve, force, claims)
+    print(f"Built local art in {time.monotonic() - start:.1f}s.")
+
+
+def build_dirty(steps, previous, baseline, dirty, preserve, force, claims):
     with tempfile.TemporaryDirectory(prefix="Build-", dir=CACHE) as tmp:
         stage = Path(tmp)
         wanted = [step for step in steps if step.name in dirty]
@@ -628,6 +655,20 @@ def build(*, verify=False, force=False, detected=None):
         if not force:
             with ThreadPoolExecutor(min(len(wanted), readers(host.logical_cpus()))) as pool:
                 shared = {step.name: files for step, files in zip(wanted, pool.map(restore, wanted)) if files}
+            # Acquire misses in a common order, and hold through publication.
+            # A competing builder may have finished since our first lookup.
+            for step in sorted(wanted, key=lambda item: item.name):
+                if step.name in shared:
+                    continue
+                art_cache.claim(step, claims)
+                if (art_cache.HOME / step.name / step.key).is_dir():
+                    files = restore(step)
+                    if files:
+                        shared[step.name] = files
+        for step in wanted:
+            reason = art_cache.reason(step, previous.get(step.name), dirty[step.name], force)
+            action = "restore" if step.name in shared else "rebuild"
+            print(f"{step.name} · {action} · {reason}", flush=True)
         if shared:
             print("Already built on this computer · " + ", ".join(shared), flush=True)
         missing = {name: paths for name, paths in dirty.items() if name not in shared}
@@ -656,7 +697,6 @@ def build(*, verify=False, force=False, detected=None):
         published = publish(stage, steps, dirty, previous, preserve, shared)
     for step in steps:
         art_cache.store(step, ROOT, published[step.name]["files"])
-    print(f"Built local art in {time.monotonic() - start:.1f}s.")
 
 
 def run(*, verify=False, force=False, detected=None):
