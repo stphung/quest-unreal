@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 import time
 
 import host
-from playtest import Game, ROOT, written
+from playtest import Game, ROOT, disposable, written
 
 
 # A second of a scene in which one hand has to be where the scene needs it.
@@ -42,18 +42,14 @@ def hold_contact(game, name, duration=1):
 def check_sword():
     """The narrower shoulders put the right hand farther from the hilt.
     Hold the kneeling reach through both ends of the breathing cycle."""
-    with TemporaryDirectory(prefix="Sword-", dir=ROOT / "Saved/Playtests") as account:
-        game = Game(Path(account).name)
-        try:
-            game.start(False, ["-QuestHands"])
-            game.send(["type Nia", "key Right", "key Enter", "key Enter"])
-            game.skip_opening()
-            pose = game.home / "kneeling.txt"
-            game.send(["send Debug:Do:speed:0", "film FirstPrestige 1", "wait 0.5", f"scene {pose}"], timeout=300)
-            assert written(pose).decode().splitlines()[1] == "Aspen", "Wrong hero kneeling"
-            hold_contact(game, "FirstPrestige", duration=7)
-        finally:
-            game.stop()
+    with disposable("Sword-") as game:
+        game.start(False, ["-QuestHands"])
+        game.send(["type Nia", "key Right", "key Enter", "key Enter"])
+        game.skip_opening()
+        pose = game.home / "kneeling.txt"
+        game.send(["send Debug:Do:speed:0", "film FirstPrestige 1", "wait 0.5", f"scene {pose}"], timeout=300)
+        assert written(pose).decode().splitlines()[1] == "Aspen", "Wrong hero kneeling"
+        hold_contact(game, "FirstPrestige", duration=7)
 
 
 def said(game, text, limit=120):

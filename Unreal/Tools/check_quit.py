@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Exercise keyboard shortcuts and Quit in the live viewport with a disposable hero."""
 import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import time
 
 import host
 from check_controller import bindings, pad
-from playtest import Game, ROOT, written
+from playtest import ROOT, disposable, written
 
 
 def targets(game):
@@ -162,13 +160,6 @@ def check(game):
     assert json.loads(save.read_bytes())["character_id"] == hero["character_id"]
 
 
-deck = ROOT / "Saved/Playtests"
-deck.mkdir(parents=True, exist_ok=True)
-with TemporaryDirectory(prefix="Quit-", dir=deck) as account:
-    game = Game(Path(account).name)
-    try:
-        check(game)
-    finally:
-        if game.running():
-            game.stop()
+with disposable("Quit-") as game:
+    check(game)
 print("Quit kept the menu stable, cancelled, saved and reopened the hero")
