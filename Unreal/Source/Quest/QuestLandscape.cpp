@@ -285,7 +285,7 @@ struct Realm : Scene
         const double Lean = .064 * cos(P.X * .27);
         const V Axis = V(.017, Lean, 1.) * H;
         const Finish Tips(Snow ? 0x336875 : 0x316554);
-        Terra::Conifer(Vista, P, Axis, Zone == 3 || Zone == 6 ? Tips.As(Grain::Needles) : Tips, Snow, Rng, 48);
+        Terra::Conifer(Vista, P, Axis, Tips.As(Grain::Needles), Snow, Rng, 48);
     }
 
     // Small warm shapes along the rim of the cold stone. Grow in groups
@@ -298,8 +298,7 @@ struct Realm : Scene
             const double X = Wind.FRandRange(-61., 189.);
             const V Foot(X, Side * Wind.FRandRange(336., 512.), -5.);
             const double W = Wind.FRandRange(11., 34.);
-            const Finish Bank(Frost ? 0x91a2b1 : 0x524d53);
-            const Finish Rock = Zone == 3 ? Bank.As(Grain::Rock) : Bank;
+            const Finish Rock = Finish(Frost ? 0x91a2b1 : 0x524d53).As(Grain::Rock);
             Terra::Outcrop(Ground, Foot, V(1., 1.43, .54) * W, Rock, Frost ? 0. : .36);
             for (int K = 0; K < 6; ++K)
             {
@@ -308,8 +307,7 @@ struct Realm : Scene
                 const double Hue = Wind.FRandRange(.19, .86);
                 Finish Leaf = Zone == 9 ? Mix(0x35644a, 0xaaba58, Hue) :
                               Mix(Frost ? 0x536376 : 0x485f3f, Frost ? 0x95a8ae : 0xc29951, Hue);
-                if (Zone == 3)
-                    Leaf = Leaf.As(Grain::Grass);
+                Leaf = Leaf.As(Grain::Grass);
                 Leaf.Glow = Frost ? .12 : .21;
                 const auto First = Ground.FirstVertex();
                 for (int Blade = -2; Blade <= 2; ++Blade)
@@ -320,15 +318,15 @@ struct Realm : Scene
                 if (!Frost && !K)
                 {
                     const V Bud = Point + V(-.19, .49, 1.28) * H;
-                    Shoot(Ground, Point, Point + Up * H, Bud, 1.37, Zone == 3 ? Finish(Grain::Grass, 0x9d743b) : Finish(0x9d743b));
+                    Shoot(Ground, Point, Point + Up * H, Bud, 1.37, Finish(Grain::Grass, 0x9d743b));
                     const Finish Flower(0xecc075, .91, 0., .19);
-                    Ground.Oval(Bud, V(2.1, 2.1, 4.6), Zone == 3 ? Flower.As(Grain::Leaf) : Flower, 7, true);
+                    Ground.Oval(Bud, V(2.1, 2.1, 4.6), Flower.As(Grain::Leaf), 7, true);
                     if (Zone == 9)
                         for (int Petal = 0; Petal < 5; ++Petal)
                         {
                             const double A = Circle * Petal / 5. + X;
                             const V Ray = V(-.25, cos(A), sin(A)) * 9.;
-                            Terra::Leaf(Ground, Bud, Ray, 3., .21, 0xd4dbf5);
+                            Terra::Leaf(Ground, Bud, Ray, 3., .21, Finish(Grain::Leaf, 0xd4dbf5));
                         }
                 }
                 Ground.Breeze(First, Point.Z, H, H * (Frost ? .085 : .15));
@@ -1046,7 +1044,7 @@ struct Realm : Scene
 
     void Isle(V P, double R)
     {
-        const Finish Bank(0x635974, .92, 0, .11), Moss(0x729f47, .91, 0, .086);
+        const Finish Bank(Grain::Rock, 0x635974, .92, 0, .11), Moss(Grain::Grass, 0x729f47, .91, 0, .086);
         const double Skew = Pick(-.51, .51);
         for (int I = 0; I < 6; ++I)
         {
@@ -1080,11 +1078,12 @@ struct Realm : Scene
                 V Bend = Q + V(-.07, .14 * S, -.29) * R;
                 V Tip = Q + V(.16, -.05, Pick(-.84, -.39)) * R;
                 const auto First = Vista.FirstVertex();
-                double W = R * Pick(.018, .055);
+                const double W = R * Pick(.018, .055);
+                const Finish Vine(Grain::Leaf, I % 2 ? 0x336047 : 0x457437);
                 if (R < 88.)
-                    Shoot(Vista, Q, Bend, Tip, W, I % 2 ? 0x336047 : 0x457437);
+                    Shoot(Vista, Q, Bend, Tip, W, Vine);
                 else
-                    Vista.HornCurve(Q, Bend, Tip, W, I % 2 ? 0x336047 : 0x457437);
+                    Vista.HornCurve(Q, Bend, Tip, W, Vine);
                 Vista.Breeze(First, Q.Z, Tip.Z - Q.Z, FMath::Min(8., R * .048));
             }
         }
@@ -1094,7 +1093,7 @@ struct Realm : Scene
             {
                 V A = P + V(-.51, Pick(-.89, .89), .021) * R;
                 Vista.Tri(A - Right * .021 * R, A + Right * .034 * R, A + V(-.02, -.03, Pick(.025, .092)) * R,
-                          I % 2 ? 0x60903e : 0x9ebd52, Front);
+                          Finish(Grain::Grass, I % 2 ? 0x60903e : 0x9ebd52), Front);
             }
             // Ragged trailing foliage on the undercut banks.
             for (int I = 0; I < 13; ++I)
@@ -1107,13 +1106,51 @@ struct Realm : Scene
                 {
                     const V Root = Start + V(-.059, .042 * sin(K), -K / 7.) * Length;
                     Terra::Broadleaf(Vista, Root, V(-.03, .26 * cos(K * 3.), -.39) * Length,
-                                     R * .036, .17, Moss.Shade(.74 + .27 * cos(K * 1.73)));
+                                     R * .036, .17, Moss.As(Grain::Leaf).Shade(.74 + .27 * cos(K * 1.73)));
                 }
                 Vista.Breeze(First, Start.Z, -Length, FMath::Min(6.7, Length * .15));
             }
             for (double K : {-.78, -.58, .69})
                 Pine(P + Right * R * K, R * Pick(.35, .81), false);
         }
+    }
+
+    // Fit the iron shoe and brass hoops to the changing radius of the dock post.
+    void DockPost(V P, int Side)
+    {
+        const Finish Timber(Grain::Wood, 0x70402a);
+        Ground.Stem(P, P + Up * 137., 26., 19., Timber, 44, true);
+        Forging::Turn(Ground, Up, {{0., 29., .61, Forging::Oxide}, {11., 29., 1., Forging::BlueSteel},
+                      {14., 26., 1., Forging::Steel}}, P);
+        for (int J : {0, 3, 4, 5})
+        {
+            const double H = J * 21. + 15.;
+            const double R = 26. - 7. * H / 137.;
+            Forging::Turn(Ground, Up, {{0., R, .62, Forging::Brass}, {1.4, R + 2., .9, Forging::Brass},
+                          {6., R + 1.8, 1.1, Forging::Brass}, {8., R - .25, 1., Forging::Gilt}}, P + Up * H);
+            for (int I = -1; I <= 1; ++I)
+            {
+                const V Pin = P + Up * (H + 4.) + (Front * cos(I * .94) + Right * sin(I * .94)) * (R + 1.8);
+                Ground.Oval(Pin, V(1.5), Forging::Steel, 8, true);
+            }
+        }
+        Forging::Turn(Ground, Up, {{127., 20., .67, Forging::Oxide}, {130., 27., .88, Forging::BlueSteel},
+                      {137., 27., 1., Forging::BlueSteel}, {139., 25., 1., Forging::Steel},
+                      {139., 20., .92, Forging::Brass}, {140., 18., .72, Forging::Oxide}}, P);
+        Ground.Stem(P + Up * 95., P + V(0, Side * 324., 6.), 7., 7., Finish(Grain::Cord, 0x70503a), 20, true);
+    }
+
+    // One continuous round section for both the chain links and generator rims.
+    // The two luminous arcs still use the flat halo.
+    void Hoop(V Center, V Across, double Radius, double Gauge, int Steps, Finish Metal)
+    {
+        const V Axis = Across ^ Up;
+        Vista.Patch(Steps + 1, 9, [&](int I, int J) -> Mesh::PatchSample {
+            const double A = Circle * (I % Steps) / Steps, B = Circle * (J % 8) / 8.;
+            const V Out = Across * cos(A) + Up * sin(A);
+            const V N = Out * cos(B) + Axis * sin(B);
+            return {Center + Out * Radius + N * Gauge, N, Metal};
+        });
     }
 
     void Air()
@@ -1136,7 +1173,7 @@ struct Realm : Scene
         Light({1870., -175., 113.}, 1560., 454., Storm ? 0xe48646 : 0xffda83, Storm ? .25 : .083);
         if (Zone == 9)
         {
-            Path(0x93755c, 0x635868, Sub == 1);
+            Path(Finish(Sub == 1 ? Grain::Stone : Grain::Soil, 0x93755c), Finish(Grain::Rock, 0x635868), Sub == 1);
             for (int S : {-1, 1})
             {
                 for (int I = 0; I < 5; ++I)
@@ -1148,9 +1185,9 @@ struct Realm : Scene
                 Isle(L, S < 0 ? 207. : 131.);
                 if (S > 0 && (Sub == 1 || Sub == 4))
                 {
-                    Watchtower(L + V(0., 13., 7.), 115., 26.);
-                    Watchtower(L + V(13., -54., 4.), 71., 18.);
-                    Watchtower(L + V(-17., 64., 1.), 62., 13.);
+                    Watchtower(L + V(0., 13., 7.), 115., 26., true);
+                    Watchtower(L + V(13., -54., 4.), 71., 18., true);
+                    Watchtower(L + V(-17., 64., 1.), 62., 13., true);
                 }
                 if (S < 0)
                 {
@@ -1158,41 +1195,34 @@ struct Realm : Scene
                     for (int K = 0; K < 7; ++K)
                     {
                         V A = L + V(-138., 52. + K * 25., 8.);
-                        Vista.Block(A, {38., 12., 6.}, Bark, FRotator(0., 0., Pick(-7., 7.)));
+                        Vista.Block(A, {38., 12., 6.}, Bark.As(Grain::Wood), FRotator(0., 0., Pick(-7., 7.)));
                         if (K % 3 == 0)
                         {
-                            Vista.Stem(A - Up * 34, A + Up * 38, 7., 8., Bark);
-                            Vista.Stem(A + Up * 24, A + Up * 34, 9., 9., Brass);
+                            Vista.Stem(A - Up * 34, A + Up * 38, 7., 8., Bark.As(Grain::Wood), 20, true);
+                            Vista.Stem(A + Up * 24, A + Up * 34, 9., 9., Forging::Brass, 20, true);
                         }
                     }
                     for (int K = 0; K < 8; ++K)
-                        Halo(Vista, L + V(-138., 202., -8. - 19. * K), 13., 2.35, Steel);
+                        Hoop(L + V(-138., 202., -8. - 19. * K), Right.RotateAngleAxis(K % 2 ? 68. : -22., Up),
+                             12., 2.5, 20, Forging::Temper);
                 }
                 if (Sub == 3)
                     Lightning(L + V(0., S * 61., 246.), L + V(0., 0., 57.));
                 if (Sub == 1 || Sub == 2)
-                {
-                    V Bollard(179., S * 397., -8.);
-                    Ground.Stem(Bollard, Bollard + Up * 137, 26, 19, Bark, 17);
-                    for (int J : {0, 3, 4, 5})
-                        Ground.Stem(Bollard + Up * (J * 21. + 15), Bollard + Up * (J * 21. + 23), 27, 27,
-                                    Brass, 17);
-                    Ground.Stem(Bollard + Up * 124, Bollard + Up * 136, 29, 30, Steel, 19);
-                    Ground.Stem(Bollard + Up * 95, Bollard + V(0, S * 324, 6), 7, 7, Bark, 12);
-                }
+                    DockPost({179., S * 397., -8.}, S);
                 else
                     for (int J = 0; J < 3; ++J)
                     {
                         V B(197. + J * 64., S * (436. + J * 59.), -16.);
                         double H = Pick(49., 99.);
-                        Stone(Ground, B, 67., 0x625568, H / 62.);
-                        Stone(Ground, B + Up * H * .69, 51., 0x537e40, .54);
+                        Stone(Ground, B, 67., Finish(Grain::Rock, 0x625568), H / 62.);
+                        Stone(Ground, B + Up * H * .69, 51., Finish(Grain::Grass, 0x537e40), .54);
                         const auto First = Ground.FirstVertex();
                         for (int K = 0; K < 14; ++K)
                         {
                             V A = B + V(Pick(-42., 19.), Pick(-51., 32.), H * .72);
                             Shoot(Ground, A, A + V(-5., 4., 21.), A + V(2., 17., Pick(21., 48.)),
-                                  Pick(2., 5.), K % 2 ? 0x84a43e : 0x6a8a3b);
+                                  Pick(2., 5.), Finish(Grain::Grass, K % 2 ? 0x84a43e : 0x6a8a3b));
                         }
                         Ground.Breeze(First, B.Z + H * .72, 41., 6.5);
                     }
@@ -1200,12 +1230,13 @@ struct Realm : Scene
             for (int I = -14; I <= 14; ++I)
             {
                 V A(393., I * 55., -13.);
-                Stone(Ground, A, 31., I % 3 ? 0x5e6850 : 0x598149, Pick(.56, 1.24));
+                Stone(Ground, A, 31., Finish(Grain::Rock, I % 3 ? 0x5e6850 : 0x598149), Pick(.56, 1.24));
             }
             if (Sub < 4)
                 Span({905., -444., 285.}, {905., 478., 312.}, Sub == 2 ? 37. : 51., Sub == 2);
             if (Sub == 1)
-                Standard({169., -462., -8.}, 252., 0x9a273d, true);
+                Standard({169., -462., -8.}, 252., 0x9a273d, true,
+                         Bark.As(Grain::Wood), Forging::Brass, Forging::BlueSteel);
             for (int S : {-1, 1})
                 AlpineBank(S, false);
             if (Weather)
@@ -1215,17 +1246,17 @@ struct Realm : Scene
         }
         else
         {
-            Path(0x6b6472, 0x414160, true, false);
+            Path(Finish(Grain::Stone, 0x6b6472), Finish(Grain::Rock, 0x414160), true, false);
             for (int I = -11; I <= 11; ++I)
             {
                 V A(419., 65. * I, -18.);
-                Ground.Block(A, {21., 32., 27.}, Steel);
-                Terra::Paver(Ground, A + Up * 28., 22., 32., 0x504e67);
+                Ground.Block(A, {21., 32., 27.}, Forging::BlueSteel);
+                Terra::Paver(Ground, A + Up * 28., 22., 32., Finish(Grain::Stone, 0x504e67));
                 if (I % 3 == 0)
                 {
-                    Ground.Block(A + Up * 39., {23., 26., 16.}, 0x484464);
-                    Ground.Block(A + Up * 54., {24., 27., 1.9}, Brass);
-                    Terra::Paver(Ground, A + Up * 61., 25., 29., 0x605c71);
+                    Ground.Block(A + Up * 39., {23., 26., 16.}, Finish(Grain::Brick, 0x484464));
+                    Ground.Block(A + Up * 54., {24., 27., 1.9}, Forging::Brass);
+                    Terra::Paver(Ground, A + Up * 61., 25., 29., Finish(Grain::Stone, 0x605c71));
                 }
             }
             for (int S : {-1, 1})
@@ -1234,27 +1265,31 @@ struct Realm : Scene
                 {
                     V P(734. + I * 202., S * (774. - 39. * I + 94. * sin(I * 4. + S)), -113.);
                     const double Height = Pick(194., 359.), Width = Pick(44., 76.);
-                    Vista.Stem(P - Up * 389., P + Up, Width * 1.66, Width * 1.19, 0x302e50, 14);
+                    Vista.Stem(P - Up * 389., P + Up, Width * 1.66, Width * 1.19, Finish(Grain::Brick, 0x302e50), 32, true);
                     for (int K : {0, 1})
                         Vista.Stem(P - Up * (11. + 76. * K), P - Up * (76. * K), Width * 1.36,
-                                   Width * 1.31, 0x615566, 18);
-                    Watchtower(P, Height, Width);
+                                   Width * 1.31, Finish(Grain::Stone, 0x615566), 18);
+                    Watchtower(P, Height, Width, true);
                 }
                 // A pair of iron conductors carries the storm above the bridge.
-                const V Ball = Conductor({412., S * 438., -3.});
+                const V Ball = Conductor({412., S * 438., -3.}, true);
                 Light(Ball + Front * 30., 93., 137., 0x57baff, .62);
                 Lightning(Ball - Front * 70., V(1021., 136. * S, Sub == 3 ? 233. : 431.));
-                Standard({139., S * 395., -3.}, 191., 0x2f426e, false);
+                Standard({139., S * 395., -3.}, 191., 0x2f426e, false,
+                         Bark.As(Grain::Wood), Forging::Brass, Forging::BlueSteel);
             }
             if (Sub == 3)
             {
                 V Core(973., 0., 312.);
                 for (int I = 0; I < 4; ++I)
-                    Halo(Vista, Core, 121. + I * 21., I % 2 ? 6 : 2, I % 2 ? Brass : ArcLight);
+                    if (I % 2)
+                        Hoop(Core, Right, 121. + I * 21., 6., 96, Forging::Brass);
+                    else
+                        Halo(Vista, Core, 121. + I * 21., 2., ArcLight);
                 Disc(Core, 49., 0x618eff);
             }
             if (Sub == 4)
-                Watchtower({1723., -748., -67.}, 243., 48.);
+                Watchtower({1723., -748., -67.}, 243., 48., true);
         }
         Flurry(Storm ? 0x9ee6ff : 0xffddb6, 73);
     }
@@ -1924,6 +1959,94 @@ void BuildAround(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, in
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSkySurfaces, "Quest.Environment.SkySurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestSkySurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    for (int Zone : {9, 10})
+        for (int Sub = 1; Sub <= 4; ++Sub)
+        {
+            Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            DriftCue Weather;
+            const FString Place = FString::Printf(TEXT("Sky %d.%d"), Zone, Sub);
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub, &Weather)))
+                return false;
+            TestTrue(Place + TEXT(" flurry"), Weather.Layer == DriftLayer::Flurry && Weather.FirstCount == 73);
+            int32 Faces = 0;
+            for (Mesh *Layer : {&Ground, &Vista})
+            {
+                const bool Far = Layer == &Vista;
+                const FString Name = Place + (Far ? TEXT(" vista") : TEXT(" ground"));
+                Layer->Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section))
+                    return false;
+                const auto &Vertices = Section->ProcVertexBuffer;
+                const auto &Indices = Section->ProcIndexBuffer;
+                Faces += Indices.Num() / 3;
+                TSet<Grain> Found;
+                int32 Bad = 0, Mixed = 0;
+                bool Root = false, Tip = false;
+                for (const auto &P : Vertices)
+                {
+                    const Grain Kind = Grain(P.Color.A);
+                    if (Kind == Grain::Painted)
+                    {
+                        // Sky, sun and clouds precede the first island or tower.
+                        const bool Sky = Far && Found.IsEmpty() && P.Position.X > 2200.;
+                        const bool Arc = Far && P.UV1.X > 1. && (Zone == 10 || Sub == 3);
+                        const V Ball(412., P.Position.Y < 0. ? -438. : 438., 318.);
+                        const bool Discharge = !Far && Zone == 10 && P.UV1.X > 1. && V::Dist(P.Position, Ball) <= 28.1;
+                        Bad += !(Sky || Arc || Discharge);
+                        continue;
+                    }
+                    Bad += Kind >= Grain::Count || P.UV1.Y >= 0. || P.Position.ContainsNaN() ||
+                           (Profile(Kind).Metal > .5f) != (P.UV0.Y > .5);
+                    Found.Add(Kind);
+                    if (Kind == (Far ? Grain::Leaf : Grain::Grass))
+                    {
+                        Root |= P.UV3.Y == -1.;
+                        Tip |= P.UV3.Y < -1.5;
+                    }
+                }
+                for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+                {
+                    const uint8 Kind = Vertices[Indices[I]].Color.A;
+                    Mixed += Vertices[Indices[I + 1]].Color.A != Kind || Vertices[Indices[I + 2]].Color.A != Kind;
+                }
+                TestEqual(Name + TEXT(" invalid physical finishes"), Bad, 0);
+                TestEqual(Name + TEXT(" triangles crossing finish IDs"), Mixed, 0);
+                if (Zone == 9)
+                {
+                    TestTrue(Name + TEXT(" anchored foliage"), Root && Tip);
+                    if (Far)
+                        TestTrue(Name + TEXT(" island canopy"), Found.Contains(Grain::Bark) && Found.Contains(Grain::Needles));
+                    else
+                    {
+                        TestTrue(Name + TEXT(" paved dock or earth"), Found.Contains(Sub == 1 ? Grain::Stone : Grain::Soil));
+                        if (Sub <= 2)
+                            TestTrue(Name + TEXT(" mooring posts and lines"), Found.Contains(Grain::Wood) &&
+                                     Found.Contains(Grain::Cord) && Found.Contains(Grain::Bronze));
+                    }
+                }
+                else
+                {
+                    TestTrue(Name + TEXT(" tower masonry and trim"), Found.Contains(Grain::Stone) && Found.Contains(Grain::Bronze));
+                    if (!Far)
+                        TestTrue(Name + TEXT(" crystal conductor bands"), Found.Contains(Grain::Crystal));
+                }
+                if (!Far && (Zone == 10 || Sub == 1))
+                    TestTrue(Name + TEXT(" standard"), Found.Contains(Grain::Wood) && Found.Contains(Grain::Canvas) &&
+                             Found.Contains(Grain::Braid));
+            }
+            TestTrue(Place + TEXT(" sky road triangle budget"), Faces < (Zone == 9 ? 215000 : 175000));
+        }
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestWinterSurfaces, "Quest.Environment.WinterSurfaces",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
