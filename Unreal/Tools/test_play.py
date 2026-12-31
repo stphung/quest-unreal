@@ -115,7 +115,7 @@ class PlayTest(unittest.TestCase):
     def test_feature_libraries_share_compilation_but_have_private_outputs(self):
         target = bridge.CRATE / "target"
         for feature in ("", "playtest", "viewport"):
-            with patch.object(bridge.subprocess, "run") as cargo:
+            with patch.object(host, "rust_cache", return_value={}), patch.object(bridge.subprocess, "run") as cargo:
                 path = bridge.build(**({feature: True} if feature else {}))
             command = cargo.call_args.args[0]
             self.assertEqual(cargo.call_args.kwargs["env"].get("CARGO_BUILD_BUILD_DIR"), str(target))

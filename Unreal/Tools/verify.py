@@ -570,15 +570,20 @@ def execute(check, log):
         env = child_environment(home, LOGS.parent / "Zen" if editor else None)
         if check.command[0] == "cargo":
             env["CARGO_BUILD_BUILD_DIR"] = str(REPO / BRIDGE_TARGET)
+            env.update(host.rust_cache(env, REPO))
         if "art" in check.needs:
             # A throwaway HOME would copy the entire installed art library just
             # to delete it at the end of each check. Share only the recipe cache.
             env["QUEST_ART_CACHE"] = str(art_cache.HOME.absolute())
+            env["QUEST_COMPILER_CACHE"] = str(host.compiler_cache().absolute())
+            for key in ("QUEST_RUST_CACHE", "QUEST_UBA_CACHE"):
+                if os.environ.get(key) == "0":
+                    env[key] = "0"
         if scratch == LOGS:
             env["TMPDIR"] = str(home)
-        with log.open("w") as stream:
+        with log.open("w") as stream, host.editor_cache(check.name == "compile") as options:
             # Its own group, so that a timeout also ends what the command started.
-            process = subprocess.Popen(check.command, cwd=REPO, env=env, stdout=stream,
+            process = subprocess.Popen([*check.command, *options], cwd=REPO, env=env, stdout=stream,
                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                        **host.APART)
             running.add(process)

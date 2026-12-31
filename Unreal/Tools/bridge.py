@@ -64,7 +64,10 @@ def cargo_environment(**more):
     # still controls which final library each launcher can load. A second tree
     # can have different sources with the same crate name, version and features.
     env = {k: v for k, v in os.environ.items() if k not in ("SDKROOT", "CPATH", "LIBRARY_PATH")}
-    return {**env, "CARGO_BUILD_BUILD_DIR": str(CRATE / "target"), **more}
+    env.update(CARGO_BUILD_BUILD_DIR=str(CRATE / "target"))
+    env.update(more)
+    env.update(host.rust_cache(env, ROOT.parent))
+    return env
 
 
 def build(release=False, viewport=False, playtest=False):

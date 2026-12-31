@@ -34,6 +34,67 @@ def scripts():
 
 
 class HostTests(unittest.TestCase):
+    def test_rust_cache_keeps_targets_local_and_respects_overrides(self):
+        with TemporaryDirectory() as temp, mock.patch.object(host, "WINDOWS", False), \
+                mock.patch.object(host, "CACHES", Path(temp)), mock.patch.dict(os.environ, QUEST_RUST_CACHE="1"), \
+                mock.patch("shutil.which", return_value="/tools/sccache"), \
+                mock.patch("subprocess.check_output", return_value="sccache 0.23.0") as version:
+            a = host.rust_cache({}, Path(temp) / "A")
+            b = host.rust_cache({}, Path(temp) / "B")
+            self.assertEqual(a["SCCACHE_SERVER_UDS"], b["SCCACHE_SERVER_UDS"])
+            self.assertEqual(a["SCCACHE_DIR"], b["SCCACHE_DIR"])
+            self.assertNotEqual(a["SCCACHE_BASEDIRS"], b["SCCACHE_BASEDIRS"])
+            self.assertFalse(set(a) & {"CARGO_BUILD_BUILD_DIR", "CARGO_TARGET_DIR"})
+            for env in [{"RUSTC_WRAPPER": ""}, {"CARGO_BUILD_RUSTC_WRAPPER": "other"},
+                        {"SCCACHE_DIR": "/mine"}, {"CARGO_INCREMENTAL": "1"}]:
+                self.assertEqual(host.rust_cache(env, Path(temp)), {})
+            version.return_value = "sccache 0.12.0"
+            self.assertEqual(host.rust_cache({}, Path(temp)), {})
+            version.side_effect = OSError()
+            self.assertEqual(host.rust_cache({}, Path(temp)), {})
+
+    def test_cache_port_stays_stable_until_taken(self):
+        with TemporaryDirectory() as temp, (Path(temp) / "lock").open("a+b") as guard:
+            first = host.cache_port(guard)
+            self.assertEqual(host.cache_port(guard), first)
+            with host.socket.create_server(("127.0.0.1", first)):
+                second = host.cache_port(guard)
+                self.assertNotEqual(second, first)
+            self.assertEqual(host.cache_port(guard), second)
+
+    def test_editor_cache_is_loopback_only_and_follows_build_lifetime(self):
+        def launch(command, *, stdout, **options):
+            self.assertIn("-capacity=2", command)
+            self.assertIn("-port=127.0.0.1:12345", command)
+            stdout.write(b"UbaServer - Listening on 127.0.0.1:12345\n")
+            stdout.flush()
+            return service
+
+        with TemporaryDirectory() as temp, mock.patch.dict(os.environ, QUEST_COMPILER_CACHE=temp, QUEST_UBA_CACHE="1"), \
+                mock.patch.object(host, "MAC", True), mock.patch.object(host, "ENGINE", Path(temp)), \
+                mock.patch.object(host, "free_port", return_value=12345), mock.patch("subprocess.Popen", side_effect=launch) as start:
+            path = Path(temp) / "Binaries/Mac/UnrealBuildAccelerator/UbaCacheService"
+            with host.editor_cache() as options:
+                self.assertEqual(options, [])
+            start.assert_not_called()
+            path.parent.mkdir(parents=True)
+            path.touch()
+            service = mock.Mock()
+            service.poll.return_value = None
+            with self.assertRaisesRegex(OSError, "compiler"):
+                with host.editor_cache() as options:
+                    self.assertEqual(options, ["-VFS", "-UBACache=127.0.0.1:12345", "-UBAWriteCache"])
+                    service.terminate.assert_not_called()
+                    raise OSError("compiler")
+            service.terminate.assert_called_once()
+            service.wait.assert_called_once()
+            start.side_effect = OSError("service")
+            with host.editor_cache() as options:
+                self.assertEqual(options, [])
+            with mock.patch.dict(os.environ, QUEST_UBA_CACHE="0"), host.editor_cache() as options:
+                self.assertEqual(options, [])
+            self.assertEqual(start.call_count, 2)
+
     def test_no_other_tool_names_a_platform(self):
         for name, text in scripts().items():
             if name not in ("host", "stand_in") and not name.startswith("test_"):

@@ -5,9 +5,11 @@ test_host.py fails when another tool does either.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager, ExitStack
 import ctypes
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -108,6 +110,106 @@ def install(mac, windows, linux):
 
 def winget(package):
     return f"Run winget install --exact --id {package}, then open a new terminal."
+
+
+def compiler_cache():
+    # Editor checks change HOME before launching play.py.
+    return setting("QUEST_COMPILER_CACHE", CACHES / "QuestUnreal").absolute()
+
+
+def rust_cache(env, repo):
+    """Share compiler results, never Cargo targets. Leave configured wrappers alone."""
+    if (WINDOWS or os.environ.get("QUEST_RUST_CACHE") == "0"
+            or any(key in env for key in ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
+                                          "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER"))
+            or any(key.startswith("SCCACHE_") for key in env)
+            or env.get("CARGO_INCREMENTAL") == "1" or os.pathsep in str(repo)):
+        return {}
+    wrapper = shutil.which("sccache")
+    if not wrapper:
+        return {}
+    # A dedicated server keeps the size limit and local storage independent of other projects.
+    folder = compiler_cache() / "Rust"
+    address = str(folder / "server.sock")
+    if len(os.fsencode(address)) >= 104:
+        return {}
+    try:
+        version = subprocess.check_output([wrapper, "--version"], timeout=3, text=True)
+        match = re.match(r"sccache (\d+)\.(\d+)", version)
+        if not match or tuple(map(int, match.groups())) < (0, 23):
+            return {}
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return dict(RUSTC_WRAPPER=wrapper, SCCACHE_SERVER_UDS=address,
+                SCCACHE_CONF=str(folder / "local.toml"), SCCACHE_DIR=str(folder / "objects"),
+                SCCACHE_CACHE_SIZE="1G", SCCACHE_IGNORE_SERVER_IO_ERROR="1",
+                SCCACHE_BASEDIRS=str(repo), SCCACHE_DIRECT="false",
+                SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS="CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH")
+
+
+def cache_port(guard):
+    # Changing the command line invalidates UBT's makefile on every launch.
+    guard.seek(0)
+    saved = guard.read(6)
+    if saved.isdigit() and 1024 <= int(saved) <= 65535 and int(saved) != 8000:
+        try:
+            with socket.create_server(("127.0.0.1", int(saved))):
+                return int(saved)
+        except OSError:
+            pass
+    port = free_port()
+    guard.seek(0)
+    guard.truncate()
+    guard.write(str(port).encode())
+    guard.flush()
+    return port
+
+
+@contextmanager
+def editor_cache(enabled=True):
+    """Run the installed Mac UBA service only while building, under one local writer lock."""
+    service = ENGINE / "Binaries/Mac/UnrealBuildAccelerator/UbaCacheService"
+    if not enabled or not MAC or os.environ.get("QUEST_UBA_CACHE") == "0" or not service.is_file():
+        yield []
+        return
+
+    folder = compiler_cache() / "UBA"
+    with ExitStack() as stack:
+        try:
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            guard = stack.enter_context((folder / "service.lock").open("a+b"))
+            lock(guard)
+            address = f"127.0.0.1:{cache_port(guard)}"
+            log = folder / "service.log"
+            output = stack.enter_context(log.open("wb"))
+            process = subprocess.Popen([service, f"-dir={folder}", f"-port={address}", "-capacity=2", "-notips"],
+                                       stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            stack.callback(stop_cache, process)
+            until = time.monotonic() + 5
+            while process.poll() is None and time.monotonic() < until:
+                if f"Listening on {address}".encode() in log.read_bytes():
+                    break
+                time.sleep(.05)
+            else:
+                raise OSError(f"UBA cache did not start. See {log}")
+        except OSError as error:
+            print(f"Building without the UBA cache · {error}", flush=True)
+            stack.close()
+            options = []
+        else:
+            options = ["-VFS", f"-UBACache={address}", "-UBAWriteCache"]
+        yield options
+
+
+def stop_cache(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
 
 
 def compile_editor(project):

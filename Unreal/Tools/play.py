@@ -50,7 +50,8 @@ def compile_game(rules):
     env = cargo_environment()
     cargo = subprocess.Popen(["cargo", "build", "--release", "--locked", "--manifest-path",
                               str(ROOT / "Bridge/Cargo.toml"), *rules], cwd=ROOT, env=env) if rules else None
-    game = subprocess.run(host.compile_editor(PROJECT), cwd=ROOT, env=ubt_environment(env)).returncode
+    with host.editor_cache() as options:
+        game = subprocess.run([*host.compile_editor(PROJECT), *options], cwd=ROOT, env=ubt_environment(env)).returncode
     # Wait for both, so that neither is still writing files when this ends.
     status = (cargo.wait() if cargo else 0) or game
     if status:
