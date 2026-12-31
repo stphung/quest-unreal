@@ -555,18 +555,18 @@ bool AMeadowHUD::CheckDrift()
                 Lift *= FVector(1, 1.16, 1.87);
             // Compare the tilted ends with the original per-vertex wind.
             // The linear approximation varies most at the longest span.
-            const auto &Shape = Dynamic[Slot];
+            const auto &SlotData = Dynamic[Slot];
             if (Reach)
                 for (int Side : {-1, 1})
                 {
                     const double Delta = Side * Size.Y * .0037;
                     const double U = T + 3.4 * Delta, W = S - 1.24 * Delta;
                     const FVector End(9 * sin(.4 * U), 26 * sin(W) + 9 * cos(.73 * U), 14 * sin(U) + 6 * cos(1.51 * W));
-                    if (!(Lift + FVector(Shape.Y, Shape.Z, Shape.W) * Side).Equals(End, .8))
+                    if (!(Lift + FVector(SlotData.Y, SlotData.Z, SlotData.W) * Side).Equals(End, .8))
                         return false;
                 }
             if (!Positions[Slot].Equals(P + Lift, .09) || !Scale[Slot].Equals(Hidden ? FVector::ZeroVector : Size, .001) ||
-                (Reach ? Shape.X != 0. : !Shape.Equals(FVector4(Lean, 0., 0., 0.), .001)) ||
+                (Reach ? SlotData.X != 0. : !SlotData.Equals(FVector4(Lean, 0., 0., 0.), .001)) ||
                 Dye[Slot] != Paint || !Colors[Slot].Equals(Color, .001f))
             {
                 UE_LOG(LogTemp, Error, TEXT("Drift slot %d at %.3f expected %s mesh %d %s, got %s mesh %d %s"),
