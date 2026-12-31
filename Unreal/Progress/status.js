@@ -1097,6 +1097,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-31T08:26:42-08:00",
+      "Shared materials and finer branches in Haven",
+      "All seven physical surface materials now share Unreal functions (#221). The village uses wood for gates and shutters and a fibrous finish for the Bedroom thatch (#218). A private Mac playtest on Smooth compared the new fir silhouettes beside the Training Yard and Hearthstone (#219). The village map kept its 16 base draws. The close Hearthstone view used 1.27 ms more median GPU time in this sample. The linked dungeon recording is earlier reference footage.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
       "2026-12-29T13:13:50-08:00",
       "Film slider endpoints accept clicks",
       "Mac Unreal virtual mouse tests passed for film idle and wake, volume at 0, 50 and 100 percent, settings restart and board picks. Five simulated viewport sizes covered drag cancellation and controller handoff. Both native shapes were created at three sizes. Physical review remains open.",
@@ -2202,7 +2209,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-29T13:13:50-08:00",
+  "updated": "2026-12-31T08:26:42-08:00",
   "videos": [
     [
       "Quest-Departure-07",

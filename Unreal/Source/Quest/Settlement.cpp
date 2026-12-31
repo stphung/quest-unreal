@@ -20,12 +20,16 @@ V Land(Trials::P Pin)
 }
 // The village is viewed obliquely from the south. Keep the canopy
 // broken into groups, with warmer branch tips facing the high sun.
-void Pine(Mesh &M, V O, double S, int Seed)
+void Pine(Mesh &M, V O, double S, int Seed, double Clearance)
 {
     const double Lean = .084 * sin(3.81 * Seed);
     const V Axis = Z + East * Lean;
     const Finish Dye = Terra::Blend(0x143633, 0x528359, .44 + .16 * cos(1.23 * Seed)).As(Grain::Needles);
-    Terra::FirTree(M, O, Axis * S, Dye, Seed, Terra::FirDetail::Stand, .347, false, false);
+    // Choose once at planting time. Tall trees fill more of a room's view
+    // even from the second row. Turning the camera mustn't change the crown.
+    const bool Close = Clearance < 2.5 * S;
+    const auto Detail = Close ? Terra::FirDetail::Forked : Terra::FirDetail::Stand;
+    Terra::FirTree(M, O, Axis * S, Dye, Seed, Detail, Close ? .31 : .347, false, false);
 }
 
 // Stone flags are beveled along the direction of each path. The chipped
@@ -199,7 +203,7 @@ void Landscape(Mesh &M, const Trials::List &Rooms)
         const bool Far = U < 51. || U > 1013. || VY < 117. || VY > 812.;
         const double Height = Far ? R.FRandRange(68., 134.) : R.FRandRange(35., 69.);
         if ((Far && Near > 146.) || (Near > 116. && I % 6 == 0 && !Roadside(O, 43.)))
-            Pine(M, O - Z * 4., Height, I);
+            Pine(M, O - Z * 4., Height, I, Near);
         else if (Near > 84. && I % 3 == 0 && !Roadside(O, 29.))
         {
             const double W = R.FRandRange(5., 15.);
@@ -647,8 +651,17 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
                 TestTrue(Name + TEXT(" bound flag edges"), Found.Contains(Grain::Braid));
         }
     }
+    // Split the sprays beside a room and keep the distant stand on its smaller mesh.
+    Mesh CloseFir(false), FarFir(false);
+    Pine(CloseFir, Foot, 120., 167, 208.);
+    Pine(FarFir, Foot, 120., 167, 420.);
+    TestTrue(TEXT("Nearby fir has finer boughs"), CloseFir.Triangles().Num() > 2 * FarFir.Triangles().Num());
+    const auto Crown = Inspect(TEXT("Nearby fir"), CloseFir);
+    TestTrue(TEXT("Fir retains bark and needles"), Crown.Contains(Grain::Bark) && Crown.Contains(Grain::Needles));
+
     Mesh Base(false);
     Landscape(Base, Rooms);
+    TestTrue(TEXT("Bounded village ground and canopy"), Base.Triangles().Num() / 3 < 230000);
     const auto Ground = Inspect(TEXT("Haven landscape"), Base);
     for (Grain Kind : {Grain::Grass, Grain::Soil, Grain::Stone, Grain::Rock, Grain::Bark, Grain::Wood, Grain::Needles})
         TestTrue(FString::Printf(TEXT("Ground finish %d"), int32(Kind)), Ground.Contains(Kind));

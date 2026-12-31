@@ -61,6 +61,8 @@ Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep th
 
 Treat a palette colour as a dye. Crimson, cream and teal start as linen for banners. Give the same colours a wood profile on doors, shutter braces, gates and fences. Follow the roof finish through the backing and each course. The Bedroom uses the fibrous Bark profile for thatch. Check the plans as well as the built tiers.
 
+Keep the firs on the village ground section with Bark and Needles. Within two and a half tree heights of a room, use the narrower, forked boughs from [Woodland](Source/Quest/Woodland.cpp). Choose the shape when planting so it stays fixed through a camera turn. Check the flag above the Training Yard and the left edge of the Hearthstone doorway from the side. Distant stands keep the simpler silhouette.
+
 The built dock uses a separate section of the same component for `M_Sea`. Its vertex colour holds foam, underwater light, shadow and thinness. Its UVs carry the wave displacement at miniature scale. The gray plan keeps still water on `M_Vision`. Compare the two states and check the camera in motion on Smooth. The automated checks cannot judge the look of the water or whether a silhouette reads well.
 
 ### Check the air in the Deep
