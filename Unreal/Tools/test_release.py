@@ -158,6 +158,7 @@ class ContentTests(Folder):
                           "NS_Strands", *(f"SM_Strands{i}" for i in range(5)),
                           "NS_Pollen", "SM_Pollen0",
                           "NS_Drift", *(f"SM_Drift{i}" for i in range(9)),
+                          "NS_Whitecaps", "SM_Whitecaps0", "NS_GaleRain", "SM_GaleRain0",
                           "NS_Shore", "SM_Shore0", "SM_Shore1",
                           "NS_Vents", "SM_Vent0", "SM_Vent1", "NS_DeepAir", "NS_DeepEvents",
                           "NS_DeepBreak", "NS_DeepRise", "NS_DeepGateway",

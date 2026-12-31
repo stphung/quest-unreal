@@ -956,6 +956,8 @@ class SourceTests(unittest.TestCase):
             ("strands.ush", {"Materials"}),
             ("pollen.ush", {"Materials"}),
             ("drift.ush", {"Materials"}),
+            ("whitecaps.ush", {"Materials"}),
+            ("gale_rain.ush", {"Materials"}),
             ("shore.ush", {"Materials"}),
             ("vents.ush", {"Materials"}),
             ("deep_air.ush", {"Materials"}),

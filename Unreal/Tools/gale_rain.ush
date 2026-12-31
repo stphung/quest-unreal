@@ -1,0 +1,16 @@
+// A streak is a thin triangle. M_Flurry shears only the lower tip,
+// leaving the other two corners .95 cm apart as the length changes.
+int i = ExecIndex();
+float4 start, shape;
+Samples.Get(2 * i, start);
+Samples.Get(2 * i + 1, shape);
+float2 clock = User.GaleTime;
+float u = frac(start.z + clock.x * start.y + frac(clock.y * frac(256. * start.y)));
+float z = 770. - 846. * u;
+float fall = z < 0. ? 0. : shape.x;
+Tail = float3(start.x, start.w + 376. * u, z);
+Stretch = z < 0. ? float3(0., 0., 0.) : float3(1., 1., fall);
+Rotation = float4(0., 0., 0., 1.);
+Dye = 0;
+Tone = float4(shape.yzw, .155);
+Lean = float4(-.45 * fall, 0., 0., 0.);

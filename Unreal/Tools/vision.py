@@ -258,18 +258,30 @@ apart = g.custom("Two halves", (tools / "swell.ush").read_text(), 3, {
 g.out(apart, "WORLD_POSITION_OFFSET")
 assert catalog.save_loaded_asset(mat, False)
 
-mat = material("M_Spume", ue.BlendMode.BLEND_TRANSLUCENT, True)
-g = Graph(mat)
-spume = g.custom("Thrown water", (tools / "spume.ush").read_text(), 1, {
-    "Pigment": g.node(ue.MaterialExpressionVertexColor), "Coord": g.uv(0), "Gain": g.uv(1),
-    "Point": g.node(ue.MaterialExpressionWorldPosition), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
-    "Origin": g.vector("Origin", 0., 0., -500., 0.), "Sun": g.vector("Sun", .8, -.35, .45, 0.),
-    "Light": g.vector("Light", .2, .28, .36, 1.)}, (("Shade", 3),))
-soft = g.node(ue.MaterialExpressionDepthFade, fade_distance_default=30.)
-assert edit.connect_material_expressions(spume, "return", soft, "Opacity")
-g.out(spume, "EMISSIVE_COLOR", "Shade")
-g.out(soft, "OPACITY")
-assert catalog.save_loaded_asset(mat, False)
+# The landing film keeps its vertex inputs. The encounter supplies
+# the same light, thickness and pattern through Niagara's mesh renderer.
+for name, particles in (("M_Spume", False), ("M_Whitecaps", True)):
+    mat = material(name, ue.BlendMode.BLEND_TRANSLUCENT, True)
+    g = Graph(mat)
+    if particles:
+        edit.set_material_usage(mat, ue.MaterialUsage.MATUSAGE_NIAGARA_MESH_PARTICLES)
+        tone = g.node(ue.MaterialExpressionDynamicParameter)
+        gain = g.node(ue.MaterialExpressionAppendVector)
+        assert edit.connect_material_expressions(tone, "Param1", gain, "A")
+        assert edit.connect_material_expressions(tone, "Param2", gain, "B")
+        pigment = (g.node(ue.MaterialExpressionParticleColor), "RGB")
+    else:
+        pigment, gain = g.node(ue.MaterialExpressionVertexColor), g.uv(1)
+    spume = g.custom("Thrown water", (tools / "spume.ush").read_text(), 1, {
+        "Pigment": pigment, "Coord": g.uv(0), "Gain": gain,
+        "Point": g.node(ue.MaterialExpressionWorldPosition), "Eye": g.node(ue.MaterialExpressionCameraVectorWS),
+        "Origin": g.vector("Origin", 0., 0., -500., 0.), "Sun": g.vector("Sun", .8, -.35, .45, 0.),
+        "Light": g.vector("Light", .2, .28, .36, 1.)}, (("Shade", 3),))
+    soft = g.node(ue.MaterialExpressionDepthFade, fade_distance_default=30.)
+    assert edit.connect_material_expressions(spume, "return", soft, "Opacity")
+    g.out(spume, "EMISSIVE_COLOR", "Shade")
+    g.out(soft, "OPACITY")
+    assert catalog.save_loaded_asset(mat, False)
 
 mat = material("M_Tempest", ue.BlendMode.BLEND_OPAQUE, True)
 g = Graph(mat)
@@ -280,4 +292,4 @@ sky = g.custom("Clouds", (tools / "tempest.ush").read_text(), 3, {
     "Light": g.vector("Light", 1., .7, .4, 1.), "Tint": g.vector("Tint", 1., 1., 1., 1.), "Bolt": bolt, "Power": (bolt, "A")})
 g.out(sky, "EMISSIVE_COLOR")
 assert catalog.save_loaded_asset(mat, False)
-ue.log("Quest surfaces M_Vision, M_Silk, M_Trail, M_Smoke, M_Flame, M_Sea, M_Hide, M_Squall, M_Spume and M_Tempest")
+ue.log("Quest surfaces M_Vision, M_Silk, M_Trail, M_Smoke, M_Flame, M_Sea, M_Hide, M_Squall, M_Spume, M_Whitecaps and M_Tempest")

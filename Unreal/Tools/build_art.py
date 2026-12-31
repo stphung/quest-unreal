@@ -36,7 +36,7 @@ CACHE = ROOT / "Saved/SourceBuild"
 ART = Path("Saved/SourceBuild/Art")
 MANIFEST = CACHE / "manifest.json"
 SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact", "M_Haze", "M_Boughs", "M_Vision", "M_Trail", "M_Smoke",
-            "M_Flame", "M_Sea", "M_Hide", "M_Squall", "M_Spume", "M_Tempest", "M_Deep", "M_DeepWorks", "M_DeepCard", "Functions/MF_VertexRole", "Functions/MF_PackedRole",
+            "M_Flame", "M_Sea", "M_Hide", "M_Squall", "M_Spume", "M_Whitecaps", "M_Tempest", "M_Deep", "M_DeepWorks", "M_DeepCard", "Functions/MF_VertexRole", "Functions/MF_PackedRole",
             "Functions/MF_Finish", "T_Grain", "T_Fieldwork", "T_Sunbreak", "T_Armory",
             "Impacts/NS_Impact", "Impacts/SM_Chip0", "Impacts/SM_Chip1", "Impacts/SM_Chip2",
             "Impacts/SM_Chip3", "Impacts/SM_Chip4", "Impacts/SM_Chip5",
@@ -60,6 +60,7 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact
             "Impacts/SM_Crystal3", "Impacts/SM_Crystal4", "Impacts/SM_Crystal5", "Impacts/SM_Crystal6",
             "Impacts/NS_Flock", "Impacts/SM_Flock0", "Impacts/SM_Flock1", "Impacts/SM_Flock2", "Impacts/SM_Flock3",
             "Impacts/SM_Flock4", "Impacts/SM_Flock5", "Impacts/SM_Flock6", "Impacts/SM_Flock7",
+            "Impacts/NS_GaleRain", "Impacts/SM_GaleRain0", "Impacts/NS_Whitecaps", "Impacts/SM_Whitecaps0",
             "Impacts/NS_Shore", "Impacts/SM_Shore0", "Impacts/SM_Shore1",
             "Impacts/NS_Vents", "Impacts/SM_Vent0", "Impacts/SM_Vent1", "Impacts/NS_DeepAir",
             "Impacts/NS_DeepEvents", "Impacts/NS_DeepBreak", "Impacts/NS_DeepRise", "Impacts/NS_DeepGateway",
@@ -72,7 +73,7 @@ PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.
 SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "prism.ush", "spray.ush", "earth.ush", "named.ush", "painted.ush",
            "wind.ush", "lightning.ush", "origin.ush", "strands.ush", "trail_axis.ush", "vault.ush", "breeze.ush", "light.ush",
            "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush",
-           "sea.ush", "wet.ush", "squall.ush", "swell.ush", "spume.ush", "tempest.ush",
+           "sea.ush", "wet.ush", "squall.ush", "swell.ush", "spume.ush", "whitecaps.ush", "gale_rain.ush", "tempest.ush",
            "silk.ush", "brocade.ush", "pollen.ush", "drift.ush", "crystals.ush", "flock.ush", "shore.ush", "vents.ush",
            "deep_air.ush", "deep_events.ush", "deep_break.ush", "deep_rise.ush", "deep_gateway.ush",
            "drift_wind.ush", "draw_four.ush")
