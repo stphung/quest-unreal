@@ -327,7 +327,8 @@ void AMeadowHUD::DrawInterface()
             Subject=Name.IsEmpty()?TEXT("Starter blade"):Name;
         }
         Label(Subject, 64, 826, 38, Paper);
-        Label(Forms?TEXT("ROWAN     /     MOTION STUDY"):TEXT("BESTIARY     /     MOTION STUDY"), 1330, 827, 17, Mist, true, true, 115);
+        const FString Study = Forms ? FString(Hero().Mesh).ToUpper() : TEXT("BESTIARY");
+        Label(Study + TEXT("     /     MOTION STUDY"), 1330, 827, 17, Mist, true, true, 115);
         return;
     }
     if (!Run.Object(TEXT("panel"))) Challenge = {};

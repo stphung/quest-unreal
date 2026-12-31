@@ -387,7 +387,6 @@ Key Direct(double T, const Weapon &Kit)
     Key K = Sample(Point, T);
     if (Kit.Spear)
     {
-        K.Hilt.X += 6;
         K.Hilt.Y -= 35;
         K.Blade -= 8;
         K.Twist = 16. - K.Twist;
@@ -552,8 +551,9 @@ Key Strike(double Time, const Weapon &Kit, const Phrase &Action, bool MidCut)
     if (!Kit.TwoHands())
     {
         const bool Over = !Across && !Lunge && (!Upstroke || Kit.Axe);
-        K.Free += FVector(9, 19, 9) * Chamber;
-        K.Free += FVector(Across ? 17. : 12., Lunge ? -44. : -36., Across ? 12. : -8.) * Pass;
+        // The strike keys already pull the free palm back past the belt.
+        // Keep lateral clearance without doubling that pull through the elbow.
+        K.Free += FVector(24., 0., 23.) * Chamber + FVector(Across ? 31. : 26., 0., Across ? 33. : -1.) * Pass;
         K.Hilt += FVector(Across ? -17. : -19., Lunge || Across ? -21. : -8.,
                           Over ? 16. : Across ? 24. : Lunge ? 12. : -6.) * Chamber;
         K.Twist += (Across ? 10. : 7.) * Chamber;
@@ -591,8 +591,6 @@ Key Strike(double Time, const Weapon &Kit, const Phrase &Action, bool MidCut)
     const double RunOn = Pulse(.38, .501, .546, .70);
     if (!Kit.TwoHands())
     {
-        K.Free += FVector(15., 2., 14.) * Chamber +
-                  FVector(14., -19., Across ? 21. : 7.) * Pass;
         if (Across)
             K.Hilt += FVector(14., 32., -8.) * RunOn;
         else if (Lunge && !Kit.Blunt() && !Kit.Axe)

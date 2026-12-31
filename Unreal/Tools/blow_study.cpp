@@ -280,6 +280,7 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
     // This study aims a road strike from the authored pose. The editor's
     // hero-motion check exercises the native montage and its final IK.
     constexpr bool OnRoad = true, NativeGuard = false, FromGraph = false;
+    constexpr double Swing = -1.; // The Unreal rehearsal covers montage playback.
 #include "blow_aim.inc"
 #include "blow_body.inc"
     // The same chain of bones that Meadow.cpp turns.

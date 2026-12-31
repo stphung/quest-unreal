@@ -16,6 +16,12 @@ Prefer native systems, configuration and reusable assets for every feature, fix 
 
 When uncertain, test the smallest playable case and real failures. Track remaining work and migrate every applicable use unless it is on hold. Remove replaced code and state after migrating callers. Preserve regression coverage, accessibility and gameplay contracts.
 
+## Choose and record motion
+
+- Start with existing Quest and Unreal animations, including the Game Animation Sample. Try Unreal's IK Retargeter, blending, placement and weapon or prop constraints on both heroes in play. Use Kimodo only for a missing performance. Record which clips you checked and the gap in the issue or PR. Fix a bad fit in the shared setup instead of generating another performance for each body or outfit.
+- Keep one editable source per action and retarget it to Aspen and Rowan. Remove hand-authored calculations that the animation or Unreal now supplies. Preserve QuestCore timing and outcomes.
+- For **every Kimodo take**, including private trials and rejected variations, [save the exact prompt and generation settings](Unreal/BUILD.md#record-kimodo-takes) beside the source tracks at export. Keep each round separate. Record an intentionally empty prompt for constraint-only runs. Never reconstruct a missing prompt. Commit only reviewed original tracks with their matching records. Keep models, credentials, Epic assets, generated Unreal packages and previews out of Git.
+
 ## Art standard for every scene
 
 Use the [Antechamber of Echoes](Unreal/MATERIALS.md#match-the-hollow-throne) (zone 23, part 1) as the detail benchmark and the weapons as the reference for metal. Preserve each location's character, palette and symbols.

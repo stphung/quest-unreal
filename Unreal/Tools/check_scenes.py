@@ -104,29 +104,44 @@ def check_player(settings):
     print(f"Haven paused at {paused} s, went on, and came back after the game was closed")
 
 
-names = [name for path in sorted((ROOT / "Source/Quest").glob("*.cpp"))
-         for name in re.findall(r'^static const Billing \w+\(TEXT\("(\w+)"\)', path.read_text(encoding="utf-8"), re.M)]
-assert names, "No file has a Cinema::Billing"
-game = Game("SceneCheck")
-if game.running():
-    game.stop()
-game.start(False, ["-QuestHands"])
-try:
-    log = Path(game.running()["folder"]) / "game.log"
-    for name in names:
-        # Two moments with nothing between them, so that the second finds the first still being made.
-        game.send([f"film {name} 1"])
-        game.send([f"film {name} 2"], timeout=300)
-        game.send(["wait 0.5"], timeout=300)
-        assert f"Quest scene {name} set up" in log.read_text(errors="replace"), f"{name} was not up when its moment was"
-        if name in CONTACTS:
-            hold_contact(game, name)
-        game.send(["key Escape", "wait 2"])
-finally:
-    game.stop()
-print(f"Held a moment of {len(names)} scenes: {', '.join(names)}")
-check_sword()
-with TemporaryDirectory(prefix="quest-scenes-") as folder:
-    settings = Path(folder) / "Settings.ini"
-    settings.touch()
-    check_player(settings)
+def scene_names(source):
+    """Review every theater billing, plus the debug-only Walk study."""
+    # FirstAscension registers inside an anonymous namespace without 'static'.
+    billing = re.compile(r'^\s*(?:static\s+)?const\s+Billing\s+\w+\s*\(\s*TEXT\("(\w+)"\)\s*,', re.M)
+    names = []
+    for path in sorted(source.glob("*.cpp")):
+        code = re.sub(r'/\*.*?\*/', ' ', path.read_text(encoding="utf-8"), flags=re.S)
+        names.extend(billing.findall(code))
+    return names
+
+
+def main():
+    names = scene_names(ROOT / "Source/Quest")
+    assert names, "No file has a Cinema::Billing"
+    game = Game("SceneCheck")
+    if game.running():
+        game.stop()
+    game.start(False, ["-QuestHands"])
+    try:
+        log = Path(game.running()["folder"]) / "game.log"
+        for name in names:
+            # Two moments with nothing between them, so that the second finds the first still being made.
+            game.send([f"film {name} 1"])
+            game.send([f"film {name} 2"], timeout=300)
+            game.send(["wait 0.5"], timeout=300)
+            assert f"Quest scene {name} set up" in log.read_text(errors="replace"), f"{name} was not up when its moment was"
+            if name in CONTACTS:
+                hold_contact(game, name)
+            game.send(["key Escape", "wait 2"])
+    finally:
+        game.stop()
+    print(f"Held a moment of {len(names)} scenes: {', '.join(names)}")
+    check_sword()
+    with TemporaryDirectory(prefix="quest-scenes-") as folder:
+        settings = Path(folder) / "Settings.ini"
+        settings.touch()
+        check_player(settings)
+
+
+if __name__ == "__main__":
+    main()

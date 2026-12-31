@@ -10,6 +10,7 @@
 #include "BoneControllers/AnimNode_StrideWarping.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimationPoseData.h"
 #include "AnimNodes/AnimNode_Slot.h"
 #include "AnimNodes/AnimNode_SequenceEvaluator.h"
 #include "AnimNodes/AnimNode_TwoWayBlend.h"
@@ -268,6 +269,25 @@ void UHeroMotion::Bind(bool Aspen)
     LeadPhase = Cue(Walk, TEXT("LeadHeel")) / Walk->GetPlayLength();
     CutContact = Cue(Cut, TEXT("Contact"));
     ThrustContact = Cue(Thrust, TEXT("Contact"));
+
+    // Sample the retargeted grip line at the marker once. The current pose
+    // stays free to swing through that line, including after a held hit.
+    FMemMark Scope(FMemStack::Get());
+    const FBoneContainer &Required = GetRequiredBones();
+    FCompactPose Pose;
+    Pose.SetBoneContainer(&Required);
+    FBlendedCurve Curves;
+    Curves.InitFrom(Required);
+    UE::Anim::FStackAttributeContainer Attributes;
+    FAnimationPoseData Sample(Pose, Curves, Attributes);
+    Cut->GetAnimationPose(Sample, FAnimExtractContext(double(CutContact), false));
+    FCSPose<FCompactPose> ComponentPose;
+    ComponentPose.InitPose(MoveTemp(Pose));
+    auto Grip = [&](FName Name) {
+        const auto Index = Required.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.FindBoneIndex(Name)));
+        return ComponentPose.GetComponentSpaceTransform(Index).GetLocation();
+    };
+    AtContact = FVector::VectorPlaneProject(Grip(TEXT("Grip")) - Grip(TEXT("GuardGrip")), FVector::ForwardVector).GetSafeNormal();
 }
 
 void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, bool Drive, double Extension, double Meet)

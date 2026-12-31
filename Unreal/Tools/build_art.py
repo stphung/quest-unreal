@@ -174,7 +174,8 @@ def recipes(blender, engine, compiler):
                      tuple(path for model in models for path in packages(model)), importer)
         if group == "Meadow":
             # The skeleton and every motion track share a single bind pose.
-            yield recipe("Motion", fingerprint([TOOLS / "build_motion.py", TOOLS / "bake_motion.py"],
+            yield recipe("Motion", fingerprint([TOOLS / "build_motion.py", TOOLS / "bake_motion.py",
+                                                ROOT / build_motion.CLEAVE],
                                                MeadowImport=package_key, Unreal=engine), MOTION)
     paint = fingerprint([ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], Compiler=compiler)
     yield recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))

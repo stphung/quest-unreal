@@ -11,7 +11,10 @@ using V = FVector;
 // The guide hand, binding, and contact tracer all use this local spear axis.
 inline const V LanceAxis(.29,0,1);
 inline constexpr double LanceTip = 175;
-// Palm centres in cm. Keep the support gauntlet ahead of the pommel lip at -30.
+// Palm centres in cm. Leave room for the rear gauntlet to turn on the grip.
+inline constexpr double GreatswordPommel = -37.;
+inline constexpr double PommelRise = 6.;
+inline constexpr double GreatswordLip = GreatswordPommel + PommelRise;
 inline constexpr double GreatswordSpacing = 21.;
 inline constexpr double MinGreatswordSpacing = 18.;
 

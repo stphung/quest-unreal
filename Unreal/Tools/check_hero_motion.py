@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 import bridge
+import check_strikes
 from editor_log import has_presentation_error
 import frame_check
 import host
@@ -116,6 +117,39 @@ def check(log, expected):
         print(name, log.stem, "contact", cue, "peak support error (cm)", peak, "ankle drift (cm)", round(drift, 3))
 
 
+def edges(log, shots):
+    """Use the same fitted-edge test as the armory on each moving opponent."""
+    cuts = {name: {} for name in shots if not name.endswith(("Cancel", "Miss"))}
+    for kind, fields, line in check_strikes.measurements(log.read_text(errors="replace").splitlines()):
+        if kind not in ("gesture", "edge"):
+            continue
+        name, frame, *values = fields
+        if name not in cuts:
+            continue
+        if kind == "edge" and frame == "23":
+            frame, values = "edge", values[:6]
+        elif kind == "gesture" and frame in ("22", "23", "24"):
+            values = values[11:14]
+        else:
+            continue
+        data = tuple(map(float, values))
+        if frame in cuts[name] or len(data) != (6 if frame == "edge" else 3) or not all(map(math.isfinite, data)):
+            raise ValueError(f"Invalid edge sample in {line}")
+        cuts[name][frame] = data
+    errors = {}
+    for name, samples in cuts.items():
+        if set(samples) != {"22", "23", "24", "edge"}:
+            raise ValueError(f"Missing edge or tip travel for {name} in {log}")
+        edge = samples["edge"]
+        # The two-sided angle alone can accept a tip that bounces off
+        # the target or stalls at the cue. Check both halves of the swing.
+        before, hit, after = samples["22"], samples["23"], samples["24"]
+        if sum((b - a) * (c - b) for a, b, c in zip(before, hit, after)) <= 0:
+            raise ValueError(f"{name} stalls or reverses at contact in {log}")
+        errors[name] = check_strikes.cutting_angle(before, after, edge[:3], edge[3:], False)
+    return errors
+
+
 def check_stowed(shots):
     # Use the final weapon component in chest space, after the route transform.
     backs = {"Back" + name: dict(shot, fitting="back", portraitDegrees=-90.)
@@ -171,6 +205,9 @@ def main():
     shots = outfits()
     check_stowed(shots)
     rehearse(ROOT, shots)
+    for name, angle in edges(ROOT / "Saved/ArtReview/MotionCut.log", shots).items():
+        if angle > check_strikes.MAX_EDGE_DEGREES:
+            raise ValueError(f"{name} cleave missed the cutting plane by {angle:.2f} degrees")
     print("Verified both hero graphs and moving targets")
 
 
