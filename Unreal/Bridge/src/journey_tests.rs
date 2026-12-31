@@ -1113,10 +1113,7 @@ fn a_rank_goal_says_what_earns_the_ranks_and_how_fast() {
     use quest::loom::Resource::WovenReality;
     let mut run = Session::new();
     gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS - 1);
-    fixtures::advance_to_zone(&mut run.state, LAST_LOOM_ZONE_ID, 1);
     run.state.ascension_level = vessel::LAUNCH_REQUIRED_ASCENSION;
-    run.state.vessel_signal_discovered = true;
-    run.state.prestige_rank = vessel::LAUNCH_PR_COST - 200_000;
     for core in ALL_POWER_CORES {
         run.achievements.unlock(core.achievement_id, None);
     }
@@ -1136,6 +1133,7 @@ fn a_rank_goal_says_what_earns_the_ranks_and_how_fast() {
 
     gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS);
     fixtures::advance_to_zone(&mut run.state, LAST_LOOM_ZONE_ID, 1);
+    run.state.vessel_signal_discovered = true;
     run.state.prestige_rank = vessel::LAUNCH_PR_COST - 200_000;
 
     let idle = objective(&run);
