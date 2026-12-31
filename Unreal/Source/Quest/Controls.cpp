@@ -559,12 +559,17 @@ void FScreen::Move(const FString &Heading, TArray<FString> &Out)
     {
         const int Step = Heading == Up || Heading == Left ? -1 : 1;
         Selected = (Selected + Step + Choices.Num()) % Choices.Num();
+        if (Choices.Num() > 1)
+            OnFocusMoved.ExecuteIfBound();
         return;
     }
     if (Peril && UsesController)
     {
+        const bool WasGivingUp = GiveUp;
         GiveUp = Heading == Right || Heading == Down;
         Assign();
+        if (GiveUp != WasGivingUp)
+            OnFocusMoved.ExecuteIfBound();
         PadBlocked = true;
         return;
     }
@@ -616,9 +621,12 @@ void FScreen::Move(const FString &Heading, TArray<FString> &Out)
             Out.Add(Heading);
         return;
     }
+    const bool Moved = !RingAt.Equals(Best->Press, ESearchCase::CaseSensitive);
     RingAt = Best->Press;
     RingMoved = true;
     Assign();
+    if (Moved)
+        OnFocusMoved.ExecuteIfBound();
 }
 
 bool FScreen::Travel(const FString &KeyName, TArray<FString> &Out)
@@ -710,12 +718,15 @@ bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FStri
             {
                 Selected = DigitLast >= DigitFirst ? Chosen - DigitFirst : 0;
                 Assign();
+                OnFocusMoved.ExecuteIfBound();
                 return true;
             }
             Fire(Choices[Selected].Press, Out);
         }
         else if (Key != Back())
             return true;
+        else
+            OnFocusMoved.ExecuteIfBound();
         Selected = INDEX_NONE;
         Assign();
         return true;
@@ -728,6 +739,8 @@ bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FStri
             const int Count = DigitLast - DigitFirst + 1;
             Chosen = DigitFirst + (Chosen - DigitFirst + FCString::Atoi(*Step) + Count) % Count;
             Assign();
+            if (Count > 1)
+                OnFocusMoved.ExecuteIfBound();
         }
         else
         {

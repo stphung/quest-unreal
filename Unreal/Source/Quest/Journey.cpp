@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "GameplayAudio.h"
 #include "Waypoints.h"
 #include "QuestShore.h"
 #include "Preferences.h"
@@ -60,6 +61,8 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
     int32 Encounter = LastEncounter;
     Run.Frame->TryGetNumberField(TEXT("encounter"), Encounter);
     const bool Lost = LeavingBoss && Encounter == LastEncounter && !Fishing && !Dungeon;
+    if (LeavingBoss && Encounter != LastEncounter && LastScene.Z == 0)
+        QuestAudio::Cue(GetWorld(), TEXT("Victory"));
     FacingBoss = Boss && !Roster;
     const bool Switching = AtRoster != Roster;
     const bool Different = Switching || Lost || Scene != LastScene || (Fishing && FishingSpot != Destination) ||
@@ -94,6 +97,13 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
         if (const auto Journal = Run.Object(TEXT("journal")))
             Journal->TryGetNumberField(TEXT("dungeons"), Completed);
         const bool Retreating = Lost || (Different && LastScene.Z == 2 && Completed <= DungeonsOnEntry);
+        if (Live && Different)
+        {
+            if (Retreating)
+                QuestAudio::Cue(GetWorld(), TEXT("Retreat"));
+            else if (LastScene.Z == 2)
+                QuestAudio::Cue(GetWorld(), TEXT("Victory"));
+        }
         if (Different && Dungeon)
             DungeonsOnEntry = Completed;
         // Follow the bonus the current Rust session actually uses. Older
@@ -278,6 +288,8 @@ void AMeadowHUD::TravelPose()
         // surfaces, shadows, lights and effects. No travelling edge or cut
         // through scenery. The original session has been running throughout.
         OnLocation = true;
+        if (LastScene.Z == 2 && !WalkPath.Backtrack && TravelStart + TravelDuration > Clock)
+            QuestAudio::Cue(GetWorld(), TEXT("Dungeon"));
         if (!WalkPath.Room)
         {
             Meadow::Mesh Ground(false), Vista(false), Mist(false), Sun(false);

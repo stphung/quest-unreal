@@ -56,6 +56,21 @@ python3 -B Unreal/Tools/playtest.py stop
 
 `--help` lists every order, including clicks, keys and controller buttons. `tune r.Name 1` sets one of Unreal’s console variables, and `pace LABEL` writes the frame rate to the game’s log. `look 40 150` stands beside the hero’s head to judge a face or hair, and `look away` goes back. Use `look left 90 80` or `look right 20 110` to orbit a hand. `survey` lists the [finish on every face](MATERIALS.md#find-surfaces-that-are-still-plain-paint). Stop the game before `make check-engine`.
 
+### Listen to gameplay
+
+The [Act I audio trial](https://github.com/stphung/quest-unreal/milestone/24) uses a private library. After `./Unreal/play.sh --build`, close the editor and give the importer a folder with the [named WAVs](Tools/gameplay_audio.py) in stereo 48 kHz PCM16.
+
+```sh
+python3 -B Unreal/Tools/gameplay_audio.py "/path/to/Waves"
+python3 -B Unreal/Tools/check_audio.py
+```
+
+The importer builds and validates Sound Waves in a staging project. It keeps the previous installed set under `Saved/Audio`. The editor uses `Content/QuestAudio` automatically. This folder is ignored by Git and excluded from cooking. Keep sources, listening copies, logs and captures private. A checkout without the library retains the original audio.
+
+Use a fresh `QUEST_PLAYTEST` name with `./Unreal/play.sh --debug`. Compare the heavier blade with `-QuestLightBlade` at the same volume. Use `-NoQuestAudio` to hear the original game and `-QuestAudioTrace` to log cue requests, bed starts, gains and scene handoffs. Repeated hits may share one voice. Listen for contact, rapid reversals, lure and reward clarity, and the quiet interval between phrases. Zone 29 leaves the cavern audible without music. Main, Music and Effects should respond during play. The welcome on first arrival still uses Effects. Story scenes retain their own mix and Films setting.
+
+`check_audio.py` starts a disposable account with Unreal's offline mixer, plays through the opening and a fight, changes levels in the menu, travels and skips a scene. Inspect the WAVs under `Saved/BouncedWavFiles`. For a separate take, run `playtest.py --audio start`, then `playtest.py do "mix start" "wait 8" "mix stop Roster01"` and `playtest.py stop`. Use a new recording name each time. These recordings cover only the game's master submix. Check speakers, controller use, focus changes and external movie playback separately.
+
 ### Replay controller input
 
 Run `python3 -B Unreal/Tools/check_controller.py` with the editor closed. It starts the offscreen game at 1280 × 800 with a unique account, creates a hero with the controller, and replays pad events. The playtest tools set up encounters and late unlocks. It uses the Smooth preset. Only the late-game menu walk pauses the playtest clock to keep random encounters from replacing the selected page. The test checks moves on all 14 boards, including a frozen position during pause and a separate press to forfeit. It walks the unlocked bar, the roster, settings, Sudoku digits and the Deep tabs with the D-pad and Confirm. Check that the highlighted row stays visible when scrolling past the tenth action, that the roster updates when selecting New, and that Back cancels even with Forfeit highlighted. It also sends synthetic device descriptors, stick values, button repeats and disconnects. This is part of `make check-engine`.

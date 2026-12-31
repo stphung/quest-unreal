@@ -4,6 +4,7 @@
     "Modules": [{ "Name": "Quest", "Type": "Runtime", "LoadingPhase": "Default" }],
     "Plugins": [
         { "Name": "AndroidFileServer", "Enabled": false },
+        { "Name": "AudioModulation", "Enabled": true },
         { "Name": "AnimationWarping", "Enabled": true },
         { "Name": "Niagara", "Enabled": true },
         { "Name": "ProceduralMeshComponent", "Enabled": true },

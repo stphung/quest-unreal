@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "GameplayAudio.h"
 #include "Preferences.h"
 #include "QuestPointer.h"
 #include "Widgets/SWindow.h"
@@ -99,6 +100,7 @@ bool QuestPointer::CheckShapes()
 void UQuestViewport::Init(FWorldContext &Context, UGameInstance *Game, bool NewAudio)
 {
     Super::Init(Context, Game, NewAudio);
+    Screen.OnFocusMoved.BindWeakLambda(this, [this] { QuestAudio::Cue(GetWorld(), TEXT("UiMove")); });
     // The pointer stays visible and free, like in any other window. A press
     // is followed until it is let go, even outside the window.
     SetMouseCaptureMode(EMouseCaptureMode::CaptureDuringMouseDown);

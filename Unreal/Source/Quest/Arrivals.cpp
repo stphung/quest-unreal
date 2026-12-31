@@ -1,6 +1,7 @@
 #include "Arrivals.h"
 #include "Enamel.h"
 #include "Meadow.h"
+#include "GameplayAudio.h"
 #include "Preferences.h"
 #include "Stagecraft.h"
 #include "Score.h"
@@ -228,7 +229,7 @@ double Watch::Shield() const { return Coming ? Swell(Beat, 2.66, 2.92, 3.1, 3.45
 
 
 // Short sounds of the road. The player's level for effects applies.
-void AMeadowHUD::PlayCue(const TArray<int16> &Samples, float Gain)
+void AMeadowHUD::PlayCue(const TArray<int16> &Samples, float Gain, bool Welcome)
 {
     using namespace Arrival;
     if (Samples.IsEmpty() || !GetWorld()->AllowAudioPlayback())
@@ -239,7 +240,10 @@ void AMeadowHUD::PlayCue(const TArray<int16> &Samples, float Gain)
     Wave->Duration = Samples.Num() / 2. / Cinema::SampleRate;
     Wave->bLooping = false;
     Wave->QueueAudio(reinterpret_cast<const uint8 *>(Samples.GetData()), Samples.Num() * sizeof(int16));
-    UGameplayStatics::PlaySound2D(this, Wave, Gain * QuestPreferences::Volume(QuestPreferences::ESound::Effects));
+    if (auto *Audio = GetWorld()->GetSubsystem<UQuestGameplayAudio>())
+        Audio->Arrival(Wave, Gain, Welcome);
+    else
+        UGameplayStatics::PlaySound2D(this, Wave, Gain * QuestPreferences::Volume(QuestPreferences::ESound::Effects));
 }
 
 // Give the road's camera to a sequence by this much. Both begin and end with the
@@ -466,7 +470,7 @@ void AMeadowHUD::SetFoot(double Dt, bool Calm)
     if (!L.Sung && Second > -.3 && L.Draft.IsValid() && L.Draft.IsReady())
     {
         L.Sung = true;
-        PlayCue(*L.Theme, .8f);
+        PlayCue(*L.Theme, .8f, true);
     }
     if (!OnLocation)
         return;

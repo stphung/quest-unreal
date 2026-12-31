@@ -1,5 +1,7 @@
 #include "Menu.h"
 #include "Enamel.h"
+#include "GameplayAudio.h"
+#include "Misc/ScopeExit.h"
 
 using namespace Trials;
 using namespace QuestPreferences;
@@ -150,6 +152,26 @@ void FQuestMenu::Bind(const FString &Name)
 
 void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Out)
 {
+    // Keyboard, pointer and controller all commit here. Ignore hover, a
+    // cancelled click and settings that are already at their limit.
+    const auto OldPage = Page;
+    const auto OldSection = Section;
+    const int OldItem = Item, OldRow = Row, OldKey = Key, OldCount = Out.Num();
+    const bool WasListening = Listening;
+    bool Preview = false, Changed = false;
+    ON_SCOPE_EXIT
+    {
+        // The speaker test and volume sliders have their own calibrated cue.
+        // A command handed to Quest will sound when the new page is drawn.
+        if (Preview || Out.Num() != OldCount)
+            return;
+        if ((WasListening && !Refused.IsEmpty()) || (Page == EPage::Quit && Page != OldPage))
+            QuestAudio::Cue(World, TEXT("UiWarn"));
+        else if (Page != OldPage || WasListening != Listening || Changed)
+            QuestAudio::Cue(World, Page == EPage::Closed || Command.EndsWith(TEXT("Escape")) ? TEXT("UiBack") : TEXT("UiAccept"));
+        else if (Section != OldSection || Row != OldRow || Item != OldItem || Key != OldKey)
+            QuestAudio::Cue(World, TEXT("UiMove"));
+    };
     if (Listening)
     {
         FString Name;
@@ -227,6 +249,7 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
         if (Section == QuestPreferences::EPage::Comfort && Command.Equals(TEXT("Text:c"), ESearchCase::IgnoreCase))
         {
             Monochrome = !Monochrome;
+            Changed = true;
             return;
         }
         const auto List = Rows();
@@ -295,13 +318,22 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
                 Page = EPage::Checking;
             }
             else if (Name == Option::Chime)
+            {
+                Preview = true;
                 PlayChime(World, Name);
+            }
             else
                 Page = EPage::Keyboard;
         }
         const bool Loud = Name == Option::Master || Name == Option::Music || Name == Option::Effects || Name == Option::Film;
-        if (Loud && Value(Name) != Was && (By || (Own && Verb == TEXT("Set"))))
-            PlayChime(World, Name);
+        if (Loud && (By || (Own && Verb == TEXT("Set"))))
+        {
+            Preview = true;
+            if (Value(Name) != Was)
+                PlayChime(World, Name);
+        }
+        else if (O.Kind == EKind::Choice)
+            Changed = Value(Name) != Was;
     }
 }
 

@@ -97,6 +97,8 @@ class FScreen
     };
     const TArray<FAction> &Actions() const { return Choices; }
     int Selection() const { return Selected; }
+    // Only focus that moves locally, without sending a command to Quest.
+    FSimpleDelegate OnFocusMoved;
     void DirectPlay() { Direct = true; }
     bool ForfeitSelected() const { return GiveUp; }
     bool AtForfeit() const { return Peril; }

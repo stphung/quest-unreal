@@ -50,6 +50,12 @@ class ReadsTest(unittest.TestCase):
         self.assertIn('Haven.cpp:1: "title": Rust sends no such field',
                       found("Haven.cpp", 'S(TEXT("title"))'))
 
+    def test_audio_compares_known_fields_and_only_counts_numeric_changes(self):
+        file = "InterfaceAudio.cpp"
+        self.assertEqual("", found(file, 'Page.Changed(TEXT("ko")); Page.Increased(TEXT("score"));'))
+        self.assertIn("Rust sends no such field", found(file, 'Page.Changed(TEXT("missing"))'))
+        self.assertIn("Increased cannot read", found(file, 'Page.Increased(TEXT("ko"))'))
+
     def test_refuses_a_field_of_another_panel(self):
         self.assertIn('"speed": not in panel.haven. Rust sends it as panel.loom.speed',
                       found("Haven.cpp", 'N(TEXT("speed"))'))

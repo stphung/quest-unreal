@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "GameplayAudio.h"
 #include "Preferences.h"
 #include "QuestShore.h"
 #include "HavenKit.h"
@@ -24,6 +25,9 @@ void AMeadowHUD::SpellEffects(bool Present)
     using namespace Meadow;
     const bool Casting = Present && HurtTime > .13 && HurtTime < .57 && BeastRig->GetBoneIndex(TEXT("Gem")) != INDEX_NONE &&
                          BeastRig->GetBoneIndex(TEXT("Channel")) != INDEX_NONE;
+    if (Casting && !SpellInFlight && HurtTime < ContactTime)
+        QuestAudio::Cue(GetWorld(), TEXT("Spell"));
+    SpellInFlight = Casting;
     // Inferno Heart and Last Pyre cast from a swirling body. The back
     // plumes move on their own bones, well away from the casting hand.
     const bool Cinder = Present && Shape.Cast == Bestiary::Casting::Cinder;

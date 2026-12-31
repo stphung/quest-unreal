@@ -1,5 +1,6 @@
 #include "Meadow.h"
 #include "Enamel.h"
+#include "GameplayAudio.h"
 #include "Preferences.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
@@ -284,6 +285,7 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
             // Keep the rows under the pointer even if an award opens behind them.
             GameMenu.Place = MenuPlace();
             GameMenu.Open();
+            QuestAudio::Cue(GetWorld(), TEXT("UiAccept"));
         }
     }
     Keys.Commands = MoveTemp(Rest);
@@ -339,6 +341,7 @@ bool AMeadowHUD::TakeKey(FString &KeyName)
         return false;
     GameMenu.Place = Place;
     GameMenu.Open();
+    QuestAudio::Cue(GetWorld(), TEXT("UiAccept"));
     return true;
 }
 

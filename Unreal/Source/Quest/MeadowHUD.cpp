@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "GameplayAudio.h"
 #include "Enamel.h"
 #include "Waypoints.h"
 #include "CanvasItem.h"
@@ -173,7 +174,18 @@ void AMeadowHUD::DrawHUD()
         Panel.Flush();
     }
     FString Warning;
-    if (!Ready || !Run.Frame || !Run.Frame->TryGetStringField(TEXT("saveWarning"), Warning) || Warning.IsEmpty())
+    if (!Ready || !Run.Frame)
+        return;
+    Run.Frame->TryGetStringField(TEXT("saveWarning"), Warning);
+    if (!Reviewing && !Studying && QuestAudio::Enabled(GetWorld()))
+    {
+        const bool Visible = !Film && !Shore.Quiet && !HiddenUI && !GameMenu.IsOpen() && QuestPreferences::TrialLeft() <= 0.;
+        const FIntPoint Book(Sheet ? SheetPage : INDEX_NONE, Sheet && SheetPage == 2 ? JourneyNote : 0);
+        const FName Sound = InterfaceCue.Observe(Challenge, Book, Warning, Visible);
+        if (!Sound.IsNone() && QuestCue.Since != Clock)
+            QuestAudio::Cue(GetWorld(), Sound);
+    }
+    if (Warning.IsEmpty())
         return;
     // The roster has room for the full warning in context. Elsewhere,
     // keep a rejected write visible through panels and HUD hiding.
@@ -656,7 +668,7 @@ void AMeadowHUD::DrawInterface()
             double Remaining = 0;
             if (Encounter && Arrived && Journal && Journal->TryGetNumberField(TEXT("enrage"), Remaining))
             {
-                Label(FString::Printf(TEXT("%.1fs"), Remaining), 1501, 78, 20, Remaining < 10 ? Coral : Gold, true);
+                Label(FString::Printf(TEXT("%.1fs"), Remaining), 1501, 78, 20, Remaining < EnrageWarning ? Coral : Gold, true);
                 Label(TEXT("ENRAGE"), 1501, 46, 13, Mist, true, true, 95);
             }
             else if (!Lost)
