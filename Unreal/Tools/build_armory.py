@@ -35,7 +35,8 @@ def key(root, tools, fingerprint, engine, blender):
     harness = (source / "Harness.cpp", source / "Harness.h")
     return fingerprint([tools / "build_armory.py", tools / "equipment_atlas.py",
                         *(source / p for p in ARMORY),
-                        *(p for p in harness if p.is_file())], armory_entry(source / "Meadow.cpp"), engine, blender)
+                        *(p for p in harness if p.is_file())],
+                       MeadowExport=armory_entry(source / "Meadow.cpp"), Unreal=engine, Blender=blender)
 
 
 def export(stage, cache, tools, editor):

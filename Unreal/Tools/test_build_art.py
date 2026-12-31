@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+from contextlib import ExitStack
 from io import BytesIO
 import json
 import math
@@ -9,11 +10,12 @@ import os
 import re
 from pathlib import Path
 import runpy
+import shutil
 import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Barrier, current_thread
+from threading import Barrier, Timer, current_thread
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -495,6 +497,83 @@ class CacheTests(unittest.TestCase):
         project.assert_called_once()
         self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
 
+    def test_waiter_rechecks_after_publication_or_producer_failure(self):
+        # A different process with a separate install tree, sharing only the cache.
+        worker = """
+import sys
+from pathlib import Path
+import build_art as art
+import art_cache
+
+art.ROOT = Path(sys.argv[1])
+art.CACHE = art.ROOT / "Saved/SourceBuild"
+art.CACHE.mkdir(parents=True)
+art.MANIFEST = art.CACHE / "manifest.json"
+art_cache.HOME = Path(sys.argv[2])
+step = art.Recipe("Import Meadow", "initial", art.packages("Rowan") + art.packages("GrassHare"))
+art.recipes = lambda: [step]
+art.tools = lambda: ()
+art.staging_project = lambda stage: None
+def generate(stage, missing):
+    print("producer ran")
+    for path in step.outputs:
+        (stage / path).parent.mkdir(parents=True, exist_ok=True)
+        (stage / path).write_bytes(bytes.fromhex("c1832a9e") + b"x" * 512)
+art.import_assets = generate
+art.build()
+"""
+        files = self.install()[self.name]["files"]
+        step = self.steps[0]
+        for publish in (True, False):
+            fresh = self.root / str(publish)
+            with self.subTest(publish=publish), ExitStack() as cleanup:
+                owner = cleanup.enter_context(ExitStack())
+                art_cache.claim(step, owner)
+                child = subprocess.Popen([sys.executable, "-B", "-c", worker, str(fresh), str(art_cache.HOME)],
+                                         cwd=art.TOOLS, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                cleanup.enter_context(child)
+                cleanup.callback(child.kill)
+                # Bound the wait even if a broken implementation never prints.
+                timer = Timer(20, child.kill)
+                timer.start()
+                cleanup.callback(timer.cancel)
+                output = child.stdout.readline() + child.stdout.readline()
+                self.assertIn("Waiting for another worktree", output)
+                if publish:
+                    art_cache.store(step, self.root, files)
+                owner.close()
+                output += child.stdout.read()
+                self.assertEqual(child.wait(), 0, output)
+                self.assertEqual("producer ran" in output, not publish, output)
+                for path in step.outputs:
+                    self.assertEqual((fresh / path).read_bytes(), PACKAGE if publish else PACKAGE[:4] + b"x" * 512)
+                shutil.rmtree(art_cache.HOME / step.name)
+
+    def test_miss_explains_changes_from_local_or_shared_inputs(self):
+        files = self.install()[self.name]["files"]
+        old = art.Recipe(self.name, "old", self.rowan + self.hare, inputs={"Tools/test.py": "1", "Blender": "a"})
+        new = art.Recipe(self.name, "new", old.outputs, inputs={"Tools/test.py": "2", "Blender": "b"})
+        art_cache.store(old, self.root, files)
+        for prior in (None, {"key": old.key, "inputs": old.inputs}):
+            self.assertEqual(art_cache.reason(new, prior, new.outputs, False), "changed Blender, Tools/test.py")
+        self.assertIn("Rowan", art_cache.reason(new, {"key": new.key}, self.rowan, False))
+        self.assertEqual(art_cache.reason(new, None, new.outputs, True), "forced")
+        (art_cache.HOME / old.name / old.key / "inputs.json").write_text("broken")
+        self.assertIn("unavailable", art_cache.reason(new, None, new.outputs, False))
+        self.assertTrue(art_cache.restore(old, lambda p: self.root / "Fresh" / p))
+
+    def test_incomplete_entry_can_be_republished(self):
+        step = self.steps[0]
+        files = self.install()[step.name]["files"]
+        entry = art_cache.HOME / step.name / step.key
+        for missing in ("files.json", self.rowan[0]):
+            art_cache.store(step, self.root, files)
+            (entry / missing).unlink()
+            self.assertIsNone(art_cache.restore(step, lambda path: self.root / "Fresh" / path))
+            self.assertFalse(entry.exists())
+        art_cache.store(step, self.root, files)
+        self.assertTrue(art_cache.restore(step, lambda path: self.root / "Fresh" / path))
+
     def test_a_damaged_shared_copy_is_built_again(self):
         files = self.install()[self.name]["files"]
         step = self.steps[0]
@@ -793,6 +872,8 @@ class SourceTests(unittest.TestCase):
         original = Path.open
         for edit, expected in [
             (source + b"\n# Build notes\n", set()),
+            (source.replace(b'QuestLandscapeBrush.h', b'OtherBrush.h'), {"Materials"}),
+            (source.replace(b'QuestLandscapeBrush.h', b'../Other.h'), set(baseline)),
             (source.replace(b'"M_Meadow"', b'"M_Field"'), {"Materials"}),
             (source.replace(b'"impact.ush"', b'"other.ush"'), {"Materials"}),
             (source.replace(b'"impact.ush"', b'pick_shader()'), set(baseline)),

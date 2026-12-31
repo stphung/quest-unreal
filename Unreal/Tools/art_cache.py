@@ -6,6 +6,7 @@ extra space on APFS until one changes. Only build_art.py writes here, and it
 checks every file again on the way out. Delete the folder at any time.
 """
 from hashlib import sha256
+import errno
 import json
 import os
 from pathlib import Path
@@ -58,6 +59,53 @@ def clone(pairs):
         host.copy(sources, folder)
 
 
+def claim(step, stack):
+    """One producer per key. Keep the lock outside entries so eviction cannot unlink it."""
+    path = HOME / ".locks" / step.name / step.key
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stream = stack.enter_context(path.open("a+b"))
+        try:
+            host.lock(stream, wait=False)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            print(f"Waiting for another worktree · {step.name}", flush=True)
+            host.lock(stream)
+    except OSError as exc:
+        print(f"Cannot coordinate {step.name} · {exc}. Building locally.", flush=True)
+
+
+def reason(step, prior, paths, force):
+    """Explain a local change, or compare a fresh checkout to the last shared version."""
+    if force:
+        return "forced"
+    if prior and prior.get("key") == step.key:
+        return f"missing or edited output · {min(paths)}"
+    old = prior.get("inputs") if prior else None
+    if not prior:
+        folder = HOME / step.name
+        try:
+            if not folder.is_dir():
+                return "no local or shared version"
+            entries = (p for p in folder.iterdir() if not p.name.startswith("."))
+            latest = max(entries, key=lambda p: p.stat().st_mtime_ns, default=None)
+            if latest is None:
+                return "no local or shared version"
+            if latest.name == step.key:
+                return "no local version"
+            old = json.loads((latest / "inputs.json").read_text())
+        except FileNotFoundError:
+            return "no previous input record"
+        except (OSError, ValueError):
+            return "shared input record unavailable"
+    if isinstance(old, dict):
+        changed = sorted(k for k in old.keys() | step.inputs.keys() if old.get(k) != step.inputs.get(k))
+        if changed:
+            return "changed " + ", ".join(changed)
+    return f"recipe changed · {step.key[:12]}"
+
+
 def store(step, root, files, *, relative_to=Path()):
     """Keep a finished recipe. A full disk or a race only costs the next build time."""
     entry = HOME / step.name / step.key
@@ -69,6 +117,7 @@ def store(step, root, files, *, relative_to=Path()):
             made = Path(folder) / "entry"
             clone([(root / path.relative_to(relative_to), made / path) for path in step.outputs])
             (made / "files.json").write_text(json.dumps({p: info["sha256"] for p, info in files.items()}))
+            (made / "inputs.json").write_text(json.dumps(step.inputs, sort_keys=True))
             made.rename(entry)
         kept = sorted((p for p in entry.parent.iterdir() if not p.name.startswith(".")),
                       key=lambda p: p.stat().st_mtime, reverse=True)
@@ -83,9 +132,18 @@ def restore(step, stage_path, paths=None):
     entry = HOME / step.name / step.key
     try:
         expected = json.loads((entry / "files.json").read_text())
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        if not entry.is_dir():
+            return None
+        expected = None
+    except ValueError:
+        expected = None
+    except OSError as exc:
+        print(f"Cannot read shared {step.name} · {exc}", flush=True)
         return None
     if not isinstance(expected, dict) or set(expected) != {str(path) for path in step.outputs}:
+        print(f"Rebuilding {step.name} · missing or invalid shared file list", flush=True)
+        shutil.rmtree(entry, ignore_errors=True)
         return None
     paths = step.outputs if paths is None else paths
     checked = {}
@@ -103,8 +161,10 @@ def restore(step, stage_path, paths=None):
         else:
             os.utime(entry)
             return checked
-    except (OSError, subprocess.CalledProcessError):
-        pass
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"Cannot restore shared {step.name} · {exc}", flush=True)
+        if any(not (entry / path).is_file() for path in paths):
+            shutil.rmtree(entry, ignore_errors=True)
     for path in paths:
         stage_path(path).unlink(missing_ok=True)
     return None
