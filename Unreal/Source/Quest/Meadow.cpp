@@ -1,5 +1,6 @@
 #include "Meadow.h"
 #include "HeroMotion.h"
+#include "GameplayAudio.h"
 #include "Stagecraft.h"
 #include "LegIK.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -647,6 +648,20 @@ void AMeadowHUD::Footfalls(double Walk, const FQuat &Hips, const Rowan::Weight &
         const FVector Heel = Ankle + FootTurn.RotateVector({0, -10 * Sole, -13});
         const FVector Toe = Ankle + FootTurn.RotateVector({0, 33 * Sole, -13});
         const double Clearance = FMath::Max(0., FMath::Min(Heel.Z, Toe.Z) + 3.);
+        // Use the solved sole on both the animation graph and the pier.
+        // Require a real lift before a plant so a rocking heel stays quiet.
+        bool &Raised = RaisedBoot[Lead];
+        if (Staged || Film || AtRoster || Walk <= 0. || Reviewing)
+            Raised = false;
+        else if (Clearance > 3.)
+            Raised = true;
+        else if (Raised && Clearance < .9)
+        {
+            Raised = false;
+            const FIntVector Floor = OnLocation ? LastScene : FromScene;
+            const bool Soft = Floor.Z == 0 && (Floor.X <= 2 || Floor.X == 6 || Floor.X == 9 || Floor.X == 27);
+            QuestAudio::Cue(GetWorld(), Floor.Z == 1 ? TEXT("StepWood") : Soft ? TEXT("StepGrass") : TEXT("StepStone"));
+        }
         const double Fade = FMath::SmoothStep(0., 13., Clearance);
         const double Roll = FMath::Clamp((Heel.Z - Toe.Z) / 38., -.42, .42);
         const FVector Center = FMath::Lerp(Heel, Toe, .5 + Roll);
@@ -727,6 +742,8 @@ void AMeadowHUD::Pose()
     SetLocation(Roster, FishingNow, Dungeon);
     FollowRoad();
     ShootFilm();
+    if (auto *Audio = GetWorld()->GetSubsystem<UQuestGameplayAudio>())
+        Audio->Present(GameplayScore(), Roster || Page || Sheet || GameMenu.IsOpen());
 #if !UE_BUILD_SHIPPING
     if (Reviewing && !AnimatedReview && !Studying)
     {
@@ -816,6 +833,8 @@ void AMeadowHUD::Pose()
             if (Beast)
             {
                 Meadow::Mesh Occlusion;
+                if (!Boss && !GateGuard.Coming && Shape.Span >= 150 && BeastRig->GetBoneIndex(TEXT("FrontNearFoot")) != INDEX_NONE)
+                    QuestAudio::Cue(GetWorld(), TEXT("Growl"));
                 Meadow::ContactPoints(Occlusion, Shape, BeastRig);
                 Occlusion.Apply(EnemyShade, ContactShade);
             }
@@ -1203,6 +1222,7 @@ void AMeadowHUD::Pose()
     const bool Reel = Phase == TEXT("Reeling"), Cast = Phase == TEXT("Casting");
     if (Phase != PolePhase && !Acting)
     {
+        LineSounds.Bite = Reel && (!PolePhase.IsEmpty() || Travel < 1.);
         // The countdown is read once, on each real change of phase. One cast
         // per Rust cast, even when the garden or gear shortens the action.
         PolePhase = Phase;
@@ -2129,6 +2149,12 @@ void AMeadowHUD::Pose()
                           : Recast ? 1 - Motion(Turn, 0, .25) + Motion(Turn, .55, 1.)
                                    : Motion(Travel, .87, .995);
     const double LineReach = FMath::Clamp(Flight, 0., 1.);
+    // A fast fishing session may already be reeling before the view has
+    // reached the pier. Never sound a bite until the line is on the water.
+    if (!Fish || Acting || Film || Leaving)
+        LineSounds = {};
+    else if (const FName Splash = LineSounds.Sample(LineReach, InHand && !OnHook); !Splash.IsNone())
+        QuestAudio::Cue(GetWorld(), Splash);
     LinePart->SetVisibility(ShowRod);
     if (ShowRod)
     {
@@ -2948,6 +2974,8 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
         FilmsLeft.Wait();
     if (FilmCamera)
         FilmCamera->Destroy();
+    if (auto *Audio = GetWorld()->GetSubsystem<UQuestGameplayAudio>())
+        Audio->Silence();
     Run.Close();
     if (FlightCamera)
         FlightCamera->Destroy();

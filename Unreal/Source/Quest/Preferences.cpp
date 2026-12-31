@@ -428,9 +428,9 @@ const TArray<FOption> &Options()
 
         Page = EPage::Audio;
         L.Add(Slide(Master, Page, TEXT("Main volume"), 100, 0, 100, TEXT("The level of everything you hear.")));
-        L.Add(Slide(Music, Page, TEXT("Music"), 80, 0, 100, TEXT("Quest has no music yet. It will follow this level.")));
+        L.Add(Slide(Music, Page, TEXT("Music"), 80, 0, 100, TEXT("Music during play. Music in story scenes follows Films.")));
         L.Add(Slide(Effects, Page, TEXT("Sound effects"), 100, 0, 100,
-                    TEXT("Quest has no sound effects yet. They will follow this level.")));
+                    TEXT("Sounds during play, including the Journey chime and boss entrances.")));
         L.Add(Slide(Film, Page, TEXT("Films"), 100, 0, 100, TEXT("The level of the scenes for big moments, and of the departure at the end of Act I.")));
         L.Add(Pick(Hush, Page, TEXT("Mute in the background"), 0, Switch,
                    TEXT("Silences the game while another app is in front.")));

@@ -17,7 +17,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Off, Low and Medium also stop Unreal from preparing rays. **Players on a Mac can't turn it on**: the row says “Disabled due to compatibility issues”, because UE 5.9 leaks memory while it traces rays there ([#427](https://github.com/stphung/quest-unreal/issues/427)). Development builds keep it. Set `Quest.PlayerRays 1` to see what a player on a Mac gets. [#435](https://github.com/stphung/quest-unreal/issues/435) tracks the fix from Epic. Quest manages MegaLights internally. |
 | Shadows | Low, Medium or High | High needs virtual shadow maps. Lower levels use standard maps. |
 | Reflections | Off, Standard or High | Standard uses the current view. High uses Lumen to reflect objects outside the picture. |
-| Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the scenes have sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
+| Separate volumes | Main, Music, Sound effects, Films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Main scales every category. **Play a test sound** uses Main alone. Moving a category slider previews that category at the current Main volume. |
 | Key remapping | Every shortcut, by swapping two keys | [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107). A swap can’t leave an action without a key. |
 | Text size | Standard or large for the small text | [Xbox guideline 101](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) and the [Steam Deck requirements](https://partner.steamgames.com/doc/steamhardware/compat?l=english). |
 | Color vision | Off, Deutan, Protan or Tritan with strength 1–10 | [Unreal’s correction](https://dev.epicgames.com/documentation/unreal-engine/BlueprintAPI/Widget/Accessibility/SetColorVisionDeficiencyType) starts off. Compare the two red–green modes or try blue–yellow. Check without color affects just the sample. Sudoku also marks entries with a line and repeats with a box and an exclamation mark. |
@@ -25,6 +25,10 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Reduce motion and background blur | Independent switches | Reduce motion calms cloth and leaves story scenes for replay. Turn off background blur to see distant detail. |
 | Combat numbers | All, Key events or Off | Key events keeps critical hits, blocks and healing. Health bars and combat rules stay the same. |
 | Restore defaults | For each page | On Graphics, **R** uses the last recommendation without testing again. |
+
+## Audio
+
+**Sound effects** includes the Journey chime, boss entrances and the first welcome to a new land, which combines wind and a short musical phrase. **Films** controls the complete soundtrack of a story scene, including its music. In the [gameplay audio trial](https://github.com/stphung/quest-unreal/issues/13), **Music** controls the gameplay score and **Sound effects** also covers ambience, menu navigation, actions and challenges. A slider preview plays on its own, without a second menu click.
 
 ## Graphics choices
 

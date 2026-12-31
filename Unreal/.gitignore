@@ -17,6 +17,7 @@ __pycache__/
 
 # The local build owns these packages. Any new hand-authored game
 # content outside these exact locations remains visible to Git.
+/Content/QuestAudio/
 /Content/Deep/
 /Content/Figures/
 /Content/Functions/

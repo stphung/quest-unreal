@@ -46,7 +46,7 @@ SCOPES: dict[str, tuple[str, ...]] = {
     "Chamber.cpp": (BOARD % "VaultWarden",),
     "Challenges.cpp": ("panel.board", "receipt"),
     "Chronicle.cpp": ("journal", "panel.board", "fish", "dungeon"),
-    "CombatReadout.cpp": ("panel", "hits", "fish", "dungeon"),
+    "CombatReadout.cpp": ("panel", "hits", "fish", "dungeon", "journal.enrage", "journal.ascension", "journal.ready"),
     "Debug.cpp": ("debug",),
     "Decisions.cpp": ("panel.decision",),
     "Descent.cpp": ("panel.deep",),
@@ -54,6 +54,7 @@ SCOPES: dict[str, tuple[str, ...]] = {
     "Foundry.cpp": (BOARD % "ShardFusion",),
     "Haven.cpp": ("panel.haven",),
     "Honors.cpp": ("panel.achievements",),
+    "InterfaceAudio.cpp": ("panel",),
     "Invitations.cpp": (BOARD % "Menu",),
     "Lanterns.cpp": (BOARD % "RunicLights",),
     "Leviathan.cpp": ("panel.decision",),
@@ -93,6 +94,7 @@ COMPUTED: dict[tuple[str, str], str | tuple[str, ...]] = {
     ("Challenges.cpp", "K"): WRAPPER,
     ("CombatReadout.cpp", "Name"): WRAPPER,
     ("Exchange.cpp", "Pair.Key"): ("kills", "levels", "equipped", "missions"),
+    ("InterfaceAudio.cpp", "Field"): WRAPPER,
     ("Meadow.cpp", "Shots[0]"): SCENE,
     ("Meadow.cpp", "Shots[Index]"): SCENE,
     ("Meadow.cpp", "Shots[Tick]"): SCENE,
@@ -128,6 +130,7 @@ READERS = {
     "TrialPosition": (LIST, 1),
     "GetObjectField": (OBJECT, 0), "TryGetObjectField": (OBJECT, 0), "Object": (OBJECT, 0), "Read": (OBJECT, 0),
     "HasField": (ANY, 0), "HasTypedField": (ANY, 0), "TryGetField": (ANY, 0),
+    "Changed": (ANY, 0), "Increased": (NUMBER, 0),
 }
 # Helpers in one file that share a name with a reader above but take two fields.
 PAIRED = {("Warband.cpp", "Pair"): (NUMBER, 2)}

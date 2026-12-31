@@ -2,6 +2,7 @@
 """Play the real game from a terminal, with the playtest tools, and take pictures of it.
 
   playtest.py start                      build and open the game without a window
+  playtest.py --audio start              render the game mix offscreen without using speakers
   playtest.py actions [WORDS]            list what the tools can do, by name
   playtest.py do jump.zone:12 "wait 2"   run orders one after another
   playtest.py shot forge [ORDER ...]     run orders, take a picture and print its path
@@ -23,6 +24,8 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   visit 4 3 20      walk up to room 4 of the open Haven map, at tier 3, turned by 20
                     degrees. visit alone goes back to the map
   film Haven        play a cinematic scene. film Haven 12.5 holds that second of it
+  mix start         start recording the running game audio
+  mix stop NAME     save NAME.wav under Saved/BouncedWavFiles
   record 30 FOLDER  save every picture of the next scene, and its sound
   tune r.Name 1     set one of Unreal's console variables for this run
   look 40 150       stand beside the hero's head. Give degrees round from the
@@ -54,7 +57,7 @@ import host
 
 ROOT = Path(__file__).resolve().parents[1]
 VERBS = ("key", "type", "pad", "input", "disconnect", "press", "click", "point", "send", "wait", "film", "record", "visit",
-         "tune", "look", "pace")
+         "tune", "look", "pace", "mix")
 
 
 def written(path, deadline=float("inf")):
@@ -133,7 +136,7 @@ class Game:
         except (OSError, ValueError, KeyError):
             return None
 
-    def start(self, window, options, settings=None):
+    def start(self, window, options, settings=None, *, audio=False):
         """Open the game. A settings file that outlives the run also decides the window."""
         if self.running():
             raise SystemExit("The game is already running. Use stop first")
@@ -145,7 +148,7 @@ class Game:
                    *size, "-stdout", "-FullStdOutLogOutput",
                    f"-ModelContextProtocolPort={host.free_port()}", *options]
         if not window:
-            command += ["-RenderOffscreen", "-unattended", "-nosound"]
+            command += ["-RenderOffscreen", "-unattended", "-NonRealtimeAudio" if audio else "-nosound"]
         env = {k: v for k, v in os.environ.items() if k == "QUEST_ART_CACHE" or not k.startswith("QUEST_")}
         with (folder / "game.log").open("w") as log:
             # On a Mac the launcher becomes the editor. On Windows it waits for it.
@@ -285,13 +288,15 @@ class Game:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--account", default="Robot", help="which test heroes to use. A new name starts afresh")
-    parser.add_argument("--window", action="store_true", help="with start, show the game")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--audio", action="store_true", help="with start, render audio offscreen for mix recordings")
+    mode.add_argument("--window", action="store_true", help="with start, show the game")
     parser.add_argument("action", choices=("start", "actions", "do", "shot", "state", "stop"))
     parser.add_argument("orders", nargs="*")
     args = parser.parse_args()
     game = Game(args.account)
     if args.action == "start":
-        game.start(args.window, args.orders)
+        game.start(args.window, args.orders, audio=args.audio)
     elif args.action == "shot":
         if not args.orders:
             parser.error("Name the picture")

@@ -23,6 +23,7 @@
 #include "Controls.h"
 #include "Menu.h"
 #include "Waypoints.h"
+#include "GameplayScore.h"
 #include "Meadow.generated.h"
 
 namespace Meadow { class Handwear; }
@@ -35,6 +36,9 @@ struct Impact
     double When, Tempo;
     bool Player, Enemy, Critical;
     Rowan::Phrase Action;
+    bool Damaged;
+    FName Counter;
+    bool Swung = false, Silent = false;
 };
 // Health belongs to the opponent on screen, including its final reaction.
 struct HealthBar
@@ -48,12 +52,18 @@ struct Reel
 {
     Trials::View Before, Result;
     double At, Rate;
+    bool Silent = false;
 };
 struct Catch
 {
     double At;
     FString Name, Rarity;
     int Index, Count;
+};
+struct LineCues
+{
+    bool Casting = false, Bite = false;
+    FName Sample(double Reach, bool InWater);
 };
 struct EdgeFrame
 {
@@ -68,6 +78,7 @@ struct Notice
     FString Label;
     bool Legendary;
     ENoticeExit Exit;
+    FName Sound;
 };
 }
 
@@ -176,6 +187,19 @@ struct FQuestStepCue
         Since = Now;
         return true;
     }
+};
+
+// Compare the pages that actually reached the screen, including an
+// opponent's asynchronous move and any clamped Journey selection.
+struct FQuestInterfaceCue
+{
+    FName Observe(const Trials::Memory &Shown, FIntPoint Sheet, const FString &Warning, bool Visible);
+
+  private:
+    Trials::View Last;
+    FString LastTag, LastWarning;
+    FIntPoint LastSheet{INDEX_NONE, 0};
+    bool WasVisible = false;
 };
 
 UCLASS()
@@ -403,6 +427,7 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> LeadContact;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> RearContact;
     int32 SoleOpacity[2] = {-1, -1};
+    bool RaisedBoot[2] = {};
     FIntVector LastScene = FIntVector::ZeroValue;
     FIntVector FromScene = FIntVector::ZeroValue;
     FIntPoint LastRoom = FIntPoint(-1, -1);
@@ -483,6 +508,8 @@ class AMeadowHUD : public AHUD
     Rowan::Watch Attention;
     FString Sequence;
     FString PolePhase;
+    bool SpellInFlight = false;
+    QuestCombat::LineCues LineSounds;
     double PoleStart = -1;
     float PhaseDuration = 1;
     // A quick bite can arrive while the player's hands are still full.
@@ -548,7 +575,7 @@ class AMeadowHUD : public AHUD
     void ReachLand(FIntVector Scene);
     void SetFoot(double Dt, bool Calm);
     void LendRoad(const Cinema::Lens &Seen, double Part);
-    void PlayCue(const TArray<int16> &Samples, float Gain = 1.f);
+    void PlayCue(const TArray<int16> &Samples, float Gain = 1.f, bool Welcome = false);
     void SampleEarth(FLinearColor Lit);
     void SampleStir(UNiagaraComponent *FX, const Arrival::Stir &Stir);
     // The pulse of a Power Core that has paid. See CorePulse.cpp.
@@ -574,6 +601,7 @@ class AMeadowHUD : public AHUD
     int32 LastEncounter = 0;
     bool Dispersing = false, Retreat = false;
     bool FacingBoss = false, LeftBoss = false;
+    static constexpr double EnrageWarning = 10.;
     const TCHAR *BossCard() const;
     Bestiary::Form PastShape;
     Bestiary::Cue PastCue{}, LiveCue{};
@@ -596,7 +624,7 @@ class AMeadowHUD : public AHUD
     TArray<QuestCombat::Impact> Blows;
     TArray<QuestCombat::Number> Numbers;
     TArray<QuestCombat::Notice> Messages;
-    double SwingRate = 1, PresentTime = 0;
+    double SwingRate = 1, PresentTime = 0, NextCriticalAccent = 0;
     double BladeFree = 0, ClawsFree = 0, NextContact = 0;
     bool LegendaryNotice = false;
     QuestCombat::ENoticeExit NoticeExit = QuestCombat::ENoticeExit::None;
@@ -641,6 +669,7 @@ class AMeadowHUD : public AHUD
     int32 JourneyNote = 0;
     FString JourneyGoal;
     FQuestStepCue QuestCue;
+    FQuestInterfaceCue InterfaceCue;
     bool Critical = false;
     FString Model, Notice;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sheen;
@@ -674,6 +703,7 @@ class AMeadowHUD : public AHUD
     void ReceiveStep(int OldLevel);
     void ForgetExchange();
     void FinishLiveStep(int OldLevel);
+    QuestAudio::FScore GameplayScore() const;
     void Pose();
     void Review();
 #if !WITH_EDITOR

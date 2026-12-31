@@ -6,6 +6,9 @@
 #include "HAL/IConsoleManager.h"
 
 #if QUEST_DEBUG_MENU
+#include "Algo/AnyOf.h"
+#include "AudioMixerBlueprintLibrary.h"
+#include "AudioDevice.h"
 #include "Enamel.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/FileManager.h"
@@ -379,6 +382,32 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
         Now.Heading = Words.Num() > 2 ? Number(2) : Usual.Heading;
         Now.Pitch = Words.Num() > 3 ? Number(3) : Usual.Pitch;
         Now.Reach = Words.Num() > 4 ? Number(4) : Usual.Reach;
+    }
+    else if (Verb == TEXT("mix"))
+    {
+        // Record the master submix of this disposable game only. Output stays
+        // in Saved/BouncedWavFiles, including in the non-realtime renderer.
+        if (!HUD.GetWorld()->GetAudioDevice())
+            return TEXT("Start the playtest with --audio or --window");
+        if (Rest == TEXT("start") && !RecordingMix)
+        {
+            UAudioMixerBlueprintLibrary::StartRecordingOutput(&HUD, 30.f);
+            RecordingMix = true;
+        }
+        else if (RecordingMix && Words.Num() == 2 && Words[0] == TEXT("stop"))
+        {
+            const FString &Name = Words[1];
+            if (Name.IsEmpty() || Name.Len() > 64 ||
+                Algo::AnyOf(Name, [](TCHAR C) { return !FChar::IsAlnum(C) && C != '-' && C != '_'; }))
+                return TEXT("Use a simple recording name");
+            const FString File = FPaths::ProjectSavedDir() / TEXT("BouncedWavFiles") / (Name + TEXT(".wav"));
+            if (IFileManager::Get().FileExists(*File))
+                return TEXT("A recording with this name exists");
+            UAudioMixerBlueprintLibrary::StopRecordingOutput(&HUD, EAudioRecordingExportType::WavFile, Name, FString());
+            RecordingMix = false;
+        }
+        else
+            return TEXT("Use mix start followed by mix stop NAME");
     }
     else if (Verb == TEXT("record") && Words.Num() > 1)
     {

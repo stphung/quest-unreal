@@ -88,7 +88,8 @@ EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "SharedSteel"), ("En
                 ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"),
                 ("Environment", "Woodland"), ("Environment", "GroveSurfaces"), ("Environment", "FishingPier"),
                 ("Environment", "FishingWater"), ("Environment", "FishingScenery"),
-                ("Scenes", "Sequencer"), ("Scenes", "Preview"), ("Scenes", "Owners"), ("HUD", "MainQuest"))
+                ("Scenes", "Sequencer"), ("Scenes", "Preview"), ("Scenes", "Owners"), ("HUD", "MainQuest"),
+                ("Audio", "FieldEvents"), ("Audio", "Interface"), ("Audio", "Score"), ("Audio", "Mix"))
 
 # The only list of checks. To add one, add an entry here.
 CHECKS = (
