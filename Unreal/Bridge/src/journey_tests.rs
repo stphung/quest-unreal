@@ -1128,3 +1128,93 @@ fn final_objective_remains_read_only_across_resets_and_repeated_frames() {
     run.state.prestige_rank -= 3;
     assert_eq!(objective(&run)["goal"], "Prepare for Departure");
 }
+
+/// Every zone that asks for a rank or an Ascension level: one short stops the
+/// hero, enough lets them through, and leaving the game changes neither.
+/// The seals and patterns that also open zones have their own tests above.
+#[test]
+fn every_gate_holds_and_opens_the_same_after_a_reload() {
+    let Some(_) = crate::regression::isolated_profile(
+        "journal::tests::every_gate_holds_and_opens_the_same_after_a_reload",
+    ) else {
+        return;
+    };
+    fn reload(run: Session) -> Session {
+        let mut run = run;
+        assert_eq!(run.save_warning(), "");
+        run.save();
+        drop(run);
+        let mut run = Session::new();
+        run.resume().unwrap();
+        run.input("Enter");
+        assert_eq!(run.state.character_name, "Orin");
+        run.step(); // The first tick reads what the Deep and the Loom have opened.
+        run
+    }
+    let manager = quest::character::manager::CharacterManager::new().unwrap();
+    manager
+        .save_character(&fixtures::fresh("Orin", UtcTime::now().as_secs()))
+        .unwrap();
+    let mut run = Session::new();
+    run.resume().unwrap();
+    run.input("Enter");
+    gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS);
+    run.achievements
+        .unlock(AchievementId::TheStormbreaker, None);
+
+    let (mut gates, mut last) = (0, (0, 0));
+    for zone in quest::zones::get_all_zones() {
+        let rank = zone.prestige_requirement;
+        let level = quest::zones::access::required_ascension(zone.id);
+        // A save waits for the disk. Leave only where the requirement is new.
+        let leaves = std::mem::replace(&mut last, (rank, level)) != last;
+        let mut tries = vec![];
+        if rank > 0 && zone.id != EXPANSE_ZONE_ID {
+            tries.push((rank - 1, level, false));
+        }
+        if level > 0 {
+            tries.push((rank, level - 1, false));
+        }
+        if tries.is_empty() {
+            continue;
+        }
+        gates += 1;
+        tries.push((rank, level, true));
+        for (rank, level, opens) in tries {
+            let what = format!("Zone {} at P{rank}, Ascension {level}", zone.id);
+            fixtures::advance_to_zone(&mut run.state, zone.id - 1, 1);
+            run.state.prestige_rank = rank;
+            run.state.ascension_level = level;
+            let gate = |run: &Session| {
+                run.state
+                    .zone_progression
+                    .next_closed_gate(
+                        run.state.prestige_rank,
+                        run.state.ascension_level,
+                        run.deep.persistent.fracture_zone_cap,
+                        run.state.cached_loom_zone_cap,
+                    )
+                    .map(|gate| gate.zone_id)
+            };
+            assert_eq!(gate(&run) == Some(zone.id), !opens, "{what}");
+            // Twice: a closed gate must not open to somebody who keeps trying.
+            for _ in 0..if opens { 1 } else { 2 } {
+                clear_zone_boss(&mut run);
+            }
+            let at = |run: &Session| run.state.zone_progression.current_zone_id;
+            assert_eq!(
+                at(&run),
+                if opens { zone.id } else { zone.id - 1 },
+                "{what}"
+            );
+            let before = (at(&run), gate(&run));
+            if leaves {
+                run = reload(run);
+            }
+            assert_eq!((at(&run), gate(&run)), before, "{what}, reloaded");
+            assert_eq!(run.state.prestige_rank, rank, "{what} costs nothing");
+        }
+    }
+    // Zones 3 to 10 and 12 to 50.
+    assert_eq!(gates, 47);
+}
