@@ -1199,15 +1199,10 @@ struct Realm : Scene
                 Standard({169., -462., -8.}, 252., 0x9a273d, true);
             for (int S : {-1, 1})
                 AlpineBank(S, false);
-            for (int J = 0; J < 7; ++J)
-            {
-                V P(Pick(1250., 1683.), Pick(-236., 289.), Pick(243., 347.));
-                for (int S : {-1, 1})
-                {
-                    Dust.Tri(P, P + V(0., 15 * S, 10.), P + V(0., 24 * S, 8.), 0x314459, Front);
-                    Dust.Tri(P, P + V(0., 8 * S, 3.), P + V(0., 15 * S, 10.), 0x314459, Front);
-                }
-            }
+            if (Weather)
+                Weather->Flock = {FlockKind::Birds, Rng.GetCurrentSeed()};
+            for (int J = 0; J < 7 * 3; ++J)
+                Rng.GetUnsignedInt();
         }
         else
         {
@@ -1828,34 +1823,9 @@ struct Realm : Scene
         }
         if (Books)
         {
-            // Floating pages cluster where knowledge is sealed away.
-            V C(967., 0., 378.);
-            const Finish Vellum(Grain::Rawhide, 0xe9d6ac, .83, 0., .39), Ink(Grain::Rawhide, 0x655166);
-            for (int I = 0; I < 15; ++I)
-            {
-                const double A = Circle * I / 15.;
-                const V B = C + V(28. * sin(A * 3.), 134. * cos(A), 101. * sin(A));
-                const V Along = V(0., cos(A), sin(A));
-                const V Across = (Along ^ Front).GetSafeNormal();
-                auto Leaf = [&](double U, double T) {
-                    return B + Along * T + Across * U +
-                           Front * (2.97 * sin(.13 * T + 3. * A) + .27 * U * cos(A * 3.));
-                };
-                Dust.Patch(3, 8, [&](int J, int K) -> Mesh::PatchSample {
-                    return {Leaf((J - 1) * 13., (K - 3.5) * 5.), Front,
-                            Vellum.Shade(.88 + .17 * cos(1.1 * K + 3. * A))};
-                });
-                for (int J = 0; J < 3; ++J)
-                {
-                    const double Baseline = -8. + J * 4.;
-                    const double End = J == 2 ? 1.7 : 7.9;
-                    Dust.Quad(Leaf(-8., Baseline) + Front, Leaf(End, Baseline) + Front,
-                              Leaf(End, Baseline + 1.4) + Front, Leaf(-8., Baseline + 1.4) + Front, Ink, Front);
-                }
-                const V Seal = Leaf(3., 9.) + Front * 2.;
-                Dust.Quad(Seal - Along * 4., Seal + Across * 3., Seal + Along * 4., Seal - Across * 3.,
-                          Finish(Grain::Rawhide, 0x8b3948), Front);
-            }
+            const V C(967., 0., 378.);
+            if (Weather)
+                Weather->Flock.Kind = FlockKind::Pages;
             Disc(C, 31., Hue);
         }
         if (Hall || Ruin)
@@ -2101,23 +2071,24 @@ bool FQuestTombSurfaces::RunTest(const FString &Parameters)
                 return false;
             TestTrue(Place + TEXT(" sparks"), Weather.Layer == DriftLayer::Flurry && Weather.FirstCount == 86 &&
                      Weather.First.A == 1.34f && !Weather.SecondCount);
+            TestEqual(Place + TEXT(" no baked particles"), Dust.FirstVertex(), 0);
+            TestEqual(Place + TEXT(" pages"), Weather.Flock.Count(), Zone == 22 ? 15 : 0);
+            Mesh Pages(false);
+            if (Zone == 22)
+                for (int Curl = 0; Curl < 5; ++Curl)
+                    Country::ArchivePage(Pages, Curl);
             int32 Faces = 0;
-            for (Mesh *Layer : {&Ground, &Vista, &Dust})
+            for (Mesh *Layer : {&Ground, &Vista, &Pages})
             {
-                const bool Far = Layer == &Vista, Floating = Layer == &Dust;
+                const bool Far = Layer == &Vista, Floating = Layer == &Pages;
                 if (Floating && Zone != 22)
-                {
-                    TestEqual(Place + TEXT(" no baked sparks"), Dust.FirstVertex(), 0);
                     continue;
-                }
-                if (Floating)
-                    Dust.Drift(false);
-                const FString Name = Place + (Far ? TEXT(" vista") : Floating ? TEXT(" motes") : TEXT(" ground"));
+                const FString Name = Place + (Far ? TEXT(" vista") : Floating ? TEXT(" pages") : TEXT(" ground"));
                 Layer->Apply(Part, nullptr);
                 const auto *Section = Part->GetProcMeshSection(0);
                 if (!TestNotNull(Name, Section))
                     return false;
-                Faces += Section->ProcIndexBuffer.Num() / 3;
+                Faces += (Floating ? 3 : 1) * (Section->ProcIndexBuffer.Num() / 3);
                 TSet<Grain> Found;
                 int32 Wrong = 0;
                 for (const auto &P : Section->ProcVertexBuffer)

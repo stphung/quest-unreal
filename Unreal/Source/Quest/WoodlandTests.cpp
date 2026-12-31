@@ -141,8 +141,8 @@ bool FQuestGroveSurfaces::RunTest(const FString &Parameters)
     for (int Zone : {1, 2})
         for (int Sub = 1; Sub <= 3; ++Sub)
         {
-            Mesh Ground(false), Vista(false), Dust(false), Mist(false);
-            Backdrop(Ground, Vista, Dust, Mist, Zone, Sub, false, false, 0, FString());
+            Mesh Ground(false), Vista(false), Mist(false);
+            Backdrop(Ground, Vista, Mist, Zone, Sub, false, false, 0, FString());
             for (Mesh *Layer : {&Ground, &Vista})
             {
                 const bool Sunny = Zone == 1 && Sub == 1;

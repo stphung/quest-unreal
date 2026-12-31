@@ -472,14 +472,6 @@ class Mesh
         }
     }
 
-    // Reserved values above the painted range select gentle airborne
-    // drift or stronger underwater current in the scenery vertex shader.
-    void Drift(bool Deep)
-    {
-        for (auto &Local : LocalZ)
-            Local.Y = Deep ? 4. : 3.;
-    }
-
     void Immerse(int32 Start, V Pool, double Radius)
     {
         for (int32 I = Start; I < Points.Num(); ++I)
@@ -981,6 +973,19 @@ struct CrystalField
     }
 };
 
+// One school, flock or ring can share the scene with weather. The banks
+// have separate seeds because the reef between them uses the same stream.
+enum class FlockKind : uint8 { None, Birds, Shoal, Pages };
+struct FlockCue
+{
+    FlockKind Kind = FlockKind::None;
+    int32 FirstSeed = 0, SecondSeed = 0;
+    int32 Count() const
+    {
+        return Kind == FlockKind::Birds ? 7 : Kind == FlockKind::Shoal ? 28 : Kind == FlockKind::Pages ? 15 : 0;
+    }
+};
+
 // The scenery seed at the first particle starts Niagara. Values match drift.ush.
 enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, Flurry, Loom, Reach, None };
 struct DriftCue
@@ -995,6 +1000,7 @@ struct DriftCue
     FLinearColor ShardColor = FLinearColor::White;
     TArray<int32> ReachSlots = {};
     CrystalField Crystals = {};
+    FlockCue Flock = {};
 
     static DriftCue Reach(FRandomStream &Stream, Finish Stone, Finish Seam);
 
@@ -1009,7 +1015,7 @@ struct DriftCue
 };
 // The light around the sun goes into Sun when there is one. It hangs much nearer than
 // the sun does, so another camera has to move it.
-DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
+DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
                   uint32 Hue, const FString &Destination, Mesh *Sun = nullptr);
 void Portcullis(Mesh &M);
 void Cloister(Mesh &Stone, Mesh &Mist, int Variant);

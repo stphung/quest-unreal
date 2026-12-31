@@ -42,7 +42,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -90,7 +90,25 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Burst Kind, int Index)
 {
     Meadow::Mesh Shape(Kind == Burst::Spray);
-    if (Kind == Burst::Crystals)
+    if (Kind == Burst::Flock)
+    {
+        using namespace Meadow;
+        if (Index == 0)
+            for (int Side : {-1, 1})
+            {
+                Shape.Tri(V::ZeroVector, V(0., 15 * Side, 10.), V(0., 24 * Side, 8.), Dye, Country::Front);
+                Shape.Tri(V::ZeroVector, V(0., 8 * Side, 3.), V(0., 15 * Side, 10.), Dye, Country::Front);
+            }
+        else if (Index <= 2)
+        {
+            const double Side = Index == 1 ? -1. : 1.;
+            Shape.Oval(V::ZeroVector, V(.33, 1., .33), Dye, 10, true);
+            Shape.Tri(V(0., Side * .61, 0.), V(0., Side * 1.68, .51), V(0., Side * 1.51, -.51), Dye, Country::Front);
+        }
+        else
+            Country::ArchivePage(Shape, Index - 3);
+    }
+    else if (Kind == Burst::Crystals)
     {
         using namespace Meadow;
         const auto Cut = CrystalCut(Index);
@@ -330,7 +348,8 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
             return;
         Code.ReplaceInline(*Include, *Shared);
     }
-    if (Kind == Burst::Drift || Kind == Burst::Crystals)
+    const bool WindDriven = Kind == Burst::Drift || Kind == Burst::Crystals || Kind == Burst::Flock;
+    if (WindDriven)
     {
         // The original FVector constructor draws X or Z first depending on
         // the compiler. Match the scenery generator on this build platform.
@@ -383,7 +402,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
         // Reprojection thickens the rails between moving endpoints and
         // brightens subpixel drift highlights compared with the scenery.
-        if (Segments || Kind == Burst::Drift || Kind == Burst::Crystals)
+        if (Segments || WindDriven)
             Renderer->MotionVectorSetting = ENiagaraRendererMotionVectorSetting::Disable;
         Renderer->Meshes.Reset();
         for (int K = 0; K < Colors.Num(); ++K)
@@ -411,7 +430,17 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     SpawnCount.DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
     UNiagaraNodeInput *Samples = nullptr;
-    if (Kind == Burst::Crystals)
+    if (Kind == Burst::Flock)
+    {
+        const FNiagaraVariable CountParam(Ty::GetIntDef(), TEXT("User.FlockCount"));
+        Params.AddParameter(CountParam);
+        G::SetLinkedParameterValueForFunctionInput(SpawnCount, CountParam, {CountParam});
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.FlockKind")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.FirstSeed")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.SecondSeed")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
+    }
+    else if (Kind == Burst::Crystals)
     {
         const FNiagaraVariable CountParam(Ty::GetIntDef(), TEXT("User.CrystalCount"));
         Params.AddParameter(CountParam);
@@ -564,6 +593,10 @@ void Build()
                                     {0xffffff, .73, .05, 1}, {0xffffff, .73, .05, 1},
                                     {0xffffff, .82, 0, 1}, {0xffffff, .89, 0, 1}};
     BuildBurst(Burst::Drift, TEXT("NS_Drift"), TEXT("Tools/drift.ush"), 0, TEXT("SM_Drift"), Drift);
+    TArray<Meadow::Finish> Flock = {0x314459, Meadow::Country::ShoalDye, Meadow::Country::ShoalDye};
+    for (int Curl = 0; Curl < 5; ++Curl)
+        Flock.Add(0xffffff); // ArchivePage paints its own paper, ink and seal.
+    BuildBurst(Burst::Flock, TEXT("NS_Flock"), TEXT("Tools/flock.ush"), 0, TEXT("SM_Flock"), Flock);
     TArray<Meadow::Finish> Crystals;
     for (int I = 0; I <= int(Meadow::CrystalCut::LargeRoot); ++I)
     {

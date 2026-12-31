@@ -69,8 +69,8 @@ else:
     role = graph.call("MF_VertexRole", {})
 amount = graph.pin(.26) if flurry else bend
 if scenery:
-    # Wind and drift share this channel with the brushwork.
-    amount = graph.below(bend, 0., .56, graph.below(2., bend, .26, bend))
+    # Negative weights mark rooted vegetation.
+    amount = graph.below(bend, 0., .56, bend)
 coat = graph.call("MF_Finish", {"Dye": dye, "Finish": graph.uv(0), "Light": graph.uv(1), "Rest": role("Rest"),
                                 "Role": role("Role"), "Amount": amount})
 glow = dye * (shared.Pin(graph, color, "A") if flurry else graph.uv(1).part("x"))

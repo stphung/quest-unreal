@@ -987,8 +987,8 @@ bool FQuestDungeonSurfaces::RunTest(const FString &Parameters)
             TestTrue(FString::Printf(TEXT("%s carries finish %d"), *Name, int32(Role)), Found.Contains(Role));
     };
 
-    Mesh Floor(false), Dust(false), Mist(false), Gate(false), Mask(false), Lid(false);
-    Backdrop(Floor, Vista, Dust, Mist, 20, 1, false, true, 0, FString());
+    Mesh Floor(false), Mist(false), Gate(false), Mask(false), Lid(false);
+    Backdrop(Floor, Vista, Mist, 20, 1, false, true, 0, FString());
     Check(TEXT("Crypt"), Floor, {Grain::Stone, Grain::Rock, Grain::MilledWool, Grain::Steel, Grain::Bronze});
     Check(TEXT("Distant arches"), Vista, {Grain::Stone, Grain::Iron, Grain::Bronze});
     Portcullis(Gate);

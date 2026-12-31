@@ -43,6 +43,12 @@ In the Wailing Reach, `SM_Drift7` carries the stone finish and `SM_Drift8` the b
 
 Each pair in `User.CrystalSources` carries one group's origin and height, then the two halves of its seed and the bank side. Splitting the seed keeps all 32 bits in the float array. Advance the shared scene stream for the whole group so later scenery stays in place. Run `make smoke` to check the resulting mesh indices and endpoints against sequential draws. The Loom cinematic set still uses its own baked stones.
 
+### Birds, reef shoals and Archive pages
+
+`NS_Flock` draws one group alongside `NS_Drift`. Mesh 0 carries both wings. Meshes 1 and 2 are the two directions of the reef fish. Each bank starts at its own seed because the scenery between banks consumes random draws. Meshes 3?7 reuse five page curls three times around the ring. Keep the paper, ink and seal together. `Quest.Environment.TombSurfaces` checks the shared generator and counts all fifteen pages against the triangle budget.
+
+Niagara uses the slope of the current along each mesh to turn and scale the silhouette. `make smoke` checks centers, orientation, mesh selection, both motion settings and the transition to the empty reef. Leave `breeze.ush` for rooted vegetation. The fishing overlay still carries the water highlights, boat, falls spray and fireflies. Clear it at the travel cut.
+
 ### Check the playable Haven
 
 Unreal Data Validation follows the shared finish function through both `M_Meadow` and `M_Vision`. The [HavenSurfaces test](Source/Quest/Settlement.cpp) in `make check-engine` also builds the landscape and every supported room tier, including the plans. It checks the actual procedural sections for missing finishes, mixed triangle IDs, incorrect metal classification and non-finite geometry. Include any new room or tier in this test. Use `survey` with the map open to check the live bindings and `visit` to inspect the joints, hardware and cloth from several angles.

@@ -110,10 +110,11 @@ void Archway(Mesh &M, V Center, int R, int H, Finish Paint, bool Gate, bool Dres
 
 // Two distinct depths. The inhabited streets have shell limestone and
 // warm anemones. Beyond the salt meridian even the reef has calcified.
-void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng, bool Still, int Sub)
+void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng, bool Still, int Sub,
+          FlockCue &Flock)
 {
     const Finish Marble(Still ? 0x586173 : 0x477789), Pearl(Still ? 0xa796a9 : 0x98cdc1);
-    const Finish Tide(Still ? 0x3e485f : 0x174963, .81, 0, .44);
+    const Finish Tide = Still ? Finish(0x3e485f, .81, 0, .44) : Country::ShoalDye;
     const Finish Sun(Still ? 0x9ea4c1 : 0x54f9e5, 1, 0, .53);
     const Finish Glow(Still ? 0xaaaee3 : 0x5cead6, 1, 0, 2.6);
     // Split shafts lead down from the brighter shallows behind the lane.
@@ -202,13 +203,12 @@ void Reef(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, FRandomStream &Rng,
     for (int S : {-1, 1})
     {
         V At(349, S * 389., 12);
-        for (int I = 0; !Still && I < 14; ++I)
+        if (!Still)
         {
-            V P(Rng.FRandRange(810, 1066), S * Rng.FRandRange(53, 539), Rng.FRandRange(221, 367));
-            const double L = Rng.FRandRange(6, 19);
-            Dust.Oval(P, V(.33, 1, .33) * L, Tide, 10, true);
-            Dust.Tri(P + Right * S * L * .61, P + V(0, S * 1.68, .51) * L, P + V(0, S * 1.51, -.51) * L, Tide,
-                     Front);
+            Flock.Kind = FlockKind::Shoal;
+            (S < 0 ? Flock.FirstSeed : Flock.SecondSeed) = Rng.GetCurrentSeed();
+            for (int I = 0; I < 14 * 4; ++I)
+                Rng.GetUnsignedInt();
         }
         for (int I = 0; I < 19; ++I)
         {
@@ -819,9 +819,12 @@ void Grove(Mesh &M, Mesh &Vista, Mesh &Haze, FRandomStream &Rng, bool Thick, boo
 
 } // namespace
 
-DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
+DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Mist, int Z, int Sub, bool Fishing, bool Dungeon,
                   uint32 Hue, const FString &Destination, Mesh *Sun)
 {
+    // The shared brushes still take a mesh for cinematic sets. Playable
+    // roads deliver only Niagara cues, never a floating mesh section.
+    Mesh Dust(false);
     if (Fishing)
     {
         Country::FishingShore(Ground, Vista, Dust, Mist, Z, Sub, Destination);
@@ -934,7 +937,7 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int 
         Crypt(Ground, Vista, Mist, Rng, Finish(Grain::Stone, 0x494764), true);
     }
     else if (Sea)
-        Reef(Ground, Vista, Dust, Mist, Rng, Z == 24, Sub);
+        Reef(Ground, Vista, Dust, Mist, Rng, Z == 24, Sub, Weather.Flock);
     else
         Grove(Ground, Vista, Mist, Rng, Forest, Cave,
               Finish(Grain::Leaf, Z == 2 ? 0x245056
@@ -944,8 +947,9 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Z, int 
     // Bubbles and diamonds used the next draws, after all scenery and shoals.
     if (Sea && Z == 24)
         return {};
-    return {Dungeon ? DriftLayer::Dungeon : Sea ? DriftLayer::Reef : Forest ? DriftLayer::Forest : DriftLayer::Cave,
-            Rng.GetCurrentSeed()};
+    Weather.Layer = Dungeon ? DriftLayer::Dungeon : Sea ? DriftLayer::Reef : Forest ? DriftLayer::Forest : DriftLayer::Cave;
+    Weather.Seed = Rng.GetCurrentSeed();
+    return Weather;
 }
 
 V Rod(Mesh &M, double Load, double Crank)

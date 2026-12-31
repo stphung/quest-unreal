@@ -1,0 +1,31 @@
+// FlockKind. Each bank of the reef has its own stream start.
+int index = ExecIndex();
+bool shoal = User.FlockKind == 2;
+bool paper = User.FlockKind == 3;
+bool right = shoal && index >= 14;
+int offset = shoal ? (right ? index - 14 : index) * 4 : index * 3;
+int state = right ? User.SecondSeed : User.FirstSeed;
+int slot = offset >> 2;
+state = (offset & 1) != 0 ? state * 196314165 + 907633515 : state;
+state = (offset & 2) != 0 ? state * -1268468999 - 1653660526 : state;
+#include "draw_four.ush"
+float3 unit = draw.DRIFT_AXES;
+float angle = paper ? index * (6.28318530718 / 15.) : 0.;
+float2 radial = float2(cos(angle), sin(angle));
+float3 p = paper ? float3(967. + 28. * sin(3. * angle), 134. * radial.x, 378. + 101. * radial.y)
+         : shoal ? lerp(float3(810., 53., 221.), float3(1066., 539., 367.), unit) * float3(1., right ? 1. : -1., 1.)
+                 : lerp(float3(1250., -236., 243.), float3(1683., 289., 347.), unit);
+float3 gain = shoal ? float3(1., 1.16, 1.87) : float3(1., 1., 1.);
+#include "drift_wind.ush"
+
+// Follow the current along the silhouette. The original wind varied
+// across the wings, the fish from nose to tail, and the rolled page.
+float2 across = float2(-radial.y, radial.x);
+float2 gradient = float2(.0037, .0031);
+float2 along = radial + gain.yz * slope.yz * dot(radial, gradient);
+float2 width = across + gain.yz * slope.yz * dot(across, gradient);
+float halfTurn = .5 * atan2(along.y, along.x);
+Rotation = float4(sin(halfTurn), 0., 0., cos(halfTurn));
+Stretch = float3(1., length(along), length(width)) * (shoal ? lerp(6., 19., draw.w) : 1.);
+int curl = index - int((index + .5) / 5.) * 5;
+Dye = paper ? 3 + curl : shoal ? (right ? 2 : 1) : 0;
