@@ -37,11 +37,13 @@ void Beam(Mesh &M, Course Path, int Steps, V Across, double A, double B, Finish 
         const double Sun = .16 * Out.Z + .05 * Out.Y;
         return {P + S * (X[K] * Hewn) + N * (Y[K] * Hewn), Out, Dye.Shade(Grain + Sun)};
     });
-    if (Dye.Kind == Grain::Wood)
+    // The discovery sequence keeps its original cuts. In the village the
+    // two ends and shaft share a single grain direction.
+    if (Dye.Kind == Grain::Wood && (!Ends || !M.FinishCuts))
         M.AlongTimber(First, Path(1.) - Path(0.));
     if (!Ends)
         return;
-    const Finish EndGrain = M.MetalEnds && Dye.Metal > .5f ? Dye : Terra::Blend(Dye, Hue::Pale, .5);
+    const Finish EndGrain = M.FinishCuts && Dye.Metal > .5f ? Dye : Terra::Blend(Dye, Hue::Pale, .5);
     for (int End : {0, 1})
     {
         V P, S, N, Along;
@@ -54,6 +56,8 @@ void Beam(Mesh &M, Course Path, int Steps, V Across, double A, double B, Finish 
             return {P + (S * X[K] + N * Y[K]) * (R * Hewn) + Out * (J ? .12 : 0.), Out, EndGrain.Shade(J == 0 ? .72 : J == 1 ? 1.1 : .66)};
         });
     }
+    if (M.FinishCuts && Dye.Kind == Grain::Wood)
+        M.AlongTimber(First, Path(1.) - Path(0.));
 }
 void Timber(Mesh &M, V From, V To, V Across, double A, double B, Finish Dye, double Key, double Bend)
 {
@@ -98,10 +102,13 @@ void Lathe(Mesh &M, V Foot, V Axis, std::initializer_list<Ring> Rings, int Sides
 }
 void Pole(Mesh &M, V From, V To, double Foot, double Head, Finish Dye, int Sides)
 {
+    const int32 First = M.FirstVertex();
     const double Tall = (To - From).Size();
-    const Finish Cut = M.MetalEnds && Dye.Metal > .5f ? Dye : Terra::Blend(Dye, Hue::Pale, .45);
+    const Finish Cut = M.FinishCuts && Dye.Metal > .5f ? Dye : Terra::Blend(Dye, Hue::Pale, .45);
     Lathe(M, From, To - From, {{Foot, 0., Dye.Shade(.72)}, {FMath::Lerp(Foot, Head, .5), Tall * .5, Dye}, {Head, Tall, Dye.Shade(1.1)}, {Head * .6, Tall + .15, Cut}, {0., Tall + .15, Cut.Shade(.8)}},
           Sides, .12);
+    if (M.FinishCuts && Dye.Kind == Grain::Wood)
+        M.AlongTimber(First, To - From);
 }
 void Line(Mesh &M, V From, V To, double Sag, double Thick, Finish Dye, int Steps)
 {
@@ -116,6 +123,7 @@ void Line(Mesh &M, V From, V To, double Sag, double Thick, Finish Dye, int Steps
 }
 void Chunk(Mesh &M, const Side &F, double A, double B, double C, Finish Dye, double Key, double Edge)
 {
+    const int32 First = M.FirstVertex();
     const V Axis[] = {F.Over * A, F.Rise * B, F.Out * C};
     const double Least = FMath::Min3(A, B, C);
     for (int I = 0; I < 3; ++I)
@@ -131,6 +139,9 @@ void Chunk(Mesh &M, const Side &F, double A, double B, double C, Finish Dye, dou
         }
     // Close the box behind the soft faces.
     M.Block(F.O, V(0.), Dye);
+    // Choose the longest dimension of the whole piece, including its end faces.
+    if (M.FinishCuts && Dye.Kind == Grain::Wood)
+        M.AlongTimber(First, Axis[A > B && A > C ? 0 : B > C ? 1 : 2]);
 }
 void Barrel(Mesh &M, V P, double S, double Key)
 {

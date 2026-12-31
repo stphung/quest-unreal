@@ -79,6 +79,8 @@ void Lane(Mesh &M, V A, V B, FRandomStream &R)
 
 void Landscape(Mesh &M, const Trials::List &Rooms)
 {
+    // The split rails live on the ground mesh, outside Structure's scope.
+    TGuardValue<bool> Cuts(M.FinishCuts, true);
     const int32 First = M.FirstVertex();
     FRandomStream R(3864), Trail(1742), Brush(3276);
     M.Block({0, 0, -28}, {766, 1060, 21}, Finish(Grain::Soil, 0x112d33));
@@ -512,6 +514,29 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
         TestEqual(Name + TEXT(" vertices with the wrong metallic response"), Metals, 0);
         return Found;
     };
+
+    // A cut end must sample the same piece of timber as the long faces.
+    // Use an oblique axis so default world Z cannot pass on an upright post.
+    const V Foot(14., -21., 6.), Head(36., 11., 19.);
+    const V Along = (Head - Foot).GetSafeNormal();
+    auto CheckGrain = [&](const TCHAR *Name, Mesh &Made) {
+        const auto Found = Inspect(Name, Made);
+        if (!TestTrue(Name, Found.Contains(Grain::Wood)))
+            return;
+        int32 Wrong = 0;
+        for (const auto &P : Part->GetProcMeshSection(0)->ProcVertexBuffer)
+            if (P.Color.A == uint8(Grain::Wood))
+                Wrong += !FMath::IsNearlyEqual(P.UV3.X, P.Position | Along, .0001);
+        TestEqual(FString(Name) + TEXT(" vertices across the grain"), Wrong, 0);
+    };
+    Mesh Brace(false), Post(false), Seat(false);
+    Brace.FinishCuts = Post.FinishCuts = Seat.FinishCuts = true;
+    Timber(Brace, Foot, Head, Z, 1.5, 2., Hue::Oak);
+    Pole(Post, Foot, Head, 1.5, 1., Hue::Oak);
+    Chunk(Seat, Side(Foot, Along, (Along ^ Z).GetSafeNormal()), 2., .6, 5., Hue::Timber, 3.);
+    CheckGrain(TEXT("Haven brace"), Brace);
+    CheckGrain(TEXT("Haven post"), Post);
+    CheckGrain(TEXT("Haven seat"), Seat);
 
     const TCHAR *Names[] = {TEXT("Hearthstone"), TEXT("Armory"), TEXT("TrainingYard"), TEXT("TrophyHall"),
                             TEXT("Watchtower"), TEXT("AlchemyLab"), TEXT("WarRoom"), TEXT("Bedroom"),

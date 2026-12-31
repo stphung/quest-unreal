@@ -53,7 +53,9 @@ Niagara uses the slope of the current along each mesh to turn and scale the silh
 
 Unreal Data Validation follows the shared finish function through both `M_Meadow` and `M_Vision`. The [HavenSurfaces test](Source/Quest/Settlement.cpp) in `make check-engine` also builds the landscape and every supported room tier, including the plans. It checks the actual procedural sections for missing finishes, mixed triangle IDs, incorrect metal classification and non-finite geometry. Include any new room or tier in this test. Use `survey` with the map open to check the live bindings and `visit` to inspect the joints, hardware and cloth from several angles.
 
-Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep the discovery sequence on its approved finishes. The built dock uses a separate section of the same component for `M_Sea`. Its vertex colour holds foam, underwater light, shadow and thinness. Its UVs carry the wave displacement at miniature scale. The gray plan keeps still water on `M_Vision`. Compare the two states and check the camera in motion on Smooth. The automated checks cannot judge the look of the water or whether a silhouette reads well.
+Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep the discovery sequence on its approved finishes. The ground uses `M_Meadow` and the buildings use `M_Vision`. Align wooden beams, posts and seats along the full length of the piece, including the cut faces. The test checks UV3.x against the beam axis on tilted examples.
+
+The built dock uses a separate section of the same component for `M_Sea`. Its vertex colour holds foam, underwater light, shadow and thinness. Its UVs carry the wave displacement at miniature scale. The gray plan keeps still water on `M_Vision`. Compare the two states and check the camera in motion on Smooth. The automated checks cannot judge the look of the water or whether a silhouette reads well.
 
 ### Check the Meadow and Dark Forest
 
@@ -205,7 +207,7 @@ A new parent is only for behavior that no parent has, such as another kind of ma
 
 **M_Company** uses native material expressions for individual dyes. [Descent.cpp](Source/Quest/Descent.cpp) writes Hair and Cloth as four-component vectors starting at Custom Primitive Data indices 0 and 4. Vertex alpha below .45 selects cloth. From .66 to 1 the hair tint fades into undyed skin. The dyed color feeds both the shared finish and emission. Keep the finish selector in UV3.y and the resting position in UV2 and UV3.x so grain stays on the moving outfit. Hide uses the same resting coordinates.
 
-**M_Deep** and **M_DeepWorks** use local position for the grain so it moves with the piece. Only M_Deep takes StoneRelief from Custom Primitive Data index 0, off by default. [Halls.cpp](Source/Quest/Halls.cpp) sets it on the carved wall and clears it on reuse. Unreal Data Validation checks these saved connections as well as the dye slots. Check the roster, a moving piece and adjacent plain props in play after changing them.
+**M_Deep** and **M_DeepWorks** use local position for the grain so it moves with the piece. Only M_Deep takes StoneRelief from Custom Primitive Data index 0, off by default. [Halls.cpp](Source/Quest/Halls.cpp) sets it on the carved wall and clears it on reuse. Unreal Data Validation checks these saved connections as well as the dye slots. The editor test `Quest.Environment.StoneRelief` loads halls 2, 3 and 2 on the same components. It checks the live slot and value on each piece, a winch and an outpost. Check the roster, a moving piece and adjacent plain props in play after changing them.
 
 **M_Hide** is the skin of the Storm Leviathan. [wet.ush](Tools/wet.ush) lays running water, the light within and the eyes over the finish. The coat in [varnish.py](Tools/bestiary/varnish.py) keeps how thin the web of a fin is in the fraction of the finish code, so a role on this parent is a whole number plus up to .48. MF_PackedRole rounds that away.
 
@@ -215,7 +217,17 @@ The sea, the thrown water and the storm sky ([M_Sea, M_Spume and M_Tempest](Tool
 
 Edit MF_Finish to change a finish everywhere. Edit [Grain.h](Source/Quest/Grain.h) or [grain.cpp](Tools/grain.cpp) to change one finish. An override on the mesh, such as a wear or a repeat scale, stays with that mesh.
 
-Three pieces remain as code, each for something the native nodes cannot do in 5.9.
+### Choose a projection and normal
+
+Use the board's long axis for timber and the unbent pattern for cloth. A pre-skinned position gives the bind pose, which can already contain a folded cuff or a rotated plank. The authored rest coordinates preserve the direction and spacing of the grain through those bends.
+
+Check the input types with Unreal's `MaterialEditingLibrary.get_material_function_inputs` before substituting an [engine function](https://dev.epicgames.com/documentation/en-us/unreal-engine/texturing-material-functions-in-unreal-engine). The following distinctions matter in 5.9.
+
+- WorldAlignedTexture, LocalAlignedTexture and WorldAlignedNormal take a Texture2D. Their three projections sample one map. A named surface reads two slices of a Texture2DArray selected per face, with three projections each. DetailTexturing also takes separate 2D diffuse and normal maps.
+- FlattenNormal and BlendAngleCorrectedNormals take normal vectors. The green and alpha channels of the first slice hold slopes in the resting shape. MF_Finish projects them onto the deformed surface before it builds a normal. HeightLerp needs a height field. Neither slope channel stores height.
+- FuzzyShading can brighten a rim. Cloth also needs the direction of the warp and the satin highlight. SimpleGrassWind takes speed, intensity, weight and an additional offset. [Verge](Tools/breeze.ush) needs the presentation clock to reproduce the same gusts during replay.
+
+Three pieces of custom shader code remain in the shared finish and Deep relief.
 
 - **[named.ush](Tools/named.ush) and [painted.ush](Tools/painted.ush)** read the textures behind a branch. Unreal’s If node evaluates both sides, so native nodes would read all ten textures on every pixel instead of six or four.
 - **[vault.ush](Tools/vault.ush)** keeps the relief on the Deep’s flat vault faces, where the stored tangents are zero and the tangent transform loses it.
