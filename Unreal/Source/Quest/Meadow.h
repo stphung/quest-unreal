@@ -357,8 +357,10 @@ class AMeadowHUD : public AHUD
     void SampleDeepEvents(FVector Origin, const struct FDeepEvents &Cue);
     UPROPERTY() TObjectPtr<UNiagaraComponent> ShaftBreak;
     UPROPERTY() TObjectPtr<UNiagaraComponent> ShaftRise;
-    int DeepRiseCount = 0;
+    UPROPERTY() TObjectPtr<UNiagaraComponent> ShaftGate;
+    int DeepRiseCount = 0, DeepGateCount = 0;
     void SampleDeepBreak(FVector Origin, const struct FDeepBreak *Cue);
+    void SampleDeepGateway(FVector Origin, const struct FDeepGateway &Cue);
     void SampleDeepRise(FVector Origin, const struct FDeepRise &Cue);
     bool AtDeep = false;
     void DeepScene();
@@ -715,6 +717,7 @@ class AMeadowHUD : public AHUD
     bool CheckDeepAir();
     bool CheckDeepEvents();
     bool CheckDeepBreak();
+    bool CheckDeepGateway();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);

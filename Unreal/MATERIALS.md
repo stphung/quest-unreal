@@ -73,6 +73,8 @@ The built dock uses a separate section of the same component for `M_Sea`. Its ve
 
 `NS_DeepBreak` draws the guardian’s returning light, embers and seal dust. Use the report beat for these particles. Keep the nine anchored rays, impact flash and shaft lighting in the scene. `NS_DeepRise` follows the root on the scene clock and adds the six answering cores on their individual report beats. Source zero is the moving fire. Keep its slot dark on Reduce Motion so the cores still answer in order. Both systems reuse the additive Haven card and clear on interruption.
 
+`NS_DeepGateway` draws the inward lights and the leader’s two threads on the opening report beat. The stone streams, stars and wind follow the scene clock. Check an active expedition and a failed attempt as well as a successful crossing. Reduce Motion removes the wind streaks and keeps the central glow. Leave the anchored halos, crossing flash and lights with the ring.
+
 Compare the campfire in the roster, a moving descent, a breakthrough in progress and the return to the field. Dust falls in the Reach and rises elsewhere. Check an interruption, a late replay and re-entry on Smooth. The smoke check reads particle state directly because the mesh survey covers the set rather than Niagara slots.
 
 ### Check the Meadow and Dark Forest

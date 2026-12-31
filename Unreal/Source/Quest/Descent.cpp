@@ -650,6 +650,7 @@ void AMeadowHUD::DeepScene()
             SampleDeepEvents(Shaft, {});
             SampleDeepBreak(Shaft, nullptr);
             SampleDeepRise(Shaft, {});
+            SampleDeepGateway(Shaft, {});
             for (auto &Part : DeepParts)
                 Cast<USceneComponent>(Part)->SetVisibility(false);
             Daylight(true);
@@ -2795,6 +2796,9 @@ void AMeadowHUD::DeepScene()
         SampleDeepAir(Calm ? nullptr : &Breath);
         FDeepEvents Events;
         FDeepRise Climbing;
+        const V GateCenter = Taproot::Portal + Up * Floor(Deepest);
+        FDeepGateway PortalCue;
+        PortalCue.Seconds = Clock;
         TOptional<FDeepBreak> Fracture;
         // With Reduce Motion there is no ambient dust to warm the card.
         // Start the landing dark so its first visible frame is on the beat.
@@ -2884,13 +2888,8 @@ void AMeadowHUD::DeepScene()
         }
         else if (Scene.Kind == EScene::Gate)
         {
-            const V Mid = Taproot::Portal + Up * Floor(Deepest);
-            for (int I = 0; I < 40; ++I)
-            {
-                // Light falls in towards the ring, then stops falling.
-                const double Life = FMath::Frac(.8191725134 * I + T * .34), A = I * 2.399, Q = FMath::Lerp(720., 120., Life);
-                Air.Glow(Mid + V(-150 * Life, cos(A) * Q, sin(A) * Q * .7), East * 5, Up * 5, Meadow::Finish(I % 2 ? 0xffc4ee : 0xf384cb, 1, 0, 2 * sin(Life * UE_DOUBLE_PI) * Ease(T, .6, 3.)));
-            }
+            PortalCue.Report = FMath::Max(0., T);
+            PortalCue.Inward = Ease(T, .6, 3.);
             // And from whoever asks it to open, two threads of light run up to the ring and around each other.
             const double Asked = Pulse(T, 2.5, 3., 3.4, 3.5);
             if (Asked > 0 && Scene.Squad.Num())
@@ -2899,22 +2898,18 @@ void AMeadowHUD::DeepScene()
                 const V Tip = Waiting(Lead) + (Taproot::Portal - Waiting(Lead)).GetSafeNormal2D() * 150 + Up * (Floor(Deepest) + 200);
                 Air.Glow(Tip, East * 46, Up * 46, Meadow::Finish(0xffc4ee, 1, 0, .7 * Asked));
                 Shine(9, Tip - V(60, 0, 0), 0xffa8e4, Candela * 12 * Asked);
-                for (int I = 0; I < 64; ++I)
-                {
-                    const double Life = FMath::Frac(.6180339887 * I + T * 1.3), Swirl = Life * 11 - T * 4 + (I % 2) * UE_DOUBLE_PI, Loose3 = 30 * sin(Life * UE_DOUBLE_PI);
-                    const double Big = 3 + 4 * FMath::Frac(I * .7548776662);
-                    Air.Glow(FMath::Lerp(Tip, Mid, Life) + V(0, cos(Swirl) * Loose3, sin(Swirl) * Loose3), East * Big, Up * Big, Meadow::Finish(I % 3 ? 0xffc4ee : 0xfff0c8, 1, 0, 2.6 * Asked * (.4 + .6 * Life)));
-                }
+                PortalCue.Add(Tip - GateCenter, 0., 0xffc4ee, Asked);
             }
+            else
+                PortalCue.Add(V::ZeroVector, 0., 0xffc4ee, 0.);
             // It breathes in once for everybody who goes through.
             double Taken = 0;
             for (const double Step2 : Leaving)
                 Taken += Pulse(T, Step2 - .15, Step2 + .05, Step2 + .1, Step2 + .8);
-            Air.Glow(Mid - V(140, 0, 0), East * (180 + 220 * Wide), Up * (180 + 220 * Wide), Meadow::Finish(0xffd9e8, 1, 0, .004 * FMath::Min(1.6, Beat.Gate) + .10 * Taken));
+            Air.Glow(GateCenter - V(140, 0, 0), East * (180 + 220 * Wide), Up * (180 + 220 * Wide), Meadow::Finish(0xffd9e8, 1, 0, .004 * FMath::Min(1.6, Beat.Gate) + .10 * Taken));
         }
         if (Ringed && Asking > 0)
         {
-            const V Mid = Taproot::Portal + Up * Floor(Deepest);
             const double Open = Scene.Kind == EScene::Gate ? 1 - Wide : Gateway ? 0. : 1.;
             for (int I = 0; I < Cores().Num(); ++I)
             {
@@ -2925,31 +2920,17 @@ void AMeadowHUD::DeepScene()
                     continue;
                 const V Stone(-62, cos(A) * 272, sin(A) * 272);
                 const uint32 Tone = Cores()[I].Color;
-                Air.Glow(Mid + Stone, East * 74, Up * 74, Meadow::Finish(Tone, 1, 0, .5 * Burns));
-                Air.Glow(Mid + Stone, East * 26, Up * 26, Meadow::Finish(0xfff4e4, 1, 0, .75 * Burns));
-                // What it gives goes to the middle.
-                for (int K = 0; K < 9 && Open > .1; ++K)
-                {
-                    const double Life = FMath::Frac(.6180339887 * K + Clock * .16 + I * .29);
-                    const V At = FMath::Lerp(Stone, V(-20, 0, 0), Life) + V(0, -sin(A), cos(A)) * 26 * sin(Life * 5 + Clock * .8 + I);
-                    Air.Glow(Mid + At, East * 4.5, Up * 4.5, Meadow::Finish(Tone, 1, 0, 2.4 * Burns * Open * sin(Life * UE_DOUBLE_PI)));
-                }
+                Air.Glow(GateCenter + Stone, East * 74, Up * 74, Meadow::Finish(Tone, 1, 0, .5 * Burns));
+                Air.Glow(GateCenter + Stone, East * 26, Up * 26, Meadow::Finish(0xfff4e4, 1, 0, .75 * Burns));
+                if (Open > .1)
+                    PortalCue.Add(Stone, I, Tone, Burns * Open);
             }
             // There are stars in it now, and they are not ours.
             const double Stars = Vain || Gateway ? 0 : Ease(Asking, .5, .62) * Open, Wind = Vain || Gateway ? 0 : Ease(Asking, .75, .85) * Open;
-            for (int I = 0; I < 60 && Stars > 0; ++I)
-            {
-                const double Q = 226 * FMath::Sqrt((I + .5) / 60), A = I * 2.39996 + Clock * .02, Size = 2.4 + 4.2 * FMath::Square(FMath::Frac(I * .7548776662));
-                Air.Glow(Mid + V(6, cos(A) * Q, sin(A) * Q), East * Size, Up * Size, Meadow::Finish(I % 4 ? 0xfff0dc : 0xbfe4ff, 1, 0, Stars * (1.6 + 1.2 * sin(Clock * (1.1 + .13 * (I % 7)) + I))));
-            }
+            PortalCue.Stars = Stars;
+            PortalCue.Wind = Calm ? 0. : Wind;
             if (Stars > 0)
-                Air.Glow(Mid, East * 210, Up * 210, Meadow::Finish(0xffc4ee, 1, 0, (.10 + .16 * Wind) * Stars * (1 + .25 * sin(Clock * 1.1))));
-            // And wind out of it, toward them and past them.
-            for (int I = 0; I < 56 && Wind > 0 && !Calm; ++I)
-            {
-                const double Life = FMath::Frac(.8191725134 * I + Clock * (.22 + .05 * (I % 3))), A = I * 2.399, Q = 40 + 150 * FMath::Frac(I * .57) + 330 * Life;
-                Air.Glow(Mid + V(-820 * Life, cos(A) * Q, sin(A) * Q * .6 - 110 * Life), East * (3 + 15 * Life), Up * 2.6, Meadow::Finish(I % 3 ? 0xffd9f2 : 0xe8f4c0, 1, 0, 1.7 * Wind * sin(Life * UE_DOUBLE_PI)));
-            }
+                Air.Glow(GateCenter, East * 210, Up * 210, Meadow::Finish(0xffc4ee, 1, 0, (.10 + .16 * Wind) * Stars * (1 + .25 * sin(Clock * 1.1))));
         }
         // New gear, and everybody can see it: a column of gold around whoever was promoted.
         for (const auto &Pair : S.Hands)
@@ -2967,6 +2948,7 @@ void AMeadowHUD::DeepScene()
         SampleDeepEvents(Breath.Origin, Events);
         SampleDeepBreak(Breath.Origin, Fracture.IsSet() ? &Fracture.GetValue() : nullptr);
         SampleDeepRise(Breath.Origin, Climbing);
+        SampleDeepGateway(Shaft + GateCenter, PortalCue);
     }
     Air.Apply(S.Air, Haze, WorldFire);
     S.Air->SetVisibility(true);
