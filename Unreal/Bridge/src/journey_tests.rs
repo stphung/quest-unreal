@@ -1089,8 +1089,14 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
             fixtures::advance_to_zone(&mut run.state, id - 1, 1);
             run.state.prestige_rank = pr;
             let entry = objective(&run);
+            // The last pattern leaves the Loom paying ranks by itself.
+            let earns = if count == vessel::LAUNCH_REQUIRED_PATTERNS {
+                "The Loom earns ranks"
+            } else {
+                "Prestige"
+            };
             assert_eq!(
-                entry["step"].as_str().unwrap().contains("Prestige"),
+                entry["step"].as_str().unwrap().contains(earns),
                 pr < rank,
                 "{entry}"
             );
@@ -1098,6 +1104,47 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
             assert_eq!(run.state.zone_progression.current_zone_id == id, pr >= rank);
         }
     }
+}
+
+/// The cores alone would take years to reach the launch. The Loom pays many
+/// times as much, so the goal must name the Loom.
+#[test]
+fn the_last_ranks_come_from_the_loom_and_not_from_the_power_cores() {
+    use quest::loom::Resource::WovenReality;
+    let mut run = Session::new();
+    gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS - 1);
+    fixtures::advance_to_zone(&mut run.state, LAST_LOOM_ZONE_ID, 1);
+    run.state.ascension_level = vessel::LAUNCH_REQUIRED_ASCENSION;
+    run.state.vessel_signal_discovered = true;
+    run.state.prestige_rank = vessel::LAUNCH_PR_COST - 200_000;
+    for core in ALL_POWER_CORES {
+        run.achievements.unlock(core.achievement_id, None);
+    }
+    gateway(&mut run, vessel::LAUNCH_REQUIRED_PATTERNS);
+
+    let idle = objective(&run);
+    assert_eq!(idle["status"], "Paused", "{idle}");
+    assert_eq!(idle["playerStep"], true);
+    assert!(idle["step"].as_str().unwrap().contains("Woven Reality"));
+
+    run.loom
+        .rate_trackers
+        .entry(WovenReality)
+        .or_default()
+        .push(135. / 3600., 1.);
+    let output = run.loom.rate_trackers[&WovenReality].rate_per_hour();
+    let paid = quest::loom::wr_pr_paid_per_hour(output);
+    assert!(paid > 48, "{paid} an hour from {output} Woven Reality");
+    let paying = objective(&run);
+    assert_eq!(paying["status"], "Automatic", "{paying}");
+    assert_eq!(
+        paying["step"],
+        "The Loom earns ranks · 200000 short of P250000"
+    );
+    assert!(paying["why"]
+        .as_str()
+        .unwrap()
+        .contains(&format!("{paid} prestige ranks an hour")));
 }
 
 #[test]
