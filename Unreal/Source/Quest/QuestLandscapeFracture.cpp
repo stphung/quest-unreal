@@ -1,5 +1,27 @@
 #include "QuestLandscapeBrush.h"
 
+Meadow::DriftCue Meadow::DriftCue::Reach(FRandomStream &Stream, Finish Stone, Finish Seam)
+{
+    DriftCue Cue{DriftLayer::Reach, Stream.GetCurrentSeed()};
+    Cue.First = Paint(Stone);
+    Cue.Second = Paint(Seam);
+    Cue.ReachSlots.Reserve(279);
+    // The garden and the shattered edge continue this same stream. Only
+    // accepted candidates consumed the two size draws. Y was always second.
+    for (int32 I = 0; I < 279; ++I)
+    {
+        Stream.GetUnsignedInt();
+        const double Y = FMath::Lerp(-961., 961., double(Stream.FRand()));
+        Stream.GetUnsignedInt();
+        if (FMath::Abs(Y) < 216.)
+            continue;
+        Cue.ReachSlots.Add(I);
+        Stream.GetUnsignedInt();
+        Stream.GetUnsignedInt();
+    }
+    return Cue;
+}
+
 namespace Meadow::Country
 {
 namespace
@@ -359,13 +381,9 @@ struct Beyond : Scene
                 }
             }
             Light(Center + Front * 72., 694., 554., 0x7266eb, .23);
-            for (int I = 0; I < 279; ++I)
-            {
-                V A(Pick(562., 1512.), Pick(-961., 961.), Pick(-83., 457.));
-                if (FMath::Abs(A.Y) < 216.)
-                    continue;
-                Dust.Block(A, {2., Pick(2., 24.), Pick(.6, 2.1)}, I % 3 ? MistStone : Seam);
-            }
+            DriftCue Blocks = DriftCue::Reach(Rng, MistStone, Seam);
+            if (Weather)
+                *Weather = MoveTemp(Blocks);
         }
         Disc(Center, Last ? 17. : 31., 0xcbdfff);
         if (!Last)
@@ -650,3 +668,47 @@ bool Fracture(Scene &Location)
     return true;
 }
 } // namespace Meadow::Country
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestReachStream, "Quest.Environment.ReachStream",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestReachStream::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    for (int Sub = 1; Sub <= 5; ++Sub)
+    {
+        const FString Place = FString::Printf(TEXT("Reach 26.%d"), Sub);
+        Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+        DriftCue Cue;
+        if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, 26, Sub, &Cue)))
+            return false;
+        const bool Garden = Sub == 3 || Sub == 5;
+        TestEqual(Place + TEXT(" only edge crystals remain in dust"), Dust.FirstVertex() == 0, Garden);
+        if (Sub == 4)
+        {
+            TestTrue(Place + TEXT(" no corridor"), Cue.Layer == DriftLayer::None && Cue.ReachSlots.IsEmpty());
+            continue;
+        }
+        TestTrue(Place + TEXT(" finishes"), Cue.Layer == DriftLayer::Reach &&
+                 Cue.First.A == .035f && Cue.Second.A == .94f);
+        FRandomStream Original(Cue.Seed), Road(Cue.Seed);
+        TArray<int32> Visible;
+        for (int I = 0; I < 279; ++I)
+        {
+            V P(Original.FRandRange(562, 1512), Original.FRandRange(-961, 961), Original.FRandRange(-83, 457));
+            if (FMath::Abs(P.Y) < 216.)
+                continue;
+            Visible.Add(I);
+            Original.FRandRange(2, 24);
+            Original.FRandRange(.6, 2.1);
+        }
+        TestTrue(Place + TEXT(" hero clearance"), Cue.ReachSlots == Visible);
+        DriftCue::Reach(Road, 0, 0);
+        TestEqual(Place + TEXT(" later scenery draws"), Road.GetCurrentSeed(), Original.GetCurrentSeed());
+    }
+    return true;
+}
+#endif

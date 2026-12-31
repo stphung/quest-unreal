@@ -83,7 +83,7 @@ def session(profile):
 
 
 EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "Survey"), ("Environment", "Soulforge"),
-                ("Environment", "FlurryStream"),
+                ("Environment", "FlurryStream"), ("Environment", "ReachStream"),
                 ("Environment", "LoomSurfaces"), ("Environment", "DungeonSurfaces"), ("Environment", "TombSurfaces"),
                 ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"),
                 ("Environment", "Woodland"), ("Environment", "GroveSurfaces"), ("Environment", "FishingPier"),

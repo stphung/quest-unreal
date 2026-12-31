@@ -808,8 +808,15 @@ class SourceTests(unittest.TestCase):
         lean, = (n for n in built.graphs["M_Flurry"] if n.kind == "DynamicParameter")
         offset, = (n for n in built.graphs["M_Flurry"]
                    if (built.engine.MaterialProperty.MP_WORLD_POSITION_OFFSET, "") in built.outputs.get(id(n), []))
-        shear, _ = built.wires[id(offset), "A"]
+        glint, _ = built.wires[id(offset), "A"]
+        shear, _ = built.wires[id(glint), "A"]
         self.assertEqual(built.wires[id(shear), "A"], (lean, "Param1"))
+        block, _ = built.wires[id(offset), "B"]
+        xyz, _ = built.wires[id(block), "A"]
+        xy, _ = built.wires[id(xyz), "A"]
+        self.assertEqual(built.wires[id(xy), "A"], (lean, "Param2"))
+        self.assertEqual(built.wires[id(xy), "B"], (lean, "Param3"))
+        self.assertEqual(built.wires[id(xyz), "B"], (lean, "Param4"))
 
     def test_every_surface_shares_one_finish_function(self):
         # A pin that the importer leaves open still saves in the headless

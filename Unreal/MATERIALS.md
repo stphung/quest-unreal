@@ -35,6 +35,8 @@ Run `Quest.Environment.TombSurfaces` with the other surface checks. It checks th
 
 The Loom adds long glints (`SM_Drift5`) after the diamonds. Dynamic material parameter 1 shifts the tips sideways by opposite amounts using the mesh's local Z in UV3.x. Leave this parameter at zero for all other particles. At Thread Impact, Last Shuttle fragments (`SM_Drift6`) draw from the same random stream before the diamonds. Run `Quest.Environment.LoomSurfaces` for all 100 locations and `make smoke` to compare Niagara samples with the sequential scenery stream.
 
+In the Wailing Reach, `SM_Drift7` carries the stone finish and `SM_Drift8` the bright seam. `User.ReachSlots` contains original candidate numbers, so a gap in the corridor still counts toward the every-third seam pattern. Read it from the Niagara parameter map at spawn and update. A baked array input misses the current route. Niagara sends the wind slope along each block in dynamic channels 2–4. UV2.y tilts the two ends in opposite directions. Run `Quest.Environment.ReachStream` for the five routes, including The Last Light where only edge crystals remain.
+
 ### Check the playable Haven
 
 Unreal Data Validation follows the shared finish function through both `M_Meadow` and `M_Vision`. The [HavenSurfaces test](Source/Quest/Settlement.cpp) in `make check-engine` also builds the landscape and every supported room tier, including the plans. It checks the actual procedural sections for missing finishes, mixed triangle IDs, incorrect metal classification and non-finite geometry. Include any new room or tier in this test. Use `survey` with the map open to check the live bindings and `visit` to inspect the joints, hardware and cloth from several angles.

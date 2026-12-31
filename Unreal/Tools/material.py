@@ -97,8 +97,13 @@ for prop, source in (("BASE_COLOR", coat("BaseColor")), ("ROUGHNESS", coat("Roug
 if flurry:
     # The Loom glint's tips sit at local Z +/-1. Shift them in opposite
     # directions without moving its side vertices or adding another wind.
-    lean = shared.Pin(graph, graph.node("DynamicParameter"), "Param1")
-    graph.out(lean * graph.uv(3).part("x") * (0., 1., 0.), "WORLD_POSITION_OFFSET")
+    shape = graph.node("DynamicParameter")
+    lean, x, y, z_end = (shared.Pin(graph, shape, f"Param{i}") for i in range(1, 5))
+    glint = lean * graph.uv(3).part("x") * (0., 1., 0.)
+    # Reach blocks have signed ends at local Y +/-1. Niagara supplies
+    # their tilt in world space, independently of the center's motion.
+    block = graph.join(graph.join(x, y), z_end) * graph.uv(2).part("y")
+    graph.out(glint + block, "WORLD_POSITION_OFFSET")
 emit = glow.node
 if scenery:
     wind = node(ue.MaterialExpressionCustom, -214, 725)

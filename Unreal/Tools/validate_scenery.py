@@ -236,7 +236,7 @@ def particle_errors(mesh):
     name = mesh.get_path_name().rsplit('.', 1)[-1]
     fire = name in ('SM_Cinder1', 'SM_Cinder2', 'SM_Plume0', 'SM_Plume1')
     paint = 'M_Flame' if fire else 'M_Smoke' if name == 'SM_Dust' else 'M_Meadow'
-    if name in ('SM_Drift4', 'SM_Drift5', 'SM_Drift6'):
+    if name in ('SM_Drift4', 'SM_Drift5', 'SM_Drift6', 'SM_Drift7', 'SM_Drift8'):
         paint = 'M_Flurry'
     slots = [slot.material_interface for slot in mesh.get_editor_property('static_materials')]
     names = [slot.get_path_name() if slot else 'nothing' for slot in slots]
