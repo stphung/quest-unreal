@@ -81,17 +81,31 @@ def check(game):
             errors.append("Gameplay started audio during a scene")
         if not end or "Quest bed " not in after:
             errors.append("No return to gameplay after a scene")
-    # A high-level hero can make every contact critical. Check that the
-    # ordinary material hits still get through between the accents.
-    game.send(["send Debug:Do:jump.zone:29", "wait 2"])
+    # Freeze the simulation on the road. A retreat to zone 28 or a dungeon
+    # discovered within zone 29 legitimately starts a different score.
     offset = log.stat().st_size
-    record("Threshold", 6)
+    game.send(["send Debug:Do:speed:0", "send Debug:Do:jump.zone:29", "wait 4"])
+    frame = game.frame()
+    if (frame["zoneId"] != 29 or frame["debug"]["speed"] != "Paused" or frame["dungeon"] or
+            frame["fish"] or frame["panel"]):
+        raise SystemExit(f"Expected the paused Threshold road. See {log}")
+    record("Threshold")
+    game.send(["send Menu:Open", "press Menu:Row:1", "press Menu:Tab:2"])
+    levels(Effects=0)
+    record("ThresholdMusic", silent=True)
+    quiet = log.read_bytes()[offset:].decode(errors="replace")
+    if "Quest bed Cavern " not in quiet or any("Quest bed " + theme + " " in quiet for theme in MUSIC):
+        errors.append("Music broke the Threshold's quiet")
+    levels(Effects=100)
+    game.send(["key Escape", "key Escape", "wait 0.5"])
+    # Exercise rapid criticals separately, with the combat clock running.
+    game.send(["send Debug:Do:jump.zone:50", "send Debug:Do:speed:1", "wait 3"])
+    offset = log.stat().st_size
+    record("Contacts", 6)
     late = log.read_bytes()[offset:].decode(errors="replace")
     if late.count("Quest cue Critical") > 3 or not any("Quest cue " + cue in late for cue in ("Plate", "Hide")):
         errors.append("Critical accents crowded out ordinary contacts")
-    if any("Quest bed " + theme + " " in late for theme in MUSIC):
-        errors.append("Music broke the Threshold's quiet")
-    game.send(["send Debug:Do:jump.zone:50", "wait 4", "send Debug:Do:play.0", "wait 2"])
+    game.send(["send Debug:Do:play.0", "wait 2"])
     if "board" not in (game.frame().get("panel") or {}):
         errors.append("The challenge did not open")
     offset = log.stat().st_size
