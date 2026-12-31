@@ -59,7 +59,7 @@ def sources(tools: Path, group=None) -> list[Path]:
     return sorted(set(files))
 
 
-def _registry(path, variable):
+def registry(path, variable):
     """Read literal model keys without importing bpy or evaluating builders."""
     tree = ast.parse(path.read_bytes(), filename=str(path))
     for stmt in tree.body:
@@ -86,13 +86,13 @@ def names(tools: Path, group=None) -> set[str]:
     if "StormLeviathan" in groups:
         result.add("StormLeviathan")
     if "Warband" in groups:
-        mercs, grades, faces = (_registry(tools / "warband.py", table) for table in ("WARBAND", "GRADES", "FACES"))
+        mercs, grades, faces = (registry(tools / "warband.py", table) for table in ("WARBAND", "GRADES", "FACES"))
         result.update(f"Merc{who}{grade}{face}" for who in mercs for grade in grades for face in faces)
     if "Deep" in groups:
         result.update(runpy.run_path(str(tools / "deep_set.py"))["names"]())
     if "Bestiary" in groups:
-        base = _registry(tools / "bestiary.py", "models")
-        special = _registry(tools / "bestiary/finales.py", "FIGURES")
+        base = registry(tools / "bestiary.py", "models")
+        special = registry(tools / "bestiary/finales.py", "FIGURES")
         # register() resolves the original makers first, then replaces some
         # entries in place and adds others under new names.
         for name, value in special.items():
@@ -122,7 +122,7 @@ def shares(tools, library, limit, machine):
     count = min(limit, machine.total // 4, machine.available // 3)
     if library == "Warband":
         script = tools / _SCRIPTS[library]
-        casts = len(_registry(script, "WARBAND")) * len(_registry(script, "CASTS"))
+        casts = len(registry(script, "WARBAND")) * len(registry(script, "CASTS"))
         count = min(count, casts)
     else:
         # Every scenery process owns its own Cycles scene and GPU context.
@@ -134,14 +134,19 @@ def shares(tools, library, limit, machine):
 
 
 @contextmanager
-def workspace(tools: Path, output: Path, blender: Path, group=None):
+def workspace(tools: Path, output: Path, blender: Path, group=None, *, selected=None, prior=None):
     """Publish a fresh Sculpt directory only after all requested exports succeed."""
     tools = tools.resolve()
     output = output.absolute()
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"Preserving existing artwork in {output}. Choose a new directory.")
     groups = _groups(group)
-    expected = {name + ".fbx" for name in names(tools, group)} | {g + ".blend" for g in groups if g not in SCENERY}
+    models = names(tools, group)
+    if selected is not None:
+        if not group or not selected or not selected <= models:
+            raise ValueError("Invalid incremental model selection")
+        models = selected
+    expected = {name + ".fbx" for name in models} | {g + ".blend" for g in groups if g not in SCENERY}
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".figures-", dir=output.parent) as scratch:
         root = Path(scratch)
@@ -153,11 +158,17 @@ def workspace(tools: Path, output: Path, blender: Path, group=None):
         header = Path("Source/Quest/Grain.h")
         (root / header.parent).mkdir(parents=True)
         shutil.copyfile(tools.parent / header, root / header)
-        # Never inherit an artist's incremental selection or open a source .blend.
+        # Only a verified, staged gallery may supply the other models.
         env = dict(os.environ, **host.home(root))
-        env.pop("QUEST_FIGURE", None)
-        env.pop("QUEST_SCULPT_MODE", None)
-        env.pop("QUEST_SHARE", None)
+        for name in ("QUEST_FIGURE", "QUEST_SCULPT_MODE", "QUEST_SHARE", "QUEST_FINE", "QUEST_SAMPLES", "QUEST_COARSE"):
+            env.pop(name, None)
+        stage = root / "Art/Sculpt"
+        if selected is not None:
+            env["QUEST_FIGURE"] = ",".join(sorted(selected))
+            if group not in SCENERY:
+                stage.mkdir(parents=True)
+                shutil.copyfile(prior, stage / (group + ".blend"))
+                env["QUEST_SCULPT_MODE"] = "update"
 
         def run(library, share=""):
             home = root / f"Home-{library}-{share}"
@@ -172,7 +183,9 @@ def workspace(tools: Path, output: Path, blender: Path, group=None):
             return made, f"Building {library} {share} took {took:.1f} s\n{made.stdout}"
 
         yield run
-        stage = root / "Art/Sculpt"
+        if selected is not None and group not in SCENERY:
+            # Blender may back up the private input when saving the refreshed gallery.
+            (stage / (group + ".blend1")).unlink(missing_ok=True)
         actual = {p.name for p in stage.iterdir()}
         if actual != expected:
             raise RuntimeError(f"Missing or unexpected model exports {sorted(expected ^ actual)}")

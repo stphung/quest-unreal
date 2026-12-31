@@ -150,7 +150,8 @@ def main():
               ROOT / "Quest.uproject", ROOT / "Bridge/Cargo.lock"}
     assets.update(build_figures.sources(TOOLS))
     assets.update(TOOLS / name for name in (*build_art.MATERIALS, *build_art.PAINT, "equipment_atlas.py",
-                  "build_figures.py", "build_art.py", "build_armory.py", "build_motion.py", "figure_fbx.py", "import_generated.py", "import_sculpts.py",
+                  "build_figures.py", "build_art.py", "art_cache.py", "art_upgrade.py", "model_inputs.py",
+                  "build_armory.py", "build_motion.py", "figure_fbx.py", "import_generated.py", "import_sculpts.py",
                   "check_rigs.py", "check_bindings.py", "check_fittings.py", "check_ground.py"))
     assets.update(ROOT / "Source/Quest" / name for name in build_armory.ARMORY)
     # The reference film outside the game. Its render runs locally on request.

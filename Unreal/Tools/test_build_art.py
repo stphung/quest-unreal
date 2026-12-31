@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import ast
-from contextlib import ExitStack
-from io import BytesIO
+from contextlib import ExitStack, redirect_stdout
+from io import BytesIO, StringIO
 import json
 import math
 import os
@@ -131,10 +131,13 @@ class CacheTests(unittest.TestCase):
             self.steps = [s for s in art.recipes(blender, engine, "C++") if s.name in ("Meadow", self.name)]
 
     def rebuild(self, exports, **options):
+        self.generated = set()
+
         def generate(stage, missing):
-            if "Meadow" in missing:
-                for path in self.steps[0].outputs:
-                    self.write(stage, art.staged(stage, path).relative_to(stage), exports.get(path.stem, figure_fbx(1)))
+            for path in missing.get(self.steps[0].name, ()):
+                if path.suffix == ".fbx":
+                    self.generated.add(path.stem)
+                self.write(stage, art.staged(stage, path).relative_to(stage), exports.get(path.stem, figure_fbx(1)))
 
         requested = set()
 
@@ -148,6 +151,126 @@ class CacheTests(unittest.TestCase):
             self.build(**options)
         self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
         return requested
+
+    def test_plan_is_read_only_and_names_the_model(self):
+        self.meadow()
+        self.rebuild({})
+        self.meadow("captain.py")
+        before = art.snapshot(self.steps)
+        receipt = art.MANIFEST.read_bytes()
+        with redirect_stdout(StringIO()) as output, patch.object(art_cache, "restore") as restore, \
+                patch.object(art_cache, "store") as store, patch.object(art_cache, "claim") as claim:
+            self.build(preview=True)
+            self.assertIn("1 model · Captain", output.getvalue())
+            self.assertNotIn("GrassHare", output.getvalue())
+            with self.assertRaisesRegex(ValueError, "NoSuchModel"):
+                self.build(force=["NoSuchModel"])
+            restore.assert_not_called()
+            store.assert_not_called()
+            claim.assert_not_called()
+        self.assertEqual(before, art.snapshot(self.steps))
+        self.assertEqual(receipt, art.MANIFEST.read_bytes())
+
+    def test_single_model_edit_seeds_the_gallery_and_keeps_siblings(self):
+        self.meadow()
+        self.rebuild({})
+        before = art.snapshot(self.steps)
+        self.meadow("captain.py")
+        self.assertEqual(self.rebuild({"Captain": figure_fbx(2, b"new")}), set(art.packages("Captain")))
+        self.assertEqual(self.generated, {"Captain"})
+        for path, stamp in art.snapshot(self.steps).items():
+            if path.stem not in ("Captain", "Captain_Skeleton", "Meadow"):
+                self.assertEqual(before[path], stamp, path)
+
+    def test_fresh_checkout_uses_verified_shared_siblings(self):
+        self.meadow()
+        self.rebuild({})
+        art.MANIFEST.unlink()
+        for step in self.steps:
+            for p in step.outputs:
+                (self.root / p).unlink()
+        self.meadow("captain.py")
+        self.assertEqual(self.rebuild({"Captain": figure_fbx(2, b"new")}), set(art.packages("Captain")))
+        self.assertEqual(self.generated, {"Captain"})
+
+    def test_shared_model_record_cannot_authorize_unrelated_siblings(self):
+        self.meadow()
+        self.rebuild({})
+        source = self.steps[0]
+        record = art_cache.HOME / source.name / source.key / "models.json"
+        data = json.loads(record.read_text())
+        self.meadow("aspen.py", "captain.py")
+        data["models"]["Captain"] = self.steps[0].models["Captain"]
+        record.write_text(json.dumps(data))
+        self.assertEqual(art.shared_bases(self.steps[0], {}), [])
+
+    def test_verified_old_key_upgrades_without_rewriting_files(self):
+        self.meadow()
+        self.rebuild({})
+        old = json.loads(art.MANIFEST.read_text())
+        aliases = {}
+        for name, data in old["steps"].items():
+            data["key"] = "prior-" + name
+            data.pop("models", None)
+            aliases[name] = (data["key"],)
+        art.MANIFEST.write_text(json.dumps(old))
+        before = art.snapshot(self.steps)
+        with patch.object(art.art_upgrade, "keys", return_value=aliases), patch.object(art_cache, "restore") as restore:
+            self.assertFalse(self.rebuild({}))
+            restore.assert_not_called()
+        self.assertEqual(before, art.snapshot(self.steps))
+        self.assertEqual(art.load_manifest()["Meadow"]["models"], self.steps[0].models)
+
+    def test_forced_export_import_and_library_are_independent(self):
+        self.meadow()
+        self.rebuild({})
+        self.assertEqual(self.rebuild({"Rowan": figure_fbx(9)}, force=["Rowan"]), set())
+        self.assertEqual(self.generated, {"Rowan"})
+        self.assertEqual(self.rebuild({}, force=["Import Rowan"]), set(self.rowan))
+        self.assertFalse(self.generated)
+        self.assertEqual(self.rebuild({}, force=["Meadow"]), set())
+        self.assertEqual(self.generated, set(self.steps[0].models))
+        new = figure_fbx(2, b"changed")
+        self.assertEqual(self.rebuild({"Rowan": new}, force=["Rowan"]), set(self.rowan))
+        cached = art_cache.HOME / "Meadow" / self.steps[0].key / art.ART / "Sculpt/Rowan.fbx"
+        self.assertEqual(cached.read_bytes(), new)
+
+    def test_corrupt_gallery_cannot_seed_a_partial_export(self):
+        self.meadow()
+        self.rebuild({})
+        gallery = self.root / art.ART / "Sculpt/Meadow.blend"
+        stamp = gallery.stat().st_mtime_ns
+        gallery.write_bytes(figure_fbx(7))
+        os.utime(gallery, ns=(stamp, stamp))
+        self.assertEqual(self.rebuild({}, force=["Captain"]), set())
+        self.assertEqual(self.generated, set(self.steps[0].models))
+        self.assertEqual(next((self.root / "Art/Preserved").rglob("Meadow.blend")).read_bytes(), figure_fbx(7))
+
+    def test_missing_export_first_repairs_one_file_then_regenerates_only_its_model(self):
+        self.meadow()
+        self.rebuild({})
+        before = art.snapshot(self.steps)
+        target = art.ART / "Sculpt/Captain.fbx"
+        (self.root / target).unlink()
+        self.assertFalse(self.rebuild({}))
+        self.assertFalse(self.generated)
+        for path, stamp in art.snapshot(self.steps).items():
+            if path != target:
+                self.assertEqual(before[path], stamp, path)
+        (self.root / target).unlink()
+        (art_cache.HOME / "Meadow" / self.steps[0].key / target).unlink()
+        self.assertFalse(self.rebuild({}))
+        self.assertEqual(self.generated, {"Captain"})
+
+    def test_only_a_changed_forced_rig_rebakes_motion(self):
+        step = art.Recipe("Motion", "same", art.MOTION)
+        for hero, changed, bake in (("Captain", True, False), ("Rowan", False, False), ("Rowan", True, True)):
+            with self.subTest(hero=hero, changed=changed):
+                dirty = {"Meadow": {art.ART / "Sculpt" / (hero + ".fbx")},
+                         "Import Meadow": set(art.packages(hero)) if changed else set()}
+                missing = dirty.copy()
+                art.update_dependents(self.stage, [step], {}, {}, dirty, missing, {"Meadow": dirty["Meadow"]})
+                self.assertEqual("Motion" in missing, bake)
 
     def test_armory_cache_miss_repeat_and_restore(self):
         def select(key):
@@ -218,6 +341,25 @@ class CacheTests(unittest.TestCase):
         after = art.snapshot(self.steps)
         for path in self.hare:
             self.assertEqual(after[path], before[path])
+
+    def test_each_library_reuses_unchanged_packages_including_static_meshes(self):
+        for group, changed, same in (("Deep", "DeepRoot", "DeepGate"),
+                                     ("Bestiary", "SandWorm", "DeepSiren"),
+                                     ("StormLeviathan", None, "StormLeviathan")):
+            with self.subTest(group=group), patch.object(art.figures, "GROUPS", (group,)), \
+                    patch.object(art.figures, "names", return_value={n for n in (changed, same) if n}):
+                self.name = "Import " + group
+
+                def select(source):
+                    with patch.object(art, "ROOT", art.TOOLS.parent), \
+                            patch.object(art, "digest", lambda p: source if p.name == "Grain.h" else "same"):
+                        self.steps = list(art.recipes("Blender", "UE", "C++"))[:2]
+
+                select("before")
+                self.rebuild({})
+                select("after")
+                requested = self.rebuild({same: figure_fbx(8), changed: figure_fbx(3, b"revised")})
+                self.assertEqual(requested, set(art.packages(changed)) if changed else set())
 
     def test_reuse_requires_the_same_importer_and_tools(self):
         self.meadow()
@@ -838,6 +980,40 @@ class SourceTests(unittest.TestCase):
     def keys():
         return {step.name: step.key for step in art.recipes("Blender", "UE", "C++")}
 
+    def test_individual_builders_and_shared_rigs(self):
+        def libraries():
+            return {s.name: s.models for s in art.recipes("Blender", "UE", "C++") if s.models}
+
+        before = libraries()
+        original = art.digest
+        for relative, group, expected in (
+                ("aspen.py", "Meadow", {"Aspen"}),
+                ("captain.py", "Meadow", {"Captain"}),
+                ("rowan.py", "Meadow", {"Rowan", "Captain", "FieldBoar", "GrassHare"}),
+                ("rowan.py", "Warband", {n for n in before["Warband"] if n.endswith(("Three", "Four"))}),
+                ("company/scout.py", "Warband", {n for n in before["Warband"] if n.startswith("MercScout")}),
+                ("deepset/shallows.py", "Deep", {n for n in before["Deep"] if re.match(r"Deep(Hall|Far)0[123]", n)})):
+            with self.subTest(relative=relative, group=group), patch.object(
+                    art, "digest", lambda p: "changed" if p == art.TOOLS / relative else original(p)):
+                values = libraries()[group]
+                self.assertEqual({n for n in values if values[n] != before[group][n]}, expected)
+
+    def test_one_monster_registration_only_changes_its_own_export(self):
+        script = art.TOOLS / "bestiary.py"
+        original = Path.open
+        edit = script.read_bytes().replace(b"'AmberWasp': carapace.wasp,", b"'AmberWasp': partial(carapace.wasp,moth=True),")
+
+        def read(path, *args, **kwargs):
+            return BytesIO(edit) if path == script else original(path, *args, **kwargs)
+
+        def monsters():
+            return next(s.models for s in art.recipes("Blender", "UE", "C++") if s.name == "Bestiary")
+
+        before = monsters()
+        with patch.object(Path, "open", read):
+            after = monsters()
+        self.assertEqual({name for name in before if before[name] != after[name]}, {"AmberWasp"})
+
     def test_armory_stops_at_the_export_exit(self):
         meadow = art.ROOT / "Source/Quest/Meadow.cpp"
         source = meadow.read_bytes()
@@ -878,6 +1054,10 @@ class SourceTests(unittest.TestCase):
         original = Path.open
         for edit, expected in [
             (source + b"\n# Build notes\n", set()),
+            (source.replace(b'Painting the terrain', b'Preparing the terrain'), set()),
+            (source.replace(b'budget // 4', b'budget // 5'), set()),
+            (source.replace(b'Unknown art recipe', b'Unknown target'), set()),
+            (source.replace(b'ROOT / build_motion.CLEAVE', b'ROOT / build_motion.CUT'), {"Motion"}),
             (source.replace(b'QuestLandscapeBrush.h', b'OtherBrush.h'), {"Materials"}),
             (source.replace(b'QuestLandscapeBrush.h', b'../Other.h'), set(baseline)),
             (source.replace(b'"M_Meadow"', b'"M_Field"'), {"Materials"}),
@@ -930,6 +1110,7 @@ class SourceTests(unittest.TestCase):
             ("bestiary.py", {"Bestiary", "Import Bestiary"}),
             ("finales.py", {"Bestiary", "Import Bestiary"}),
             ("warband.py", {"Warband", "Import Warband"}),
+            ("captain.py", {"Meadow", "Import Meadow"}),
             ("saboteur.py", {"Warband", "Import Warband"}),
             # Both wear the same bodies.
             ("hands.py", {"Meadow", "Import Meadow", "Motion", "Warband", "Import Warband"}),

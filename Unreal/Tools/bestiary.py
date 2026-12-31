@@ -311,7 +311,9 @@ if not names or len(names)!=len(set(names)) or set(names)-models.keys():
 mode=os.environ.get("QUEST_SCULPT_MODE","study" if selection else "all")
 if mode=="update" and selection:
     source=folder/"Bestiary.blend"
-    bpy.ops.wm.open_mainfile(filepath=str(source),load_ui=False,use_scripts=False)
+    # An untitled scene keeps the temporary gallery path out of the FBX.
+    bpy.context.preferences.filepaths.use_scripts_auto_execute=False
+    bpy.ops.wm.read_homefile(filepath=str(source),load_ui=False)
     slots={}
     for name in names:
         group=bpy.data.collections.get(name)

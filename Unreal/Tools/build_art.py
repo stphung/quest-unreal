@@ -6,29 +6,29 @@ result replaces an existing cache. Never load a save or write in Art/Sculpt.
 from __future__ import annotations
 
 import argparse
-import ast
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tempfile
 import time
 
 import art_cache
-from art_cache import digest
+from art_cache import digest as file_digest
+import art_upgrade
 import build_armory
 import build_figures as figures
 import build_motion
 from build_motion import MOTION
 import figure_fbx
 import host
+import model_inputs
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
@@ -100,92 +100,79 @@ class Recipe:
     outputs: tuple[Path, ...]
     importer: str = ""
     inputs: dict[str, str] = field(default_factory=dict)
+    models: dict[str, str] = field(default_factory=dict)
 
 
 def import_key(generator, importer):
     return sha256((generator + "\0" + importer).encode()).hexdigest()
 
 
+def motion_sources():
+    return [TOOLS / "build_motion.py", TOOLS / "bake_motion.py", ROOT / build_motion.CLEAVE]
+
+
+def digest(path):
+    if path == TOOLS / "build_figures.py":
+        return model_inputs.figure_driver_key(path.read_bytes())
+    return file_digest(path)
+
+
 def driver_keys():
-    """Keep all executable code shared. Only literal material data can vary independently."""
-    path = TOOLS / "build_art.py"
-    tree = ast.parse(path.read_bytes(), filename=str(path))
-    full = sha256(ast.dump(tree).encode()).hexdigest()
-    for node in tree.body:
-        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Tuple)):
-            continue
-        name = node.targets[0].id
-        # Python scripts share staging with model importers. Accept only
-        # simple source filenames and package names, never computed values.
-        pattern = {"MATERIAL_SOURCES": r"[A-Za-z0-9_]+\.(?:h|cpp)",
-                   "SHADERS": r"[A-Za-z0-9_]+\.ush",
-                   "SURFACES": r"[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*"}.get(name)
-        if pattern and all(isinstance(item, ast.Constant) and isinstance(item.value, str)
-                           and re.fullmatch(pattern, item.value) for item in node.value.elts):
-            node.value.elts.clear()
-    return sha256(ast.dump(tree).encode()).hexdigest(), full
+    """Hash transformations separately. Others share unfamiliar code conservatively."""
+    return model_inputs.driver_keys((TOOLS / "build_art.py").read_bytes())
 
 
 def recipes(blender, engine, compiler):
-    """Keep source dependencies separate so an armor change cannot trigger 280 monsters."""
-    # Share reads across recipes, never across the scans before and after a build.
-    driver, material_driver = driver_keys()
+    """Dependencies flow from the export through the imported rig to motion."""
+    drivers = driver_keys()
     source_hash = lru_cache(maxsize=None)(digest)
-
     inputs = {}
 
-    def fingerprint(paths, **dependencies):
-        h = sha256(driver.encode())
-        sources = {"build_art.py": driver}
+    def fingerprint(paths, *, stage="Armory", **dependencies):
+        sources = {"build_art.py": drivers[stage]}
         for path in sorted(paths):
-            name = path.relative_to(ROOT).as_posix()
-            sources[name] = source_hash(path)
-            h.update(name.encode() + b"\0")
-            h.update(sources[name].encode())
-        for token in dependencies.values():
-            h.update(b"\0" + token.encode())
-        key = h.hexdigest()
-        inputs[key] = {**sources, **dependencies}
+            sources[path.relative_to(ROOT).as_posix()] = source_hash(path)
+        values = {**sources, **dependencies}
+        key = model_inputs.key(values)
+        inputs[key] = values
         return key
 
-    def recipe(name, key, outputs, importer=""):
-        return Recipe(name, key, outputs, importer, inputs[key])
+    def recipe(name, key, outputs, importer="", models=None):
+        if models:
+            inputs[key]["Models"] = model_inputs.key(models)
+            key, old = model_inputs.key(inputs[key]), key
+            inputs[key] = inputs.pop(old)
+        return Recipe(name, key, outputs, importer, inputs[key], models or {})
 
     for group in figures.GROUPS:
         source = [ROOT / "Source/Quest/Grain.h", TOOLS / "build_figures.py", *figures.sources(TOOLS, group)]
-        key = fingerprint(source, Blender=blender)
+        key = fingerprint(source, stage="Export", Blender=blender)
         models = sorted(figures.names(TOOLS, group))
         files = (*(() if group in figures.SCENERY else (group + ".blend",)), *(name + ".fbx" for name in models))
-        yield recipe(group, key, tuple(ART / "Sculpt" / p for p in files))
-        # Scenery and figures arrive by different scripts, and one must not import the other again.
+        parts = model_inputs.model_keys(group, models, TOOLS, inputs[key])
+        export = recipe(group, key, tuple(ART / "Sculpt" / p for p in files), models=parts)
+        yield export
         script = "import_scenery.py" if group in figures.SCENERY else "import_sculpts.py"
-        settings = [TOOLS / script, TOOLS / "import_generated.py",
+        settings = [TOOLS / script, TOOLS / "import_generated.py", TOOLS / "figure_fbx.py",
                     ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"]
-        importer = ""
-        if group in ("Meadow", "Warband"):
-            importer = fingerprint([*settings, TOOLS / "build_figures.py", TOOLS / "figure_fbx.py"],
-                                   Blender=blender, Unreal=engine)
-        if importer:
-            package_key = import_key(key, importer)
-            inputs[package_key] = {**inputs[importer], group: key}
-        else:
-            package_key = fingerprint(settings, **{group: key}, Unreal=engine)
+        importer = fingerprint(settings, stage="Import", Blender=blender, Unreal=engine)
+        package_key = import_key(export.key, importer)
+        inputs[package_key] = {**inputs[importer], group: export.key}
         yield recipe("Import " + group, package_key,
                      tuple(path for model in models for path in packages(model)), importer)
         if group == "Meadow":
-            # The skeleton and every motion track share a single bind pose.
-            yield recipe("Motion", fingerprint([TOOLS / "build_motion.py", TOOLS / "bake_motion.py",
-                                                ROOT / build_motion.CLEAVE],
-                                               MeadowImport=package_key, Unreal=engine), MOTION)
-    paint = fingerprint([ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], Compiler=compiler)
+            # The Captain has no retargeted tracks.
+            rigs = {name: parts[name] for name in (*build_motion.HEROES, *build_motion.QUADRUPEDS) if name in parts}
+            yield recipe("Motion", fingerprint(motion_sources(), stage="Motion",
+                                               MeadowImport=import_key(model_inputs.key(rigs), importer), Unreal=engine), MOTION)
+    paint = fingerprint([ROOT / "Source/Quest/Grain.h", *(TOOLS / p for p in PAINT)], stage="Paint", Compiler=compiler)
     yield recipe("Paint", paint, tuple(ART / "Surfaces" / p for p in PAINT.values()))
     gear = build_armory.key(ROOT, TOOLS, fingerprint, engine, blender)
     yield recipe("Armory", gear, (ART / "Surfaces/Armory.png",))
     mat = fingerprint([*(TOOLS / p for p in MATERIALS), TOOLS / "import_generated.py",
                        *(ROOT / "Source/Quest" / p for p in MATERIAL_SOURCES),
                        ROOT / "Quest.uproject", ROOT / "Config/DefaultEngine.ini"],
-                      MaterialDefinitions=material_driver, Paint=paint, Armory=gear, Unreal=engine)
+                      stage="Materials", Paint=paint, Armory=gear, Unreal=engine)
     yield recipe("Materials", mat, tuple(Path("Content") / (p + ".uasset") for p in SURFACES))
 
 
@@ -254,7 +241,7 @@ def file_checks(paths, check, *, parallel=True):
         yield from pool.map(check, paths)
 
 
-def plan(steps, previous, *, force=False, full=False, baseline=None):
+def plan(steps, previous, *, force=False, full=False, baseline=None, damaged=None):
     if baseline is None:
         steps = tuple(steps)
         baseline = snapshot(steps)
@@ -267,6 +254,8 @@ def plan(steps, previous, *, force=False, full=False, baseline=None):
             return path, inspect(ROOT / path, baseline[path], prior.get("files", {}).get(str(path)), full=full)
 
         for path, state in file_checks(step.outputs, status, parallel=full):
+            if state != "current" and damaged is not None:
+                damaged.setdefault(step.name, set()).add(path)
             if state == "edited":
                 preserve.add(path)
             if state != "current" or rebuild:
@@ -363,15 +352,24 @@ def generate(stage, dirty):
     with ExitStack() as exports, ThreadPoolExecutor(limit) as pool:
         work = []
         for group in groups:
+            selected = None
+            if isinstance(dirty, dict):
+                names = {p.stem for p in dirty[group] if p.suffix == ".fbx"}
+                if names and names != figures.names(TOOLS, group):
+                    selected = names
+                    # A gallery has a single writer. Deep pieces are independent.
+                    counts[group] = min(counts[group], len(names)) if group in figures.SCENERY else 1
+                    print(f"{group} · exporting {len(names)} · {', '.join(sorted(names))}", flush=True)
             print(f"Generating {group} in Blender · worker limit {counts[group]}", flush=True)
             output = stage / "Figures" / group
-            run = exports.enter_context(figures.workspace(TOOLS, output, BLENDER, group))
+            run = exports.enter_context(figures.workspace(TOOLS, output, BLENDER, group, selected=selected,
+                                                         prior=sculpts / (group + ".blend")))
             log = exports.enter_context((CACHE / (group + ".log")).open("w"))
             work.append(figures.submit(pool, counts[group], run, group, log))
         together(work + [pool.submit(make).result for make in others])
     for group in groups:
         for path in (stage / "Figures" / group).iterdir():
-            path.rename(sculpts / path.name)
+            path.replace(sculpts / path.name)
     print(f"Generated art in {time.monotonic() - start:.1f}s.", flush=True)
 
 
@@ -402,7 +400,7 @@ def import_assets(stage, dirty):
     machine = host.capacity()
     models, count = sorted(selected), importers(len(selected), machine)
     batch = validation_batch(machine, count)
-    print(f"Importing {len(models)} models" + (" and rebuilding materials" if surfaces else "") +
+    print(f"Importing {len(models)} model{'s' if len(models) != 1 else ''}" + (" and rebuilding materials" if surfaces else "") +
           f" with {count} Unreal editor{'s' if count != 1 else ''} · {machine.available:.1f} GiB available, "
           f"checking up to {batch} assets at a time…", flush=True)
 
@@ -467,47 +465,82 @@ def staged(stage, path):
 
 
 def replacements(step, dirty):
-    """Generators produce a whole library. Imported meshes and skeletons travel in pairs."""
+    """A partial export leaves its siblings installed. Meshes and skeletons travel in pairs."""
     paths = dirty[step.name]
+    if step.models or not paths:
+        return paths
     if step.name.startswith("Import ") and len(paths) < len(step.outputs):
         return {part for path in paths for part in packages(path.stem.removesuffix("_Skeleton"))}
     return step.outputs
 
 
-def reuse_figures(stage, steps, dirty, previous, baseline, checked):
+def reuse_figures(stage, steps, dirty, previous, baseline, checked, forced):
     """After a library change, keep verified pairs that would import the same FBX."""
+    keys = {s.name: s.key for s in steps}
     for step in steps:
         if not step.importer or step.name not in dirty or step.name in checked:
             continue
         group = step.name.removeprefix("Import ")
         source, prior = previous.get(group), previous.get(step.name)
-        if not source or not prior or prior["key"] == step.key:
+        if not source or not prior or group not in dirty:
             continue
         # Reconstruct the old import key with today's importer, tools and settings.
         if prior["key"] != import_key(source["key"], step.importer):
             continue
         for mesh in step.outputs:
-            if mesh.stem.endswith("_Skeleton"):
+            if (mesh.stem.endswith("_Skeleton") or mesh in forced.get(step.name, ())
+                    or mesh not in dirty[step.name]):
                 continue
             fbx = ART / "Sculpt" / (mesh.stem + ".fbx")
             old = source["files"].get(str(fbx))
             made = staged(stage, fbx)
             stamp = art_cache.stamp(made)
-            if not old or not baseline[fbx] or not stamp or old["size"] != stamp.size:
-                continue
-            installed = (ROOT / fbx).read_bytes()
-            if sha256(installed).hexdigest() != old["sha256"]:
+            if not old or not stamp or old["size"] != stamp.size:
                 continue
             exported = made.read_bytes()
-            if not figure_fbx.equivalent(installed, exported):
-                continue
+            checksum = sha256(exported).hexdigest()
+            # A missing export restored byte for byte still describes the installed mesh.
+            if source["key"] != keys[group] or checksum != old["sha256"]:
+                if not baseline[fbx]:
+                    continue
+                installed = (ROOT / fbx).read_bytes()
+                if (sha256(installed).hexdigest() != old["sha256"]
+                        or installed != exported and not figure_fbx.equivalent(installed, exported)):
+                    continue
             pair = packages(mesh.stem)
             if all(inspect(ROOT / p, baseline[p], prior["files"].get(str(p)), full=True) == "current"
                    for p in pair):
                 # publish() checks the staged file against this stamp before installation.
                 if fbx not in checked.get(group, {}):
-                    checked.setdefault(group, {})[fbx] = (stamp, sha256(exported).hexdigest())
+                    checked.setdefault(group, {})[fbx] = (stamp, checksum)
                 dirty[step.name].difference_update(pair)
+
+
+def update_dependents(stage, steps, previous, baseline, dirty, missing, forced):
+    """A forced pass can change bytes without changing the recipe key."""
+    by_name = {s.name: s for s in steps}
+    motion = by_name.get("Motion")
+    if motion and "Meadow" in dirty and "Import Meadow" in missing:
+        rigs = (*build_motion.HEROES, *build_motion.QUADRUPEDS)
+        changed = any(packages(rig)[0] in dirty["Import Meadow"] for rig in rigs)
+        old = previous.get("Motion", {})
+        inputs = old.get("inputs", {})
+        if changed and "Motion" not in dirty:
+            dirty["Motion"] = missing["Motion"] = set(motion.outputs)
+        elif (not changed and "Motion" in missing and "Motion" not in forced
+              and isinstance(inputs, dict) and model_inputs.key(inputs) == old.get("key")
+              and {**inputs, "MeadowImport": motion.inputs["MeadowImport"]} == motion.inputs
+              and all(inspect(ROOT / p, baseline[p], old["files"].get(str(p)), full=True) == "current"
+                      for p in motion.outputs)):
+            print("Motion · all source rigs and tracks unchanged", flush=True)
+            dirty["Motion"].clear()
+            del missing["Motion"]
+    if "Materials" in by_name and "Materials" not in dirty:
+        for name in ("Paint", "Armory"):
+            if name in forced and any(digest(staged(stage, p)) != previous[name]["files"][str(p)]["sha256"]
+                                      for p in by_name[name].outputs):
+                dirty["Materials"] = missing["Materials"] = set(by_name["Materials"].outputs)
+                break
 
 
 def share_exports(stage, steps, missing, checked):
@@ -552,6 +585,8 @@ def publish(stage, steps, dirty, previous, preserve, restored=None):
             files[str(path)] = info
             changes.append((src, path))
         state[step.name] = {"key": step.key, "inputs": step.inputs, "files": files}
+        if step.models:
+            state[step.name]["models"] = step.models
     # A changed recipe can rewrite a file that appeared current on the warm
     # path. Check its bytes before letting any prior copy become disposable.
     known = {name: info for step in previous.values() for name, info in step["files"].items()}
@@ -625,69 +660,265 @@ def load_manifest():
     return steps
 
 
-def build(*, verify=False, force=False, detected=None):
+def requests(steps, force):
+    """Resolve explicit rebuilds before touching the cache. A mesh always brings its skeleton."""
+    if not force:
+        return {}
+    if force is True:
+        force = ["all"]
+    requested = {}
+    for target in force:
+        if target == "all":
+            requested.update({step.name: set(step.outputs) for step in steps})
+            continue
+        for step in steps:
+            if target == step.name:
+                requested[step.name] = set(step.outputs)
+                break
+            if step.models and target.removeprefix("Import ") in step.models:
+                if target.startswith("Import "):
+                    name = target.removeprefix("Import ")
+                    requested.setdefault("Import " + step.name, set()).update(packages(name))
+                else:
+                    requested.setdefault(step.name, set()).add(ART / "Sculpt" / (target + ".fbx"))
+                break
+        else:
+            raise ValueError(f"Unknown art recipe or model {target!r}")
+    return requested
+
+
+def selection(step, previous, damaged, forced):
+    """Use a model list only when it belongs to the exact previously built recipe."""
+    old = previous.get("models", {})
+    inputs = previous.get("inputs", {})
+    if (not isinstance(old, dict) or not isinstance(inputs, dict) or set(old) != set(step.models)
+            or inputs.get("Models") != model_inputs.key(old) or previous["key"] != model_inputs.key(inputs)):
+        return set(step.outputs)
+    if any(p.suffix == ".blend" for p in damaged):
+        return set(step.outputs)
+    changed = {name for name, value in step.models.items() if old[name] != value}
+    changed.update(p.stem for p in damaged | forced if p.suffix == ".fbx")
+    if not changed:
+        return set(step.outputs)
+    return {p for p in step.outputs if p.suffix == ".blend" or p.stem in changed}
+
+
+def scope(steps, previous, dirty, damaged, forced):
+    """Map an export to the corresponding import candidates, including any independent repairs."""
+    for name, paths in forced.items():
+        dirty.setdefault(name, set()).update(paths)
+    for step in steps:
+        group = step.name
+        if not step.models or group not in dirty:
+            continue
+        source = previous.get(group, {})
+        name = "Import " + group
+        if group not in forced and name not in dirty and step.key == source.get("key"):
+            # First try restoring just the missing files, leaving the gallery and packages alone.
+            continue
+        paths = selection(step, source, damaged.get(group, set()), forced.get(group, set()))
+        dirty[group] = paths
+        imported = next((s for s in steps if s.name == name), None)
+        if not imported or not source:
+            continue
+        prior = previous.get(name, {})
+        if prior.get("key") != import_key(source["key"], imported.importer):
+            continue
+        # An unchanged sibling can stay installed even if another revision is shared.
+        candidates = {part for p in paths if p.suffix == ".fbx" for part in packages(p.stem)}
+        dirty[name] = candidates | damaged.get(name, set()) | forced.get(name, set())
+
+
+def seed_gallery(stage, step, previous, paths):
+    """Copy and verify the old gallery and unchanged exports before a partial Blender pass."""
+    if len(paths) == len(step.outputs):
+        return
+
+    def copy(path):
+        target = staged(stage, path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / path, target)
+        return digest(target) == previous["files"][str(path)]["sha256"]
+
+    keep = [p for p in step.outputs if p.suffix == ".blend" or p not in paths]
+    try:
+        if all(list(file_checks(keep, copy))):
+            return
+    except (KeyError, FileNotFoundError):
+        pass
+    # Never pass a modified gallery to Blender. The install still preserves hand edits.
+    print(f"{step.name} · previous exports unavailable or edited · rebuilding the whole library", flush=True)
+    paths.update(step.outputs)
+
+
+def shared_bases(step, forced):
+    """Prefer a verified library with the fewest affected models in a fresh checkout."""
+    bases = []
+    for prior in art_cache.model_versions(step):
+        paths = selection(step, prior, set(), forced.get(step.name, set()))
+        if len(paths) < len(step.outputs):
+            bases.append((prior["key"], paths))
+    return sorted(bases, key=lambda item: len(item[1]))
+
+
+def seed_checkout(stage, step, steps, missing, checked, forced):
+    """Stage unchanged siblings for installation even when no local art exists yet."""
+    for key, paths in shared_bases(step, forced):
+        keep = [p for p in step.outputs if p.suffix == ".blend" or p not in paths]
+        if not art_cache.restore(replace(step, key=key), lambda p: staged(stage, p), keep):
+            continue
+        missing[step.name] = paths
+        name = "Import " + step.name
+        if name in missing:
+            imported = next(s for s in steps if s.name == name)
+            old = replace(imported, key=import_key(key, imported.importer))
+            pairs = {part for path in keep if path.suffix == ".fbx" for part in packages(path.stem)}
+            pairs.difference_update(forced.get(name, ()))
+            if pairs:
+                stamps = art_cache.restore(old, lambda p: staged(stage, p), pairs)
+                if stamps:
+                    checked[name] = stamps
+                    missing[name] = missing[name] - pairs
+        return
+
+
+def explain(steps, dirty, previous, forced, compatible):
+    siblings = {}
+    for step in steps:
+        if step.name not in dirty:
+            continue
+        paths = dirty[step.name]
+        why = reason(step, previous, paths, forced)
+        action = "rebuild"
+        if step.name not in forced and step.name.removeprefix("Import ") not in forced:
+            if previous.get(step.name, {}).get("key") in compatible.get(step.name, ()):
+                action = "verify previous build"
+            elif any((art_cache.HOME / step.name / k).is_dir() for k in (step.key, *compatible.get(step.name, ()))):
+                action = "verify shared copy"
+            elif step.importer:
+                action = "compare before import"
+        if step.models and step.name not in previous and action == "rebuild":
+            bases = shared_bases(step, forced)
+            if bases:
+                key, paths = siblings[step.name] = bases[0]
+                action = "verify shared siblings and rebuild"
+        group = step.name.removeprefix("Import ")
+        if step.importer and group in siblings and step.name not in forced and action != "verify shared copy":
+            key, exports = siblings[group]
+            if (art_cache.HOME / step.name / import_key(key, step.importer)).is_dir():
+                paths = {part for p in exports if p.suffix == ".fbx" for part in packages(p.stem)}
+                action = "verify shared siblings and import"
+        names = sorted({p.stem.removesuffix("_Skeleton") for p in paths if p.suffix == ".fbx" or step.importer})
+        detail = f" · {len(names)} model{'s' if len(names) != 1 else ''}" if names else ""
+        if names and (len(names) < 30 or len(paths) < len(step.outputs)):
+            detail += " · " + ", ".join(names)
+        print(f"{step.name} · {action}{detail} · {why}")
+
+
+def reason(step, previous, paths, forced):
+    if step.importer and step.name.removeprefix("Import ") in forced and step.name not in forced:
+        return "compare regenerated FBX before import"
+    return art_cache.reason(step, previous.get(step.name), paths, step.name in forced)
+
+
+def build(*, verify=False, force=False, detected=None, preview=False):
     versions = detected.result() if detected is not None else tools()
     steps = list(recipes(*versions))
     previous = load_manifest()
+    forced = requests(steps, force)
     baseline = snapshot(steps)
-    dirty, preserve = plan(steps, previous, force=force, full=verify or force, baseline=baseline)
+    damaged = {}
+    dirty, preserve = plan(steps, previous, full=verify, baseline=baseline, damaged=damaged)
+    scope(steps, previous, dirty, damaged, forced)
     if not dirty:
         meshes = sum(path.suffix == ".fbx" for step in steps for path in step.outputs)
         print(f"Art {'verified' if verify else 'up to date'} · {meshes} meshes, "
               f"{len(SURFACES)} surface and impact assets.")
-        for step in steps:
-            art_cache.store(step, ROOT, previous[step.name]["files"])
+        if not preview:
+            for step in steps:
+                art_cache.store(step, ROOT, previous[step.name]["files"])
         return
-    print("Art to build · " + ", ".join(dirty), flush=True)
-    if verify:
-        for step in steps:
-            if step.name in dirty:
-                print(f"{step.name} · {art_cache.reason(step, previous.get(step.name), dirty[step.name], force)}")
+    compatible = art_upgrade.keys(steps, TOOLS)
+    print("Art to check · " + ", ".join(dirty), flush=True)
+    if preview or verify:
+        explain(steps, dirty, previous, forced, compatible)
+        if preview:
+            return
         raise RuntimeError("Use ./Unreal/play.sh --build to update missing or stale files")
     start = time.monotonic()
     with ExitStack() as claims:
-        build_dirty(steps, previous, baseline, dirty, preserve, force, claims)
+        build_dirty(steps, previous, baseline, dirty, preserve, forced, claims, compatible)
     print(f"Built local art in {time.monotonic() - start:.1f}s.")
 
 
-def build_dirty(steps, previous, baseline, dirty, preserve, force, claims):
+def build_dirty(steps, previous, baseline, dirty, preserve, forced, claims, compatible):
     with tempfile.TemporaryDirectory(prefix="Build-", dir=CACHE) as tmp:
         stage = Path(tmp)
         wanted = [step for step in steps if step.name in dirty]
 
         def restore(step):
-            return art_cache.restore(step, lambda path: staged(stage, path), replacements(step, dirty))
+            name = step.name
+            if name in forced or name.removeprefix("Import ") in forced:
+                return None
+            prior = previous.get(name, {})
+            aliases = compatible.get(name, ())
+            if prior.get("key") in aliases and set(prior["files"]) == {str(p) for p in step.outputs}:
+                if all(baseline[p] and digest(ROOT / p) == prior["files"][str(p)]["sha256"] for p in step.outputs):
+                    dirty[name].clear()
+                    return {}
+            for key in (step.key, *aliases):
+                found = art_cache.restore(replace(step, key=key), lambda p: staged(stage, p), replacements(step, dirty))
+                if found:
+                    return found
+            return None
 
-        shared = {}
-        if not force:
-            with ThreadPoolExecutor(min(len(wanted), readers(host.logical_cpus()))) as pool:
-                shared = {step.name: files for step, files in zip(wanted, pool.map(restore, wanted)) if files}
-            # Acquire misses in a common order, and hold through publication.
-            # A competing builder may have finished since our first lookup.
-            for step in sorted(wanted, key=lambda item: item.name):
-                if step.name in shared:
-                    continue
-                art_cache.claim(step, claims)
-                if (art_cache.HOME / step.name / step.key).is_dir():
-                    files = restore(step)
-                    if files:
-                        shared[step.name] = files
+        with ThreadPoolExecutor(min(len(wanted), readers(host.logical_cpus()))) as pool:
+            shared = {step.name: files for step, files in zip(wanted, pool.map(restore, wanted)) if files is not None}
+        # Acquire misses in a common order. Another builder may have just published them.
+        claimed = set()
+        for step in sorted(wanted, key=lambda item: item.name):
+            if step.name in shared:
+                continue
+            if art_cache.claim(step, claims):
+                claimed.add(step.name)
+            if (art_cache.HOME / step.name / step.key).is_dir():
+                files = restore(step)
+                if files is not None:
+                    shared[step.name] = files
         for step in wanted:
-            reason = art_cache.reason(step, previous.get(step.name), dirty[step.name], force)
+            why = reason(step, previous, dirty[step.name], forced)
             action = "restore" if step.name in shared else "rebuild"
-            print(f"{step.name} · {action} · {reason}", flush=True)
+            if step.importer and step.name not in shared and step.name not in forced and step.name.removeprefix("Import ") in dirty:
+                action = "compare before import"
+            print(f"{step.name} · {action} · {why}", flush=True)
         if shared:
             print("Already built on this computer · " + ", ".join(shared), flush=True)
         missing = {name: paths for name, paths in dirty.items() if name not in shared}
         if missing:
             if "Armory" in missing:
                 staging_project(stage)
+            for step in wanted:
+                if step.models and step.name in missing:
+                    if step.name in previous:
+                        group = step.name
+                        prior = previous[group]
+                        name = "Import " + group
+                        if prior["key"] == step.key and group not in forced and name not in dirty:
+                            # The exact repair missed. Regenerate just these exports and compare them.
+                            dirty[group] = missing[group] = selection(step, prior, dirty[group], set())
+                            dirty[name] = missing[name] = set()
+                        seed_gallery(stage, step, prior, missing[group])
+                        if name in missing:
+                            missing[name].update(part for p in missing[group] if p.suffix == ".fbx"
+                                                 for part in packages(p.stem))
+                    else:
+                        seed_checkout(stage, step, steps, missing, shared, forced)
             generate(stage, missing)
             share_exports(stage, steps, missing, shared)
-            if not force:
-                reuse_figures(stage, steps, dirty, previous, baseline, shared)
+            reuse_figures(stage, steps, dirty, previous, baseline, shared, forced)
+            update_dependents(stage, steps, previous, baseline, dirty, missing, forced)
             # Even an entirely reused library needs its new recipe key published.
-            imports = {name: dirty[name] for name in missing if dirty[name]
+            imports = {name: paths for name, paths in missing.items() if paths
                        and (name == "Materials" or name.startswith("Import "))}
             if imports:
                 if "Armory" not in missing:
@@ -703,7 +934,9 @@ def build_dirty(steps, previous, baseline, dirty, preserve, force, claims):
             raise RuntimeError("Art or inputs changed while building. Please retry.")
         published = publish(stage, steps, dirty, previous, preserve, shared)
     for step in steps:
-        art_cache.store(step, ROOT, published[step.name]["files"])
+        refresh = (step.name in claimed and dirty[step.name]
+                   and (step.name in forced or step.name.removeprefix("Import ") in forced))
+        art_cache.store(step, ROOT, published[step.name]["files"], refresh=bool(refresh))
 
 
 def run(*, verify=False, force=False, detected=None):
@@ -722,11 +955,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--verify", action="store_true", help="recheck all hashes without rebuilding")
-    group.add_argument("--force", action="store_true", help="rebuild every generated art group")
+    group.add_argument("--force", nargs="?", action="append", const="all", metavar="STAGE_OR_MODEL",
+                       help="rebuild a named recipe or model, e.g. --force Rowan or --force 'Import Rowan'. Bare --force rebuilds all")
+    parser.add_argument("--plan", action="store_true", help="explain the work without generating or installing art")
     group.add_argument("--workers", action="store_true", help="show the current process limits for a full build and exit")
     args = parser.parse_args()
     if args.workers:
         worker_plan()
+        return
+    if args.plan:
+        try:
+            build(preview=True, force=args.force)
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise SystemExit(str(exc)) from exc
         return
     run(verify=args.verify, force=args.force)
 
