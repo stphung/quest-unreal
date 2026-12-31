@@ -14,7 +14,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Image detail | Low, Medium or High | Combines world resolution and sharpening. Text stays sharp at every level. |
 | Anti-aliasing | Off, FXAA, TAA or TSR | [Temporal reconstruction](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) can keep fine edges steady in motion. |
 | Lighting | Off, Low, Medium or High | Sets the sampling budget for bounced light (global illumination). Direct lights remain when off. |
-| Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Quest manages MegaLights internally. |
+| Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Off, Low and Medium also stop Unreal from preparing rays, which leaks memory on a Mac ([#427](https://github.com/stphung/quest-unreal/issues/427)). Quest manages MegaLights internally. |
 | Shadows | Low, Medium or High | High needs virtual shadow maps. Lower levels use standard maps. |
 | Reflections | Off, Standard or High | Standard uses the current view. High uses Lumen to reflect objects outside the picture. |
 | Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the scenes have sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
