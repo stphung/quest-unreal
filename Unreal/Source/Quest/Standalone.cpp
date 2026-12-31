@@ -202,7 +202,13 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
         PackageStep = (*Lobby)->GetStringField(TEXT("page")) == TEXT("create") ? Naming : Listing;
         PackageReport->SetBoolField(TEXT("created"), PackageStep == Naming);
         if (PackageStep == Naming)
+        {
             Shoot(TEXT("Create"));
+            // A later run only has to find the hero again. By then they have
+            // left the first road, where the opening plays.
+            PackageScenes = MakeShared<FJsonObject>();
+            PackageReport->SetObjectField(TEXT("scenes"), PackageScenes);
+        }
         return;
     case Naming:
         for (const TCHAR Letter : FString(TEXT("Rowan")))
@@ -237,9 +243,7 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
         else if (Now - PackageAt > 20.)
         {
             Shoot(TEXT("Field"));
-            PackageScenes = MakeShared<FJsonObject>();
-            PackageReport->SetObjectField(TEXT("scenes"), PackageScenes);
-            PackageStep = Opening;
+            PackageStep = PackageScenes ? Opening : Leaving;
         }
         return;
     case Opening:

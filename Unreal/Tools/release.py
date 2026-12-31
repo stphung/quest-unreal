@@ -46,8 +46,8 @@ ART_PACK = ROOT / "Saved/SourceBuild/pack.json"
 ENTITLEMENTS = ROOT / "Build/Mac/Resources/Quest.entitlements"
 # The oldest macOS that Unreal 5.9 supports. The library must not ask for a newer one.
 MACOS = "14.0"
-# Playing takes four minutes, most of it the start of every scene. On a computer that has never run the game, Unreal then
-# waits for the graphics driver to finish compiling shaders before it closes.
+# The first run takes four minutes, most of it the start of every scene. On a computer that has never run the game,
+# Unreal then waits for the graphics driver to finish compiling shaders before it closes.
 PLAY_LIMIT = 600
 # A made-up Steam player for the check, in the shape of a real one.
 PLAYER = "76561190000000000"
@@ -527,11 +527,15 @@ def judge(first, second):
         raise Problem(f"progress was lost: saved {saved}, opened {opened}")
     if (saved["level"], saved["xp"]) <= (first["start"]["level"], first["start"]["xp"]):
         raise Problem("the hero gained nothing in the first run")
-    still = [name for name, reached in first["scenes"].items() if reached <= 0]
-    if still or not first["scenes"]:
-        raise Problem(f"a cinematic did not play: {', '.join(still) or 'the package has none'}")
-    return (f"created {saved['hero']}, reached level {saved['level']}, played {', '.join(first['scenes'])}, quit and resumed. "
+    return (f"created {saved['hero']}, reached level {saved['level']}, quit and resumed. "
             f"Closing took {first['closing']} s, then {second['closing']} s")
+
+
+def judge_scenes(seen):
+    still = [name for name, reached in seen.items() if reached <= 0]
+    if still or not seen:
+        raise Problem(f"a cinematic did not play: {', '.join(still) or 'the package has none'}")
+    return f"Played {', '.join(seen)}"
 
 
 def check_play(game, logs):
@@ -565,7 +569,7 @@ def check_play(game, logs):
         raise Problem("the check reached this computer's own saves")
     # The second run made no hero either, so this compares only the progress.
     judge(dict(runs[1], created=True), runs[2])
-    return judge(*runs[:2]) + ". The hero then opened on another computer"
+    return f"{judge(*runs[:2])}. The hero then opened on another computer. {judge_scenes(runs[0]['scenes'])}"
 
 
 def check(folder):
