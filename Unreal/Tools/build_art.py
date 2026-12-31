@@ -60,6 +60,7 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact
             "Impacts/SM_Crystal3", "Impacts/SM_Crystal4", "Impacts/SM_Crystal5", "Impacts/SM_Crystal6",
             "Impacts/NS_Flock", "Impacts/SM_Flock0", "Impacts/SM_Flock1", "Impacts/SM_Flock2", "Impacts/SM_Flock3",
             "Impacts/SM_Flock4", "Impacts/SM_Flock5", "Impacts/SM_Flock6", "Impacts/SM_Flock7",
+            "Impacts/NS_Shore", "Impacts/SM_Shore0", "Impacts/SM_Shore1",
             "Impacts/NS_Spray",
             "Impacts/SM_Spray0", "Impacts/SM_Spray1", "Impacts/SM_Spray2", "Impacts/SM_Spray3",
             "Impacts/SM_Spray4", "Impacts/SM_Spray5", "Impacts/SM_Spray6", "Impacts/SM_Spray7",
@@ -70,7 +71,7 @@ SHADERS = ("impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "prism.ush", 
            "wind.ush", "lightning.ush", "origin.ush", "strands.ush", "trail_axis.ush", "vault.ush", "breeze.ush", "light.ush",
            "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush",
            "sea.ush", "wet.ush", "squall.ush", "swell.ush", "spume.ush", "tempest.ush",
-           "silk.ush", "brocade.ush", "pollen.ush", "drift.ush", "crystals.ush", "flock.ush", "drift_wind.ush", "draw_four.ush")
+           "silk.ush", "brocade.ush", "pollen.ush", "drift.ush", "crystals.ush", "flock.ush", "shore.ush", "drift_wind.ush", "draw_four.ush")
 MATERIAL_SOURCES = ("BuildImpacts.cpp", "QuestLandscapeBrush.h", "QuestTerrainArt.h")
 MATERIALS = ("finish_graph.py", "material.py", "import_surfaces.py", "daylight.py", "vision.py", "import_armory.py", "deep_surface.py",
              *SHADERS)

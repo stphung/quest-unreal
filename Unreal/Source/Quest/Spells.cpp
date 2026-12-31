@@ -1,5 +1,6 @@
 #include "Meadow.h"
 #include "Preferences.h"
+#include "QuestShore.h"
 #include "Camera/CameraActor.h"
 #include "NiagaraComponent.h"
 #include "NiagaraDataInterfaceArrayFunctionLibrary.h"
@@ -174,6 +175,11 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
 {
     using Layer = Meadow::DriftLayer;
     // A cut can change the burst size even with the clock held.
+    if (ShoreLights->IsActive())
+        ShoreLights->DeactivateImmediate();
+    ShoreLights->SetVariableInt(TEXT("User.ShoreCount"), Cue.ShoreCount);
+    if (Cue.ShoreCount)
+        ShoreLights->SetVariableLinearColor(TEXT("User.Firefly"), Cue.Firefly);
     if (RoadDrift->IsActive())
         RoadDrift->DeactivateImmediate();
     if (FloatingCrystals->IsActive())
@@ -216,6 +222,22 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
     RoadDrift->SetVariableInt(TEXT("User.DriftCount"), Count);
     RoadDrift->SetVariableInt(TEXT("User.DriftSeed"), Cue.Seed);
     RoadDrift->SetVariableInt(TEXT("User.DriftLayer"), int32(Cue.Layer));
+}
+
+void AMeadowHUD::SampleShore(int64 Frame, bool Reduced)
+{
+    if (Reduced)
+    {
+        if (ShoreLights->IsActive())
+            ShoreLights->DeactivateImmediate();
+        return;
+    }
+    // Share the water's 30 Hz sample. Resume even if the clock is held.
+    if (ShoreLights->IsActive() && Frame == ShoreFrame)
+        return;
+    constexpr int64 Block = 256 * 30;
+    ShoreLights->SetVariableVec2(TEXT("User.ShoreTime"), FVector2D((Frame % Block) / 30., Frame / Block));
+    AdvanceBurst(ShoreLights, false);
 }
 
 void AMeadowHUD::SampleWeather(FIntVector Place, bool Reduced, float Seconds)
@@ -630,6 +652,65 @@ bool AMeadowHUD::CheckDrift()
 // of up to .0011 (VectorSin in UnrealMathNeon.h). It grows with the radius that
 // the sine is multiplied by.
 constexpr double SineError = PLATFORM_CPU_ARM_FAMILY ? .0011 : 0.;
+
+bool AMeadowHUD::CheckShoreLights()
+{
+    using namespace Meadow;
+    TGuardValue<int64> Restore(ShoreFrame, -1);
+    for (const TCHAR *Spot : {TEXT("Whispering Falls"), TEXT("Moonlit Bay"), TEXT("Misty Pond")})
+    {
+        Mesh Ground(false), Vista(false), Mist(false);
+        const auto Cue = Backdrop(Ground, Vista, Mist, 10, 1, true, false, 0, Spot);
+        const int Count = FString(Spot) == TEXT("Whispering Falls") ? 309 : 61;
+        SetDrift(Cue);
+        for (int Frame : {0, 0, 3600, 7681, 15})
+        {
+            SampleShore(Frame, false);
+            ShoreFrame = Frame;
+            TArray<V> Points, Scale;
+            TArray<int32> Indices;
+            TArray<FQuat> Turns;
+            TArray<FLinearColor> Colors;
+            TArray<FVector4> Lean;
+            if (!ReadBurst(ShoreLights, Points, Scale, Indices, &Turns, &Colors, &Lean) ||
+                Points.Num() != Count || Scale.Num() != Count || Indices.Num() != Count ||
+                Turns.Num() != Count || Colors.Num() != Count || Lean.Num() != Count)
+                return false;
+            const double Time = Frame / 30.;
+            for (int I = 0; I < Count; ++I)
+            {
+                const bool Streak = I >= 61 && (I - 61) % 62 < 29;
+                bool Match = Indices[I] == int32(Streak);
+                if (I < 61)
+                {
+                    const double Phase = 1.514 * I + .64 * Time;
+                    const V P(822 + 422 * cos(7. * I), 827 * sin(5.11 * I) + 21 * cos(Phase),
+                              145 + 129 * sin(I) + 21 * sin(Phase));
+                    const bool Hidden = P.Y > -240. && P.Y < 360. && P.Z < 254.;
+                    // The widest swing combines 827 cm across the bank with 21 cm of drift.
+                    Match &= Points[I].Equals(P, .05 + (827. + 21.) * SineError) && Colors[I].Equals(Cue.Firefly, .001f) &&
+                             Scale[I].Equals(V(Hidden ? 0. : 1.03 + .71 * sin(Phase * 2.46)), .001);
+                }
+                else
+                    Match &= Country::CheckCascade(I - 61, Time, Points[I], Scale[I], Turns[I], Lean[I]);
+                if (!Match)
+                {
+                    UE_LOG(LogTemp, Error, TEXT("Shore %s frame %d slot %d at %s, scale %s"),
+                           Spot, Frame, I, *Points[I].ToString(), *Scale[I].ToString());
+                    return false;
+                }
+            }
+        }
+        SampleShore(ShoreFrame, true);
+        if (ShoreLights->IsActive())
+            return false;
+        SampleShore(ShoreFrame, false);
+        if (!ShoreLights->IsActive())
+            return false;
+    }
+    SetDrift({});
+    return !ShoreLights->IsActive();
+}
 
 bool AMeadowHUD::CheckFlock()
 {
@@ -1362,13 +1443,14 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
     auto *Field = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
     auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
+    auto *Shore = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
     auto *Flock = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Flock.NS_Flock"));
     auto *Crystals = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
     auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !Flock || !Crystals || !Spray)
+        !Field || !Drifting || !Shore || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -1385,6 +1467,7 @@ bool AMeadowHUD::PrepareImpacts()
     Threads->WaitForCompilationComplete();
     Field->WaitForCompilationComplete();
     Drifting->WaitForCompilationComplete();
+    Shore->WaitForCompilationComplete();
     Flock->WaitForCompilationComplete();
     Crystals->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
@@ -1420,6 +1503,11 @@ bool AMeadowHUD::PrepareImpacts()
     Strands = Prepare(Threads, nullptr, 1000);
     Pollen = Prepare(Field, nullptr, 800);
     RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
+    ShoreLights = Prepare(Shore, nullptr, 1300);
+    UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(
+        ShoreLights, TEXT("User.Cascades"), Meadow::Country::CascadeSources());
+    ShoreLights->SetVariableLinearColor(TEXT("User.Falling"), Meadow::DriftCue::Paint(Meadow::Finish(0xbdfdfa, .79, 0., .54)));
+    ShoreLights->SetVariableLinearColor(TEXT("User.Foam"), Meadow::DriftCue::Paint(Meadow::Finish(0x9adcd6, .86, 0., .44)));
     DistantFlock = Prepare(Flock, nullptr, 1750); // Birds reach X=1683 before the breeze.
     FloatingCrystals = Prepare(Crystals, nullptr, 1650);
     for (auto &Hook : FishingSpray)
@@ -1485,6 +1573,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckShoreLights())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara shore smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckFlock())

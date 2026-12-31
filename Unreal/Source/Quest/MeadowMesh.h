@@ -1001,6 +1001,8 @@ struct DriftCue
     TArray<int32> ReachSlots = {};
     CrystalField Crystals = {};
     FlockCue Flock = {};
+    int32 ShoreCount = 0;
+    FLinearColor Firefly = FLinearColor::White;
 
     static DriftCue Reach(FRandomStream &Stream, Finish Stone, Finish Seam);
 

@@ -311,6 +311,7 @@ void AMeadowHUD::TravelPose()
         if (auto *Pond = Cast<UMaterialInstanceDynamic>(GroundPart->GetMaterial(1)))
             Pond->SetScalarParameterValue(TEXT("BreezeSeconds"), QuestPreferences::ReducedMotion() ? 0.f : Clock);
         const int64 Sample = FMath::FloorToInt64(Clock * 30. + .0001);
+        SampleShore(Sample, QuestPreferences::ReducedMotion());
         if (Sample != ShoreFrame)
         {
             ShoreFrame = Sample;

@@ -826,10 +826,7 @@ DriftCue Backdrop(Mesh &Ground, Mesh &Vista, Mesh &Mist, int Z, int Sub, bool Fi
     // roads deliver only Niagara cues, never a floating mesh section.
     Mesh Dust(false);
     if (Fishing)
-    {
-        Country::FishingShore(Ground, Vista, Dust, Mist, Z, Sub, Destination);
-        return {};
-    }
+        return Country::FishingShore(Ground, Vista, Dust, Mist, Z, Sub, Destination);
     FRandomStream Rng(591 * Z + Sub);
     if (Z == 1 && Sub == 1 && !Dungeon)
     {

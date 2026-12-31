@@ -72,8 +72,12 @@ def compile_game(rules):
 
 def ubt_environment(env):
     """Speed up .NET startup for UnrealBuildTool without overriding local tuning."""
+    # Copying os.environ to a dict loses Windows' case-insensitive lookup.
+    key = str.upper if host.WINDOWS else str
+    existing = {key(name) for name in env}
+
     def configured(*names):
-        return any(prefix + name in env for name in names for prefix in ("DOTNET_", "COMPlus_"))
+        return any(key(prefix + name) in existing for name in names for prefix in ("DOTNET_", "COMPlus_"))
 
     # Compile methods quickly on first use and optimize hot ones later.
     build_env = env.copy()
