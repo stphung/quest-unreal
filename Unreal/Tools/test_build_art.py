@@ -758,7 +758,7 @@ class SourceTests(unittest.TestCase):
         engine.load_asset.side_effect = load
         # Name each class after itself so a test can ask for a kind of node.
         for kind in ("Custom", "MaterialFunctionCall", "FunctionInput", "FunctionOutput", "ScalarParameter",
-                     "ParticleColor", "DynamicParameter"):
+                     "ParticleColor", "DynamicParameter", "VectorParameter", "VertexColor", "Multiply", "If"):
             setattr(engine, "MaterialExpression" + kind, kind)
         library = engine.MaterialEditingLibrary
         library.create_material_expression.side_effect = create
@@ -798,6 +798,31 @@ class SourceTests(unittest.TestCase):
     PARENTS = {"M_Meadow": "MF_VertexRole", "M_Verge": "MF_VertexRole", "M_Defeat": "MF_VertexRole", "M_Flurry": "MF_VertexRole",
                "M_Vision": "MF_VertexRole", "M_Company": "MF_PackedRole", "M_Deep": "MF_PackedRole",
                "M_DeepWorks": "MF_PackedRole", "M_Hide": "MF_PackedRole", "M_Squall": "MF_VertexRole"}
+
+    def test_company_uses_native_dyes_on_the_same_finish_and_glow(self):
+        built = self.surfaces()
+        nodes = built.graphs["M_Company"]
+        self.assertFalse([n.kind for n in nodes if n.kind == "Custom"])
+        finish, = (n for n in nodes if n.function is built.assets["/Game/Functions/MF_Finish"])
+        def source(node, pin):
+            return built.wires[id(node), pin][0]
+        dye = source(finish, "Dye")
+        self.assertEqual(dye.kind, "Multiply")
+        color = source(dye, "A")
+        self.assertEqual(color.kind, "VertexColor")
+        choice = source(dye, "B")
+        self.assertEqual(choice.kind, "If")
+        self.assertEqual(built.wires[id(choice), "A"], (color, "A"))
+        self.assertEqual(source(choice, "B").props["r"], .45)
+        cloth = source(choice, "ALessThanB")
+        hair = source(source(choice, "AGreaterThanB"), "B")
+        for branch, name, index in ((cloth, "Cloth", 4), (hair, "Hair", 0)):
+            parameter = source(branch, "A")
+            self.assertEqual(parameter.kind, "VectorParameter")
+            self.assertTrue(parameter.props["use_custom_primitive_data"])
+            self.assertEqual((parameter.props["parameter_name"], parameter.props["primitive_data_index"]), (name, index))
+        glow, = (n for n in nodes if (built.engine.MaterialProperty.MP_EMISSIVE_COLOR, "") in built.outputs.get(id(n), []))
+        self.assertIs(source(glow, "A"), dye)
 
     def test_flurries_take_dye_and_emission_from_the_particle(self):
         built = self.surfaces()

@@ -115,12 +115,53 @@ def uv(node, index):
             and node.get_editor_property('coordinate_index') == index)
 
 
-def uv_y(material, node, index):
+def uv_channel(material, node, index, channel):
     if not isinstance(node, ue.MaterialExpressionComponentMask):
         return False
     channels = ''.join(channel for channel in 'rgba' if node.get_editor_property(channel))
     sources = ue.MaterialEditingLibrary.get_inputs_for_material_expression(material, node)
-    return channels == 'g' and len(sources) == 1 and uv(sources[0], index)
+    return channels == channel and len(sources) == 1 and uv(sources[0], index)
+
+
+def packed_rest(material, node):
+    if material.get_path_name() in ('/Game/M_Deep.M_Deep', '/Game/M_DeepWorks.M_DeepWorks'):
+        # The prop may rotate or drop into place. Its grain is local.
+        space = ue.MaterialPositionTransformSource
+        if (not isinstance(node, ue.MaterialExpressionTransformPosition)
+                or node.get_editor_property('transform_source_type') != space.TRANSFORMPOSSOURCE_WORLD
+                or node.get_editor_property('transform_type') != space.TRANSFORMPOSSOURCE_LOCAL):
+            return False
+        sources = ue.MaterialEditingLibrary.get_inputs_for_material_expression(material, node)
+        return len(sources) == 1 and isinstance(sources[0], ue.MaterialExpressionWorldPosition)
+    # Animated Company and Hide meshes carry their rest position in UV2 and UV3.x.
+    if not isinstance(node, ue.MaterialExpressionAppendVector):
+        return False
+    pair = inputs(material, node)
+    return (uv(pair.get('A', (None, ''))[0], 2)
+            and uv_channel(material, pair.get('B', (None, ''))[0], 3, 'r'))
+
+
+def primitive(node, name, index):
+    return (str(node.get_editor_property('parameter_name')).casefold() == name.casefold()
+            and node.get_editor_property('use_custom_primitive_data')
+            and node.get_editor_property('primitive_data_index') == index)
+
+
+def dye_errors(material, dye):
+    # Check the connected parameters, not a spare Hair or Cloth elsewhere in the graph.
+    pending, seen, vectors = [dye], set(), []
+    while pending:
+        node = pending.pop()
+        if not node or node in seen:
+            continue
+        seen.add(node)
+        if isinstance(node, ue.MaterialExpressionVectorParameter):
+            vectors.append(node)
+        else:
+            pending.extend(ue.MaterialEditingLibrary.get_inputs_for_material_expression(material, node))
+    for name, index in (('Hair', 0), ('Cloth', 4)):
+        if not any(primitive(node, name, index) for node in vectors):
+            yield f'needs {name} from Custom Primitive Data at index {index} feeding Dye. Repair material.py and rebuild Materials'
 
 
 def finish_errors(material):
@@ -162,6 +203,10 @@ def finish_errors(material):
     if deep:
         vault, pin = outputs.pop('Normal')
         relief = inputs(material, vault) if isinstance(vault, ue.MaterialExpressionCustom) else {}
+        flag = relief.get('StoneRelief', (None, ''))[0]
+        if (not isinstance(flag, ue.MaterialExpressionScalarParameter) or not primitive(flag, 'StoneRelief', 0)
+                or flag.get_editor_property('default_value') != 0.):
+            yield 'needs StoneRelief from Custom Primitive Data at index 0, off by default. Repair deep_surface.py and rebuild Materials'
         expected = dict(Tilted='Normal', Gradient='Gradient', Strokes='Strokes', Reach='Reach')
         if pin or any(relief.get(key) != (finish, value) for key, value in expected.items()):
             yield 'needs Normal through vault relief from MF_Finish. Restore deep_surface.py and rebuild Materials'
@@ -176,16 +221,19 @@ def finish_errors(material):
     for name in ('Dye', 'Amount'):
         if not wires.get(name, (None, ''))[0]:
             yield f'has no MF_Finish input for {name}. Restore the connection and rebuild Materials'
+    if path == '/Game/M_Company.M_Company':
+        yield from dye_errors(material, wires.get('Dye', (None, ''))[0])
     decoder = FINISHES[path]
     role = wires.get('Role', (None, ''))[0]
     if not calls(role, decoder) or any(wires.get(name) != (role, name) for name in ('Role', 'Rest')):
         yield f'needs Role and Rest from the same {decoder} call. Restore both connections and rebuild Materials'
     elif decoder == 'MF_PackedRole':
         packed = inputs(material, role)
-        if not packed.get('Rest', (None, ''))[0]:
-            yield 'has no MF_PackedRole input for Rest. Restore the connection and rebuild Materials'
+        if not packed_rest(material, packed.get('Rest', (None, ''))[0]):
+            source = 'local position' if deep or path == '/Game/M_DeepWorks.M_DeepWorks' else 'UV2 and UV3.x'
+            yield f'needs {source} for MF_PackedRole Rest. Restore the coordinates and rebuild Materials'
         for name, index in (('Code', 3), ('Repeat', 1)):
-            if not uv_y(material, packed.get(name, (None, ''))[0], index):
+            if not uv_channel(material, packed.get(name, (None, ''))[0], index, 'g'):
                 yield f'needs UV{index}.y for MF_PackedRole {name}. Restore the channel and rebuild Materials'
 
 
