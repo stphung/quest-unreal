@@ -470,10 +470,10 @@ class EffectTest(RuleTest):
     def test_materials_keep_the_usages_that_a_cooked_game_needs(self):
         for path, usages in self.rules.USAGES.items():
             name = path.split('.')[1]
-            mat = Material(path.split('.')[0], usages=usages) if name in ('M_Flame', 'M_Smoke') else surface(name, usages=usages)
+            mat = Material(path.split('.')[0], usages=usages) if name in ('M_Flame', 'M_Smoke', 'M_Whitecaps') else surface(name, usages=usages)
             self.check_asset(mat)
             mat.usages = usages[1:]
-            self.check_asset(mat, usages[0], 'vision.py' if path.endswith(('M_Flame', 'M_Smoke', 'M_Hide', 'M_Squall')) else 'material.py')
+            self.check_asset(mat, usages[0], 'vision.py' if path.endswith(('M_Flame', 'M_Smoke', 'M_Whitecaps', 'M_Hide', 'M_Squall')) else 'material.py')
 
     def test_only_the_cinder_trail_and_plume_cards_use_fire(self):
         fire = Material('/Game/M_Flame')
@@ -484,6 +484,11 @@ class EffectTest(RuleTest):
             self.check_asset(StaticMesh(path, 'Dye', paint=paint), 'must use only M_Flame')
         self.check_asset(StaticMesh('/Game/Impacts/SM_Cinder0', 'Dye', paint=fire), 'must use only M_Meadow')
         self.check_asset(Material('/Game/M_Flame', usages=()), 'MATUSAGE_NIAGARA_MESH_PARTICLES', 'vision.py')
+
+    def test_whitecaps_use_the_particle_version_of_thrown_water(self):
+        path = '/Game/Impacts/SM_Whitecaps0'
+        self.check_asset(StaticMesh(path, 'Dye', paint=Material('/Game/M_Whitecaps')))
+        self.check_asset(StaticMesh(path, 'Dye', paint=Material('/Game/M_Spume')), 'must use only M_Whitecaps')
 
     def test_only_dust_uses_smoke(self):
         smoke = Material('/Game/M_Smoke')
@@ -498,7 +503,7 @@ class EffectTest(RuleTest):
 
     def test_particles_use_the_painted_material(self):
         paint = Material('/Game/M_Meadow')
-        for name in ('Drift4', 'Drift5', 'Drift6', 'Drift7', 'Drift8', 'Shore0', 'Shore1'):
+        for name in ('Drift4', 'Drift5', 'Drift6', 'Drift7', 'Drift8', 'Shore0', 'Shore1', 'GaleRain0'):
             path = f'/Game/Impacts/SM_{name}'
             self.check_asset(StaticMesh(path, 'Dye', paint=Material('/Game/M_Flurry')))
             self.check_asset(StaticMesh(path, 'Dye', paint=paint), 'must use only M_Flurry')

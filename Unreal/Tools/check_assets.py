@@ -17,6 +17,7 @@ RULES = {"Deep": "QuestSceneryValidator", "Impacts": "QuestEffectValidator", "Fi
 SURFACES = {name: "QuestSceneryValidator" for name in
             ("T_", "M_Deep", "M_Defeat", "M_Company", "M_Meadow", "M_Verge", "M_Flurry", "M_Vision", "M_Hide", "M_Squall")}
 SURFACES["M_Flame"] = "QuestEffectValidator"
+SURFACES["M_Whitecaps"] = "QuestEffectValidator"
 
 
 def expected():

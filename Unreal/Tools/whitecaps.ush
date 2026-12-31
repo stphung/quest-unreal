@@ -1,0 +1,44 @@
+// Two immutable samples per card. The water and the skiff use this
+// same unscaled clock, even when the animal slows down at daybreak.
+int i = ExecIndex();
+float4 launch, drift;
+Samples.Get(2 * i, launch);
+Samples.Get(2 * i + 1, drift);
+float2 clock = User.GaleTime;
+float u = frac(launch.x + clock.x * launch.y + frac(clock.y * frac(256. * launch.y)));
+float4 body = User.GaleBody;
+float leap = body.z;
+float torn = body.w;
+
+// FGaleSwell::Tide at this drop and just ahead of it. Don't wrap
+// the second sample when the next cycle would put it back at the hull.
+float2 t = u + float2(0., .02);
+float2 x = body.x + drift.z + drift.w * t;
+float2 y = body.y + 50. + launch.z + drift.y * t;
+float4 phase = User.GalePhase;
+float2 sea = sin(.0187 * x + .0068 * y + phase.x) + .58 * sin(.0112 * x - .015 * y + phase.y)
+           + .33 * cos(.041 * x + .026 * y + phase.z) + .18 * sin(.091 * x + .012 * y + phase.w);
+float2 along = .63 * (y - body.y);
+float2 d = sqrt(x * x + along * along);
+float2 wake = leap * max(0., 1. - d / 663.) * sin(.047 * d - User.GaleSea.y);
+float height = (14. + leap * 215.) * launch.w;
+float2 z = User.GaleSea.x * sea + 21. * wake + 4. * t * (1. - t) * height;
+
+// Project the tangent onto the pitched camera's right and up axes.
+// Pick the longer half-angle pair to stay stable on descending drops.
+float4 q = User.GaleFacing;
+float right = y.y - y.x;
+float up = (1. - 2. * q.y * q.y) * (z.y - z.x) + 2. * q.y * q.w * (x.y - x.x);
+float span = sqrt(right * right + up * up);
+float2 roll = up >= 0. ? float2(span + up, -right) : float2(right, up - span);
+roll = span > .0001 ? normalize(roll) : float2(1., 0.);
+float late = drift.x;
+float radius = span > .0001 ? (6. + 27. * u) * (.5 + .9 * late) * (.55 + .45 * saturate(leap + .4 * torn)) : 0.;
+float opacity = saturate(12. * u) * (1. - u * u) * saturate(.25 + torn);
+float3 light = floor(255. * saturate(User.GaleLight.rgb * (.6 + .5 * late)) + .5) / 255.;
+Tail = float3(x.x, y.x, z.x);
+Stretch = float3(1., radius, 1.5 * radius);
+Rotation = q * roll.x + float4(q.w, q.z, -q.y, -q.x) * roll.y;
+Dye = 0;
+Tone = float4(light, 1.);
+Lean = float4(opacity, 9. * late + (fmod(float(i), 3.) < .5 ? 0. : 16.), 0., 0.);

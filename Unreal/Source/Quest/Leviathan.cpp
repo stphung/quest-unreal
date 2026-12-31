@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Gale.h"
 #include "QuestTerrainArt.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -27,7 +28,6 @@ enum Layer
     Hull,
     Lantern,
     Waves,
-    Spray,
     Clouds,
     Halo,
     Thread,
@@ -156,26 +156,8 @@ void Horizon(Mesh &M, Mesh &Fog, int Stage)
     }
 }
 
-struct Water
+struct Water : FGaleSwell
 {
-    double T;
-    double Size;
-    double Center;
-    double Leap;
-    int Chapter;
-    double Aside = 0., Torn = 0.; // Where the body is, and how much it tears the water up.
-    // Two crossing swells with shorter ripples. Particles, the skiff
-    // and the bow wave all sample this same moving waterline.
-    double Tide(double X, double Y) const
-    {
-        const double Sea =
-            sin(.0187 * X + .0068 * Y + T * 1.93) + .58 * sin(.0112 * X - .015 * Y + T * 1.57) +
-            .33 * cos(.041 * X + .026 * Y + 4.71 * T) + .18 * sin(.091 * X + .012 * Y + T * 3.25);
-        const double D = FMath::Sqrt(X * X + FMath::Square(.63 * (Y - Center)));
-        const double Wake = Leap * FMath::Max(.0, 1. - D / 663) * sin(D * .047 - T * 8.);
-        return Size * Sea + Wake * 21;
-    }
-
     void Draw(UProceduralMeshComponent *Part, UMaterialInterface *Material, const FTransform &Bob) const
     {
         const bool First = Part->GetNumSections() == 0;
@@ -265,27 +247,6 @@ struct Water
             Part->UpdateMeshSection(0, Vert, Normals, Drift, {}, {}, {}, Colors, Tangents);
     }
 
-    // What it throws up along its sides, and most of all when it breaches.
-    void Whitecaps(Mesh &M, V Sight, FLinearColor Light) const
-    {
-        if (Chapter == 1)
-            return;
-        FRandomStream R(467);
-        for (int I = 0; I < 460; ++I)
-        {
-            const double U = Loop(R.FRand() + T * R.FRandRange(.62, 1.1)), D = R.FRandRange(-300, 290);
-            const double Height = (14. + Leap * 215) * R.FRandRange(.1, 1.2), Late = R.FRand();
-            const double Carry = R.FRandRange(-110, 110), Side = R.FRandRange(-120, 60), Out = R.FRandRange(-90, 40);
-            const auto Point = [&](double At) {
-                const double X = Aside + Side + Out * At, Y = Center + 50. + D + Carry * At;
-                return V(X, Y, Tide(X, Y) + 4 * At * (1 - At) * Height);
-            };
-            const V P = Point(U), Going = Point(U + .02) - P;
-            const V Long = V::VectorPlaneProject(Going, Sight).GetSafeNormal();
-            const double Drop = (6. + 27. * U) * (.5 + .9 * Late) * (.55 + .45 * FMath::Min(1., Leap + Torn * .4));
-            M.Puff(P, (Long ^ Sight) * Drop, Long * (Drop * 1.5), Light * float(.6 + .5 * Late), float(FMath::Min(1., U * 12.) * (1. - U * U) * FMath::Min(1., .25 + Torn)), float(Late * 9. + (I % 3 ? 16. : 0.)));
-        }
-    }
 };
 
 void Fork(Mesh &Arc, V U, V W, double Width, FRandomStream &R, int Level = 0)
@@ -302,7 +263,7 @@ void Fork(Mesh &Arc, V U, V W, double Width, FRandomStream &R, int Level = 0)
         Last = To;
     }
 }
-void Squall(Mesh &Air, Mesh &Fog, double T, double Bolt, int Cycle, int Stage)
+void Squall(Mesh &Air, Mesh &Fog, double Bolt, int Cycle, int Stage)
 {
     if (Bolt > .01)
     {
@@ -310,20 +271,6 @@ void Squall(Mesh &Air, Mesh &Fog, double T, double Bolt, int Cycle, int Stage)
         const V Target(701, Lightning.FRandRange(-471, -95), 60);
         Fork(Air, Target + Up * 438 + East * 137, Target, 2.73 * Bolt, Lightning);
         Fog.Glow(Target + Near * 39 + Up * 208, East * 390, Up * 361, Finish(0x609fea, .9, 0, .74 * Bolt));
-    }
-    FRandomStream Rain(442);
-    if (Stage >= 8)
-        return;
-    for (int I = 0; I < 304; ++I)
-    {
-        const double X = Rain.FRandRange(-747, 427);
-        const double F = Loop(T * Rain.FRandRange(.81, 1.11) + Rain.FRand());
-        V P(X, Rain.FRandRange(-1301, 852) + 376 * F, 770 - 846 * F);
-        const double L = Rain.FRandRange(11, 40);
-        if (P.Z < 0)
-            continue;
-        Air.Tri(P, P + East * .95, P + V(0, L * .45, -L),
-                Finish(I % 7 == 0 ? 0x7a94ac : 0x315770, .8, .11, .155), Near);
     }
 }
 } // namespace Gale
@@ -345,6 +292,7 @@ void AMeadowHUD::StormScene()
                 LeviathanRig->SetVisibility(false);
                 LeviathanRig->SetSkinnedAssetAndUpdate(nullptr);
             }
+            SampleGale(Reef, nullptr);
             for (auto &Part : GaleParts)
                 Part->SetVisibility(false);
             for (auto &Lamp : GaleLights)
@@ -379,7 +327,6 @@ void AMeadowHUD::StormScene()
             GaleParts.Add(MakePart(I == Hull));
         // The scene of the landing shares these surfaces and the skiff. See OpenSea.h.
         const auto Coat = [this](const TCHAR *Path) { return UMaterialInstanceDynamic::Create(QuestAssets::Startup<UMaterialInterface>(GetWorld(), Path), this); };
-        GaleSpume = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Spume.M_Spume"));
         Mesh Boat(false), Light(false);
         Cinema::Skiff::Build(Boat, Boat);
         Cinema::Skiff::Bilge(Boat, -1.4, -.6, 1.3, 0.);
@@ -394,7 +341,7 @@ void AMeadowHUD::StormScene()
         GaleHide = Coat(TEXT("/Game/M_Hide.M_Hide"));
         GaleSea = Coat(TEXT("/Game/M_Sea.M_Sea"));
         GaleSea->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Reef.X, Reef.Y, Reef.Z));
-        for (int Part : {Waves, Spray, Clouds, Halo, Lantern})
+        for (int Part : {Waves, Clouds, Halo, Lantern})
             GaleParts[Part]->SetVisibleInRayTracing(false);
         for (int I = 0; I < 3; I++)
         {
@@ -461,7 +408,7 @@ void AMeadowHUD::StormScene()
                           (Chapter == 6 ? -41 * Roll : 0.);
     // A second spray follows the flank as it rolls back onto the water.
     const double Slap = Finale ? .64 * Beat(T, 2.04, 2.23, 2.34, 2.84) : 0.;
-    auto Waterline = Water{Age, Chapter == 6 ? 19. : Tired ? 10. : 13., Center, Leap + Slap, Chapter};
+    auto Waterline = Water{{Age, Chapter == 6 ? 19. : Tired ? 10. : 13., Center, Leap + Slap, Chapter}};
     const double Lens = (Chapter == 8 || Chapter == 4 ? 1.21
                          : Chapter == 2               ? 1.15
                          : Chapter == 9               ? 1.025
@@ -510,9 +457,10 @@ void AMeadowHUD::StormScene()
         GaleHide->SetScalarParameterValue(TEXT("Scale"), 2.16);
     }
     Waterline.Draw(GaleParts[Waves], GaleSea, Bob);
-    Mesh WhiteFoam(false), SkyMesh(false), Lights(false), Line(false);
-    Waterline.Whitecaps(WhiteFoam, Pitch.Vector(), Daybreak ? FLinearColor(.5f, .42f, .42f) : Gleam * .42f + FLinearColor(.06f, .08f, .1f));
-    Squall(SkyMesh, Lights, Age, Flash, Cycle, Chapter);
+    Mesh SkyMesh(false), Lights(false), Line(false);
+    SampleGale(Reef, &Waterline, Pitch.Quaternion(),
+               Daybreak ? FLinearColor(.5f, .42f, .42f) : Gleam * .42f + FLinearColor(.06f, .08f, .1f));
+    Squall(SkyMesh, Lights, Flash, Cycle, Chapter);
 
     // Start with the shadow of a swimming animal. The next encounter
     // reveals the eye, then the breach, the hook and the final slow roll.
@@ -594,7 +542,6 @@ void AMeadowHUD::StormScene()
                 Line.Oval(Hook, {4, 6, 5}, Amber);
         }
     }
-    WhiteFoam.Apply(GaleParts[Spray], GaleSpume);
     SkyMesh.Apply(GaleParts[Clouds], Surface);
     Lights.Apply(GaleParts[Halo], Haze);
     Line.Apply(GaleParts[Thread], Surface);

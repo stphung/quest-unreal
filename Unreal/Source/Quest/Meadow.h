@@ -341,7 +341,10 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> GaleLights;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleSea;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleHide;
-    UPROPERTY() TObjectPtr<UMaterialInterface> GaleSpume;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> GaleRain;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> Whitecaps;
+    void SampleGale(FVector Origin, const struct FGaleSwell *Sea, FQuat Facing = FQuat::Identity,
+                    FLinearColor Light = FLinearColor::White);
     int HuntStage = -1;
     double HuntStart = 0;
     void StormScene();
@@ -718,6 +721,7 @@ class AMeadowHUD : public AHUD
     bool CheckDeepEvents();
     bool CheckDeepBreak();
     bool CheckDeepGateway();
+    bool CheckGale();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);

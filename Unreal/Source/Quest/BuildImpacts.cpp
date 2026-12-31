@@ -42,7 +42,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir, DeepEvents, DeepBreak, DeepRise, DeepGateway };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir, DeepEvents, DeepBreak, DeepRise, DeepGateway, Whitecaps, GaleRain };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -90,7 +90,9 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Burst Kind, int Index)
 {
     Meadow::Mesh Shape(Kind == Burst::Spray);
-    if (Kind == Burst::Vents)
+    if (Kind == Burst::GaleRain)
+        Shape.Tri(FVector::ZeroVector, .95 * FVector::RightVector, -FVector::UpVector, Dye, -FVector::ForwardVector);
+    else if (Kind == Burst::Vents || Kind == Burst::Whitecaps)
         Shape.Puff(FVector::ZeroVector, FVector::RightVector, FVector::UpVector, FLinearColor::White, 1.f, 1.f);
     else if (Kind == Burst::Flock)
     {
@@ -224,7 +226,8 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
     else if (Kind == Burst::DeepEvents || Kind == Burst::DeepRise || Kind == Burst::DeepGateway || Kind == Burst::DeepBreak)
         Attributes.Emplace(Ty::GetColorDef(), TEXT("Particles.Color"));
-    else if (Kind == Burst::Drift || Kind == Burst::Shore || Kind == Burst::Vents || Kind == Burst::DeepAir)
+    else if (Kind == Burst::Drift || Kind == Burst::Shore || Kind == Burst::Vents || Kind == Burst::DeepAir ||
+             Kind == Burst::Whitecaps || Kind == Burst::GaleRain)
     {
         Attributes.Emplace(Ty::GetColorDef(), TEXT("Particles.Color"));
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
@@ -418,16 +421,20 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
         // Reprojection thickens the rails between moving endpoints and
         // brightens subpixel drift highlights compared with the scenery.
-        if (Segments || WindDriven || Kind == Burst::Shore || Kind == Burst::Vents)
+        if (Segments || WindDriven || Kind == Burst::Shore || Kind == Burst::Vents ||
+            Kind == Burst::Whitecaps || Kind == Burst::GaleRain)
             Renderer->MotionVectorSetting = ENiagaraRendererMotionVectorSetting::Disable;
         Renderer->Meshes.Reset();
         for (int K = 0; K < Colors.Num(); ++K)
         {
             const FString MeshName = Prefix + FString::FromInt(K);
-            const bool Tinted = Kind == Burst::Shore || (Kind == Burst::Drift && K >= int32(Meadow::DriftLayer::Flurry));
+            const bool Tinted = Kind == Burst::Shore || Kind == Burst::GaleRain ||
+                                (Kind == Burst::Drift && K >= int32(Meadow::DriftLayer::Flurry));
             auto *Surface = Tinted ? LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Flurry.M_Flurry")) : Paint;
             if (Kind == Burst::Vents)
                 Surface = LoadObject<UMaterial>(nullptr, K ? TEXT("/Game/M_Haze.M_Haze") : TEXT("/Game/M_Smoke.M_Smoke"));
+            if (Kind == Burst::Whitecaps)
+                Surface = LoadObject<UMaterial>(nullptr, TEXT("/Game/M_Whitecaps.M_Whitecaps"));
             if (!Surface)
                 return;
             auto *M = PaintedMesh(MeshName, Colors[K], Surface, Kind, K);
@@ -559,13 +566,24 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
         Params.AddParameter(SceneArray(Kind));
     }
-    else if (Kind == Burst::Pollen)
+    else if (Kind == Burst::Pollen || Kind == Burst::Whitecaps || Kind == Burst::GaleRain)
     {
-        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
+        if (Kind == Burst::Pollen)
+            Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
+        else
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec2Def(), TEXT("User.GaleTime")));
+        if (Kind == Burst::Whitecaps)
+        {
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.GaleBody")));
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.GalePhase")));
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec2Def(), TEXT("User.GaleSea")));
+            Params.AddParameter(FNiagaraVariable(Ty::GetQuatDef(), TEXT("User.GaleFacing")));
+            Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), TEXT("User.GaleLight")));
+        }
         FGraphNodeCreator<UNiagaraNodeInput> Creator(*Graph);
         Samples = Creator.CreateNode();
         Samples->Usage = ENiagaraInputNodeUsage::Parameter;
-        Samples->Input = FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("PollenDraws"));
+        Samples->Input = FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), Kind == Burst::Pollen ? TEXT("PollenDraws") : TEXT("GaleDraws"));
         Creator.Finalize();
         auto *Array = CastChecked<UNiagaraDataInterfaceArrayFloat4>(Samples->GetDataInterface());
         Array->FloatData.Append(Draws.GetData(), Draws.Num());
@@ -632,6 +650,37 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         UE_LOG(LogTemp, Error, TEXT("Unable to build %s"), *Name);
 }
 
+// Preserve the two independent streams in draw order. Both graphs
+// read the baked marks on spawn and update, including on replay seeks.
+void BuildGale()
+{
+    TArray<FVector4> Marks;
+    FRandomStream Foam(467);
+    for (int I = 0; I < 460; ++I)
+    {
+        const double Phase = Foam.FRand(), Rate = Foam.FRandRange(.62, 1.1), Along = Foam.FRandRange(-300, 290);
+        const double Height = Foam.FRandRange(.1, 1.2), Late = Foam.FRand();
+        const double Carry = Foam.FRandRange(-110, 110), Side = Foam.FRandRange(-120, 60), Out = Foam.FRandRange(-90, 40);
+        Marks.Emplace(Phase, Rate, Along, Height);
+        Marks.Emplace(Late, Carry, Side, Out);
+    }
+    const Meadow::Finish Mist[] = {{0xffffff, 1., 0., 1.}};
+    BuildBurst(Burst::Whitecaps, TEXT("NS_Whitecaps"), TEXT("Tools/whitecaps.ush"), 460, TEXT("SM_Whitecaps"), Mist, Marks);
+
+    Marks.Reset();
+    FRandomStream Rain(442);
+    for (int I = 0; I < 304; ++I)
+    {
+        const double X = Rain.FRandRange(-747, 427), Rate = Rain.FRandRange(.81, 1.11), Phase = Rain.FRand();
+        const double Y = Rain.FRandRange(-1301, 852), Length = Rain.FRandRange(11, 40);
+        const auto Tint = Meadow::Finish(I % 7 ? 0x315770 : 0x7a94ac).Color.ToFColor(false).ReinterpretAsLinear();
+        Marks.Emplace(X, Rate, Phase, Y);
+        Marks.Emplace(Length, Tint.R, Tint.G, Tint.B);
+    }
+    const Meadow::Finish Streak[] = {{0xffffff, .8, .11, .155}};
+    BuildBurst(Burst::GaleRain, TEXT("NS_GaleRain"), TEXT("Tools/gale_rain.ush"), 304, TEXT("SM_GaleRain"), Streak, Marks);
+}
+
 void Build()
 {
     if (!IsRunningCommandlet())
@@ -657,6 +706,7 @@ void Build()
         {0xd0fff1, .58, 0, .98}, {0xf9ffe5, .69, 0, 1.06}, {0x85efad, .69, 0, 1.06}, {0x55bfff, .69, 0, 1.06},
         {0xda80ff, .69, 0, 1.06}, {0xffad39, .69, 0, 1.06}, {0xb2fbff, .55, 0, .94}, {0xb9ffff, .47, 0, .97},
         {0xb2fbff, .55, 0, .94}, {0x64cee1, .54, 0, .54}, {0x30a8ba, .46, 0, .42}, {0xb9ffff, .47, 0, .97}};
+    BuildGale();
     const Meadow::Finish Shore[] = {{0xffffff, .86}, {0xffffff, .79}};
     BuildBurst(Burst::Shore, TEXT("NS_Shore"), TEXT("Tools/shore.ush"), 0, TEXT("SM_Shore"), Shore);
     const Meadow::Finish Vents[] = {{0xffffff, 1., 0., 1.}, {0xffffff, 1., 0., 1.}};

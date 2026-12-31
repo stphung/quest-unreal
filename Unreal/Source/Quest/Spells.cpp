@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "Gale.h"
 #include "GameplayAudio.h"
 #include "Preferences.h"
 #include "QuestShore.h"
@@ -292,6 +293,37 @@ static bool SetDeepSources(UNiagaraComponent *FX, FVector Origin, const FDeepSou
     FX->SetWorldLocation(Origin);
     UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(FX, TEXT("User.DeepSources"), Cue.Sources);
     return true;
+}
+
+void AMeadowHUD::SampleGale(FVector Origin, const FGaleSwell *Sea, FQuat Facing, FLinearColor Light)
+{
+    // Keep the encounter clock independent of the creature's changing
+    // pace. Separate whole blocks so a long pause on a card retains motion.
+    const double Age = Sea ? Sea->T : 0.;
+    const FVector2D Time(FMath::Fmod(Age, 256.), FMath::FloorToDouble(Age / 256.));
+    auto BeginLayer = [&](UNiagaraComponent *FX, bool Visible)
+    {
+        if (!Visible)
+        {
+            if (FX->IsActive())
+                FX->DeactivateImmediate();
+            return false;
+        }
+        FX->SetWorldLocation(Origin);
+        FX->SetVariableVec2(TEXT("User.GaleTime"), Time);
+        return true;
+    };
+    if (BeginLayer(GaleRain, Sea && Sea->Chapter < 8))
+        AdvanceBurst(GaleRain, false);
+    if (!BeginLayer(Whitecaps, Sea && Sea->Chapter != 1))
+        return;
+    auto Phase = [Age](double Rate) { return FMath::Fmod(Age * Rate, 2. * UE_DOUBLE_PI); };
+    Whitecaps->SetVariableVec4(TEXT("User.GaleBody"), FVector4(Sea->Aside, Sea->Center, Sea->Leap, Sea->Torn));
+    Whitecaps->SetVariableVec4(TEXT("User.GalePhase"), FVector4(Phase(1.93), Phase(1.57), Phase(4.71), Phase(3.25)));
+    Whitecaps->SetVariableVec2(TEXT("User.GaleSea"), FVector2D(Sea->Size, Phase(8.)));
+    Whitecaps->SetVariableQuat(TEXT("User.GaleFacing"), Facing);
+    Whitecaps->SetVariableLinearColor(TEXT("User.GaleLight"), Light);
+    AdvanceBurst(Whitecaps, false);
 }
 
 void AMeadowHUD::SampleDeepGateway(FVector Origin, const FDeepGateway &Cue)
@@ -825,6 +857,84 @@ bool AMeadowHUD::CheckDrift()
 // of up to .0011 (VectorSin in UnrealMathNeon.h). It grows with the radius that
 // the sine is multiplied by.
 constexpr double SineError = PLATFORM_CPU_ARM_FAMILY ? .0011 : 0.;
+
+bool AMeadowHUD::CheckGale()
+{
+    const FVector Origin(0., -65100., 0.);
+    const FQuat Facing = FRotator(-14., 0., 0.).Quaternion();
+    TArray<FVector> Points, Scale;
+    TArray<int32> Meshes;
+    TArray<FQuat> Turns;
+    TArray<FLinearColor> Colors;
+    TArray<FVector4> Params;
+    auto Read = [&](UNiagaraComponent *FX, int Count)
+    {
+        if (!ReadBurst(FX, Points, Scale, Meshes, &Turns, &Colors, &Params) || Points.Num() != Count ||
+            Scale.Num() != Count || Meshes.Num() != Count || Turns.Num() != Count ||
+            Colors.Num() != Count || Params.Num() != Count)
+            return false;
+        for (int I = 0; I < Count; ++I)
+            if (Meshes[I] || Points[I].ContainsNaN() || Scale[I].ContainsNaN() || !Turns[I].IsNormalized() ||
+                !FMath::IsFinite(Colors[I].R) || !FMath::IsFinite(Params[I].X))
+                return false;
+        return true;
+    };
+    // Check the first throw against the actual wave mesh, including
+    // the projected direction of travel through a hold and a rewind.
+    FRandomStream Foam(467);
+    const double Phase = Foam.FRand(), Rate = Foam.FRandRange(.62, 1.1), Along = Foam.FRandRange(-300, 290);
+    const double Height = Foam.FRandRange(.1, 1.2), Late = Foam.FRand();
+    const double Carry = Foam.FRandRange(-110, 110), Side = Foam.FRandRange(-120, 60), Out = Foam.FRandRange(-90, 40);
+    for (double Age : {0., 1.056, 1.056, 256.25, .3})
+    {
+        const FGaleSwell Sea{Age, 19., -415., 1.3, 6, -132., .9};
+        SampleGale(Origin, &Sea, Facing, FLinearColor(.5f, .42f, .42f));
+        if (!Read(Whitecaps, 460))
+            return false;
+        const double U = FMath::Frac(Phase + Age * Rate);
+        auto At = [&](double T)
+        {
+            const double X = Sea.Aside + Side + Out * T, Y = Sea.Center + 50. + Along + Carry * T;
+            return FVector(X, Y, Sea.Tide(X, Y) + 4. * T * (1. - T) * (14. + Sea.Leap * 215.) * Height);
+        };
+        const FVector Projected = FVector::VectorPlaneProject(At(U + .02) - At(U), Facing.GetAxisX());
+        const double Drop = (6. + 27. * U) * (.5 + .9 * Late);
+        const double Opacity = FMath::Min(1., U * 12.) * (1. - U * U);
+        if (!Points[0].Equals(At(U), .04 + 68. * SineError) ||
+            !Turns[0].GetAxisZ().Equals(Projected.GetSafeNormal(), .01 + 160. * SineError) ||
+            !Scale[0].Equals(FVector(1., Drop, Drop * 1.5), .003) ||
+            !FMath::IsNearlyEqual(Params[0].X, Opacity, .001) || !FMath::IsNearlyEqual(Params[0].Y, 9. * Late, .001) ||
+            Params[1].Y < 16. || !FMath::IsNearlyEqual(double(Colors[0].R), .5 * (.6 + .5 * Late), .003))
+            return false;
+    }
+    // Rain alone, both on a miss, spray alone at dawn, then exit.
+    FGaleSwell Sea{1.056, 13., -374., 0., 1};
+    SampleGale(Origin, &Sea, Facing);
+    if (Whitecaps->IsActive() || !Read(GaleRain, 304))
+        return false;
+    FRandomStream Rain(442);
+    for (int I = 0; I < 304; ++I)
+    {
+        const double X = Rain.FRandRange(-747, 427), Speed = Rain.FRandRange(.81, 1.11);
+        const double F = FMath::Frac(Sea.T * Speed + Rain.FRand());
+        const FVector P(X, Rain.FRandRange(-1301, 852) + 376. * F, 770. - 846. * F);
+        const double Length = Rain.FRandRange(11, 40);
+        const auto Color = Meadow::Finish(I % 7 ? 0x315770 : 0x7a94ac).Color.ToFColor(false).ReinterpretAsLinear();
+        if (!Points[I].Equals(P, .005) || !FMath::IsNearlyEqual(Scale[I].Z, P.Z < 0. ? 0. : Length, .001) ||
+            !FMath::IsNearlyEqual(Params[I].X, -.45 * Scale[I].Z, .001) || !FMath::IsNearlyEqual(Colors[I].R, Color.R, .001f))
+            return false;
+    }
+    Sea.Chapter = 0;
+    SampleGale(Origin, &Sea, Facing);
+    if (!Read(Whitecaps, 460) || !Read(GaleRain, 304))
+        return false;
+    Sea.Chapter = 8;
+    SampleGale(Origin, &Sea, Facing);
+    if (!Read(Whitecaps, 460) || GaleRain->IsActive())
+        return false;
+    SampleGale(Origin, nullptr);
+    return !Whitecaps->IsActive() && !GaleRain->IsActive();
+}
 
 bool AMeadowHUD::CheckDeepGateway()
 {
@@ -1965,6 +2075,8 @@ bool AMeadowHUD::PrepareImpacts()
     const int32 FieldIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
     const int32 DriftingIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
     const int32 ShoreSystemIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
+    const int32 RainIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_GaleRain.NS_GaleRain"));
+    const int32 FoamIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Whitecaps.NS_Whitecaps"));
     const int32 VentsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Vents.NS_Vents"));
     const int32 FractureIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepBreak.NS_DeepBreak"));
     const int32 GateLightsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepGateway.NS_DeepGateway"));
@@ -1989,6 +2101,8 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Field = Impacts.Get(FieldIndex);
     auto *Drifting = Impacts.Get(DriftingIndex);
     auto *ShoreSystem = Impacts.Get(ShoreSystemIndex);
+    auto *Streaks = Impacts.Get(RainIndex);
+    auto *Foam = Impacts.Get(FoamIndex);
     auto *Vents = Impacts.Get(VentsIndex);
     auto *Fracture = Impacts.Get(FractureIndex);
     auto *GateLights = Impacts.Get(GateLightsIndex);
@@ -2001,7 +2115,8 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Earth = Impacts.Get(EarthIndex);
     auto *Smoke = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !ShoreSystem || !Vents || !Below || !Events || !Fracture || !Climbing || !GateLights || !Flock || !Crystals || !Spray)
+        !Field || !Drifting || !ShoreSystem || !Vents || !Streaks || !Foam ||
+        !Below || !Events || !Fracture || !Climbing || !GateLights || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -2019,6 +2134,8 @@ bool AMeadowHUD::PrepareImpacts()
     Field->WaitForCompilationComplete();
     Drifting->WaitForCompilationComplete();
     ShoreSystem->WaitForCompilationComplete();
+    Streaks->WaitForCompilationComplete();
+    Foam->WaitForCompilationComplete();
     Vents->WaitForCompilationComplete();
     Below->WaitForCompilationComplete();
     Events->WaitForCompilationComplete();
@@ -2061,6 +2178,8 @@ bool AMeadowHUD::PrepareImpacts()
     Pollen = Prepare(Field, nullptr, 800);
     RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
     ShoreLights = Prepare(ShoreSystem, nullptr, 1300);
+    GaleRain = Prepare(Streaks, nullptr, 1400);
+    Whitecaps = Prepare(Foam, nullptr, 1400);
     HomeAir = Prepare(Vents, nullptr, 950);
     ShaftBreak = Prepare(Fracture, nullptr, 2700); // Dust can fall over 10 metres below the mouth.
     ShaftBreak->SetVariableLinearColor(TEXT("User.AshTint"), Meadow::DriftCue::Paint(Meadow::Finish(0xff9a3c)));
@@ -2140,6 +2259,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckGale())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Leviathan weather smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDeepGateway())

@@ -38,6 +38,7 @@ USAGES = {
     '/Game/M_Meadow.M_Meadow': ('MATUSAGE_SKELETAL_MESH', 'MATUSAGE_NIAGARA_MESH_PARTICLES'),
     '/Game/M_Flurry.M_Flurry': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Flame.M_Flame': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
+    '/Game/M_Whitecaps.M_Whitecaps': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Smoke.M_Smoke': ('MATUSAGE_NIAGARA_MESH_PARTICLES',),
     '/Game/M_Defeat.M_Defeat': ('MATUSAGE_SKELETAL_MESH',),
     '/Game/M_Hide.M_Hide': ('MATUSAGE_SKELETAL_MESH',),
@@ -277,7 +278,7 @@ def usage_errors(material):
     missing = [name for name in USAGES[material.get_path_name()]
                if not ue.MaterialEditingLibrary.has_material_usage(material, getattr(ue.MaterialUsage, name))]
     if missing:
-        effects = ('/Game/M_Flame.M_Flame', '/Game/M_Smoke.M_Smoke', '/Game/M_Hide.M_Hide', '/Game/M_Squall.M_Squall')
+        effects = ('/Game/M_Whitecaps.M_Whitecaps', '/Game/M_Flame.M_Flame', '/Game/M_Smoke.M_Smoke', '/Game/M_Hide.M_Hide', '/Game/M_Squall.M_Squall')
         script = 'vision.py' if material.get_path_name() in effects else 'material.py'
         yield f"needs {' and '.join(missing)}. Restore it in {script} and rebuild Materials"
 
@@ -288,9 +289,11 @@ def particle_errors(mesh):
     name = mesh.get_path_name().rsplit('.', 1)[-1]
     fire = name in ('SM_Cinder1', 'SM_Cinder2', 'SM_Plume0', 'SM_Plume1')
     paint = 'M_Flame' if fire else 'M_Smoke' if name in ('SM_Dust', 'SM_Vent0') else 'M_Meadow'
+    if name == 'SM_Whitecaps0':
+        paint = 'M_Whitecaps'
     if name == 'SM_Vent1':
         paint = 'M_Haze'
-    if name in ('SM_Drift4', 'SM_Drift5', 'SM_Drift6', 'SM_Drift7', 'SM_Drift8', 'SM_Shore0', 'SM_Shore1'):
+    if name in ('SM_Drift4', 'SM_Drift5', 'SM_Drift6', 'SM_Drift7', 'SM_Drift8', 'SM_Shore0', 'SM_Shore1', 'SM_GaleRain0'):
         paint = 'M_Flurry'
     slots = [slot.material_interface for slot in mesh.get_editor_property('static_materials')]
     names = [slot.get_path_name() if slot else 'nothing' for slot in slots]
