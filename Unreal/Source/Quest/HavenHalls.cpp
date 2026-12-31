@@ -1664,7 +1664,7 @@ void Structure(Mesh &M, const Trials::View &Data, TArray<Vent> *Vents, VillageDe
     const FString Room = Data->GetStringField(TEXT("id"));
     const int32 First = M.FirstVertex();
     const Look How(FMath::Max(1, Tier), Tier > 0 ? Vents : nullptr, Map, Tier > 0);
-    TGuardValue<bool> Ends(M.MetalEnds, How.Village);
+    TGuardValue<bool> Ends(M.FinishCuts, How.Village);
     const Side F(V(0, 0, Deck));
     struct Entry
     {

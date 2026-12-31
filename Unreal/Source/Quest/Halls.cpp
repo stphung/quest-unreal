@@ -10,6 +10,9 @@
 #include "Engine/StaticMeshSocket.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Tests/AutomationCommon.h"
+#endif
 
 namespace Carved
 {
@@ -433,4 +436,64 @@ void FHallSet::Light(const FMood &Mood)
     Stone->SetVectorParameterValue(TEXT("Ember"), Mood.Ember);
     Stone->SetScalarParameterValue(TEXT("Heat"), Mood.Core);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestStoneRelief, "Quest.Environment.StoneRelief",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestStoneRelief::RunTest(const FString &Parameters)
+{
+    // Exercise the real component pool without evicting the editor's loaded halls.
+    TGuardValue<decltype(Shelves)> KeepShelves(Shelves, {});
+    TGuardValue<uint64> KeepTurn(Turn, 0);
+    FTestWorldWrapper World;
+    if (!World.CreateTestWorld(EWorldType::EditorPreview))
+    {
+        World.ForwardErrorMessages(this);
+        return false;
+    }
+    AActor *Stage = World.GetTestWorld()->SpawnActor<AActor>();
+    if (!TestNotNull(TEXT("Hall stage"), Stage))
+        return false;
+
+    TArray<TObjectPtr<UActorComponent>> Parts;
+    FHallSet Hall;
+    Hall.Make(Stage, Parts);
+    FProp Winch, Outpost;
+    Winch.Make(Stage, Parts, TEXT("DeepCampWinch"));
+    Outpost.Make(Stage, Parts, TEXT("DeepOutpostShallows"), true);
+    UStaticMeshComponent *Backdrop = nullptr;
+    for (int Layer : {2, 3, 2})
+    {
+        const FName Expected(*FString::Printf(TEXT("DeepFar%02d"), Layer));
+        if (!TestTrue(Expected.ToString(), Hall.Show(Layer, FVector::ZeroVector, true)))
+            return false;
+        int32 Views = 0;
+        for (UActorComponent *Part : Parts)
+        {
+            auto *Piece = Cast<UStaticMeshComponent>(Part);
+            if (!Piece)
+                continue;
+            const UStaticMesh *Mesh = Piece->GetStaticMesh();
+            if (!TestNotNull(Piece->GetName(), Mesh))
+                return false;
+            if (Mesh->GetFName() == Expected)
+            {
+                ++Views;
+                if (Backdrop)
+                    TestTrue(TEXT("The same component changed halls"), Backdrop == Piece);
+                Backdrop = Piece;
+            }
+            const bool UsesStone = Piece != Outpost.Body && Mesh->GetFName() != TEXT("DeepCard");
+            TestEqual(Mesh->GetName() + TEXT(" relief slot"),
+                      Piece->GetCustomPrimitiveDataIndexForScalarParameter(TEXT("StoneRelief")), UsesStone ? 0 : INDEX_NONE);
+            const auto &Data = Piece->GetCustomPrimitiveData().Data;
+            TestEqual(Mesh->GetName() + TEXT(" relief"), Data.IsEmpty() ? 0.f : Data[0],
+                      Mesh->GetFName() == TEXT("DeepFar02") ? 1.f : 0.f);
+        }
+        TestEqual(TEXT("One backdrop per hall"), Views, 1);
+    }
+    return true;
+}
+#endif
 } // namespace Carved
