@@ -626,6 +626,11 @@ bool AMeadowHUD::CheckDrift()
     return !RoadDrift->IsActive() && !Pollen->IsActive();
 }
 
+// Niagara's sine is exact on x86. On ARM, UE 5.9 approximates it with an error
+// of up to .0011 (VectorSin in UnrealMathNeon.h). It grows with the radius that
+// the sine is multiplied by.
+constexpr double SineError = PLATFORM_CPU_ARM_FAMILY ? .0011 : 0.;
+
 bool AMeadowHUD::CheckFlock()
 {
     using namespace Meadow;
@@ -684,8 +689,10 @@ bool AMeadowHUD::CheckFlock()
                 const V Axis(0., cos(Angle), sin(Angle));
                 const V Span = (Moved(P + Axis) - Moved(P - Axis)) * (.5 * Size);
                 const V Along = Turns[I].GetAxisY() * Scale[I].Y;
-                if (!Positions[I].Equals(Moved(P), .1) || Indices[I] != Index || Scale[I].Z <= 0. ||
-                    !Along.Equals(V(0., Span.Y, Span.Z), .03) || !FMath::IsNearlyEqual(Scale[I].X, Size, .001))
+                // The pages form a ring of 134 by 101. A turn takes a sine and a cosine.
+                const double Ring = Zone == 22 ? 134. : 0.;
+                if (!Positions[I].Equals(Moved(P), .1 + Ring * SineError) || Indices[I] != Index || Scale[I].Z <= 0. ||
+                    !Along.Equals(V(0., Span.Y, Span.Z), .03 + 2. * Size * SineError) || !FMath::IsNearlyEqual(Scale[I].X, Size, .001))
                 {
                     UE_LOG(LogTemp, Error, TEXT("Flock %d slot %d at %.2f expected %s along %s, got %s along %s"),
                            Zone, I, Seconds, *Moved(P).ToString(), *Span.ToString(), *Positions[I].ToString(), *Along.ToString());
@@ -773,7 +780,10 @@ bool AMeadowHUD::CheckCrystals()
                     }
                     const V End = Positions[Slot] + Turns[Slot].GetAxisZ() * Scale[Slot].Z * (Root ? 60. : Mirror ? 40. : 30.);
                     const double Width = Radius / (Root ? (Radius > 18. ? 21. : 15.) : Mirror ? 12. : 6.);
-                    if (!Positions[Slot].Equals(Moved(P), .1) || !End.Equals(Moved(Tip), .1) ||
+                    // Roots stand in a ring around their source.
+                    const double Near = Root ? (P - V(Source)).Size() * SineError : 0.;
+                    const double Far = Root ? (Tip - V(Source)).Size() * SineError : 0.;
+                    if (!Positions[Slot].Equals(Moved(P), .1 + Near) || !End.Equals(Moved(Tip), .1 + Far) ||
                         !FMath::IsNearlyEqual(Scale[Slot].X, Width, .001) || Scale[Slot].X != Scale[Slot].Y ||
                         Dye[Slot] != int32(Radius > 18. ? CrystalCut::LargeRoot : Field.Cut))
                     {

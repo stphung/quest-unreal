@@ -796,7 +796,9 @@ class SourceTests(unittest.TestCase):
                             self.assertEqual(shares.pop(), "join")
                         self.assertCountEqual(shares, ["0", "1"])
 
-    @patch.object(art.host, "capacity", lambda: art.host.Capacity(8, 16, 12))
+    # A Mac asks vm_stat for its free memory. That must not reach a replaced subprocess.run.
+    MACHINE = art.figures.host.Capacity(cpus=8, total=32., available=24.)
+
     def test_failed_share_does_not_join_or_publish(self):
         shares = []
 
@@ -806,6 +808,7 @@ class SourceTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, int(share == "1"), stdout="test output")
 
         with TemporaryDirectory() as temp, patch.object(art.figures, "jobs", return_value=2), \
+                patch.object(art.figures.host, "capacity", return_value=self.MACHINE), \
                 patch("subprocess.run", broken):
             log, output = Path(temp) / "log", Path(temp) / "exports"
             with self.assertRaises(subprocess.CalledProcessError):
@@ -814,7 +817,6 @@ class SourceTests(unittest.TestCase):
             self.assertCountEqual(shares, ["0", "1"])
             self.assertFalse(output.exists())
 
-    @patch.object(art.host, "capacity", lambda: art.host.Capacity(8, 16, 12))
     def test_single_warband_worker_writes_the_final_library(self):
         def blender(command, *, env, **options):
             share = env["QUEST_SHARE"]
@@ -825,7 +827,9 @@ class SourceTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, stdout="")
 
         with TemporaryDirectory() as folder, patch.object(art.figures, "jobs", return_value=1), \
-                patch.object(art.figures, "names", return_value=set()), patch("subprocess.run", blender):
+                patch.object(art.figures, "names", return_value=set()), \
+                patch.object(art.figures.host, "capacity", return_value=self.MACHINE), \
+                patch("subprocess.run", blender):
             output = Path(folder) / "exports"
             art.figures.build(art.TOOLS, output, Path("blender"), "Warband", log=Path(folder) / "log")
             self.assertTrue((output / "Warband.blend").is_file())

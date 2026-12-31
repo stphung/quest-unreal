@@ -154,6 +154,7 @@ const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiA
             *Probes = TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),
             *Rays = TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution"),
             *GI = TEXT("r.DynamicGlobalIlluminationMethod"), *Hardware = TEXT("r.Lumen.HardwareRayTracing"),
+            *LampRays = TEXT("r.MegaLights.HardwareRayTracing"), *Tracing = TEXT("r.RayTracing.Enable"),
             *Lamps = TEXT("r.MegaLights.EnableForProject"), *Virtual = TEXT("r.Shadow.Virtual.Enable"),
             *Shadows = TEXT("r.Shadow.MaxCSMResolution"), *Mirrors = TEXT("r.ReflectionMethod"),
             *Lens = TEXT("r.DepthOfFieldQuality"), *Edges = TEXT("r.Tonemapper.Sharpen");
@@ -243,7 +244,7 @@ void ApplyGraphics()
         Put(Cvar::Rays, Light == CinematicGI ? 16 : Light == HighGI ? 8 : 4);
         const bool Rays = Get(Option::Hardware) && (Quality == Native || Supported(Option::Hardware, 1));
         Put(Cvar::Hardware, Rays);
-        Put(TEXT("r.MegaLights.HardwareRayTracing"), Rays);
+        Put(Cvar::LampRays, Rays);
         Put(Cvar::Lamps, Get(Option::Lamps) && (Quality == Native || Rays));
         Put(Cvar::Virtual, Get(Option::Shadows) == 2 && (Quality == Native || Supported(Option::Shadows, 2)));
         Put(Cvar::Shadows, Get(Option::Shadows) ? 2048 : 1024);
@@ -255,6 +256,10 @@ void ApplyGraphics()
             Put(TEXT("r.SSR.Quality"), 0);
         Next.Add(Cvar::Edges, FString::SanitizeFloat(Get(Option::Sharpness) * .01));
     }
+    // Without an effect that uses rays, Unreal would still build their scene
+    // every frame. On a Mac, UE 5.9 also leaks a little memory each time (#427).
+    const bool Traced = Next.FindRef(Cvar::Hardware).ToBool() || Next.FindRef(Cvar::LampRays).ToBool();
+    Next.Add(Cvar::Tracing, Traced ? TEXT("1") : TEXT("0"));
     Next.Add(Cvar::Lens, Value(Option::Focus) ? TEXT("2") : TEXT("0"));
     // Changing a ray or shadow method rebuilds render state. Leave unchanged
     // variables alone when dragging a slider or switching into Custom.
@@ -601,7 +606,7 @@ FString PresetName(int Choice)
 bool Supported(FName Name, int To)
 {
     if (Name == Option::Hardware && To)
-        return IsRayTracingEnabled();
+        return IsRayTracingAllowed(); // Rays that are switched off can come back.
     if (Name == Option::Shadows && To == 2)
         return DoesPlatformSupportVirtualShadowMaps(GMaxRHIShaderPlatform) &&
                DoesRuntimeSupportNanite(GMaxRHIShaderPlatform, true, true);
