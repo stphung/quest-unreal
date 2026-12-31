@@ -43,7 +43,8 @@ bool IsPacked(const FString &Parent)
 
 bool IsSurface(const FString &Parent)
 {
-    static const TSet<FString> Parents = {TEXT("M_Meadow"), TEXT("M_Verge"), TEXT("M_Defeat"), TEXT("M_Vision"), TEXT("M_Squall")};
+    static const TSet<FString> Parents = {TEXT("M_Meadow"), TEXT("M_Verge"), TEXT("M_Defeat"), TEXT("M_Vision"),
+                                           TEXT("M_Squall"), TEXT("M_Flurry")};
     return IsPacked(Parent) || Parents.Contains(Parent);
 }
 
@@ -343,6 +344,24 @@ FString CheckLevel(const FStaticMeshVertexBuffers &Buffers, TConstArrayView<uint
 }
 } // namespace
 
+FString UFinishSurvey::CheckFragment(const UStaticMesh *Mesh)
+{
+    const auto *Data = Mesh ? Mesh->GetRenderData() : nullptr;
+    if (!Data || Data->LODResources.IsEmpty())
+        return TEXT("has no render data");
+    for (int32 LOD = 0; LOD < Data->LODResources.Num(); ++LOD)
+    {
+        const auto &Level = Data->LODResources[LOD];
+        TArray<uint32> Order;
+        if (Level.IndexBuffer.GetIndexDataSize() > 0)
+            Level.IndexBuffer.GetCopy(Order);
+        const FString Problem = CheckLevel(Level.VertexBuffers, Order, LOD, false, false, false);
+        if (!Problem.IsEmpty())
+            return Problem;
+    }
+    return {};
+}
+
 FString UFinishSurvey::CheckFigure(const USkeletalMesh *Mesh, bool AllowPaint)
 {
     const auto *Data = Mesh ? Mesh->GetResourceForRendering() : nullptr;
@@ -383,6 +402,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSurveyTest, "Quest.Environment.Survey",
 bool FQuestSurveyTest::RunTest(const FString &Parameters)
 {
     using namespace Meadow;
+    TestTrue(TEXT("Reach uses vertex roles under the particle dye"),
+             IsSurface(TEXT("M_Flurry")) && !IsPacked(TEXT("M_Flurry")));
     // The survey goes by the name of the parent, so this needs no built art.
     auto *Paint = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_Meadow"));
     auto *Part = NewObject<UProceduralMeshComponent>();
@@ -484,6 +505,7 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     const TArray<uint32> Order = {0, 1, 2};
     TestTrue(TEXT("Missing rest coordinates"), CheckLevel(Buffers, Order, 1, false, false, false).Contains(TEXT("UV0 through UV3")));
     Model->SetRenderData(MoveTemp(Data));
+    TestTrue(TEXT("Missing fragment geometry"), UFinishSurvey::CheckFragment(Model).Contains(TEXT("LOD 0")));
     FSurveySections{Tally.Lines, TEXT("Figures"), TEXT("Example"), nullptr, TEXT("M_Company"), {}}.Mesh(*Model);
     TestTrue(TEXT("Unavailable geometry keeps its LOD and slot"),
              Has(TEXT("Figures\tExample\tM_Meadow\tUnavailable\t-\t-\t1\t0\t0\t0\t1\tasset")));

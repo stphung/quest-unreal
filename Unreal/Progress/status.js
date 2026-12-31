@@ -1097,6 +1097,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-31T15:09:03-08:00",
+      "Mawgate Steps and Mouth Chapel return to view",
+      "Look past the fighting lane for the stone steps at Mawgate and the broken arch at Mouth Chapel. The 49 fractured locations now share physical finishes for rock, timber, cut stone, metal and crystal. Unreal checks the floating shards and moving blocks for plain paint (#218, #219, #220). The linked dungeon clip is earlier reference footage.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
       "2026-12-31T14:02:59-08:00",
       "Refraction Steps gets fitted stone stairs",
       "The two spirals have beveled treads, steel supports and crystal lamps in metal sockets. The crystal roads share rock, soil, paving and crystal finishes across 19 locations (#218, #219, #220). The linked dungeon clip is earlier reference footage.",
@@ -2244,7 +2251,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-31T14:02:59-08:00",
+  "updated": "2026-12-31T15:09:03-08:00",
   "videos": [
     [
       "Quest-Departure-07",

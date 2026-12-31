@@ -1,4 +1,5 @@
 #include "QuestLandscapeBrush.h"
+#include "CarvedArch.h"
 
 Meadow::DriftCue Meadow::DriftCue::Reach(FRandomStream &Stream, Finish Stone, Finish Seam)
 {
@@ -28,14 +29,57 @@ namespace
 {
 struct Beyond : Scene
 {
+    // Keep the original samples in the playing field. Extend distant
+    // skies past the crystal banks and trees for oblique close-ups.
+    void Backdrop(uint32 Horizon, uint32 Zenith, double Gain, double Depth = 4920.)
+    {
+        Sky(Horizon, Zenith, Gain, Depth, 1.7 * Depth);
+    }
+
+    // Keep the broken spans open. The six courses on each pier use the
+    // same scenery draws as the other carved gateways on the road.
+    void Gateway(V Foot, double Width, double Height, Finish Stone, Finish Trim, int Bay, bool Broken)
+    {
+        CarvedPiers(Foot, Width, Height, Stone, Forging::BlueSteel);
+        const CarvedArch Arch{Stone.Shade(1.28), Stone.Shade(.34), Forging::Oxide,
+                              Forging::BlueSteel, Trim, Forging::Polish, true};
+        Arch.Build(Vista, Foot + Up * Height, Width, Bay, Broken);
+    }
+
+    // The original descending flight was buried under the fighting lane.
+    // Seat the first slabs on its far edge, before the near fold of the throat.
+    void MawSteps(Finish Stone)
+    {
+        for (int I = 0; I < 11; ++I)
+        {
+            const V Landing(156. + I * 26., 0., 3. + I * 8.);
+            const double Half = 312. - I * 11.;
+            Vista.Block(Landing - Up * 10., {13., Half, 7.}, Stone.Shade(.43));
+            const int Count = 7 + I % 2;
+            const double Span = Half / Count;
+            for (int J = 0; J < Count; ++J)
+            {
+                const V Slab = Landing + Right * (Span * (1 + J * 2) - Half);
+                Terra::Paver(Vista, Slab, 13.7, Span - .36, Stone.Shade(.83 + .14 * sin(3.2 * J + I)));
+            }
+            for (int S : {-1, 1})
+            {
+                const V End = Landing + Right * (S * (Half + 13.));
+                Vista.Block(End - Up * 9., {14., 17., 12.}, Stone.Shade(.64));
+                Terra::Paver(Vista, End + Up * 9., 14.4, 18., Stone);
+                Vista.Block(End + Front * 14., {1.4, 14., 2.}, Forging::Brass);
+            }
+        }
+    }
+
     void Expanse()
     {
         const bool Storm = Sub == 2, Rift = Sub == 3;
         const auto &[Night, Ether] = Mineral(CrystalCut::Expanse);
-        const Finish Slate(0x563f63);
+        const Finish Slate(Grain::Rock, 0x563f63);
         const uint32 Dawn = Storm ? 0x315a9d : Rift ? 0x922c5c : 0xb45372;
-        Sky(Dawn, 0x160f37, .57);
-        Path(0x78627c, Night);
+        Backdrop(Dawn, 0x160f37, .57);
+        Path(Finish(Grain::Soil, 0x78627c), Night);
         Stars(0xc1d6ff, 789);
         Light({2400, -684, 137}, 1214, 319, 0x7743ce, .31, 611);
         Light({2300, 624, 289}, 937, 477, Dawn, .38, 719);
@@ -68,7 +112,7 @@ struct Beyond : Scene
             {
                 V A(Pick(750., 1770.), S * Pick(301., 1173.), Pick(-41., 483.));
                 double W = Pick(17., 77.);
-                Crystal(Vista, A, A + V(17., S * W * 1.27, W * 1.63), W * .53, Slate, Ether, true);
+                Crystal(Vista, A, A + V(17., S * W * 1.27, W * 1.63), W * .53, Slate.As(Grain::Crystal), Ether, true);
             }
             if (Storm || Rift)
                 for (int J = 0; J < 3; ++J)
@@ -85,20 +129,25 @@ struct Beyond : Scene
 
     void Scorched(V Base, double Height, int Direction)
     {
-        const Finish Charcoal(0x302234), Ash(0x826065);
+        const Finish Charcoal(Grain::Bark, 0x302234), Ash(Grain::Bark, 0x826065);
         V Top = Base + V(.11, .18 * Direction, 1.) * Height;
+        const V Low = Base + V(.09, -Direction * .073, .23) * Height;
+        const V Bend = Base + V(.04, Direction * .038, .53) * Height;
         Vista.Loft({{Base, Height * .115, Height * .137},
-                    {Base + V(.09, -Direction * .073, .23) * Height, Height * .062, Height * .071},
-                    {Base + V(.04, Direction * .038, .53) * Height, Height * .041, Height * .043},
+                    {Low, Height * .062, Height * .071},
+                    {Bend, Height * .041, Height * .043},
                     {Top, Height * .019, Height * .027}},
-                   Charcoal, 10, false, .14);
+                   Charcoal, 20, false, .14);
         for (int I = 0; I < 9; ++I)
         {
             double S = I % 2 ? 1. : -1.;
-            V P = FMath::Lerp(Base, Top, .39 + .061 * I);
+            // Anchor each fork on the bent trunk rather than a chord through empty air.
+            const double T = .39 + .061 * I;
+            V P = T < .53 ? FMath::Lerp(Low, Bend, (T - .23) / .30)
+                          : FMath::Lerp(Bend, Top, (T - .53) / .47);
             V Joint = P + V(.04, S * Pick(.13, .31), Pick(.06, .19)) * Height;
             V End = Joint + V(.01, S * Pick(.04, .11), .157) * Height;
-            Vista.Stem(P, Joint, .041 * Height, .024 * Height, Charcoal, 9);
+            Vista.Stem(P, Joint, .041 * Height, .024 * Height, Charcoal, 16, true);
             Shoot(Vista, Joint, Joint + Up * Height * .12, End, Height * .026, Charcoal);
             Shoot(Vista, Joint, Joint + Right * S * Height * .113, Joint + V(.01, S * .174, .038) * Height,
                   Height * .023, Mix(Charcoal, Ash, .15));
@@ -114,11 +163,11 @@ struct Beyond : Scene
     void Verge()
     {
         const bool Statues = Sub == 3, Heavy = Sub == 4;
-        const Finish Coal(0x382d40), Ash(0x8d777a);
-        Sky(Sub == 2 ? 0x573d6d : 0x907778, 0x353043, .48);
+        const Finish Coal(Grain::Rock, 0x382d40), Ash(Statues ? Grain::Stone : Grain::Soil, 0x8d777a);
+        Backdrop(Sub == 2 ? 0x573d6d : 0x907778, 0x353043, .48);
         Disc({3740., -219., 286.}, 121., 0xff9865);
-        Ridge(3160., 127., 111., 0x534854, 0x8e7272);
-        Ridge(2020., 31., 97., 0x403748, 0x675963);
+        Ridge(3160., 127., 111., Finish(Grain::Rock, 0x534854), Finish(Grain::Rock, 0x8e7272));
+        Ridge(2020., 31., 97., Finish(Grain::Rock, 0x403748), Finish(Grain::Rock, 0x675963));
         Path(Ash, Coal, Statues);
         Terra::Cloudbank(Vista, {2931., -641., 143.}, 977., 281., .77,
                          Finish(0x644c60, .96, 0., .15), Finish(0xbb7764, .94, 0., .36));
@@ -135,7 +184,7 @@ struct Beyond : Scene
                 {
                     V P(574. + I * 233., S * (401. - 19. * I), -23.);
                     Stone(Vista, P, 83., Coal);
-                    Vigil(P + Up * 47., Pick(1.36, 1.84), Coal, Flame);
+                    Vigil(P + Up * 47., Pick(1.36, 1.84), Coal.As(Grain::Stone), Flame, Forging::Brass);
                 }
             for (int J = 0; J < 6; ++J)
             {
@@ -145,7 +194,7 @@ struct Beyond : Scene
                 {
                     V A = B + V(Pick(-63., 14.), Pick(-37., 49.), 6.);
                     Shoot(Ground, A, A + V(2., -13., 23.), A + V(1., -S * Pick(17., 61.), Pick(28., 79.)),
-                          Pick(1., 6.), I % 5 ? 0x61424b : 0xde7444);
+                          Pick(1., 6.), Finish(Grain::Bark, I % 5 ? 0x61424b : 0xde7444));
                 }
                 Light(B + V(-36., -43., 19.), 136., 93., 0xff631e, .27);
             }
@@ -163,12 +212,13 @@ struct Beyond : Scene
     void Maw()
     {
         const bool Mouth = Zone == 20;
-        const Finish Night(Mouth ? 0x241935 : 0x2c1a26), Rim(Mouth ? 0x713b91 : 0x8d504e);
-        const Finish Tooth(Mouth ? 0xb48fb6 : 0xc4967a);
-        const Finish Vein(Mouth ? 0xb764f1 : 0xff8348, .86, 0, .87);
+        const Finish Night(Grain::Rock, Mouth ? 0x241935 : 0x2c1a26);
+        const Finish Rim(Grain::Rock, Mouth ? 0x713b91 : 0x8d504e);
+        const Finish Tooth(Grain::Bone, Mouth ? 0xb48fb6 : 0xc4967a);
+        const Finish Vein(Grain::Rune, Mouth ? 0xb764f1 : 0xff8348, .86, 0, .87);
         const uint32 Hue = Mouth ? 0x9c4ccc : 0xe96a36;
-        Sky(0x080511, Mouth ? 0x160d23 : 0x301a24, .21, 941.);
-        Path(Mouth ? 0x65425e : 0x74525b, Night);
+        Backdrop(0x080511, Mouth ? 0x160d23 : 0x301a24, .21, 941.);
+        Path(Finish(Grain::Soil, Mouth ? 0x65425e : 0x74525b), Night);
         const V Focus(1371., -32., 258.);
         auto Lip = [&](double T, double A) {
             const double R = (Mouth ? 219. : 91.) + 724. * T * T + 591. * FMath::SmoothStep(.81, 1., T);
@@ -213,7 +263,7 @@ struct Beyond : Scene
                 V P = Lip(T, A), In(0., -cos(A), -sin(A)), Side = In ^ Front;
                 const double H = (28. + 24. * Ring) * Pick(.72, 1.41);
                 V Tip = P + In * H + Side * H * .41 - Front * H * .27;
-                Finish Shade = Mix(Night, Tooth, (Mouth ? .17 : .06) * Ring);
+                Finish Shade = Mix(Night, Tooth, (Mouth ? .17 : .06) * Ring).As(Grain::Bone);
                 Vista.HornCurve(P - In * 29., P + In * H * .681 + Front * H * .38, Tip, H * .227, Shade);
                 if (I % 5 == 1)
                     Light(P + Front * 110., 109., 137., Hue, .18);
@@ -230,15 +280,15 @@ struct Beyond : Scene
             for (int I = -7; I <= 7; ++I)
             {
                 V B(770. + 13. * I, 79. * I, 421. + Pick(-61., 61.));
-                Vista.HornCurve(B, B + V(-31., -14., -147.), B - Up * Pick(167., 391.), 19., 0x31203f);
+                Vista.HornCurve(B, B + V(-31., -14., -147.), B - Up * Pick(167., 391.), 19., Finish(Grain::Rock, 0x31203f));
                 Vista.HornCurve(B + Front * 13., B + V(-57., -14., -147.), B - Up * Pick(142., 351.), 3.,
                                 Vein);
             }
+        // In front of the throat, whose compressed depth starts near X=300.
         if (Sub == 4)
-            Portal(Vista, {1104., 0., -194.}, 334., 297., Night, Rim, true);
+            Gateway({189., 0., -21.}, 375., 170., Rim.As(Grain::Stone), Forging::Brass, 0, true);
         if (!Mouth && Sub == 1)
-            for (int I = 0; I < 11; ++I)
-                Vista.Block({496. + I * 57., 0., -I * 11. - 27.}, {31., 322. - I * 12., 14.}, Rim.Shade(.61));
+            MawSteps(Rim.As(Grain::Stone));
         for (int S : {-1, 1})
         {
             for (int I = 0; I < 5; ++I)
@@ -250,7 +300,7 @@ struct Beyond : Scene
                 Bluff(P + V(71., 23. * S, 0.), 66., H * .54, -S * 11., Night, Rim, false);
                 Ground.HornCurve(P, Bend, Tip, H * .167, Tooth.Shade(Pick(.67, .92)));
                 Ground.HornCurve(P + Front * 13., P + V(53., S * (Curl + 23.), H * .49), Tip - Up * 11.,
-                                 H * .079, Rim);
+                                 H * .079, Rim.As(Grain::Bone));
                 for (int J = 0; J < 5; ++J)
                 {
                     V Shard = P + V(Pick(-59., 12.), Pick(-41., 46.), 0.);
@@ -270,10 +320,11 @@ struct Beyond : Scene
     // in its crystal carry the same frequency as the wave in the sky.
     void Resonance()
     {
-        const Finish Basalt(0x35324d), Quartz(0x765b98), Echo(0x6ae0d4, .63, .08, .81);
-        Sky(0x438091, 0x301f51, .49);
-        Ridge(2310., 47., 138., 0x343252, 0x7f6491);
-        Path(0x7b718b, Basalt, Sub == 3);
+        const Finish Basalt(Grain::Rock, 0x35324d), Quartz(Grain::Crystal, 0x765b98);
+        const Finish Echo(Grain::Crystal, 0x6ae0d4, .18, 0, .81);
+        Backdrop(0x438091, 0x301f51, .49);
+        Ridge(2310., 47., 138., Finish(Grain::Rock, 0x343252), Finish(Grain::Rock, 0x7f6491));
+        Path(Finish(Sub == 3 ? Grain::Stone : Grain::Soil, 0x7b718b), Basalt, Sub == 3);
         const V C(1473., -21., 269.);
         const double F = Sub * 1.51 + 18.;
         for (int J = -3; J <= 3; ++J)
@@ -296,13 +347,17 @@ struct Beyond : Scene
                     302. + 131. * sin(5.3 + I * .27 + S * .11) + Pick(-16., 38.) + (Sub == 2 ? 61. : 0.);
                 const double W = Pick(31., 51.);
                 V Top = P + Up * H;
-                Finish Tone = Mix(Basalt, Quartz, Pick(.12, .76));
-                Vista.Stem(P, Top, W * 1.2, W, Tone, 15);
-                for (int J = 0; J < 3; ++J)
-                    Vista.Stem(Top - Up * (19. + J * 16.), Top - Up * (14. + J * 16.), W * 1.09, W * 1.09,
-                               J == 1 ? Echo : Steel, 16);
+                const Finish Tone = Mix(Basalt, Quartz, Pick(.12, .76)).As(Grain::Stone);
+                Vista.Stem(P, Top, W * 1.2, W, Tone, 36, true);
+                // A rolled socket with a luminous channel between the steel lips.
+                Forging::Turn(Vista, Up, {{-53., W * 1.06, .7, Forging::BlueSteel},
+                              {-48., W * 1.13, 1., Forging::Polish}, {-42., W * 1.13, .7, Forging::BlueSteel},
+                              {-37., W * 1.07, .8, Tone}, {-34., W * 1.08, .8, Echo},
+                              {-29., W * 1.08, .8, Echo}, {-26., W * 1.07, .8, Tone},
+                              {-21., W * 1.13, .8, Forging::BlueSteel}, {-16., W * 1.13, 1., Forging::Polish},
+                              {-12., W * 1.05, .7, Forging::BlueSteel}}, Top);
                 V Tip = Top + V(6., S * 11., Pick(42., 149.));
-                Crystal(Vista, Top - Up * 37., Tip, W * .97, Tone, Echo, true);
+                Crystal(Vista, Top - Up * 37., Tip, W * .97, Tone.As(Grain::Crystal), Echo, true);
                 V Crack = Top + Front * W * 1.04 - Up * 49.;
                 Vista.HornCurve(Crack, Crack + V(4., S * 13., -73.), Crack + V(-15., 0., -174.), 4.1, Echo);
                 if (I % 4 == 2)
@@ -321,10 +376,16 @@ struct Beyond : Scene
                 for (int K : {-1, 1})
                 {
                     V B = A + Right * K * 18.;
-                    Ground.Stem(B, Tip + Right * K * 18., 14., 10., Quartz, 14);
-                    Ground.Stem(Tip + Right * K * 18., Tip + Right * K * 18. + Up * 11., 12., 12., Echo, 14);
+                    const V Head = Tip + Right * K * 18.;
+                    Ground.Stem(B, Head, 14., 10., Quartz, 32, true);
+                    Forging::Turn(Ground, Up, {{-12., 11., .8, Forging::BlueSteel},
+                                  {-8., 13., 1., Forging::Polish}, {-4., 13., .8, Forging::BlueSteel},
+                                  {-2., 11., .7, Echo}, {7., 11., .83, Echo},
+                                  {10., 9., 1., Forging::Polish}, {12., 6., .8, Forging::BlueSteel}}, Head);
                 }
-                Ground.Oval(Tip - Up * 24., {13., 9., 18.}, Echo, 15, true);
+                Ground.Stem(Tip - Up * 26. - Right * 18., Tip - Up * 26. + Right * 18.,
+                            4., 4., Forging::BlueSteel, 16, true);
+                Ground.Oval(Tip - Up * 24., {11., 8., 16.}, Echo.Shade(.74), 24, true);
                 Light(Tip + Front * 16., 63., 84., 0x5cfec3, .33);
             }
         }
@@ -344,19 +405,19 @@ struct Beyond : Scene
     void Reach()
     {
         const auto &[Rock, Seam] = Mineral(CrystalCut::Reach);
-        const Finish MistStone(0x665e94);
+        const Finish MistStone = Finish(0x665e94).As(Grain::Stone);
         const bool Last = Sub == 4;
-        Sky(Last ? 0x0f1122 : 0x38559d, 0x170f33, .47, Last ? 777. : 4920.);
+        Backdrop(Last ? 0x0f1122 : 0x38559d, 0x170f33, .47, Last ? 777. : 4920.);
         if (!Last)
             Stars(0xb7c1ea, 271);
-        Path(0x6d6585, Rock, true);
+        Path(Finish(Grain::Stone, 0x6d6585), Rock, true);
         V Center(Last ? 669. : 1521., -29., Last ? 296. : 278.);
         if (!Last)
         {
             // Sections of this corridor skip sideways at the tear.
             for (int J = 0; J < 3; ++J)
-                Portal(Vista, {861. + J * 371., J % 2 ? -47. : 32., -185.}, 401. - 66. * J, 275., Rock,
-                       MistStone, Sub != 2);
+                Gateway({861. + J * 371., J % 2 ? -47. : 32., -185.}, 401. - 66. * J, 275.,
+                        MistStone, Forging::Temper, J, Sub != 2);
             for (int S : {-1, 1})
             {
                 for (int I = 0; I < 11; ++I)
@@ -368,7 +429,9 @@ struct Beyond : Scene
                         if (K > 1 && Pick(0., 1.) < .26)
                             continue;
                         V B = A + Up * 93. * K + Right * Pick(-24., 21.);
-                        Vista.Block(B, {47., 57., 39.}, Mix(Rock, MistStone, Pick(.16, .69)));
+                        const Finish Block = Mix(MistStone, Rock, 1. - Pick(.16, .69));
+                        Vista.Block(B - Up * 4., {47., 57., 35.}, Block);
+                        Terra::Paver(Vista, B + Up * 39., 48., 58., Block);
                         Vista.Block(B + V(-48., S * 11., -37.), {2., 54., 1.6}, Seam);
                     }
                 }
@@ -397,11 +460,11 @@ struct Beyond : Scene
                     V P(Pick(-136., 291.), S * Pick(352., 548.), -4.);
                     const double R = Pick(6., 17.);
                     V Bloom = P + V(-9., S * Pick(-26., 37.), R * Pick(6., 10.));
-                    Ground.Stem(P, Bloom, 3., 1., MistStone, 8);
+                    Ground.Stem(P, Bloom, 3., 1., MistStone.As(Grain::Crystal), 16, true);
                     for (int J = 0; J < 5; ++J)
                     {
                         V N(0., cos(Circle * J / 5.), sin(Circle * J / 5.));
-                        Crystal(Ground, Bloom, Bloom + N * R * 1.62, R * .39, MistStone, Seam);
+                        Crystal(Ground, Bloom, Bloom + N * R * 1.62, R * .39, MistStone.As(Grain::Crystal), Seam);
                     }
                     Ground.Oval(Bloom + Front * 3., V(.38, .38, .38) * R, Seam, 11, true);
                     Light(Bloom + Front * 4., R * 3., R * 3., 0x75dbff, .27);
@@ -412,12 +475,12 @@ struct Beyond : Scene
 
     void ScarRoot()
     {
-        const Finish Wood(0x66343a);
+        const Finish Wood(Grain::Bark, 0x66343a);
         const auto &[BarkShade, Sap] = Mineral(CrystalCut::Root);
-        Sky(0x562a34, 0x23152c, .42);
-        Path(0x795353, BarkShade);
+        Backdrop(0x562a34, 0x23152c, .42);
+        Path(Finish(Grain::Soil, 0x795353), BarkShade.As(Grain::Rock));
         Stars(0xe99068, 154);
-        Ridge(2270., 93., 164., 0x352039, 0x9e4735);
+        Ridge(2270., 93., 164., Finish(Grain::Rock, 0x352039), Finish(Grain::Rock, 0x9e4735));
         const V Core(1531., -13., 289.);
         Light(Core, 713., 514., 0xd85123, .63);
         for (int S : {-1, 1})
@@ -443,7 +506,7 @@ struct Beyond : Scene
                 V P(183. - I * 83., S * (617. - I * 37.), -31.);
                 V End = P + V(-78., -S * 237., -24.);
                 Tendril(Ground, P, P + V(-51., -S * 98., Pick(167., 336.)), End, Pick(51., 73.), Wood, Sap);
-                Stone(Ground, P + V(3., -S * 103., 19.), 54., BarkShade, .82);
+                Stone(Ground, P + V(3., -S * 103., 19.), 54., BarkShade.As(Grain::Rock), .82);
             }
             Light({199., S * 391., 77.}, 113., 126., 0xe64c1d, .21);
         }
@@ -469,9 +532,10 @@ struct Beyond : Scene
 
     void Echoes()
     {
-        const Finish Slate(0x29243c), MistStone(0x757591), Echo(0x8374c2, .83, 0, .39);
-        Sky(0x0b0913, 0x130e24, .32, 891.);
-        Path(0x625973, Slate, Sub == 4);
+        const Finish Slate(Grain::Rock, 0x29243c), MistStone(Grain::Stone, 0x757591);
+        const Finish Echo(Grain::Crystal, 0x8374c2, .18, 0, .39);
+        Backdrop(0x0b0913, 0x130e24, .32, 891.);
+        Path(Finish(Sub == 4 ? Grain::Stone : Grain::Soil, 0x625973), Slate, Sub == 4);
         const V Focus(220., 0., 194.);
         for (int I = 0; I < 9; ++I)
         {
@@ -479,23 +543,31 @@ struct Beyond : Scene
             double D = 1. - I * .09;
             V Base(319. + 61. * I, sin(I * .58) * 16., 242. + I * 3.);
             Finish Edge = Echo.Shade(D * .67);
-            Halo(Vista, Base, W, 8. * D, Slate);
+            Hoop(Base, Right, W, 8. * D, 112 - I * 8, Forging::BlueSteel.Shade(D));
             Halo(Vista, Base + Front * 6., W + 11., 2.7 * D, Edge, 0., UE_DOUBLE_PI);
             Halo(Vista, Base + Front * 4., W - 13., 1.7 * D, Edge, 3.5, 1.61);
             for (int S : {-1, 1})
             {
                 V A = Base + Right * W * S;
                 V Lower = A - Up * (A.Z + 23.);
-                Vista.Stem(Lower, A + Up * 17., 49. * D, 33. * D, Slate.Shade(D * 1.37), 17);
-                for (int J = 0; J < 5; ++J)
-                {
-                    V Lip = FMath::Lerp(Lower, A, (J + 1.) / 5.);
-                    Vista.Stem(Lip - Up * 5., Lip + Up * 5., (53. - J * 3.) * D, (53. - J * 3.) * D, Edge,
-                               16);
-                }
-                V Crest = A + Front * (47. * D);
-                Vista.Block(Crest, V(2., 23., 16.) * D, MistStone.Shade(.31 * D), FRotator(0, 0, 45));
-                Vista.Oval(Crest + Front * 4., V(4., 7., 13.) * D, Edge, 10, true);
+                // Seat the rings in a fluted capital. The inlay and its rim share
+                // the same axis, even as the piers recede into the distance.
+                const Finish Shaft = Mix(MistStone, Slate, .55).Shade(D);
+                const double H = A.Z - Lower.Z;
+                Forging::Turn(Vista, Up, {{0., 56. * D, .6, Shaft}, {34., 56. * D, 1., Shaft},
+                              {38., 57. * D, .8, Forging::BlueSteel}, {43., 55. * D, .9, Forging::Flat},
+                              {49., 47. * D, .8, Shaft}, {H - 46., 35. * D, .87, Shaft},
+                              {H - 42., 40. * D, .9, Forging::BlueSteel}, {H - 37., 42. * D, .8, Edge},
+                              {H - 34., 42. * D, .8, Edge}, {H - 30., 39. * D, .8, Forging::Flat},
+                              {H - 26., 37. * D, .74, Shaft}, {H + 19., 37. * D, .8, Shaft},
+                              {H + 24., 41. * D, .93, Forging::BlueSteel},
+                              {H + 28., 39. * D, 1., Forging::Flat}}, Lower, .065);
+                const V Crest = A + Front * (38. * D);
+                Forging::Turn(Vista, Front, {{-10. * D, 23. * D, .6, Forging::Oxide},
+                              {0., 23. * D, 1., Forging::BlueSteel}, {3. * D, 21. * D, 1., Forging::Polish},
+                              {3. * D, 18. * D, .8, Forging::BlueSteel}, {1. * D, 16. * D, .6, Forging::Oxide}},
+                              Crest);
+                SetGem(Crest + Front * (2. * D), 12. * D, 17. * D, Edge, Forging::Flat, Forging::Polish, 2. * D);
                 Light(Crest + Front * 11., W * .31, W * .62, 0x655db3, .234 * D);
             }
             if (Sub == 2 || Sub == 4)
@@ -509,7 +581,7 @@ struct Beyond : Scene
                 V B(71. + 96. * I, S * (457. + 54. * I), -39.);
                 Stone(Ground, B, 71., Slate, 1.21);
                 V Tip = B + V(-31., -S * 34., Pick(141., 271.) - I * 17.);
-                Crystal(Ground, B, Tip, 49., Slate, Echo, true);
+                Crystal(Ground, B, Tip, 49., Slate.As(Grain::Crystal), Echo, true);
             }
         Flurry(0x9d88bf, 39, .64);
     }
@@ -518,8 +590,8 @@ struct Beyond : Scene
     {
         // This is the one stretch with no weather and no stars in Quest.
         // After the repeating echo the horizon is the only remaining line.
-        const Finish Slate(0x3a3640), Ash(0x82756e);
-        Sky(0x0e0b18, Sub <= 2 ? 0x8f8275 : 0x554d53, .32, 471.);
+        const Finish Slate(Grain::Rock, 0x3a3640), Ash(Grain::Soil, 0x82756e);
+        Backdrop(0x0e0b18, Sub <= 2 ? 0x8f8275 : 0x554d53, .32, 471.);
         Path(Mix(Ash, Slate, .296), Slate);
         const V Edge(438., 0., 279.);
         const double Dim = 1.08 - Sub * .141;
@@ -543,7 +615,7 @@ struct Beyond : Scene
                 V B(Pick(-137., 313.), S * Pick(273., 609.), -3.);
                 V Tip = B + V(-3., Pick(-14., 42.), Pick(11., 94.));
                 Shoot(Ground, B, FMath::Lerp(B, Tip, .48) - Right * 21., Tip, Pick(1., 3.),
-                      Mix(Slate, Ash, .41));
+                      Mix(Slate, Ash, .41).As(Grain::Grass));
             }
         }
     }
@@ -551,9 +623,9 @@ struct Beyond : Scene
     void OriginWound()
     {
         const auto &[Rift, Torchlight] = Mineral(CrystalCut::Wound);
-        const Finish Glass(0x633257);
-        Sky(0x281333, 0x160d26, .46, 2830.);
-        Path(0x745367, Rift);
+        const Finish Glass(Grain::Crystal, 0x633257);
+        Backdrop(0x281333, 0x160d26, .46, 2830.);
+        Path(Finish(Grain::Soil, 0x745367), Rift);
         ShatteredEdge(CrystalCut::Wound);
         Stars(0xd574ac, 237);
         V C(1490., -36., 298.);
@@ -617,7 +689,7 @@ struct Beyond : Scene
                 {
                     V Base = P + Front * 161.;
                     V Tip = P + V(-136., -S * 151., H * .97);
-                    Crystal(Vista, Base, Tip, 91., Rift, Torchlight, true);
+                    Crystal(Vista, Base, Tip, 91., Rift.As(Grain::Crystal), Torchlight, true);
                 }
             }
             Light({331., 417. * S, 93.}, 141., 231., 0xff375e, .23);

@@ -111,6 +111,14 @@ Compare the floating shards at Split Horizon with the fixed crystals. Both take 
 
 On Smooth, follow the outside edge of each flight through the crossing at Bent Causeway. Look from the side for gaps between treads, the rails and their sockets. Check that the metal rings stay distinct from both glowing discs in the Hall of Second Suns.
 
+### Check the fractured roads
+
+Run `Quest.Environment.FractureSurfaces` in `make check-engine`. Check the 49 locations in zones 11, 18–20 and 25–30. Both road sections use `M_Verge`. Ground should have no plain paint. The sky, cloudbank, stars, rift silhouettes and luminous effects in the vista keep their own shading. Keep the original weather seeds and shard counts when changing the architecture.
+
+Check Mawgate Steps and Mouth Chapel from the lane and the side. The throat compresses depth, so steps can disappear beneath the lane and arches can sit behind the folds. Keep the broken bays open in the Wailing Reach. Check the crystal sockets against the Echoing Abyss rings in motion on Smooth.
+
+Use `library` to inspect `SM_Crystal0` through `SM_Crystal6` on `M_Meadow` and both solid Reach meshes on `M_Flurry`. Unreal Data Validation checks their triangle finishes at every LOD. Keep the light cards separate. When changing the shared mineral pairs, also check zone 42 with `Quest.Environment.LoomSurfaces`.
+
 ### Check Mountain Pass and Frozen Tundra
 
 Run `Quest.Environment.WinterSurfaces` in `make check-engine`. It checks the ground and vista in all seven parts of zones 3 and 6. The ridge cap takes Snow only where snow collects. Its exposed flank stays Rock. Keep Ice on the frozen lake and glacier faces. Use `survey` to check both sections on the live `M_Verge` instances. The sun, sky wash and clouds retain their painted lighting.

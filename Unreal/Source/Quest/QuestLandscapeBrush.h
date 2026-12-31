@@ -21,12 +21,12 @@ struct CrystalPaint
     Finish Body, Shine;
 };
 inline const CrystalPaint Minerals[] = {
-    {0x30273f, {0xea6182, .87, .02, 1.08}},
-    {0x2b2d50, {0x7ce9f7, .89, 0, .94}},
-    {0x3c1e46, {0xff4146, .71, 0, 1.43}},
-    {{Grain::Rock, 0x40213d}, {0xc86464, .73, .05, .76}},
+    {{Grain::Rock, 0x30273f, -1, 0, .035}, {Grain::Crystal, 0xea6182, .18, 0, 1.08}},
+    {{Grain::Rock, 0x2b2d50, -1, 0, .035}, {Grain::Crystal, 0x7ce9f7, .18, 0, .94}},
+    {{Grain::Rock, 0x3c1e46, -1, 0, .035}, {Grain::Crystal, 0xff4146, .18, 0, 1.43}},
+    {{Grain::Rock, 0x40213d}, {Grain::Crystal, 0xc86464, .18, 0, .76}},
     {{Grain::Crystal, 0x5097ae, .22, 0, .097}, {Grain::Crystal, 0x75ece4, .14, 0, .55}},
-    {0x3c2533, {0xdf6f36, .91, 0, .81}}};
+    {{Grain::Bark, 0x3c2533, -1, 0, .035}, {Grain::Crystal, 0xdf6f36, .18, 0, .81}}};
 inline const CrystalPaint &Mineral(CrystalCut Cut)
 {
     return Minerals[int32(Cut == CrystalCut::LargeRoot ? CrystalCut::Root : Cut)];
@@ -84,13 +84,14 @@ struct Scene
 
     // The stage is 15.5 m from the lens. Rise slightly towards the edges
     // to frame the fighters. Leave a quieter band at eye height.
-    void Sky(uint32 Horizon, uint32 Zenith, double Gain = .64, double Depth = 4920.)
+    void Sky(uint32 Horizon, uint32 Zenith, double Gain = .64, double Depth = 4920., double HalfWidth = 0.)
     {
         // Continuous sky wash with a warm horizon on the key-light side.
         // Shared samples prevent banding across low-contrast cloud layers.
         // A far sky goes on well above the usual picture, for a lens near the ground.
-        Vista.Patch(19, Depth > 2000. ? 47 : 29, [&](int I, int J) -> Mesh::PatchSample {
-            const V P(Depth, (9 - I) * 431., -1350. + J * 86.);
+        const int HalfColumns = FMath::Max(9, FMath::CeilToInt(HalfWidth / 431.));
+        Vista.Patch(2 * HalfColumns + 1, Depth > 2000. ? 47 : 29, [&](int I, int J) -> Mesh::PatchSample {
+            const V P(Depth, (HalfColumns - I) * 431., -1350. + J * 86.);
             const double T = FMath::SmoothStep(-398., 672., P.Z + 54. * sin(P.Y * .0037));
             const double Haze = exp(-FMath::Square((P.Y - 931.) / 1517.) - FMath::Square((P.Z - 154.) / 682.));
             Finish Dye = Mix(Horizon, Zenith, T);
@@ -669,34 +670,47 @@ struct Scene
                     Vista.Oval(Cushion(15. * I, 22. * J) + Front * (5. * Scale), V(2. * Scale), Gilt, 8, true);
     }
 
-    // Stone ribs are raised on a separate radial grid, so each successive
-    // arch can be seen through the open door during a scene transition.
-    void PortalPiers(Mesh &M, V P, double W, double H, Finish Paint, Finish Trim, bool Carved = false)
+    // One continuous round section for chain links, generator rims and echo rings.
+    void Hoop(V Center, V Across, double Radius, double Gauge, int Steps, Finish Metal)
     {
-        double R = W * .115;
-        for (int S : {-1, 1})
+        const V Axis = Across ^ Up;
+        Vista.Patch(Steps + 1, 9, [&](int I, int J) -> Mesh::PatchSample {
+            const double A = Circle * (I % Steps) / Steps, B = Circle * (J % 8) / 8.;
+            const V Out = Across * cos(A) + Up * sin(A);
+            const V N = Out * cos(B) + Axis * sin(B);
+            return {Center + Out * Radius + N * Gauge, N, Metal};
+        });
+    }
+
+    void SetGem(V P, double W, double H, Finish Paint, Finish Rim, Finish Edge, double Depth = 3.)
+    {
+        const V Corners[] = {Up * H, Right * W, -Up * H, -Right * W, Up * H};
+        for (int I = 0; I < 4; ++I)
         {
-            V A = P + Right * W * S;
-            for (int I = 0; I < 6; ++I)
-            {
-                V B = A + Up * (H * I / 6.);
-                M.Stem(B, B + Up * (H / 6. - .62), R * 1.37, R * 1.32, Paint.Shade(Pick(.77, 1.13)), Carved ? 32 : 15, Carved);
-            }
-            for (double K : {.033, .124, .91, .974})
-                M.Stem(A + Up * H * K, A + Up * (H * K + R * .41), R * 1.72, R * 1.83, Trim, Carved ? 36 : 14, Carved);
-            M.Stem(A + Front * R * 1.38 + Up * H * .16, A + Front * R * 1.38 + Up * H * .86, R * .088,
-                   R * .088, Trim, 7);
+            const V A = Corners[I], B = Corners[I + 1];
+            Vista.Quad(P + A, P + B, P + B * .74 + Front * Depth, P + A * .74 + Front * Depth, I % 2 ? Rim : Edge, Front);
+            Vista.Tri(P + A * .74 + Front * Depth, P + B * .74 + Front * Depth, P + Front * (W * .5 + Depth + 1.),
+                      Paint.Shade(1. - .17 * I), Front);
         }
     }
 
     // Paired flutes and stepped collars tie the near ribs to their piers.
     void CarvedPiers(V P, double W, double H, Finish Paint, Finish Trim)
     {
-        PortalPiers(Vista, P, W, H, Paint, Trim, true);
         const double R = W * .115;
         for (int S : {-1, 1})
         {
             const V Axis = P + Right * (W * S);
+
+            for (int I = 0; I < 6; ++I)
+            {
+                V B = Axis + Up * (H * I / 6.);
+                Vista.Stem(B, B + Up * (H / 6. - .62), R * 1.37, R * 1.32, Paint.Shade(Pick(.77, 1.13)), 32, true);
+            }
+            for (double K : {.033, .124, .91, .974})
+                Vista.Stem(Axis + Up * H * K, Axis + Up * (H * K + R * .41), R * 1.72, R * 1.83, Trim, 36, true);
+            Vista.Stem(Axis + Front * R * 1.38 + Up * H * .16, Axis + Front * R * 1.38 + Up * H * .86, R * .088,
+                       R * .088, Trim, 7);
             for (int K : {-3, -2, -1, 1, 2, 3})
             {
                 const V N = Front * cos(K * .38) + Right * sin(K * .38);
@@ -715,31 +729,6 @@ struct Scene
                     Vista.Oval(Lid + N * (R * 1.56) + Up * 3.5, V(2.55), Trim, 6, true);
                 }
             }
-        }
-    }
-
-    void Portal(Mesh &M, V P, double W, double H, Finish Paint, Finish Trim, bool Broken = false)
-    {
-        PortalPiers(M, P, W, H, Paint, Trim);
-        const double R = W * .115;
-        for (int I = 0; I < 25; ++I)
-        {
-            if (Broken && I > 5 && I <= 17)
-                continue;
-            double A = (I + .5) * UE_DOUBLE_PI / 25.;
-            V N(0., cos(A), sin(A));
-            V B = P + Up * H + N * W;
-            FRotator Turn(0, 0, -FMath::RadiansToDegrees(A));
-            M.Block(B, V(R * 1.32, R * 1.23, W * .065), Paint.Shade(I % 3 ? .91 : 1.11), Turn);
-            if (I % 4 == 0)
-            {
-                const V Key = B + Front * R * 1.38;
-                const V Tangent = N ^ Front;
-                M.Quad(Key + N * R * .69, Key + Tangent * R * .32, Key - N * R * .69,
-                       Key - Tangent * R * .32, Trim, Front);
-            }
-            for (double K : {-1., 1.})
-                M.Block(B + N * R * K + Front * R * 1.32, V(.19 * R, .15 * R, .072 * W), Trim, Turn);
         }
     }
 
@@ -903,7 +892,7 @@ struct Scene
                 {
                     V A = B + V(-.35, S * .39 * J, .07) * W;
                     Crystal(Ground, A, A + V(-.16, J * .66, Pick(.71, 1.43)) * W, W * .29,
-                            Mix(Rock, Seams, .087), Mix(Rock, Seams, .53), true);
+                            Mix(Rock, Seams, .087).As(Grain::Crystal), Mix(Rock, Seams, .53), true);
                 }
                 if (Weather)
                 {
