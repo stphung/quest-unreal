@@ -541,6 +541,55 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
     CheckGrain(TEXT("Haven post"), Post);
     CheckGrain(TEXT("Haven seat"), Seat);
 
+    // Turned shafts and hewn braces use different vertex layouts.
+    for (bool Smooth : {false, true})
+    {
+        Mesh Shaft(false);
+        Shaft.FinishCuts = true;
+        Shaft.Stem(Foot, Head, 1.5, 1., Hue::Oak, 8, Smooth);
+        CheckGrain(Smooth ? TEXT("Turned handle") : TEXT("Hewn handle"), Shaft);
+    }
+
+    // A colour borrowed from a banner must not turn a structural part into cloth.
+    // Check opposite faces, including the mortar behind the raised blocks.
+    for (int Hand : {-1, 1})
+    {
+        Mesh Wall(false);
+        Wall.FinishCuts = true;
+        const Side Face = Side(Foot, South * Hand).Spin(31.);
+        Masonry(Wall, Face, -24., 24., 0., 29., 6., 9., 1.5, Hue::Stone, 3., {{-6., 6., 0., 19.}});
+        Door(Wall, Face.At(0., 0., 1.4), 11.5, 19.5, Hue::Teal, Hue::Stone, Hue::Copper, 62.);
+        Pane Light;
+        Light.Shutters = true;
+        Light.Trim = Hue::Cream;
+        Light.Shutter = Hue::Crimson;
+        Window(Wall, Face.At(15., 8., 1.), Light, 86., Palette{true});
+        const auto Roles = Inspect(TEXT("Painted joinery"), Wall);
+        TestFalse(TEXT("No linen in boards, shutters or trim"), Roles.Contains(Grain::Linen));
+        TestTrue(TEXT("Timber, straps and fittings"), Roles.Contains(Grain::Wood) &&
+                 Roles.Contains(Grain::Iron) && Roles.Contains(Grain::Bronze));
+        bool Mortar = false, Raised = false;
+        int32 Shifted = 0;
+        for (const auto &P : Part->GetProcMeshSection(0)->ProcVertexBuffer)
+            if (P.Color.A == uint8(Grain::Stone))
+            {
+                const double Depth = (P.Position - Foot) | Face.Out;
+                Mortar |= Depth < -.1 && FMath::IsNearlyZero(P.Position.Z - Foot.Z, .001);
+                Raised |= Depth > .5;
+                Shifted += !V(P.UV2.X, P.UV2.Y, P.UV3.X).Equals(P.Position, .0001);
+            }
+        TestTrue(TEXT("Continuous mortar at the foot and raised stone"), Mortar && Raised);
+        TestEqual(TEXT("Masonry projection stays continuous"), Shifted, 0);
+    }
+
+    Mesh Thatch(false);
+    Thatch.FinishCuts = true;
+    Tiles(Thatch, [&](double U, double T, double D) { return V(U, T * 32., T * 24. + D); },
+          [](double) { return TPair<double, double>(-12., 12.); }, [](double) { return 3.1; },
+          Tiling{}, Hue::Straw.As(Grain::Bark), 61.);
+    const auto Roof = Inspect(TEXT("Bedroom thatch"), Thatch);
+    TestTrue(TEXT("Thatch keeps its fibrous finish"), Roof.Contains(Grain::Bark) && !Roof.Contains(Grain::Stone));
+
     const TCHAR *Names[] = {TEXT("Hearthstone"), TEXT("Armory"), TEXT("TrainingYard"), TEXT("TrophyHall"),
                             TEXT("Watchtower"), TEXT("AlchemyLab"), TEXT("WarRoom"), TEXT("Bedroom"),
                             TEXT("Garden"), TEXT("Library"), TEXT("FishingDock"), TEXT("Workshop"),
@@ -575,6 +624,8 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
                 Sources += VentCue(From, FTransform::Identity, 0., 1.).Emits();
             TestEqual(Name + TEXT(" particle sources"), Sources, Tier == 0 ? 0 : Pair ? 2 : Single ? 1 : 0);
             const auto Found = Inspect(Name, Made);
+            if (RoomId == TEXT("Garden"))
+                TestFalse(Name + TEXT(" timber gate and fence use no linen"), Found.Contains(Grain::Linen));
             TestTrue(Name + TEXT(" masonry"), Found.Contains(Grain::Stone));
             TestEqual(Name + TEXT(" live pond"), !Map.Piles.IsEmpty(), Dock && Tier > 0);
             if (Dock)

@@ -1013,11 +1013,12 @@ void Garden(Mesh &M, const Side &F, const Look &How)
         Tuft(M, F(38., 0., -8.), 7., How.Surface(Hue::Leafage, Grain::Leaf), 3.);
     // Roses over the gate.
     const Side Gate = F.At(0., 0., 42.);
+    const Finish Whitewash = How.Surface(Hue::Cream, Grain::Wood);
     for (double E : {-2.4, 2.4})
         for (int S : {-1, 1})
-            Timber(M, Gate(S * 9., 0., E), Gate(S * 9., 18., E), Gate.Over, .9, .9, Hue::Cream.Shade(.8), S + E);
+            Timber(M, Gate(S * 9., 0., E), Gate(S * 9., 18., E), Gate.Over, .9, .9, Whitewash.Shade(.8), S + E);
     for (double E : {-2.4, 2.4})
-        Beam(M, [&](double T) { const double A = UE_DOUBLE_PI * (T - .5); return Gate(sin(A) * 9., 18. + cos(A) * 8., E); }, 10, Gate.Out, .9, .9, Hue::Cream.Shade(.8), E);
+        Beam(M, [&](double T) { const double A = UE_DOUBLE_PI * (T - .5); return Gate(sin(A) * 9., 18. + cos(A) * 8., E); }, 10, Gate.Out, .9, .9, Whitewash.Shade(.8), E);
     for (int I = 0; I < 22; ++I)
     {
         const double A = UE_DOUBLE_PI * (I / 21. * 1.5 - .75);
@@ -1028,8 +1029,8 @@ void Garden(Mesh &M, const Side &F, const Look &How)
         for (int K = 0; K < 2; ++K)
             M.Oval(P + Gate.Out * 2.7 + V(0., Vary(I + K * 2.1, 2.), Vary(I + K * 3.3, 1.8)), V(1.), Petal.Shade(1. + Vary(I + K, .15)), 6, true);
     }
-    Fence(M, 47., .3, 1.6, 7.5, Hue::Cream.Shade(.75), false);
-    Fence(M, 47., -.3, -1.6, 7.5, Hue::Cream.Shade(.75), false);
+    Fence(M, 47., .3, 1.6, 7.5, Whitewash.Shade(.75), false);
+    Fence(M, 47., -.3, -1.6, 7.5, Whitewash.Shade(.75), false);
     // Stepping stones from the gate to the tree.
     for (int I = 0; I < 6; ++I)
         Terra::Outcrop(M, F(Vary(I * 2.7, 3.), -.5, 37. - I * 6.6), {3.2, 3.8, 1.8}, Tint(Hue::Stone, I, .15), .1);
@@ -1104,7 +1105,7 @@ void Library(Mesh &M, const Side &F, const Look &How)
     for (int I = 0; I < 3; ++I)
         Window(M, Wall.At(-15. + 14. * I, 14. + 13. * I, .8), Tall, I + 90., How);
     const V Dome = Base(0., 63., 0.);
-    const Finish Roof = Hue::Teal;
+    const Finish Roof = How.Surface(Hue::Teal, Grain::Bronze);
     M.Patch(33, 11, [&](int I, int J) -> Mesh::PatchSample {
         const double A = (I % 32) * Turn / 32., E = J / 10. * UE_DOUBLE_PI * .5;
         const V N(cos(A) * cos(E), sin(A) * cos(E), sin(E));
@@ -1359,10 +1360,10 @@ void Workshop(Mesh &M, const Side &F, const Look &How)
         Timber(M, Shed(U, 34., -15.), Shed(U, 24.6, 18.), Shed.Over, 1.4, 1.4, Hue::Oak, U);
     Timber(M, Shed(-15.6, 25.6, 14.), Shed(17., 25.6, 14.), Z, 1.6, 1.6, Hue::Oak, 1.);
     auto Lean = [&](double U, double T, double D) { return Shed(U, 26.2 + 9.6 * T, 19. - 35. * T) + (Z + Shed.Out * .27).GetSafeNormal() * D; };
-    Skin(M, Lean, -17., 18., 0., 1., 1, 1, [&](V, double, double) { return Hue::Teal.Shade(.2); });
+    Skin(M, Lean, -17., 18., 0., 1., 1, 1, [&](V, double, double) { return Plan.Roof.Shade(.2); });
     Tiling Lay;
     Lay.Rows = 6;
-    Tiles(M, Lean, [](double) { return TPair<double, double>(-17., 18.); }, [](double) { return 6.6; }, Lay, Hue::Teal, 105.);
+    Tiles(M, Lean, [](double) { return TPair<double, double>(-17., 18.); }, [](double) { return 6.6; }, Lay, Plan.Roof, 105.);
     Boards(M, Shed.At(0., 0., -13.), -13., 14., 0., 30., 8, true, 1., Hue::Timber.Shade(.7), 106.);
     const Side Bench = Shed.At(0., 11., 3.).Lean(90.);
     Boards(M, Bench, -11., 12., -5., 5., 3, false, 1.8, Hue::Pale, 107.);

@@ -410,6 +410,11 @@ void Finial(Mesh &M, V P, double S, Finish Dye)
 
 void Window(Mesh &M, const Side &F, Pane How, double Key, Palette Colors)
 {
+    // The same dyes dress flags. Shutter battens and the painted window
+    // frame must take the same finish as the boards beneath them.
+    How.Shutter = Colors.Surface(How.Shutter, Grain::Wood);
+    if (How.Trim.Kind == Grain::Linen)
+        How.Trim = Colors.Surface(How.Trim, How.Stone ? Grain::Stone : Grain::Wood);
     const double A = How.Wide * .5, B = How.Tall;
     auto Head = [&](double U) { return How.Arch ? B - A * .9 + A * .9 * FMath::Sqrt(FMath::Max(0., 1. - FMath::Square(U / A))) : B; };
     // A dark reveal, then lamplight behind lead. It is brightest near the lamp.
@@ -525,6 +530,8 @@ void Rose(Mesh &M, const Side &F, double R, Finish Trim, double Key, Palette Col
 }
 void Door(Mesh &M, const Side &F, double Wide, double Tall, Finish Wood, Finish Stone, Finish Trim, double Key, bool Double)
 {
+    if (M.FinishCuts && Wood.Kind != Grain::Wood)
+        Wood = Wood.As(Grain::Wood);
     const double A = Wide * .5, Foot = Tall - A;
     Skin(M, F, -A - 1., A + 1., 0., Foot, 1, 1, [](V, double, double) { return Hue::Grout; }, .15);
     const int Total = Double ? 8 : 5;

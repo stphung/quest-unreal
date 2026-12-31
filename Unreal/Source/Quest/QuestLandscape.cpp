@@ -596,9 +596,11 @@ struct Realm : Scene
                 const Finish Rim(Grain::Wood, 0x633525);
                 // An iron tyre sits proud of the wooden felloe. The axle and
                 // pegs are turned about the same axis as the wheel.
+                const int32 Axle = Ground.FirstVertex();
                 Forging::Turn(Ground, Front, {{-116., 12., .6, Rim}, {-9., 12., .8, Rim},
                               {-8., 15., .8, Band}, {8., 15., 1., Band}, {9., 14., 1., Forging::Brass},
                               {11., 11., 1., Forging::Brass}, {11., 7., .8, Band}, {15., 5., 1., Band}}, Hub);
+                Ground.AlongTimber(Axle, Front);
                 for (int I = 0; I < 9; ++I)
                 {
                     const double Angle = Circle * I / 9;
@@ -607,6 +609,10 @@ struct Realm : Scene
                     Ground.Stem(Hub + Out * 55., Hub + Out * 61., 4.3, 4.9, Band, 12, true);
                     Ground.Oval(Hub + Out * 61. + Front * 5., V(1.7, 2., 2.), Forging::Brass, 8, true);
                 }
+                // Unroll the wooden hoop over whole repeats. The steel tyre
+                // keeps its own projection, including at shared bevels.
+                const double Tile = Profile(Rim.Kind).RepeatCm;
+                const double Roll = Tile * FMath::RoundToInt(Circle * 60. / Tile);
                 Ground.Patch(73, 7, [&](int I, int J) -> Mesh::PatchSample {
                     const double A = Circle * I / 72.;
                     const V Out(0., cos(A), sin(A));
@@ -615,6 +621,9 @@ struct Realm : Scene
                     const Finish Dye = J >= 3 ? Band : Rim.Shade(1. + .16 * cos(A * 9.));
                     const V N = J <= 1 ? -Out : J <= 3 ? Front : J < 6 ? Out : -Front;
                     return {Hub + Out * Radius[J] + Front * Depth[J], N, Dye};
+                }, [&](int I, int, V P, Grain Kind) {
+                    const V D = P - Hub;
+                    return Kind == Grain::Wood ? V(D.X, FMath::Sqrt(D.Y * D.Y + D.Z * D.Z), Roll * I / 72.) : P;
                 });
                 const FRotator Tip(0., 0., 29.);
                 const V Bed = Hub + V(66., 0., 14.);
@@ -1871,6 +1880,7 @@ struct Realm : Scene
 
 bool Build(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Subzone, DriftCue *Weather)
 {
+    TGuardValue<bool> GroundCuts(Ground.FinishCuts, true), VistaCuts(Vista.FinishCuts, true);
     Realm Paint{{Ground, Vista, Dust, Mist, Zone, Subzone, FRandomStream(7919 * Zone + 47 * Subzone), false, Weather}};
     switch (Zone)
     {
@@ -1973,6 +1983,45 @@ bool FQuestWinterSurfaces::RunTest(const FString &Parameters)
                 }
                 TestEqual(Name + TEXT(" wrong physical finishes"), Wrong, 0);
                 TestEqual(Name + TEXT(" triangles crossing finish IDs"), Mixed, 0);
+                if (!Far && Zone == 3 && Sub == 1)
+                {
+                    // The horizontal spoke meets a turned axle under the iron tyre.
+                    const V Hub(271., 421., 59.);
+                    int32 Spoke = 0, Axle = 0, WrongAxis = 0;
+                    bool Start = false, End = false, Tyre = false;
+                    for (const auto &P : Vertices)
+                    {
+                        const V Relative = P.Position - Hub;
+                        // The bevel shares positions across the seam and the
+                        // wood/steel boundary, but not texture coordinates.
+                        if (Relative.Equals(V(-6., 57., 0.), .001))
+                        {
+                            if (P.Color.A == uint8(Grain::WornSteel))
+                                Tyre |= V(P.UV2.X, P.UV2.Y, P.UV3.X).Equals(P.Position, .001);
+                            else if (P.Color.A == uint8(Grain::Wood))
+                            {
+                                const double Turns = P.UV3.X / -P.UV1.Y;
+                                Start |= FMath::IsNearlyZero(Turns, .001);
+                                End |= Turns >= 1. && FMath::IsNearlyEqual(Turns, FMath::RoundToDouble(Turns), .001);
+                            }
+                        }
+                        if (P.Color.A != uint8(Grain::Wood))
+                            continue;
+                        if (Relative.Equals(V(0., 12., 0.), .001) || Relative.Equals(V(0., 60., 0.), .001))
+                        {
+                            ++Spoke;
+                            WrongAxis += !FMath::IsNearlyEqual(P.UV3.X, P.Position.Y, .001);
+                        }
+                        if (Relative.Equals(V(116., 0., 0.), .001))
+                        {
+                            ++Axle;
+                            WrongAxis += !FMath::IsNearlyEqual(P.UV3.X, -P.Position.X, .001);
+                        }
+                    }
+                    TestTrue(TEXT("Cart spoke and axle present"), Spoke && Axle);
+                    TestTrue(TEXT("Hoop closes on a repeat under a separate steel tyre"), Start && End && Tyre);
+                    TestEqual(TEXT("Cart vertices across the grain"), WrongAxis, 0);
+                }
                 if (Far)
                 {
                     TestTrue(Name + TEXT(" snow over rock on the far ridge"), Summit && Flank);
