@@ -11,8 +11,12 @@ struct FishingGrid
     static void Install(UProceduralMeshComponent *Ground, const FString &Spot);
 };
 
-void FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Sub,
-                  const FString &Destination);
+TArray<FVector4> CascadeSources();
+DriftCue FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Sub,
+                      const FString &Destination);
+#if WITH_EDITOR
+bool CheckCascade(int32 Slot, double Time, V Center, V Scale, FQuat Turn, FVector4 Lean);
+#endif
 void TrailLanding(Mesh &Ground, Mesh &Mist, const FString &Spot);
 void FishingSurface(Mesh &Water, const FString &Destination, double Time);
 } // namespace Meadow::Country

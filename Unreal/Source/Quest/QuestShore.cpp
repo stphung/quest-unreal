@@ -86,33 +86,6 @@ struct Cascade
 const Cascade Steps[] = {{{795, 509, 252}, 171, 165}, {{591, 479, 102}, 187, 143},
                          {{600, 610, 108}, 50, 150}, {{575, -634, 142}, 107, 178}};
 
-void Spray(Mesh &Water, double Time)
-{
-    for (const Cascade &Fall : Steps)
-    {
-        for (int I = 0; I < 29; ++I)
-        {
-            const double Phase = I * .133 + Time * (1.01 + .15 * cos(I * 7.)) * (159. / Fall.Drop);
-            const double T = .11 + .83 * (Phase - floor(Phase));
-            const double U = .46 * sin(I * 3.51);
-            const V A = Fall.At(U, T) + Front * 5., B = Fall.At(U, T + .14) + Front * 5.;
-            V Mid = (A + B) * .5;
-            V Gauge = Right * (2.43 * sin(UE_DOUBLE_PI * (Phase - floor(Phase))));
-            Water.Quad(A, Mid + Gauge, B, Mid - Gauge, Finish(0xbdfdfa, .79, 0., .54), Front);
-        }
-        const V Basin = Fall.Lip - V(75, 0, Fall.Drop - 8.);
-        for (int I = 0; I < 33; ++I)
-        {
-            const double Phase = Time * (1.28 + .34 * sin(I)) + .159 * I;
-            const double T = Phase - floor(Phase);
-            const V A = Basin + V(-41. * T, (.62 + .12 * T) * Fall.Width * sin(I * 1.49),
-                                 T * (153. + 79. * sin(4. * I)) * (1. - T));
-            const double R = (3.8 + 1.8 * cos(I)) * sin(T * UE_DOUBLE_PI);
-            Water.Quad(A - Up * R, A - Right * R, A + Up * R, A + Right * R, Finish(0x9adcd6, .86, 0., .44), Front);
-        }
-    }
-}
-
 void Sailing(Mesh &Water, double Time)
 {
     const Finish Canvas(0x793c60, .86, 0, .29), Hull(Grain::Wood, 0x452b44);
@@ -1503,12 +1476,70 @@ void FishingGrid::Install(UProceduralMeshComponent *Ground, const FString &Spot)
     Pond->SetScalarParameterValue(TEXT("Chop"), Fast ? .31f : .14f);
 }
 
-void FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Sub, const FString &Destination)
+TArray<FVector4> CascadeSources()
 {
-    Landing Painter(Ground, Vista, Dust, Mist, Zone, Sub, FishingPlace(Destination));
+    // Niagara reads the same lips and drop heights as the water sheets.
+    TArray<FVector4> Sources;
+    for (const Cascade &Fall : Steps)
+    {
+        Sources.Emplace(Fall.Lip, Fall.Width);
+        Sources.Emplace(Fall.Drop, 0., 0., 0.);
+    }
+    return Sources;
+}
+
+DriftCue FishingShore(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, int Sub, const FString &Destination)
+{
+    const Fishery &Site = FishingPlace(Destination);
+    Landing Painter(Ground, Vista, Dust, Mist, Zone, Sub, Site);
     Painter.Prepare();
     Painter.Landmarks();
+    DriftCue Cue;
+    Cue.ShoreCount = 61 + (Site.Kind == Coast::Falls ? UE_ARRAY_COUNT(Steps) * (29 + 33) : 0);
+    Cue.Firefly = DriftCue::Paint(Finish(Site.Kind == Coast::Pond ? 0xffd758 : Site.Crest, .86, 0, 1.42));
+    return Cue;
 }
+
+#if WITH_EDITOR
+// Compare the rendered endpoints to the scenery's double-precision sheet.
+bool CheckCascade(int32 Slot, double Time, V Center, V Scale, FQuat Turn, FVector4 Lean)
+{
+    // Match the CPU VM's trigonometry. On ARM even a tiny error in
+    // speed can wrap a streak to the other end of the sheet.
+    auto VMSin = [](float A) { return VectorGetComponent(VectorSin(VectorSetFloat1(A)), 0); };
+    auto VMCos = [](float A) { return VectorGetComponent(VectorCos(VectorSetFloat1(A)), 0); };
+    const Cascade &Fall = Steps[Slot / 62];
+    const int I = Slot % 62;
+    if (I < 29)
+    {
+        const double Phase = I * .133 + Time * (1.01 + .15 * VMCos(I * 7.f)) * (159. / Fall.Drop);
+        const double T = .11 + .83 * (Phase - floor(Phase)), U = .46 * VMSin(I * 3.51f);
+        const V End = Turn.GetAxisZ() * Scale.Z + Right * Lean.X;
+        return (Center + End).Equals(Fall.At(U, T) + Front * 5., .1) &&
+               (Center - End).Equals(Fall.At(U, T + .14) + Front * 5., .1) &&
+               FMath::IsNearlyEqual(Scale.Y, FMath::Abs(2.43 * sin(Circle * Phase)), .01);
+    }
+    const int J = I - 29;
+    const V Basin = Fall.Lip - V(75, 0, Fall.Drop - 8.);
+    auto MatchesDrop = [&](double Sine, double Cosine)
+    {
+        const double Phase = Time * (1.28 + .34 * Sine) + .159 * J;
+        const double T = Phase - floor(Phase);
+        const V Point = Basin + V(-41. * T, (.62 + .12 * T) * Fall.Width * VMSin(J * 1.49f),
+                                  T * (153. + 79. * VMSin(4.f * J)) * (1. - T));
+        return Center.Equals(Point, .1) && Scale.Equals(V((3.8 + 1.8 * Cosine) * sin(T * UE_DOUBLE_PI)), .01);
+    };
+#if PLATFORM_CPU_ARM_FAMILY
+    // VectorVM can fuse sin(j) and cos(j) into a more accurate pair on ARM.
+    const auto Angle = VectorSetFloat1(float(J));
+    VectorRegister4Float Sine, Cosine;
+    VectorSinCos(&Sine, &Cosine, &Angle);
+    if (MatchesDrop(VectorGetComponent(Sine, 0), VectorGetComponent(Cosine, 0)))
+        return true;
+#endif
+    return MatchesDrop(VMSin(float(J)), VMCos(float(J)));
+}
+#endif
 
 // The way back meets the same timber, moorings and crooked light at
 // the left edge of the trail. Build them into this visit's landscape,
@@ -1559,19 +1590,6 @@ void FishingSurface(Mesh &Water, const FString &Destination, double Time)
     }
     if (Site.Kind == Coast::Bay)
         Sailing(Water, Time);
-    else if (Site.Kind == Coast::Falls)
-        Spray(Water, Time);
-    // The fireflies float over the far bank, never across the bobber.
-    for (int I = 0; I < 61; ++I)
-    {
-        const double Drift = 1.514 * I + .64 * Time;
-        V P(822 + 422 * cos(7. * I), 827 * sin(5.11 * I) + 21 * cos(Drift), 145 + 129 * sin(I) + 21 * sin(Drift));
-        if (P.Y > -240. && P.Y < 360. && P.Z < 254.)
-            continue;
-        const double R = 1.03 + .71 * sin(Drift * 2.46);
-        Water.Quad(P - Up * R, P - Right * R, P + Up * R, P + Right * R,
-                   Finish(Site.Kind == Coast::Pond ? 0xffd758 : Site.Crest, .86, 0, 1.42), Front);
-    }
 }
 } // namespace Meadow::Country
 
@@ -1677,7 +1695,11 @@ bool FQuestFishingWater::RunTest(const FString &Parameters)
     {
         const FString Name(Site.Name);
         Mesh Ground(false), Vista(false), Dust(false), Mist(false);
-        FishingShore(Ground, Vista, Dust, Mist, 10, 1, Name);
+        const auto Cue = FishingShore(Ground, Vista, Dust, Mist, 10, 1, Name);
+        TestEqual(Name + TEXT(" fireflies and spray"), Cue.ShoreCount, Site.Kind == Coast::Falls ? 309 : 61);
+        const Finish Light(Site.Kind == Coast::Pond ? 0xffd758 : Site.Crest, .86, 0, 1.42);
+        TestTrue(Name + TEXT(" firefly tint"), Cue.Firefly.Equals(DriftCue::Paint(Light)));
+        TestEqual(Name + TEXT(" no baked particles"), Dust.FirstVertex(), 0);
         Ground.Apply(Part, nullptr);
         int Painted = 0;
         for (const auto &P : Part->GetProcMeshSection(0)->ProcVertexBuffer)

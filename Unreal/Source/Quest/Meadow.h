@@ -345,6 +345,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class UNiagaraComponent> RoadDrift;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> FloatingCrystals;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> DistantFlock;
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> ShoreLights;
+    void SampleShore(int64 Frame, bool Reduced);
     void SetDrift(Meadow::DriftCue Cue);
     void SampleWeather(FIntVector Place, bool Reduced, float Seconds);
     UProceduralMeshComponent *MakePart(bool Shadow = true);
@@ -654,6 +656,7 @@ class AMeadowHUD : public AHUD
     bool CheckDrift();
     bool CheckCrystals();
     bool CheckFlock();
+    bool CheckShoreLights();
     bool CheckSpray();
 #endif
     void StrikeSparks(double Age, bool Player);

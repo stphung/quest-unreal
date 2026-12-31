@@ -1,0 +1,53 @@
+// 61 firefly candidates on every shore. At the falls, each cascade
+// adds 29 streaks down the sheet followed by 33 drops in its basin.
+int index = ExecIndex();
+bool fly = index < 61;
+int slot = fly ? 0 : index - 61;
+int bank = int((slot + .5) / 62.);
+int localSlot = slot - 62 * bank;
+bool streak = !fly && localSlot < 29;
+float4 source, height;
+Candidates.Get(2 * bank, source);
+Candidates.Get(2 * bank + 1, height);
+float drop = height.x;
+
+// The two clock fields are seconds within a 256 s block and whole
+// blocks. Reduce whole cycles before adding the fine time sample.
+float2 clock = User.ShoreTime;
+float tau = 6.28318530718;
+float2 rates = float2(.64, .64 * 2.46);
+float2 phase = (1.514 * index) * float2(1., 2.46) + rates * clock.x
+             + tau * frac(clock.y * frac(256. * rates / tau));
+float3 light = float3(822. + 422. * cos(7. * index),
+                      827. * sin(5.11 * index) + 21. * cos(phase.x),
+                      145. + 129. * sin(index) + 21. * sin(phase.x));
+bool hidden = light.y > -240. && light.y < 360. && light.z < 254.;
+float size = hidden ? 0. : 1.03 + .71 * sin(phase.y);
+
+float i = float(localSlot);
+float j = i - 29.;
+float speed = streak ? (1.01 + .15 * cos(i * 7.)) * (159. / drop) : 1.28 + .34 * sin(j);
+float age = frac((streak ? i * .133 : j * .159) + speed * clock.x + frac(clock.y * frac(256. * speed)));
+float3 basin = source.xyz - float3(75., 0., drop - 8.);
+float3 spray = basin + float3(-41. * age, (.62 + .12 * age) * source.w * sin(j * 1.49),
+                              age * (153. + 79. * sin(4. * j)) * (1. - age));
+float radius = fly ? size : (3.8 + 1.8 * cos(j)) * sin(3.14159265359 * age);
+
+// Sample both ends on the same quadratic sheet as Cascade::At.
+// Turn around Y to follow the drop. M_Flurry shifts the two tips
+// by opposite Y offsets while the width stays parallel to the lip.
+float u = .46 * sin(i * 3.51);
+float2 t = .11 + .83 * age + float2(0., .14);
+float2 x = 5. * (sin(u * 25.) + .72 * cos(u * 19.)) - 57. * t - 5.;
+float2 y = u * source.w * (1. + .14 * t) + 5. * sin(t * 7. + u);
+float2 z = -drop * t * t * (1. + .046 * sin(16. * u));
+float3 top = float3(x.x, y.x, z.x);
+float3 bottom = float3(x.y, y.y, z.y);
+float3 span = .5 * (top - bottom);
+float rise = length(span.xz);
+Tail = fly ? light : streak ? source.xyz + .5 * (top + bottom) : spray;
+Stretch = streak ? float3(1., abs(2.43 * sin(tau * age)), rise) : float3(radius, radius, radius);
+Rotation = streak ? normalize(float4(0., span.x, 0., rise + span.z)) : float4(0., 0., 0., 1.);
+Dye = streak ? 1 : 0;
+Tone = fly ? User.Firefly : streak ? User.Falling : User.Foam;
+Lean = float4(streak ? span.y : 0., 0., 0., 0.);
