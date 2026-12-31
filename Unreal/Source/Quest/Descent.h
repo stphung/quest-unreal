@@ -11,13 +11,29 @@ struct FDeepAir
     FQuat Facing = FQuat::Identity;
 };
 
-// A seal or building can land while several people are being promoted.
-// Landing comes first. Every other source is one hand, with its own age.
-struct FDeepEvents
+// Local point and age, then linear color and gain for each source.
+struct FDeepSources
 {
-    int Landing = 0;
     TArray<FVector4> Sources;
     void Add(FVector Point, double Age, uint32 Color, double Strength = 1.);
+};
+
+// A seal or building can land while several people are being promoted.
+// Landing comes first. Every other source is one hand, with its own age.
+struct FDeepEvents : FDeepSources
+{
+    int Landing = 0;
+};
+
+struct FDeepBreak
+{
+    FVector4 Mouth, Heart, Ash; // w holds time from impact, transfer strength and transfer phase.
+    FLinearColor Tint;
+};
+
+struct FDeepRise : FDeepSources
+{
+    FVector2D Arc = FVector2D::ZeroVector; // Angle at the fire and angle swept by a spark.
 };
 
 // What is spoken for before Quest knows of it: the squads that go out again as

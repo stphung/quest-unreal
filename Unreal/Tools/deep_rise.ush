@@ -1,0 +1,26 @@
+// The first source follows the fire up the root. Every answering core
+// adds twelve sparks, in the order in which its light comes on.
+int id = ExecIndex();
+bool root = id < 26;
+int source = root ? 0 : 1 + int((id - 26 + .5) / 12.);
+float4 foot, color;
+Candidates.Get(2 * source, foot);
+Candidates.Get(2 * source + 1, color);
+float i = float(id - (root ? 0 : 26 + 12 * (source - 1)));
+float life = frac(.8191725134 * i + foot.w * (root ? .7 + .1 * fmod(i, 3.) : .23));
+float a = i * 2.399 + (root ? 0. : float(source - 1));
+
+// The shaft repeats every floor. Follow the same bend as the light
+// at the head of the fire, at each spark's own height behind it.
+float bend = User.RootArc.x - User.RootArc.y * life;
+float3 trail = float3(20. * sin(bend + .6),
+                      34. * sin(bend + 2.1) + cos(a) * (24. + 130. * life),
+                      -420. * life + 30. * sin(a));
+float3 answer = float3(-30., cos(a) * (40. + 330. * life), 30. + 420. * life + 30. * sin(a));
+float2 span = root ? float2(3.4, 3.4 + 9. * (1. - life)) : float2(4.5, 4.5);
+float gain = root ? 1.5 * (1. - life) : 2.2 * sin(3.14159265359 * life);
+Tail = foot.xyz + (root ? trail : answer);
+Stretch = color.w > 0. ? float3(1., span) : float3(0., 0., 0.);
+Rotation = float4(0., 0., 0., 1.);
+Dye = 0;
+Tone = float4(color.rgb * (color.w * gain), 1.);
