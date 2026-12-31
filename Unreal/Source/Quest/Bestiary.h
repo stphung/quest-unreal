@@ -2,6 +2,8 @@
 #include "CoreMinimal.h"
 
 class UPoseableMeshComponent;
+class USkeletalMeshComponent;
+class AActor;
 
 namespace Bestiary
 {
@@ -28,7 +30,7 @@ struct Form
 Form Identify(const FString &Name, const FString &Family, bool Boss, int Zone);
 
 #if !UE_BUILD_SHIPPING
-bool Audit(UPoseableMeshComponent *Rig);
+bool Audit(USkeletalMeshComponent *Rig);
 #endif
 // What a mercenary of the Deep does with the hands. Strike and Toil take their beat from HurtTime.
 enum class Deed : uint8
@@ -65,14 +67,16 @@ struct Cue
     double Idle = 0; // 0 to 1: nothing to do. Everybody finds something.
     Feeling Feels;
 };
-TArray<FVector> Feet(UPoseableMeshComponent *Rig);
-double GuardHeight(UPoseableMeshComponent *Rig, const Form &Shape, double Scale);
-// Where a bone is in the world after Animate. The component's own lookup keeps the skeleton of the mesh that it
-// wore first. Once that mesh is unloaded, everybody who was promoted would have the head at the origin.
-FTransform Joint(UPoseableMeshComponent *Rig, FName Name);
+TArray<FVector> Feet(USkeletalMeshComponent *Rig);
+double GuardHeight(USkeletalMeshComponent *Rig, const Form &Shape, double Scale);
+// Final world-space joint on the current mesh, after graph evaluation.
+FTransform Joint(USkeletalMeshComponent *Rig, FName Name);
 // The same for a thing in that hand that is not part of the model. It stands upright at `Grip` while the model rests.
-FTransform Held(UPoseableMeshComponent *Rig, FName Hand, FName Grip);
+FTransform Held(USkeletalMeshComponent *Rig, FName Hand, FName Grip);
+USkeletalMeshComponent *CreateRig(AActor &Stage);
 // Return the actual point on the striking limb for the impact light.
+FVector Animate(USkeletalMeshComponent *Rig, const Form &Shape, const Cue &Action);
+// The Origin film layers its own shot-specific controls on top of this pose.
 FVector Animate(UPoseableMeshComponent *Rig, const Form &Shape, const Cue &Action);
 // Lay a long swimmer along a curve. Path gives a place and a frame for each
 // distance from the middle of the body, in the units of the world: X across, Y

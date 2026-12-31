@@ -283,6 +283,8 @@ QuestControls::FTouch Board::Touch(const QuestControls::FTarget &Target)
     if (!Screen)
         return {};
     const auto State = Screen->Add(Target);
+    if (!Target.Slider.IsNone())
+        return State; // The slider paints its own feedback inside the selected ribbon.
     const bool Focused = Target.Ring && Screen->Focused(Target.Press);
     if (State.Over || Focused)
     {

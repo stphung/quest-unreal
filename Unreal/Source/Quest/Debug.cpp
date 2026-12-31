@@ -2,6 +2,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "HAL/IConsoleManager.h"
 
@@ -362,7 +363,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     else if (Verb == TEXT("shot"))
     {
         IFileManager::Get().Delete(*Rest, false, false, true);
-        FScreenshotRequest::RequestScreenshot(Rest, false, false);
+        FScreenshotRequest::RequestScreenshot(Rest, Keys.HasSliders(), false, false, FIntRect(), true);
         Waiting = Rest;
     }
     else if (Verb == TEXT("film") && Words.Num())

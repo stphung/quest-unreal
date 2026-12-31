@@ -1,7 +1,8 @@
 #include "Bestiary.h"
+#include "BeastMotion.h"
 #include "Descent.h"
 #if !UE_BUILD_SHIPPING
-#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Physique.h"
 #include "Rendering/SkeletalMeshRenderData.h"
@@ -10,7 +11,7 @@
 
 namespace Bestiary
 {
-bool Audit(UPoseableMeshComponent *Rig)
+bool Audit(USkeletalMeshComponent *Rig)
 {
     const FString Directory = FPaths::ProjectSavedDir() / TEXT("ArtReview");
     FString Input;
@@ -148,19 +149,28 @@ bool Audit(UPoseableMeshComponent *Rig)
                 const double Guard = GuardHeight(Rig, Pair.Value, Size);
                 const int BodyIndex = Rig->GetBoneIndex(TEXT("Body"));
                 double Phase = .1;
-                auto Pose = [&](double T, double Enter, double Strike) {
+                auto Pose = [&](double T, double Enter, double Strike, double Fall = -1.) {
                     const FVector Tip =
-                        Animate(Rig, Pair.Value, {3. + T, T, Strike, Enter, 130., Phase, 158., Size});
-                    for (const FTransform &Local : Rig->BoneSpaceTransforms)
+                        Animate(Rig, Pair.Value, {3. + T, T, Strike, Enter, 130., Phase, 158., Size, Fall});
+                    auto *Graph = Cast<UBeastMotion>(Rig->GetAnimInstance());
+                    if (!Graph || !Graph->MatchesGraph())
+                    {
+                        if (Valid)
+                            UE_LOG(LogTemp, Error, TEXT("Stale or competing animation on %s at %.4f"), *Pair.Key, T);
+                        Valid = false;
+                    }
+                    if (Rig->GetBoneIndex(TEXT("Channel")) == INDEX_NONE)
+                        Valid &= Tip.Equals(Joint(Rig, TEXT("Impact")).GetLocation(), .01);
+                    for (const FTransform &Local : Rig->GetBoneSpaceTransformsView())
                         Valid &= Local.IsValid() && Local.GetLocation().Size() < 1.e5;
                     Valid &=
                         !Tip.ContainsNaN() && Tip.Size() < 1500 && Rig->GetComponentTransform().IsValid();
                     return Tip;
                 };
                 Pose(.0, 0, 100.);
-                const FTransform Body = Rig->BoneSpaceTransforms[BodyIndex];
+                const FTransform Body = Rig->GetBoneSpaceTransformsView()[BodyIndex];
                 const FVector Contact = Pose(Rowan::Contact, 0, 100.);
-                const FTransform Bound = Rig->BoneSpaceTransforms[BodyIndex];
+                const FTransform Bound = Rig->GetBoneSpaceTransformsView()[BodyIndex];
                 const double Travel = (Bound.GetLocation() - Body.GetLocation()).Size();
                 const double Angle =
                     FMath::RadiansToDegrees(Body.GetRotation().AngularDistance(Bound.GetRotation()));
@@ -199,8 +209,22 @@ bool Audit(UPoseableMeshComponent *Rig)
                     }
                 }
                 Poses += FString::Printf(TEXT("%s\t%d\t%.2f\t%.1f\t%.1f\t%.2f\t%.2f\t%.1f\n"), *Pair.Key,
-                                         Rig->BoneSpaceTransforms.Num(), Size, Contact.Y, Contact.Z, Travel,
+                                         Rig->GetBoneSpaceTransformsView().Num(), Size, Contact.Y, Contact.Z, Travel,
                                          Angle, Guard);
+                // A skipped contact, an interrupted wind-up and an immediate
+                // replacement must all produce the same frame as a fresh seek.
+                const double After = Rowan::Contact + .033;
+                Pose(Rowan::Contact, 0, 100.);
+                const FVector Expected = Pose(After, 0, 100.);
+                const FTransform Impact = Joint(Rig, TEXT("Impact"));
+                Pose(Rowan::Contact - .049, 0, 100.);
+                Valid &= Pose(After, 0, 100.).Equals(Expected, .01);
+                Valid &= Joint(Rig, TEXT("Impact")).Equals(Impact, .001);
+                const FVector Idle = Pose(100., 0, 100.);
+                Pose(.21, 0, 100.);
+                Pose(100., 0, .47);
+                Pose(100., 0, .65, .27);
+                Valid &= Pose(100., 0, 100.).Equals(Idle, .01);
                 for (int I = 0; I < 96; ++I)
                 {
                     const double T = I / 60.;

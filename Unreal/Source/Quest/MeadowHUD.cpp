@@ -134,6 +134,11 @@ void AMeadowHUD::DrawHUD()
 {
     if (!Canvas)
         return;
+    if (!Stage)
+    {
+        DrawText(TEXT("Quest could not load its artwork. Rebuild the game assets."), FLinearColor::White, 32, 32);
+        return;
+    }
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
     QuestControls::FPainting Painting(Keys ? &Keys->Screen : nullptr, FVector2D(Canvas->SizeX, Canvas->SizeY));
     // Let the physical exit and arrival dissolve through shadow. Keep

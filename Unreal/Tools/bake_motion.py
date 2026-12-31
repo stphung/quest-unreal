@@ -1,4 +1,4 @@
-"""Retarget in a clean editor project. Only the eight sequences leave staging."""
+"""Retarget in a clean editor project. Only the sequences leave staging."""
 from pathlib import Path
 import json
 import math
@@ -228,7 +228,41 @@ def save(mesh, action, poses, marker=None, walk_source=None):
                 raise RuntimeError(f"Lost {curve} keys on {name}")
     if not ue.EditorAssetLibrary.save_loaded_asset(clip, False):
         raise RuntimeError("Could not save " + name)
-    ue.log(f"Quest motion {name} {len(poses)} keys. Pelvis {position(poses[0], 'Pelvis')}")
+    ue.log(f"Quest motion {name} {len(poses)} keys")
+
+
+def charge(mesh, hare, frame):
+    """The same weight shift and strike, fitted to the two imported rest axes."""
+    # Put the 380 ms impact on a whole key. Runtime maps each side of Contact
+    # independently, so interpolation never flattens the sharpest part of the bite.
+    t = .38 * frame / 12 if frame <= 12 else .38 + .62 * (frame - 12) / 18
+
+    def ease(a, b):
+        u = min(1., max(0., (t - a) / (b - a)))
+        return u * u * (3 - 2 * u)
+
+    wind = ease(0., .225) * (1 - ease(.242, .38))
+    hit = ease(.24, .38) * (1 - ease(.417, .79))
+    snap = ease(.282, .38) * (1 - ease(.4, .58))
+    recover = ease(.39, .515) * (1 - ease(.52, .92))
+    air = ease(.205, .298) * (1 - ease(.313, .445))
+    land = ease(.34, .441) * (1 - ease(.454, .592))
+    pose = POSE.get_reference_pose(mesh.skeleton)
+    forward = position(pose, "Forward")
+    yaw = math.degrees(math.atan2(forward.y, forward.x)) + 90
+    basis = ue.Rotator(yaw=yaw).quaternion()
+    undo = ue.Rotator(yaw=-yaw).quaternion()
+
+    def turn(bone, roll, twist=0):
+        return move(pose, bone, rotation=basis * ue.Rotator(roll=roll, yaw=twist).quaternion() * undo)
+
+    shift = V(0, 9 * wind - 11 * hit, -(13 if hare else 8) * wind - 5 * land)
+    travel = V(-forward.x * shift.y, -forward.y * shift.y, math.hypot(forward.x, forward.y) * shift.z)
+    pose = move(pose, "Body", position(pose, "Body") + travel * .01)
+    pose = turn("Head", (17 if hare else -9) * wind + (-7 if hare else 19) * snap - 6 * recover)
+    for side, bone in ((-1, "EarNear"), (1, "EarFar")):
+        pose = turn(bone, (34 if hare else 16) * wind + (22 if hare else 9) * air - 13 * land, -13 * side * hit)
+    return pose
 
 
 folder = Path(__file__).parent
@@ -259,6 +293,9 @@ for hero in ("Aspen", "Rowan"):
     # through the thrust, including entry and return to the new guard.
     feet = tuple((bone, position(cut[0], bone)) for bone, _ in STANCE) if cleave else STANCE
     save(body, "Thrust", [strike(body, solver, key, feet) for key in keys(THRUST)], ("Contact", THRUST_CONTACT / 30))
+for creature in ("FieldBoar", "GrassHare"):
+    body = ue.load_asset("/Game/Figures/" + creature)
+    save(body, "Strike", [charge(body, creature == "GrassHare", i) for i in range(31)], ("Contact", 12 / 30))
 import validate_scenery
 validate_scenery.require("/Game/Motion")
 (Path(__file__).parent / "motion.complete").write_text("ok\n")

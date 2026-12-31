@@ -60,6 +60,10 @@ PERSON_BONES = dict(Pelvis=None, Spine='Pelvis', Chest='Spine', Neck='Chest', He
 FIGURE_BONES = dict(Forward=None, Impact=None, Body=None)
 # HeroMotion.cpp matches steps and contacts to these lengths, in frames at 30 Hz.
 CLIPS = dict(Walk=45, Guard=1, Cut=69, Thrust=69)
+QUADRUPEDS = ('FieldBoar', 'GrassHare')
+CHARGE_BONES = ('Root', 'Body', 'Forward', 'Spine', 'Head', 'Impact', 'EarNear', 'EarFar',
+                *(leg + side + joint for leg in ('Front', 'Hind') for side in ('Near', 'Far')
+                  for joint in ('', 'Shin', 'Foot')))
 
 
 def folder(asset):
@@ -353,7 +357,13 @@ def clip_errors(clip):
     name = clip.get_name()
     hero = next((path for path in HEROES if name.startswith(path.rsplit('.', 1)[1])), None)
     action = name[len(hero.rsplit('.', 1)[1]):] if hero else ''
-    if action not in CLIPS:
+    lengths = CLIPS
+    bones = HERO_BONES
+    if name.removesuffix('Strike') in QUADRUPEDS and name.endswith('Strike'):
+        rig = name.removesuffix('Strike')
+        hero = f'/Game/Figures/{rig}.{rig}'
+        action, lengths, bones = 'Strike', {'Strike': 30}, CHARGE_BONES
+    if action not in lengths:
         yield f'is not one of the hero clips {sorted(CLIPS)}. Add its length to the rule or remove it'
         return
     library = ue.AnimationLibrary
@@ -375,16 +385,18 @@ def clip_errors(clip):
             missing = absent(('contact_l', 'contact_r', 'movedata_speed', 'enable_warping', 'phase'), curves)
             if missing:
                 fixes.append(f"lost sample curves {', '.join(missing)}")
-    elif frames != CLIPS[action] or abs(seconds - CLIPS[action] / 30) > .001:
-        fixes.append(f'lasts {frames} frames and {seconds:.3f} s instead of {CLIPS[action]} frames at 30 Hz')
+    elif frames != lengths[action] or abs(seconds - lengths[action] / 30) > .001:
+        fixes.append(f'lasts {frames} frames and {seconds:.3f} s instead of {lengths[action]} frames at 30 Hz')
     if action != 'Guard':
         cue = 'LeadHeel' if action == 'Walk' else 'Contact'
         times = [m.time for m in library.get_animation_sync_markers(clip) if str(m.marker_name).casefold() == cue.casefold()]
         if len(times) != 1 or not (0 <= times[0] < seconds) or (action != 'Walk' and times[0] == 0):
             fixes.append(f'needs one valid {cue} sync marker')
+        elif action == 'Strike' and abs(times[0] - 12 / 30) > .001:
+            fixes.append('needs Contact at the strike apex on frame 12')
     if library.is_root_motion_enabled(clip):
         fixes.append('moves its root, which would add to the route')
-    missing = absent(HERO_BONES, library.get_animation_track_names(clip))
+    missing = absent(bones, library.get_animation_track_names(clip))
     if missing:
         fixes.append(f"has no track for {', '.join(missing)}")
     if fixes:

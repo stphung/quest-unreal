@@ -11,7 +11,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
-#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -297,18 +297,23 @@ void AMeadowHUD::AwaitGuardian()
     if (Road && Run.Number(TEXT("subId")) == Run.Number(TEXT("subCount")) && G.Drafted != LastScene && !G.Draft.IsValid())
     {
         // Have the body, the voice and the camera ready before anybody needs them.
-        G.Drafted = LastScene;
         const auto Form = Bestiary::Identify(Run.Text(TEXT("guardian")), FString(), true, LastScene.X);
-        GuardianMesh = Cinema::Body(Form);
-        if (GuardianMesh)
+        GuardianRequest.Start(Cinema::BodyPath(Form));
+        if (GuardianRequest.State() != QuestAssets::EState::Pending)
+        {
+            G.Drafted = LastScene;
+            G.Guide.Open(GetWorld(), WatchReel, V::ZeroVector);
+        }
+        if (auto *GuardianMesh = GuardianRequest.Get())
         {
             G.Who = Meet(*GuardianMesh, Form, 1.13);
             G.Seed = ++G.Turn * 7 + LastScene.X;
             G.Sounds = MakeShared<Voices, ESPMode::ThreadSafe>();
             G.Draft = Async(EAsyncExecution::ThreadPool, [Out = G.Sounds, Who = G.Who, Zone = LastScene.X, Seed = G.Seed]() { Compose(*Out, Who, Zone, Seed); });
         }
-        G.Guide.Open(GetWorld(), WatchReel, V::ZeroVector);
     }
+    else
+        GuardianRequest.Reset();
 
     if (G.Present && !Boss)
     {

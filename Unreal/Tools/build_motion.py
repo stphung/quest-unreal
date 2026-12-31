@@ -1,12 +1,14 @@
-"""Bake motion against the staged hero skeletons after model import."""
+"""Bake motion against the staged skeletons after model import."""
 from pathlib import Path
 import shutil
 
 import host
 
 HEROES = ("Aspen", "Rowan")
+QUADRUPEDS = ("FieldBoar", "GrassHare")
 MOTION = tuple(Path("Content/Motion") / (hero + action + ".uasset")
                for hero in HEROES for action in ("Walk", "Guard", "Cut", "Thrust"))
+MOTION += tuple(Path("Content/Motion") / (rig + "Strike.uasset") for rig in QUADRUPEDS)
 
 
 def bake(stage, root, cache, tools, packages, editor, *, cut=None, sample=None):
@@ -23,7 +25,7 @@ def bake(stage, root, cache, tools, packages, editor, *, cut=None, sample=None):
     shutil.copytree(source, stage / "Content/Characters" / source.name)
     if cut:
         shutil.copy2(cut, stage / "Tools/Cleave.json")
-    for hero in HEROES:
+    for hero in (*HEROES, *QUADRUPEDS):
         for package in packages(hero):
             if not (stage / package).exists():
                 (stage / package).parent.mkdir(parents=True, exist_ok=True)

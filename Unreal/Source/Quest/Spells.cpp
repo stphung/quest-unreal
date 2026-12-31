@@ -12,7 +12,7 @@
 #include "NiagaraSimCache.h"
 #include "QuestLandscape.h"
 #endif
-#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 static constexpr double MinSpellSpan = .002;
@@ -1863,28 +1863,54 @@ bool AMeadowHUD::CheckSpray()
 
 bool AMeadowHUD::PrepareImpacts()
 {
-    auto *System = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
-    auto *Defeat = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
-    auto *Cinder = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
-    auto *Plumes = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Plumes.NS_Plumes"));
-    auto *Prism = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Prism.NS_Prism"));
-    auto *Wind = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Wind.NS_Wind"));
-    auto *Lightning = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Lightning.NS_Lightning"));
-    auto *Origin = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Origin.NS_Origin"));
-    auto *Threads = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
-    auto *Field = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
-    auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
-    auto *ShoreSystem = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
-    auto *Vents = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Vents.NS_Vents"));
-    auto *Fracture = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_DeepBreak.NS_DeepBreak"));
-    auto *Climbing = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_DeepRise.NS_DeepRise"));
-    auto *Events = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_DeepEvents.NS_DeepEvents"));
-    auto *Below = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_DeepAir.NS_DeepAir"));
-    auto *Flock = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Flock.NS_Flock"));
-    auto *Crystals = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
-    auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
-    auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
-    auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
+    // These systems are bound to the HUD before its first playable frame.
+    QuestAssets::TRequest<UNiagaraSystem> Impacts;
+    TArray<FSoftObjectPath> Paths;
+    const int32 SystemIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
+    const int32 DefeatIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
+    const int32 CinderIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
+    const int32 PlumesIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Plumes.NS_Plumes"));
+    const int32 PrismIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Prism.NS_Prism"));
+    const int32 WindIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Wind.NS_Wind"));
+    const int32 LightningIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Lightning.NS_Lightning"));
+    const int32 OriginIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Origin.NS_Origin"));
+    const int32 ThreadsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Strands.NS_Strands"));
+    const int32 FieldIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Pollen.NS_Pollen"));
+    const int32 DriftingIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
+    const int32 ShoreSystemIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
+    const int32 VentsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Vents.NS_Vents"));
+    const int32 FractureIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepBreak.NS_DeepBreak"));
+    const int32 ClimbingIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepRise.NS_DeepRise"));
+    const int32 EventsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepEvents.NS_DeepEvents"));
+    const int32 BelowIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_DeepAir.NS_DeepAir"));
+    const int32 FlockIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Flock.NS_Flock"));
+    const int32 CrystalsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
+    const int32 SprayIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
+    const int32 EarthIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
+    Impacts.Start(MoveTemp(Paths), TEXT("Quest.Impacts"));
+    Impacts.FinishStartup();
+    auto *System = Impacts.Get(SystemIndex);
+    auto *Defeat = Impacts.Get(DefeatIndex);
+    auto *Cinder = Impacts.Get(CinderIndex);
+    auto *Plumes = Impacts.Get(PlumesIndex);
+    auto *Prism = Impacts.Get(PrismIndex);
+    auto *Wind = Impacts.Get(WindIndex);
+    auto *Lightning = Impacts.Get(LightningIndex);
+    auto *Origin = Impacts.Get(OriginIndex);
+    auto *Threads = Impacts.Get(ThreadsIndex);
+    auto *Field = Impacts.Get(FieldIndex);
+    auto *Drifting = Impacts.Get(DriftingIndex);
+    auto *ShoreSystem = Impacts.Get(ShoreSystemIndex);
+    auto *Vents = Impacts.Get(VentsIndex);
+    auto *Fracture = Impacts.Get(FractureIndex);
+    auto *Climbing = Impacts.Get(ClimbingIndex);
+    auto *Events = Impacts.Get(EventsIndex);
+    auto *Below = Impacts.Get(BelowIndex);
+    auto *Flock = Impacts.Get(FlockIndex);
+    auto *Crystals = Impacts.Get(CrystalsIndex);
+    auto *Spray = Impacts.Get(SprayIndex);
+    auto *Earth = Impacts.Get(EarthIndex);
+    auto *Smoke = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
         !Field || !Drifting || !ShoreSystem || !Vents || !Below || !Events || !Fracture || !Climbing || !Flock || !Crystals || !Spray)
     {

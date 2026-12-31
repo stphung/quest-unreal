@@ -19,6 +19,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/World.h"
+#include "Engine/Texture2D.h"
 #include "Engine/Font.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -122,9 +123,14 @@ void AMeadowHUD::BeginPlay()
     }
 #endif
     UWorld *World = GetWorld();
+    if (!World->GetSubsystem<UQuestGameplayAssets>()->Prime())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Quest startup assets are incomplete. Rebuild Quest art."));
+        return;
+    }
     Stage = World->SpawnActor<AActor>();
-    Mono = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/DroidSansMono.DroidSansMono"));
-    Typeface = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
+    Mono = QuestAssets::Startup<UFont>(GetWorld(), TEXT("/Engine/EngineFonts/DroidSansMono.DroidSansMono"));
+    Typeface = QuestAssets::Startup<UFont>(GetWorld(), TEXT("/Engine/EngineFonts/Roboto.Roboto"));
     auto *Camera = World->SpawnActor<ACameraActor>(FVector(-1550, 0, 365), FRotator(-9.0, 0, 0));
     RoadCamera = Camera;
     auto *Lens = Camera->GetCameraComponent();
@@ -143,7 +149,7 @@ void AMeadowHUD::BeginPlay()
     BounceLight = Rig.Bounce;
     AirVeil = Rig.Air;
     Sky = Rig.Sky;
-    if (auto *SkyPattern = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Boughs.M_Boughs")))
+    if (auto *SkyPattern = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Boughs.M_Boughs")))
     {
         CanopyShadow = UMaterialInstanceDynamic::Create(SkyPattern, this);
         const FVector Rays = KeyLight->GetForwardVector();
@@ -178,8 +184,8 @@ void AMeadowHUD::BeginPlay()
     Impact->SetSourceRadius(8);
     Impact->SetLightColor({1, .35, .08});
     Impact->RegisterComponent();
-    Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Meadow.M_Meadow"));
-    auto *Verge = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Verge.M_Verge"));
+    Surface = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Meadow.M_Meadow"));
+    auto *Verge = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Verge.M_Verge"));
     LandscapeSurface = UMaterialInstanceDynamic::Create(Verge, this);
     Gate = MakePart();
     Meadow::Mesh Bars(false);
@@ -193,12 +199,12 @@ void AMeadowHUD::BeginPlay()
     CatchPart = MakePart(false);
     CatchPart->SetVisibility(false);
     RodPart = MakePart();
-    WorldFire = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Flame.M_Flame")), this);
-    Haze = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Haze.M_Haze"));
+    WorldFire = UMaterialInstanceDynamic::Create(QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Flame.M_Flame")), this);
+    Haze = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Haze.M_Haze"));
     Meadow::Mesh Pole;
     Meadow::Rod(Pole);
     Pole.Apply(RodPart, Surface);
-    ContactShade = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Contact.M_Contact"));
+    ContactShade = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Contact.M_Contact"));
     PailPart = MakePart();
     BailPart = MakePart();
     PailFish = MakePart(false);
@@ -241,9 +247,9 @@ void AMeadowHUD::BeginPlay()
     Headgear = MakePart();
     Sword = MakePart();
     Scarf = MakePart();
-    FallenRig = Cinema::Rig(*Stage);
+    FallenRig = Bestiary::CreateRig(*Stage);
     FallenShade = MakePart(false);
-    auto *Burn = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Defeat.M_Defeat"));
+    auto *Burn = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Defeat.M_Defeat"));
     // A live beast wears the same material as its final frame. The cut
     // plane starts below its feet and rises only once the impact lands.
     Ashes = UMaterialInstanceDynamic::Create(Burn, this);
@@ -258,7 +264,7 @@ void AMeadowHUD::BeginPlay()
     MotionRig->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
     MotionRig->RegisterComponent();
     MotionRig->SetComponentTickEnabled(false);
-    BeastRig = Cinema::Rig(*Stage);
+    BeastRig = Bestiary::CreateRig(*Stage);
 #if !UE_BUILD_SHIPPING
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestRigAudit")))
     {
@@ -270,7 +276,7 @@ void AMeadowHUD::BeginPlay()
     for (const auto Preset : {Meadow::Figure::Rowan, Meadow::Figure::Aspen})
     {
         const TCHAR *Name = Meadow::Build(Preset).Mesh;
-        auto *Sculpted = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Figures/%s.%s"), Name, Name));
+        auto *Sculpted = QuestAssets::Startup<USkeletalMesh>(GetWorld(), *FString::Printf(TEXT("/Game/Figures/%s.%s"), Name, Name));
         for (const TCHAR *Bone : {TEXT("Pelvis"), TEXT("Chest"), TEXT("Neck"), TEXT("Head"), TEXT("Blink"), TEXT("GuardGrip")})
             if (!Sculpted || Sculpted->GetRefSkeleton().FindBoneIndex(Bone) == INDEX_NONE)
             {
@@ -688,7 +694,7 @@ void AMeadowHUD::Footfalls(double Walk, const FQuat &Hips, const Rowan::Weight &
         StandStill(Stood, Faced);
 }
 
-UPoseableMeshComponent *AMeadowHUD::StrikeTarget() const
+USkeletalMeshComponent *AMeadowHUD::StrikeTarget() const
 {
     // The hit can retire its victim on the very frame held for contact.
     // Follow that body through recoil, even if its successor is already arriving.
@@ -719,6 +725,10 @@ void AMeadowHUD::Pose()
         RosterPreview.Reset();
     const bool Select = RosterPreview.IsValid();
     const bool Roster = Select || (Page && Page->HasField(TEXT("accounts")));
+    if (Sheet && !Page)
+        EquipmentIcons.Start(FSoftObjectPath(TEXT("/Game/T_Armory.T_Armory")));
+    else
+        EquipmentIcons.Reset();
     const float Goal = (Dialogue || Select || (Sheet && !Page)) ? 1.f : 0.f;
     if (Goal != FocusGoal)
     {
@@ -792,7 +802,15 @@ void AMeadowHUD::Pose()
     USkeletalMesh *Beast = OpponentMesh;
     int32 Encounter = LastEncounter;
     Run.Frame->TryGetNumberField(TEXT("encounter"), Encounter);
-    if (Name != Model || LastEncounter != Encounter)
+    const bool Changing = Name != Model || LastEncounter != Encounter;
+    const auto NextShape = Changing ? Bestiary::Identify(Name, Run.Text(TEXT("archetype")), Boss, Run.Number(TEXT("zoneId"))) : Shape;
+    if (Changing && !Name.IsEmpty())
+        EncounterRequest.Start(Cinema::BodyPath(NextShape));
+    else
+        EncounterRequest.Reset();
+    // Only the current target can retire the previous rig. Reading a mesh
+    // never pauses Quest or delays the rest of this frame.
+    if (Changing && EncounterRequest.State() != QuestAssets::EState::Pending)
     {
         if (!Roster && !Model.IsEmpty() && (!Reviewing || AnimatedReview))
         {
@@ -801,8 +819,8 @@ void AMeadowHUD::Pose()
         }
         LastEncounter = Encounter;
         Model = Name;
-        Shape = Bestiary::Identify(Name, Run.Text(TEXT("archetype")), Boss, Run.Number(TEXT("zoneId")));
-        Beast = Cinema::Body(Shape);
+        Shape = NextShape;
+        Beast = EncounterRequest.Get();
         OpponentMesh = Beast;
         if (!Model.IsEmpty())
         {
@@ -817,7 +835,7 @@ void AMeadowHUD::Pose()
                 // an unused first slot when the same FBX is reimported.
                 UMaterialInstanceDynamic *Skin = EnemySkin;
                 if (const FString Paint = Cinema::Coating(Shape); !Cinema::Painted(Shape))
-                    Skin = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/%s.%s"), *Paint, *Paint)), this);
+                    Skin = UMaterialInstanceDynamic::Create(QuestAssets::Startup<UMaterialInterface>(GetWorld(), *FString::Printf(TEXT("/Game/%s.%s"), *Paint, *Paint)), this);
                 for (int32 Slot = 0; Slot < BeastRig->GetNumMaterials(); ++Slot)
                     BeastRig->SetMaterial(Slot, Skin);
                 // Use the solid lens for spacing. The satellites swing
@@ -879,7 +897,7 @@ void AMeadowHUD::Pose()
     if (Roster)
         PastShape = {};
     FadeEnemy();
-    for (UPoseableMeshComponent *Rig : {BeastRig.Get(), FallenRig.Get()})
+    for (USkeletalMeshComponent *Rig : {BeastRig.Get(), FallenRig.Get()})
         if (auto *Skin = Cast<UMaterialInstanceDynamic>(Rig->GetMaterial(0)); Skin && Skin != EnemySkin && Skin != Ashes)
             Skin->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
     auto Pulse = [](float Time, float Duration) {
@@ -2313,17 +2331,20 @@ void AMeadowHUD::Review()
             FPlatformMisc::RequestExit(false);
             return;
         }
-        const int F = ReviewFrame++ % Block - Warm;
+        const int F = ReviewFrame % Block - Warm;
         if (F == -Warm)
         {
             Run.Frame = Take->GetObjectField(Shots[Index]);
             HitTime = HurtTime = 100;
             Pose();
+            if (StreamingReview())
+                return;
             // This warm-up only loads the mesh. Latch the height after the
             // fixture below has chosen its bind, even for a repeated stroke.
             GreatAim = {};
             UE_LOG(LogTemp, Display, TEXT("Study %s > %s"), *Model, *GetNameSafe(OpponentMesh));
         }
+        ++ReviewFrame;
         const double Time = FMath::Max(0, F) / 30.;
         Clock = 5 + Time;
         SpawnTime = Forms ? Time + 2 : Time;
@@ -2521,6 +2542,8 @@ void AMeadowHUD::Review()
                         : Shot.Contains(TEXT("Deep")) ? 4
                                                       : 0;
             Pose();
+            if (StreamingReview())
+                return;
             SpawnTime = 2;
             Pose();
 #if !UE_BUILD_SHIPPING
@@ -2633,8 +2656,16 @@ void AMeadowHUD::Review()
 #endif
         }
         if (ReviewFrame % Hold == FMath::Max(1, Hold - 4))
+        {
+            bool IncludeSlate = false;
+#if !UE_BUILD_SHIPPING
+            if (const auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport()))
+                IncludeSlate = Keys->HasSliders();
+#endif
             FScreenshotRequest::RequestScreenshot(
-                TEXT("Melee-") + FPaths::MakeValidFileName(Shot) + TEXT(".png"), false, false);
+                TEXT("Melee-") + FPaths::MakeValidFileName(Shot) + TEXT(".png"),
+                IncludeSlate, false, false, FIntRect(), true);
+        }
         ReviewFrame++;
         return;
     }
@@ -2988,6 +3019,11 @@ void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
         FilmCamera->Destroy();
     if (auto *Audio = GetWorld()->GetSubsystem<UQuestGameplayAudio>())
         Audio->Silence();
+    EquipmentIcons.Reset();
+    EncounterRequest.Reset();
+    GuardianRequest.Reset();
+    StormRequest.Reset();
+    DeepStage.Reset();
     Run.Close();
     if (FlightCamera)
         FlightCamera->Destroy();

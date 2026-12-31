@@ -1083,5 +1083,5 @@ struct Traveler
     void Fit(const Outfit &Gear, bool Filmed);
     void FitWeapon(const Piece &Item, double Palm);
 };
-void ContactPoints(Mesh &M, const Bestiary::Form &Shape, UPoseableMeshComponent *Rig);
+void ContactPoints(Mesh &M, const Bestiary::Form &Shape, USkeletalMeshComponent *Rig);
 } // namespace Meadow

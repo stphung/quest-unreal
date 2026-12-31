@@ -36,7 +36,39 @@ def cases(frame):
                 result[label + "Mantis"] = dict(shot, enemy="Grass Mantis")
                 result[label + "MantisWind"] = dict(shot, enemy="Grass Mantis")
                 result[label + "MantisDive"] = dict(shot, enemy="Grass Mantis")
+                # Hold the hero in guard. Each opponent attacks both heroes and
+                # the two runs exercise opposite ends of its presentation scale.
+                result[label + "RivalBoarMiss"] = dict(shot, enemy="Field Boar", boss=figure == "male")
+                result[label + "RivalHareMiss"] = dict(shot, enemy="Grass Hare", boss=figure == "female")
     return result
+
+
+def check_rivals(text, expected):
+    frames = {name: {} for name in expected if "Rival" in name}
+    for line in text.splitlines():
+        if "Quest rival " not in line:
+            continue
+        name, index, model, *values = line.split("Quest rival ", 1)[1].split()
+        boar = "Boar" in name
+        scale = 1.13 if boar == name.startswith("male") else 1.
+        if model != ("FieldBoar" if boar else "GrassHare") or float(values[0]) != scale:
+            raise ValueError(f"Stale enemy or scale in {name} frame {index}")
+        if len(values) != 9 or int(index) in frames[name] or not all(math.isfinite(float(x)) for x in values):
+            raise ValueError(f"Invalid enemy sample in {name} frame {index}")
+        frames[name][int(index)] = tuple(map(float, values))
+    for name, rows in frames.items():
+        if set(rows) != set(range(12, 90)):
+            raise ValueError(f"Missing enemy frames in {name}")
+        if any(abs(rows[i][2] - rows[12][2]) > 2 for i in range(12, 49)):
+            raise ValueError(f"Sliding support paw in {name}")
+        if min(min(row[3], row[5]) for row in rows.values()) <= 0:
+            raise ValueError(f"Paw or muzzle below ground in {name}")
+        if not rows[60][1] < .38 < rows[61][1] or rows[60][6] or not rows[61][6]:
+            raise ValueError(f"Missed the first visible frame after contact in {name}")
+        fraction = (.38 - rows[60][1]) / (rows[61][1] - rows[60][1])
+        target = [rows[60][axis] + fraction * (rows[61][axis] - rows[60][axis]) for axis in (4, 5)]
+        if abs(target[0] + 82.) > 8 or math.dist(target, rows[61][7:]) > .1:
+            raise ValueError(f"Impact and displayed response disagree in {name}")
 
 
 def check(log, expected):
@@ -44,6 +76,7 @@ def check(log, expected):
     text = log.read_text(errors="replace")
     if has_presentation_error(text):
         raise ValueError(f"Unreal reported a presentation error in {log}")
+    check_rivals(text, expected)
     for line in text.splitlines():
         if "Quest motion " not in line:
             continue

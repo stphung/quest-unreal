@@ -1,4 +1,5 @@
 #include "QuestShore.h"
+#include "GameplayAssets.h"
 #include "FishingKit.h"
 #include "Forging.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -1465,7 +1466,7 @@ void FishingGrid::Install(UProceduralMeshComponent *Ground, const FString &Spot)
                 Indices.Append({K - Columns - 1, K - 1, K - Columns, K - Columns, K - 1, K});
         }
     Ground->CreateMeshSection(1, Points, Indices, Normals, Drift, {}, {}, {}, Dyes, Tangents, false);
-    auto *Sea = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Sea.M_Sea"));
+    auto *Sea = QuestAssets::Startup<UMaterialInterface>(Ground->GetWorld(), TEXT("/Game/M_Sea.M_Sea"));
     if (!ensure(Sea))
         return;
     auto *Pond = Ground->CreateDynamicMaterialInstance(1, Sea);
@@ -1596,7 +1597,7 @@ void FishingSurface(Mesh &Water, const FString &Destination, double Time)
 } // namespace Meadow::Country
 
 #if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
+#include "GameplayAssetTests.h"
 
 namespace Meadow::Country
 {
@@ -1692,7 +1693,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFishingWater, "Quest.Environment.FishingW
 bool FQuestFishingWater::RunTest(const FString &Parameters)
 {
     using Grid = FishingGrid;
-    auto *Part = NewObject<UProceduralMeshComponent>();
+    FTestWorldWrapper World;
+    if (!QuestAssets::PrimeTestWorld(World, *this))
+        return false;
+    auto *Part = NewObject<UProceduralMeshComponent>(World.GetTestWorld());
     for (const Fishery &Site : Charts)
     {
         const FString Name(Site.Name);

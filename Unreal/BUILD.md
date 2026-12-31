@@ -131,6 +131,8 @@ The greatsword controls in the same script use timing, weight shifts and grip ta
 
 After changing a hero, close the editor and run `./Unreal/play.sh --build`. The build stages the new mesh and skeleton together, retargets the walk and solves the same sword controls on each rig. Only the resulting sequences in `Content/Motion` go into the game. Keep those packages out of Git. Verify the rebuild with `python3 -B Unreal/Tools/check_hero_motion.py` and inspect both heroes in play. Reusing an old skeleton after a proportions change can leave the old pelvis height in every clip.
 
+The same [bake](Tools/bake_motion.py) fits a strike to the field boar and grass hare. The [encounter graph](Source/Quest/BeastMotion.cpp) blends that sequence on the visible mesh. The [family controls](Source/Quest/Bestiary.cpp) solve the gait, aim, hit reaction and fall against the current bind pose. Every rig uses its own `Forward` marker to map one metre to stage −Y. The two meadow rigs have `Body → Spine → Head → Impact` and near and far `Front` and `Hind` chains ending in `Shin → Foot`. Preserve those parents when replacing a rig. Rebuild both clips after a Meadow import and run the [rig and binding checks](PLAYTEST.md#review-travel-and-attacks).
+
 Helmets and crests share the visible mesh's `Head` bone socket. The gear is modeled about the standing figure's origin. On a wardrobe or figure change, `Wear` derives the inverse bind transform after import-axis and stature correction. A replacement head needs a correctly placed Head bone and helmet geometry fitted around its rest pivot. The socket inherits pose, facing and head scale at the final bone refresh. Review mode checks the worn pivot and scale on that frame.
 
 To compare motion privately, first build normally. Run the following from the repository root. Omit either option to keep the normal source for that action. Omit both for a matching control project.
@@ -222,7 +224,7 @@ Unreal’s Data Validation checks the generated art in three places. The build v
 | `M_Meadow`, `M_Defeat`, `M_Company` | A missing usage flag. A cooked game would draw the default material. |
 | Particles in `/Game/Impacts` | A mesh with a material that it must not have, or a system with no enabled emitter |
 | Figures and legends | A missing or scaled bone, a grip or foot on the wrong joint, a figure that faces the wrong way, no ray tracing, or [lost or mixed finishes](MATERIALS.md#find-surfaces-that-are-still-plain-paint). Heroes need clothes in slot 0 and hands in slot 1, so that gloves can hide bare hands. |
-| Hero clips in `/Game/Motion` | The wrong skeleton, length or frame rate, root motion, or a missing track, timing marker or sample curve |
+| Hero and enemy clips in `/Game/Motion` | The wrong skeleton, length or frame rate, root motion, or a missing track, timing marker or sample curve |
 | Levels | A static light, or a volume that turns Lumen off. Quest builds its scenes at runtime, so this is only for a level that someone authors. |
 | Everything | A reference to a missing package. Unreal supplies this check and leaves it off. |
 
@@ -235,6 +237,14 @@ Scenery uses Unreal’s default material until the game paints it, so that is no
 **To add a rule,** extend the validator for that folder and name the repair in its message. Add a valid, a broken and an exempt case to [test_validate_scenery.py](Tools/test_validate_scenery.py). Break a real asset in a copy of the project and run `python3 -B Unreal/Tools/check_assets.py --project FOLDER`. For a new validator, also add it to `RULES` in both scripts. To disable one, remove it from both. Changing a rule does not rebuild any art.
 
 An exit code is not enough. Unreal’s DataValidation commandlet also exits with 0 when Quest’s rules never loaded. `check_assets.py` fails if an asset is missing, a rule skipped its share, Unreal stopped or nothing was validated. Read `Unreal/Saved/AssetReport.json` for each asset. Validate rebuilt particle systems in a new editor process, because Unreal 5.9 can crash when it validates them in the process that replaced them. The build always starts from an empty project.
+
+### Load gameplay assets
+
+Use [GameplayAssets](Source/Quest/GameplayAssets.h) for a gameplay request. Keep the request on the object that needs the result. A stable group name identifies one set of packages with a shared lifetime. Use separate requests for pieces that change independently. The world primes the fonts, hero rigs, reusable surfaces and motion clips needed at startup. Leave later loads asynchronous.
+
+Keep the previous presentation while a replacement is pending. Read the current selection by its expected path or index. A failed group may still supply individual objects, but a partial room cannot open. An empty selection cancels the request. Reset on exit and discard one-shot sounds that missed their moment. A still capture must let Unreal finish pending requests before freezing its pose.
+
+Run `Quest.Assets.Streaming` and `Quest.Environment.StoneRelief` for cancellation, partial loads and room changes. Repeat a cold entry, quick reversal and return on the same route when checking stalls. Check the active handles after exit as well as the frame times.
 
 ### Local files
 

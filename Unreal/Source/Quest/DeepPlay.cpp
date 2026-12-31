@@ -96,7 +96,7 @@ bool Begin(FDesk &Desk, FQuestSession &Run, UQuestViewport &Keys, const TArray<F
         return Run.Send(TEXT("PlayClock:") + Word(2));
     else if (Verb == TEXT("shot"))
         // The hint is no part of the picture that the game draws.
-        FScreenshotRequest::RequestScreenshot(Word(2), Desk.Hint.IsValid(), false);
+        FScreenshotRequest::RequestScreenshot(Word(2), Desk.Hint.IsValid() || Keys.HasSliders(), false);
     else if (Verb == TEXT("stop"))
         Desk.Leaving = true;
     Hear(Desk, Keys);

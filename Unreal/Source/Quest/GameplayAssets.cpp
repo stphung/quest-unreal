@@ -1,0 +1,229 @@
+#include "GameplayAssets.h"
+#include "AssetRegistry/AssetBundleData.h"
+#include "Engine/AssetManager.h"
+#include "Engine/Font.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequence.h"
+#include "Materials/MaterialInterface.h"
+#include "Engine/World.h"
+#include "Misc/PackageName.h"
+
+namespace QuestAssets
+{
+FRequest &FRequest::operator=(FRequest &&Other)
+{
+    if (this != &Other)
+    {
+        Reset();
+        Handle = MoveTemp(Other.Handle);
+        Expected = MoveTemp(Other.Expected);
+        Required = Other.Required;
+        Resolved = MoveTemp(Other.Resolved);
+        Status = Other.Status;
+        Other.Status = EState::Absent;
+    }
+    return *this;
+}
+
+void FRequest::Reset()
+{
+    if (Handle && Handle->IsActive())
+    {
+        if (Handle->HasLoadCompleted())
+            Handle->ReleaseHandle();
+        else
+            Handle->CancelHandle();
+    }
+    Handle.Reset();
+    Expected.Reset();
+    Resolved.Reset();
+    Status = EState::Absent;
+}
+
+void FRequest::Request(TArray<FSoftObjectPath> Paths, UClass *Type, FName Group)
+{
+    check(IsInGameThread());
+    if (Paths == Expected && Required == Type)
+        return;
+    Reset();
+    if (Paths.IsEmpty())
+        return;
+    Expected = MoveTemp(Paths);
+    Required = Type;
+    auto &Manager = UAssetManager::Get();
+    TArray<FSoftObjectPath> Assets;
+    for (const auto &Path : Expected)
+        if (Path.IsValid() && FPackageName::DoesPackageExist(Path.GetLongPackageName()))
+            Assets.AddUnique(Path);
+    if (!Assets.IsEmpty() && !Group.IsNone())
+    {
+        // Only immutable package names are shared across worlds. Preload
+        // returns an independent handle without changing global load state.
+        const FPrimaryAssetId Id(FPrimaryAssetType(TEXT("QuestGameplay")), Group);
+        const FName BundleName(TEXT("Presentation"));
+        FAssetBundleData Data;
+        Data.AddBundleAssetsTruncated(BundleName, Assets);
+        if (Manager.GetAssetBundleEntry(Id, BundleName) == Data.Bundles[0] || Manager.AddDynamicAsset(Id, {}, Data))
+            Handle = Manager.PreloadPrimaryAssets({Id}, {BundleName}, false, FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority);
+    }
+    else if (!Assets.IsEmpty())
+        Handle = Manager.LoadAssetList(MoveTemp(Assets), FStreamableDelegate(), FStreamableManager::AsyncLoadHighPriority);
+    Status = EState::Pending;
+}
+
+EState FRequest::State() const
+{
+    if (Status != EState::Pending || (Handle && Handle->IsActive() && !Handle->HasLoadCompleted()))
+        return Status;
+    check(IsInGameThread());
+    // StreamableManager deduplicates requests. Resolve by package and object,
+    // never by the order in which it happened to return a room's parts.
+    if (Handle && Handle->IsActive())
+        Handle->ForEachLoadedAsset([&](UObject *Asset) {
+            if (Asset && Asset->IsA(Required))
+                Resolved.Add(FSoftObjectPath(Asset), Asset);
+        });
+    Status = EState::Ready;
+    for (const auto &Path : Expected)
+        if (!Resolved.Contains(Path))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Quest could not stream %s as %s"), *Path.ToString(), *Required->GetName());
+            Status = EState::Failed;
+        }
+    return Status;
+}
+
+UObject *FRequest::Find(const FSoftObjectPath &Path) const
+{
+    State();
+    return Resolved.FindRef(Path);
+}
+
+UObject *FRequest::At(int32 Index) const
+{
+    return Expected.IsValidIndex(Index) ? Find(Expected[Index]) : nullptr;
+}
+
+void FRequest::FinishStartup() const
+{
+    if (State() == EState::Pending)
+        Handle->WaitUntilComplete();
+    State();
+}
+
+UObject *StartupObject(UWorld *World, const TCHAR *Path)
+{
+    const auto *Assets = World ? World->GetSubsystem<UQuestGameplayAssets>() : nullptr;
+    return Assets ? Assets->Shared.Find(FSoftObjectPath(Path)) : nullptr;
+}
+} // namespace QuestAssets
+
+void UQuestGameplayAssets::Deinitialize()
+{
+    Shared.Reset();
+    Super::Deinitialize();
+}
+
+bool UQuestGameplayAssets::Prime()
+{
+    // The road, hero selection and their reusable material instances exist for
+    // every play session. Either rig may be selected on the first frame.
+    TArray<FSoftObjectPath> Paths;
+    TArray<UClass *> Types;
+    auto Add = [&](UClass *Type, const TCHAR *Directory, const TCHAR *Name) {
+        Types.Add(Type);
+        Paths.Emplace(FString::Printf(TEXT("%s/%s.%s"), Directory, Name, Name));
+    };
+    for (const TCHAR *Font : {TEXT("DroidSansMono"), TEXT("Roboto")})
+        Add(UFont::StaticClass(), TEXT("/Engine/EngineFonts"), Font);
+    for (const TCHAR *Surface : {TEXT("M_Boughs"), TEXT("M_Meadow"), TEXT("M_Verge"), TEXT("M_Flame"),
+                                 TEXT("M_Haze"), TEXT("M_Contact"), TEXT("M_Defeat"), TEXT("M_Hide"), TEXT("M_Squall"),
+                                 TEXT("M_Sea"), TEXT("M_Vision"), TEXT("M_Spume"), TEXT("M_Trail"), TEXT("M_Smoke")})
+        Add(UMaterialInterface::StaticClass(), TEXT("/Game"), Surface);
+    for (const TCHAR *Hero : {TEXT("Rowan"), TEXT("Aspen")})
+    {
+        Add(USkeletalMesh::StaticClass(), TEXT("/Game/Figures"), Hero);
+        for (const TCHAR *Action : {TEXT("Guard"), TEXT("Walk"), TEXT("Cut"), TEXT("Thrust")})
+            Add(UAnimSequence::StaticClass(), TEXT("/Game/Motion"), *(FString(Hero) + Action));
+    }
+    for (const TCHAR *Strike : {TEXT("FieldBoarStrike"), TEXT("GrassHareStrike")})
+        Add(UAnimSequence::StaticClass(), TEXT("/Game/Motion"), Strike);
+    Shared.Start(MoveTemp(Paths), TEXT("Quest.HeroesAndSurfaces"));
+    Shared.FinishStartup();
+    if (Shared.State() != QuestAssets::EState::Ready)
+        return false;
+    for (int32 I = 0; I < Types.Num(); ++I)
+        if (!Shared.Get(I)->IsA(Types[I]))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Expected %s at %s"), *Types[I]->GetName(), *Shared.Get(I)->GetPathName());
+            return false;
+        }
+    return true;
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/StaticMesh.h"
+#include "Misc/AutomationTest.h"
+
+namespace QuestAssets
+{
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestStreamingTest, "Quest.Assets.Streaming",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestStreamingTest::RunTest(const FString &Parameters)
+{
+    const FSoftObjectPath Root(TEXT("/Game/Deep/DeepRoot.DeepRoot")), Posts(TEXT("/Game/Deep/DeepPosts.DeepPosts"));
+    TRequest<UStaticMesh> First, Second;
+    TestTrue(TEXT("No selection"), First.State() == EState::Absent);
+
+    // Even in a warm editor a stalled real streamable handle remains pending.
+    auto Delay = [&]() {
+        First.Reset();
+        First.Required = UStaticMesh::StaticClass();
+        First.Expected = {Root};
+        First.Status = EState::Pending;
+        First.Handle = UAssetManager::GetStreamableManager().RequestAsyncLoad(
+            Root, FStreamableDelegate(), FStreamableManager::DefaultAsyncLoadPriority, false, true);
+        return First.Handle;
+    };
+    auto Abandoned = Delay();
+    First = {};
+    TestTrue(TEXT("Clearing a containing layer cancels a pending load"), Abandoned && Abandoned->WasCanceled());
+    auto Obsolete = Delay();
+    TestTrue(TEXT("No early object"), First.State() == EState::Pending && !First.Get());
+    First.Start(Posts);
+    TestTrue(TEXT("Reversal cancels the old handle"), Obsolete && Obsolete->WasCanceled());
+    First.FinishStartup();
+    TestTrue(TEXT("Only the new request can win"), FSoftObjectPath(First.Get()) == Posts);
+    auto Late = Delay();
+    if (!TestTrue(TEXT("Delayed request"), Late.IsValid()))
+        return false;
+    Late->StartStalledHandle();
+    First.FinishStartup();
+    TestTrue(TEXT("A late result resolves"), First.State() == EState::Ready && FSoftObjectPath(First.Get()) == Root);
+
+    Second.Start({Posts, Root, Posts}, TEXT("Quest.Test.Shared"));
+    Second.FinishStartup();
+    TestTrue(TEXT("Repeated slots resolve in expected order"), Second.State() == EState::Ready &&
+             First.Get() == Second.Get(1) && Second.Get(0) == Second.Get(2) && Second.Get(0) != Second.Get(1));
+    First.Reset();
+    TestTrue(TEXT("Closing one owner keeps the other's result"), !Late->IsActive() && Second.Get(1) && !First.Get());
+    const FSoftObjectPath Missing(TEXT("/Game/Deep/NoSuchQuestTestPiece.NoSuchQuestTestPiece"));
+    AddExpectedMessagePlain(Missing.ToString(), ELogVerbosity::Warning);
+    First.Start({Root, Missing}, TEXT("Quest.Test.Partial"));
+    First.FinishStartup();
+    TestTrue(TEXT("Partial result is not ready"), First.State() == EState::Failed && First.Get() && !First.Get(1));
+    const FSoftObjectPath Material(TEXT("/Game/M_Deep.M_Deep"));
+    AddExpectedMessagePlain(Material.ToString(), ELogVerbosity::Warning);
+    First.Start(Material);
+    First.FinishStartup();
+    TestTrue(TEXT("Wrong class rejected"), First.State() == EState::Failed && !First.Get());
+    First.Start(Root);
+    First.FinishStartup();
+    TestTrue(TEXT("Re-entry after failure"), First.State() == EState::Ready && First.Get() == Second.Get(1));
+    First.Start(FSoftObjectPath());
+    TestTrue(TEXT("Empty selection releases"), First.State() == EState::Absent && !First.Get());
+    return true;
+}
+} // namespace QuestAssets
+#endif

@@ -414,16 +414,11 @@ void FScreen::Fire(const FString &Press, TArray<FString> &Out)
     Spent |= !Keys.IsEmpty();
 }
 
-void FScreen::FireSlide(TArray<FString> &Out)
+bool FScreen::BeginSlider()
 {
-    const FBox2D &Track = Held->Area;
-    const double Part = (Pointer().X - Track.Min.X - Held->SlidePadding) /
-                        FMath::Max(1., Track.GetSize().X - 2 * Held->SlidePadding);
-    const int Percent = FMath::RoundToInt(FMath::Clamp(Part, 0., 1.) * 100.);
-    if (Percent == Slid)
-        return;
-    Slid = Percent;
-    Fire(Held->Press.Replace(TEXT("%"), *FString::FromInt(Percent)), Out);
+    Resting = false;
+    Held.Reset();
+    return !Wake(false) && !TooSoon();
 }
 
 // True when the press only woke another kind of device. An idle controller
@@ -482,7 +477,7 @@ bool FScreen::Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out)
     {
         Held.Reset();
         const FTarget *Under = Top();
-        if (Wake(false) || !Under || TooSoon())
+        if (Wake(false) || !Under || !Under->Slider.IsNone() || TooSoon())
             return true;
         Held = *Under;
         HeldAt = Pointer();
@@ -490,12 +485,9 @@ bool FScreen::Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out)
         // second one must not then open whatever took its place.
         HeldTwice = Event == IE_DoubleClick && Clicked == Under->Press;
         HeldOther = Other;
-        Slid = -1;
         if (Other)
             return true;
-        if (Under->Kind == FTarget::EKind::Slide)
-            FireSlide(Out);
-        else if (Under->Kind == FTarget::EKind::Quick || Under->Kind == FTarget::EKind::Steer)
+        if (Under->Kind == FTarget::EKind::Quick || Under->Kind == FTarget::EKind::Steer)
         {
             FVector2D Delta = HeldAt - Under->Hub;
             // A serpent cannot reverse. Turn toward the side of the click,
@@ -515,7 +507,7 @@ bool FScreen::Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out)
         const FTarget Was = *Held;
         Held.Reset();
         const FTarget *Under = Top();
-        if (Was.Kind == FTarget::EKind::Slide || TooSoon())
+        if (TooSoon())
             return true;
         if (Was.Kind == FTarget::EKind::Swipe && !Other)
         {
@@ -804,8 +796,6 @@ void FScreen::Tick(double Now, TArray<FString> &Out)
         WheelStored -= FMath::Sign(WheelStored);
         WheelAt = Now;
     }
-    if (Held && Held->Kind == FTarget::EKind::Slide && !HeldOther)
-        FireSlide(Out);
 }
 
 void FScreen::Release()

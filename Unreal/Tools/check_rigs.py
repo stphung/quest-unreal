@@ -43,6 +43,7 @@ if __name__ == "__main__":
         with output.open("w") as log:
             subprocess.run([host.EDITOR, root / "Quest.uproject", "-game", "-nullrhi", "-unattended",
                             "-NoSplash", "-NoSound", "-NoP4", "-QuestRigAudit", "-stdout",
-                            "-FullStdOutLogOutput"], cwd=root, env=env, check=True, stdout=log,
+                            "-FullStdOutLogOutput", f"-ModelContextProtocolPort={host.free_port()}"],
+                           cwd=root, env=env, check=True, stdout=log,
                            stderr=subprocess.STDOUT)
         verify(output)

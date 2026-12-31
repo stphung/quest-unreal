@@ -24,6 +24,7 @@
 #include "Menu.h"
 #include "Waypoints.h"
 #include "GameplayScore.h"
+#include "GameplayAssets.h"
 #include "Meadow.generated.h"
 
 namespace Meadow { class Handwear; }
@@ -120,8 +121,18 @@ class UQuestViewport : public UGameViewportClient
     void TryPress(FVector2D Place, FKey Button = EKeys::LeftMouseButton, bool Twice = false);
     void TryRelease(FKey Button);
     void TryPad(FKey Button);
+#if !UE_BUILD_SHIPPING
+    bool CheckSliders();
+    bool HasSliders() const { return !Sliders.IsEmpty(); }
+#endif
 
   private:
+    friend class SQuestSlider;
+    TSharedPtr<class SCanvas> SliderCanvas;
+    TArray<TSharedPtr<class SQuestSlider>> Sliders;
+    void SyncSliders();
+    bool SliderFocused() const;
+    bool TrySlider(FVector2D Place);
     EMouseCursor::Type LastCursor = EMouseCursor::Default;
     bool LargeSword = false;
     void *ActiveSword = nullptr;
@@ -324,7 +335,7 @@ class AMeadowHUD : public AHUD
     bool AtForge = false;
     void ForgeScene();
     UPROPERTY() TObjectPtr<ACameraActor> GaleCamera;
-    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> LeviathanRig;
+    UPROPERTY() TObjectPtr<class USkeletalMeshComponent> LeviathanRig;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> GaleParts;
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> GaleLights;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GaleSea;
@@ -369,7 +380,7 @@ class AMeadowHUD : public AHUD
     bool TakeHerald(const FString &KeyName);
     UPROPERTY() TObjectPtr<class UFont> Typeface;
     UPROPERTY() TObjectPtr<UFont> Mono;
-    UPROPERTY() TObjectPtr<class UTexture2D> EquipmentIcons;
+    QuestAssets::TRequest<class UTexture2D> EquipmentIcons;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> LandscapeSurface;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CanopyShadow;
@@ -556,7 +567,7 @@ class AMeadowHUD : public AHUD
     void DrapeCloak(const Cloth::Sling &Strap = Cloth::Sling());
     UPROPERTY() TObjectPtr<class USkeletalMeshComponent> MotionRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
-    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> BeastRig;
+    UPROPERTY() TObjectPtr<class USkeletalMeshComponent> BeastRig;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> FallenShade;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> Embers;
@@ -568,7 +579,7 @@ class AMeadowHUD : public AHUD
     double GuardianClock = 0., GuardianHurry = -10.;
     double Gusts = 0.; // How far the wind in the leaves has run ahead.
     bool RoadLent = false; // An arrival has the camera or the light of the road.
-    UPROPERTY() TObjectPtr<class USkeletalMesh> GuardianMesh;
+    QuestAssets::TRequest<USkeletalMesh> GuardianRequest, EncounterRequest, StormRequest;
     UPROPERTY() TObjectPtr<class UNiagaraComponent> EarthStirs[Arrival::Weather::Room];
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> EarthSmoke;
     void AwaitGuardian();
@@ -597,8 +608,8 @@ class AMeadowHUD : public AHUD
     bool CheckEarth();
 #endif
     static constexpr float Dispersal = .65f;
-    UPROPERTY() TObjectPtr<UPoseableMeshComponent> FallenRig;
-    UPoseableMeshComponent *StrikeTarget() const;
+    UPROPERTY() TObjectPtr<USkeletalMeshComponent> FallenRig;
+    USkeletalMeshComponent *StrikeTarget() const;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Ashes;
     FTransform FallBase;
     FVector FallShade;
@@ -712,6 +723,7 @@ class AMeadowHUD : public AHUD
     QuestAudio::FScore GameplayScore() const;
     void Pose();
     void Review();
+    bool StreamingReview() const;
 #if !WITH_EDITOR
     TSharedPtr<FJsonObject> PackageReport, PackageScenes;
     double PackageAt = 0;
