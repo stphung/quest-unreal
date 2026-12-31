@@ -51,9 +51,10 @@ def check(game):
         assert game.frame()["dungeon"]["name"] == title
         picture(title.split()[0], "1 1 2", mesh, "clear", title)
 
-    def journey(label, status):
+    def journey(label, step):
         entry = game.frame()["journal"]["objective"]
-        assert entry["goal"] == "Reach the Dark Forest" and entry["status"] == status, entry
+        assert entry["goal"] == "Reach the Dark Forest" and entry["step"] == step, entry
+        assert entry["automatic"] and not entry["playerStep"], entry
         # Journey remains reachable from the shortcut after a prompt fades.
         assert "Text:j" in targets(game)
         game.send(["press Text:j", "wait 0.6"])
@@ -72,12 +73,12 @@ def check(game):
     game.send(["send Debug:Do:speed:0"])
     assert game.frame()["debug"]["speed"] == "Paused"
     picture("Field", "1 1 0", "Aspen", "enemy")
-    journey("Field", "Automatic")
+    journey("Field", "Exploring Sunny Fields")
     change()
     picture("AfterFight", "1 1 0", "Aspen", "clear")
     play("Nia")
     dungeon(0, "Small Dungeon", "Aspen")
-    journey("Dungeon", "Paused")
+    journey("Dungeon", "Exploring the Small Dungeon")
     change()
     game.send(["key N", "type Orin", "key Enter"])
     select("Orin")
@@ -113,7 +114,7 @@ def check(game):
     game.send(["send Debug:Do:fish", "wait 5"])
     assert game.frame()["fish"]
     picture("Fishing", "1 1 1", "Rowan", "clear")
-    journey("Fishing", "Paused")
+    journey("Fishing", "Fishing at " + game.frame()["fish"]["spot"])
     change()
     select("Nia")
     picture("AfterFishing", "1 1 0", "Aspen", "clear")

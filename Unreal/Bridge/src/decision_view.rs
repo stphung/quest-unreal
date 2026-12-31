@@ -241,6 +241,15 @@ fn ascend(s: &Session) -> Value {
     }
     d["lines"] = json!(gates);
     d["tip"] = json!("Ascension survives prestige.");
+    if eligible {
+        let left = rank - cost;
+        if let Some(need) = s.ascension_reserve().filter(|&need| left < need) {
+            d["tip"] = json!(format!(
+                "P{left} would remain, {} short of P{need} for your main quest.",
+                need - left
+            ));
+        }
+    }
     d["hints"] = json!([
         hint("Y", "Ascend", eligible),
         hint("N / Esc", "Cancel", true)
