@@ -796,6 +796,7 @@ class SourceTests(unittest.TestCase):
                             self.assertEqual(shares.pop(), "join")
                         self.assertCountEqual(shares, ["0", "1"])
 
+    @patch.object(art.host, "capacity", lambda: art.host.Capacity(8, 16, 12))
     def test_failed_share_does_not_join_or_publish(self):
         shares = []
 
@@ -813,6 +814,7 @@ class SourceTests(unittest.TestCase):
             self.assertCountEqual(shares, ["0", "1"])
             self.assertFalse(output.exists())
 
+    @patch.object(art.host, "capacity", lambda: art.host.Capacity(8, 16, 12))
     def test_single_warband_worker_writes_the_final_library(self):
         def blender(command, *, env, **options):
             share = env["QUEST_SHARE"]
