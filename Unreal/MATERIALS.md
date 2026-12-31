@@ -103,6 +103,14 @@ Run `Quest.Environment.FurnaceSurfaces` in `make check-engine`. Use `survey` to 
 
 On Smooth, check the brickwork and window reveals at Obsidian Fortress. Follow the survey bridge cable from the timber post to its outer anchor and look for a broken line on the gap side. Check the iron feet and bronze rims of the hanging smelters against the lava in Ember Ravine. Compare the silhouette of the broken rings at Heart of the Fault with the original.
 
+### Check the crystal roads and Refraction Steps
+
+Run `Quest.Environment.PrismSurfaces` in `make check-engine`. Check both `M_Verge` sections with `survey` in all 19 parts of zones 7 and 15–17. Only the sky wash and sun discs keep plain paint. The ridge behind the crystals uses Rock. The track changes from Soil to Stone where the paving begins.
+
+Compare the floating shards at Split Horizon with the fixed crystals. Both take the Mirror pair from `Minerals`. Rebuild the materials after editing that pair and check `SM_Crystal4` with `library`. Preserve the random stream for the 30 shards and 132 glints.
+
+On Smooth, follow the outside edge of each flight through the crossing at Bent Causeway. Look from the side for gaps between treads, the rails and their sockets. Check that the metal rings stay distinct from both glowing discs in the Hall of Second Suns.
+
 ### Check Mountain Pass and Frozen Tundra
 
 Run `Quest.Environment.WinterSurfaces` in `make check-engine`. It checks the ground and vista in all seven parts of zones 3 and 6. The ridge cap takes Snow only where snow collects. Its exposed flank stays Rock. Keep Ice on the frozen lake and glacier faces. Use `survey` to check both sections on the live `M_Verge` instances. The sun, sky wash and clouds retain their painted lighting.
