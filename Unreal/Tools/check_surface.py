@@ -110,19 +110,20 @@ def legs(body, skin):
         bones = road.LEG[side]
         hip, knee, ankle = (body.s.to[key] for key in bones)
 
-        def width(top, bottom, station):
+        def width(points, top, bottom, station):
             down = bottom - top
             axis = norm(np.cross(np.cross(down, [1., 0., 0.]), down))
-            t = (guard - top) @ down / (down @ down)
-            section = (guard[:, 0] * side > 0.) & (abs(t - station) < .012)
-            return np.ptp(guard[section] @ axis)
+            t = (points - top) @ down / (down @ down)
+            section = (points[:, 0] * side > 0.) & (abs(t - station) < .012)
+            require(section.any(), f'Missing {tag} leg at {station}')
+            return np.ptp(points[section] @ axis)
 
-        thigh = width(hip, knee, .5)
-        joint = width(hip, knee, 1.)
-        calf = width(knee, ankle, .25)
-        shin = width(knee, ankle, .75)
+        thigh = width(guard, hip, knee, .5)
+        joint = width(guard, hip, knee, 1.)
+        calf = width(guard, knee, ankle, .25)
+        shin = width(guard, knee, ankle, .75)
         require(20.5 < thigh < 22.5 and 13.5 < joint < 15., f'{tag} leg tapers too soon or too late')
-        require(.95 < calf / joint < 1.09 and 6.5 < shin < 7.7, f'{tag} calf or ankle out of proportion')
+        require(1.14 < calf / joint < 1.26 and 6.5 < shin < 7.7, f'{tag} calf or ankle out of proportion')
 
         calf_profile(guard, knee, ankle, side, tag)
 
@@ -149,6 +150,10 @@ def legs(body, skin):
         length = np.linalg.norm(knee - hip)
         trousers = np.asarray(body.names) == 'trousers' + tag
         cloth = body.points[trousers]
+        # The exposed surface and the panels use different meshes. Check
+        # the trouser leg in bind space as well as the open fitting pose.
+        wrapped = width(cloth, knee, ankle, .25)
+        require(.1 < wrapped - calf < 1.7, f'{tag} trouser width differs from the calf by {wrapped - calf:.2f} cm')
         thigh_fold, calf_fold = road.FOLD[side]
         thigh_weight = skin.weights[bones[0]] + skin.weights[thigh_fold]
         calf_weight = skin.weights[bones[1]] + skin.weights[calf_fold]
@@ -294,6 +299,8 @@ def profile(hero, skin):
         return np.ptp(strip)
 
     narrow, high, broad = (width(h) for h in (148., 133., 111.))
+    require(51. < broad < 55. and .45 < narrow / broad < .5,
+            f'Waist and hip widths are {narrow:.1f} and {broad:.1f} cm')
     require(broad > high > narrow and .45 < (high - narrow) / (broad - narrow) < .65,
             'Waist widens too early or too late on the way to the hip')
     # At a fifth of the hip width below the peak, each thigh should still
@@ -314,10 +321,17 @@ def profile(hero, skin):
         edge.append(band.max())
     slope = np.degrees(np.arctan(np.diff(edge) / 2.))
     require(np.max(abs(np.diff(slope))) < 16., 'Abrupt change from the waist to the upper hip')
+    # Keep the chest high and the small of the back below the ribs.
+    # Measure in the fitting pose so camera and idle lean have no effect.
+    trunk = skin.guard[(abs(x) < 15.) & (z > 151.) & (z < 182.)]
+    peak = trunk[np.argmax(trunk[:, 1]), 2]
+    require(164. < peak < 169., f'Chest peaks at {peak:.1f} cm')
     seat, front = section(skin.guard, 118.)
     back, waist = section(skin.guard, 143.)
     _, chest = section(skin.guard, 164.)
     require(32. < front - seat < 38. and 8. < back - seat < 13., 'Hip lost its depth above the thigh')
+    require(22. < waist - back < 26. and -10. < back < -5.,
+            f'Waist profile spans {back:.1f} to {waist:.1f} cm')
     require(9. < chest - waist < 14., 'Chest and lower ribs lost their contour')
     shirt = hero.guard[np.asarray(hero.names) == 'shirt']
     for level in (130., 164.):
@@ -352,6 +366,10 @@ def darts(hero, skin):
     faces = np.asarray(hero.faces)
     cloth = BVHTree.FromPolygons(hero.guard, faces[shirt[faces[:, 0]]], all_triangles=True)
     body = BVHTree.FromPolygons(skin.guard, skin.faces, all_triangles=True)
+    for i, j in body.overlap(body):
+        if i < j:
+            require(not set(skin.faces[i]).isdisjoint(skin.faces[j]),
+                    f'Skin crosses itself in open guard at triangles {i} and {j}')
 
     # Cast outwards from the ribs to miss the arms. Measure the outer
     # face of the shirt coming back, clear of any turned-under edges.
@@ -381,6 +399,9 @@ def sleeves(hero):
     s = hero.s
     for side, tag in road.SIDE.items():
         upper, fore, _ = road.ARM[side]
+        sleeve = hero.guard[np.asarray(hero.names) == 'sleeve' + tag]
+        edge = sleeve[abs(sleeve[:, 2] - 175.) < 1., 0] * side
+        require(edge.size and 23. < edge.max() < 29., f'{tag} sleeve misses the shoulder cap')
         skin = np.asarray(hero.names) == 'hand' + tag
         arm = norm(s.to[fore] - s.to[upper])
         down = norm(s.to[road.TWIST[side]] - s.to[fore])
@@ -585,6 +606,12 @@ def check(hero, skin):
         return np.cross(b - a, c - a)
 
     require(np.all(areas(skin.guard, local) @ s.chest.frame[:, 1] > 0.), 'The navel folds through the skin')
+    # Watch the underarm as it closes over the ribs. A sliver can
+    # lose its area in the bind pose even with a clean open guard.
+    a, b, c = (skin.points[i] for i in faces.T)
+    longest = np.maximum.reduce([np.sum(edge * edge, axis=1) for edge in (b - a, c - b, a - c)])
+    require(np.all(np.linalg.norm(np.cross(b - a, c - a), axis=1) > .015 * longest),
+            'Skin pinches into a thin triangle in the bind pose')
     # Unreal stores LocalXY and LocalZ in half precision. If they collapse
     # along an edge, the triplanar skin grain loses its projection there.
     grain = skin.points.copy()
@@ -617,7 +644,7 @@ def check(hero, skin):
 
         cap = max(reach(t) for t in (.045, .11, .18, .25))
         middle, low = reach(.47), reach(.75)
-        require(1.08 < cap / low < 1.42 and low < middle < cap, f'{tag} upper arm lost its taper')
+        require(8.3 < cap < 10.2 and 1.44 < cap / low < 1.74 and low < middle < cap, f'{tag} upper arm lost its taper')
 
         old = road.hinge(s.at[grip], s.at[fore], s.at[upper])
         new = road.hinge(s.to[road.TWIST[side]], s.to[fore], s.to[upper])
@@ -626,11 +653,23 @@ def check(hero, skin):
         require(abs(angle - (53.5 if side > 0 else 29.)) < .1, f'{tag} elbow roll is {angle:.1f} degrees')
 
         foot = form.ground(side, v)
+        boot = road.LEG[side][2]
+        # Measure the sole at rest, clear of the different knee bends in guard.
+        across, along, up = ((skin.guard - s.to[boot]) @ s.turn[boot]).T
+        height = up + s.at[boot][2]
+        same = skin.guard[:, 0] * side > 0.
+        require(abs(height[same].min()) < .1, f'{tag} sole misses the floor')
+        # The ball should slope down to the toe joints without a ledge.
+        ball = height[same & (abs(across) < 7.) & (abs(along - 17.) < .4) & (height < 20.)]
+        require(ball.size and 3.6 < ball.max() < 5., f'{tag} forefoot misses the toe joints')
         tips = []
         for at in (-2.82, -.72, .90, 2.26, 3.43):
-            toe = foot[(abs(foot[:, 0] - at) < .27) & (foot[:, 2] < 3.1), 1]
+            strip = (abs(foot[:, 0] - at) < .27) & (foot[:, 2] < 3.1)
+            toe = foot[strip, 1]
             require(len(toe), f'{tag} toe missing at {at}')
             tips.append(toe.max())
+            pad = height[strip][toe > tips[-1] - 1.2].min()
+            require(abs(pad) < .12, f'{tag} toe at {at} sits {pad:.2f} cm off the floor')
         require(max(np.diff(tips)) < -.16, f'{tag} toes have merged or lost their lengths')
     print(f"Aspen's skin is closed over {len(faces)} triangles. Both elbows, wrists and feet fit.")
 

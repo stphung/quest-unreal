@@ -741,6 +741,32 @@ class Traveler(Aspen):
         self.shin = {k: LegSection(limb, 44.) for k, limb in self.shin.items()}
 
     @staticmethod
+    def calf(t, across):
+        """Let the inner head descend farther than the outer one.
+        The trouser follows this same contour in its own leg frame."""
+        inside = ramp(4., -4., across)
+        swell = bell(t, .321 + .043 * (inside - .5), .236)
+        # The calf sits slightly outside the shin in both the cloth and skin.
+        shift = .49 * bell(t, .39, .304) * ramp(0., .18, t)
+        return .166 * across * swell * ramp(-.01, .18, t) + shift
+
+    @staticmethod
+    def shoulders(points):
+        """Fan the collar into the deltoid. Carry the change through
+        the armhole and out across the sleeve, clear of the elbow."""
+        x, y, z = points.T
+        side = abs(x)
+        reach = np.hypot(side - 15., z - 181.)
+        shoulder = bell(reach, 4., 17.1) * ramp(10., 20., side) * ramp(145., 163., z)
+        crest = bell(side, 7.5, 8.5) * ramp(168., 185., z) * ramp(197., 184., z) * ramp(16., 6., y)
+        rounding = bell(side, 17.6, 7.8) * ramp(173., 184., z) * ramp(191., 186., z)
+        width = 3.86 * shoulder + .5 * crest * ramp(2., 12., side) + .31 * rounding
+        # Round the upper back from the ribs up to the base of the neck.
+        blade = ramp(2., -8., y) * ramp(23., 12., side) * bell(z, 177., 16.)
+        depth = y + .135 * shoulder * (y - 2.5) - 2.82 * blade
+        return np.column_stack((x + np.sign(x) * width, depth, z + 3.12 * crest + .69 * rounding))
+
+    @staticmethod
     def profile(points, cloth=False):
         """Shape the skin and shirt in the same open guard, before posing.
         The shirt already bridges the sternum and tucks inside the belt."""
@@ -748,26 +774,42 @@ class Traveler(Aspen):
         side = abs(x)
         out = points.copy()
         # Lift the front over the ribs without raising the underarm seam.
-        front = ramp(23., 13., side) * ramp(6., 16., y) * ramp(139., 155., z) * ramp(186., 169., z)
+        front = ramp(23., 14., side) * ramp(1., 13., y) * ramp(141., 154., z) * ramp(188., 161., z)
         arch = bell(z, 162., 13.5)
-        out[:, 2] += 4.25 * front * (.88 + .12 * arch)
-        out[:, 1] += 2.12 * front * arch
-        out[:, 1] += 1.82 * bell(z, 146., 13.) * ramp(.4, 11., y) * ramp(21., 12., side)
+        out[:, 2] += 7.96 * front * (.9 + .1 * arch)
+        out[:, 1] += .91 * front * arch
+        out[:, 1] -= 2.33 * bell(z, 180., 7.5) * ramp(6., 15., y) * ramp(19., 9., side)
+        out[:, 1] += 2.15 * bell(z, 151., 10.) * ramp(.4, 11., y) * ramp(21., 12., side)
+        ribs = bell(z, 165., 11.) * ramp(3., 12., side) * ramp(23., 15., side)
+        out[:, 0] *= 1. + .021 * ribs + .037 * bell(z, 156., 8.4) * ramp(22., 15., side)
         # The back of the hip starts to round above the pelvis. Blend it
         # into the thigh below and ease the small of the back into the ribs.
         back = ramp(2.6, -10.1, y) * ramp(27., 16., side)
         seat = bell(z, 125.8, 17.8) + .22 * bell(z, 104., 14.) + .065 * bell(z, 139., 16.)
-        out[:, 1] -= 8.75 * back * seat
         out[:, 1] += 1.28 * ramp(-2., 11., y) * ramp(26., 15., side) * bell(z, 118., 12.3)
         out[:, 1] -= 1.95 * bell(z, 128., 25.) * ramp(32., 26., side)
-        out[:, 1] -= 1.92 * bell(z, 158., 22.) * ramp(1., -7., y) * ramp(22., 13., side)
+        contour = .61 + 1.31 * ramp(154., 143., z) if cloth else .61
+        out[:, 1] -= contour * bell(z, 158., 22.) * ramp(1., -7., y) * ramp(22., 13., side)
+        # Draw the lumbar curve between the shoulder blades and the
+        # hip. Stop at the belt on the back panel of the shirt.
+        hollow = 3.72 * bell(z, 152., 13.)
+        if cloth:
+            hollow *= ramp(144., 151., z)
+        out[:, 1] += back * (hollow - 8.75 * seat)
+        # Follow the natural curve under the ribs into the lower back.
+        curve = bell(z, 150., 15.8) * ramp(21., 14., side)
+        out[:, 1] += 1.42 * curve * (ramp(143., 151., z) if cloth else 1.)
         if cloth:
             # Leave ease for the upper chest. Take up slack below it while
             # keeping the waist free to turn underneath the strap.
             loose = .064 * bell(z, 167.5, 10.) + .068 * bell(z, 132., 9.)
+            loose += .026 * bell(z, 149., 3.45) * ramp(1., 9., y)
             out[:, 0] *= 1. + loose * ramp(3., 12., side)
-            out[:, 1] += .85 * ramp(7., 16., y) * bell(z, 165., 10.)
-            out[:, 1] -= 1.48 * ramp(138., 148., z) * ramp(161., 149., z) * ramp(3., 15., y)
+            out[:, 1] += 1.91 * ramp(7., 16., y) * bell(z, 165., 10.)
+            drape = 1.10 + .95 * bell(side, 9., 6.8)
+            out[:, 1] += drape * bell(out[:, 2], 159.55, 4.3) * ramp(5., 15., y)
+            out[:, 1] += 3.45 * bell(z, 126., 11.) * ramp(16., 7., side) * ramp(1., 10., y)
+            out[:, 1] -= .46 * ramp(138., 148., z) * ramp(161., 149., z) * ramp(3., 15., y)
             # Gather the back of the shirt under the belt. The band turns
             # with the chest while the coat below it follows the pelvis.
             flank = ramp(2., 10., abs(out[:, 0]))

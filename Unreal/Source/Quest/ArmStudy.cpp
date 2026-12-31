@@ -149,6 +149,23 @@ void AMeadowHUD::StudyArms(const FString &Shot, int Frame)
     HiddenUI = true;
 }
 
+// Measure the outside of the fitted panel, including between its vertices.
+static double Depth(UProceduralMeshComponent *Part, double X, double Z, double Forward = -1.)
+{
+    double Result = 0.;
+    if (const auto *Panel = Part->GetProcMeshSection(0))
+    {
+        const auto &Indices = Panel->ProcIndexBuffer;
+        auto Point = [&](int32 I) { return Panel->ProcVertexBuffer[Indices[I]].Position; };
+        FVector Hit, Normal;
+        for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+            if (FMath::SegmentTriangleIntersection({X, Forward * 40., Z}, {X, 0., Z}, Point(I), Point(I + 1),
+                                                   Point(I + 2), Hit, Normal))
+                Result = FMath::Max(Result, Forward * Hit.Y);
+    }
+    return Result;
+}
+
 void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
 {
     using namespace Meadow;
@@ -180,7 +197,9 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
                     if (P.Z > 90. && P.Z < 96. && P.X > 22.)
                         Split = FMath::Max(Split, P.Y);
                 }
-            UE_LOG(LogTemp, Display, TEXT("Quest coat %s %.3f %.3f %.3f %.3f %.3f"), *Shot, Hip, Edge, Plate, Hem, Split);
+            UE_LOG(LogTemp, Display, TEXT("Quest coat %s %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f"), *Shot,
+                   Hip, Edge, Plate, Hem, Split, Depth(Body, -13., 168., 1.), Depth(Body, 13., 168., 1.),
+                   Depth(Body, -20., 167., 1.));
         }
         else if (Appearance && Appearance->Body == Meadow::Figure::Aspen)
         {
@@ -196,26 +215,13 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
                     if (P.Z > 124. && P.Z < 129. && FMath::Abs(P.Y) < 3.)
                         Side = FMath::Max(Side, P.X);
                 }
-            UE_LOG(LogTemp, Display, TEXT("Quest riding coat %s %.3f %.3f"), *Shot, Lip, Side);
+            UE_LOG(LogTemp, Display, TEXT("Quest riding coat %s %.3f %.3f %.3f %.3f"), *Shot, Lip, Side,
+                   Depth(Legs, -4., 128., 1.), Depth(Legs, 4., 128., 1.));
         }
         else if (Appearance && Appearance->Body == Meadow::Figure::Rowan)
         {
             // Sample the panels on both sides of the belt. At 130 cm both
             // probes still hit the coat even with the deeper Megingjord belt.
-            auto Depth = [](UProceduralMeshComponent *Part, double X, double Z) {
-                double Back = 0.;
-                if (const auto *Panel = Part->GetProcMeshSection(0))
-                {
-                    const auto &Indices = Panel->ProcIndexBuffer;
-                    auto Point = [&](int32 I) { return Panel->ProcVertexBuffer[Indices[I]].Position; };
-                    FVector Hit, Normal;
-                    for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
-                        if (FMath::SegmentTriangleIntersection({X, -40., Z}, {X, 0., Z}, Point(I), Point(I + 1),
-                                                               Point(I + 2), Hit, Normal))
-                            Back = FMath::Max(Back, -Hit.Y);
-                }
-                return Back;
-            };
             UE_LOG(LogTemp, Display, TEXT("Quest rear fit %s %.3f %.3f %.3f %.3f %.3f %.3f"), *Shot,
                    Depth(Legs, -14., 122.), Depth(Legs, 14., 122.), Depth(Legs, -11., 130.), Depth(Legs, 11., 130.),
                    Depth(Body, -6., 148.), Depth(Body, 6., 148.));

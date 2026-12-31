@@ -94,22 +94,33 @@ def measure(figure, suits, reuse):
                     raise SystemExit(f"Rowan's {suit} backplate misses the shirt in {log}: {line}")
         if "Quest riding coat " in line:
             parts = line.partition("Quest riding coat ")[2].split()
-            if len(parts) != 3 or parts[0] not in coats or WARDROBE[parts[0]]:
+            if len(parts) != 5 or parts[0] not in coats or WARDROBE[parts[0]]:
                 raise SystemExit(f"Unexpected riding coat measurement in {log}: {line}")
-            suit, lip, side = parts
+            suit, lip, side, *front = parts
             coats.remove(suit)
+            # At 128 cm the fitted shirt reaches 16.3 cm in front of the
+            # hips. Check both sides of the seam below the buckle.
+            if not all(16.8 < float(value) < 20. for value in front):
+                raise SystemExit(f"Aspen's riding coat misses the front of the shirt in {log}: {line}")
             # The turned edge clears the trousers at full stride. Above
             # the hem the open arm needs more room as the foot pushes off.
             if not (24.4 < float(lip) < 25.5 and 22.5 < float(side) < 23.4):
                 raise SystemExit(f"Aspen's riding coat catches the thigh or forearm in {log}: {line}")
         if "Quest coat " in line:
             parts = line.partition("Quest coat ")[2].split()
-            if len(parts) != 6:
+            if len(parts) != 9:
                 raise SystemExit(f"Incomplete coat measurement in {log}: {line}")
-            suit, hip, edge, plate, hem, split = parts
+            suit, hip, edge, plate, hem, split, right, left, clasp = parts
             if suit not in coats or not WARDROBE[suit]:
                 raise SystemExit(f"Unexpected coat measurement in {log}: {line}")
             coats.remove(suit)
+            # The shirt reaches 26.2 and 27.3 cm near the two armholes.
+            # Allow for the cloth to shift as she raises either arm.
+            if not (26.8 < float(right) < 34. and 27.9 < float(left) < 34.):
+                raise SystemExit(f"Aspen's {suit} armor misses the chest in {log}: {line}")
+            # The outer curve of the moving shirt reaches 22.5 cm here.
+            if not 23.5 < float(clasp) < 35.:
+                raise SystemExit(f"Aspen's {suit} armor misses the shirt behind the clasp in {log}: {line}")
             # At the hip the trousers need the full width. The front
             # edge must still pass inside the hanging hand.
             if not (25.5 < float(hip) < 27. and 23. < float(edge) < 25.9):

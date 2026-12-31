@@ -115,7 +115,9 @@ def knee_section(s, side, points, lower):
 def knee_span(side, along, behind, cloth=False):
     """Curve around the kneecap and ease out along the shin. The lead
     thigh is longer in the guard so its calf shares more of the turn."""
-    above = 16. + (9. if cloth else 8.) * behind
+    # Spread the compression behind the knee across the hamstrings.
+    # The cloth can take a shorter fold on top of the skin.
+    above = 16. + (9. if cloth else 10.5) * behind
     # Take up the cloth a little earlier so it stays inside the boot.
     front = 24.5 + (15.5 if cloth else 19.5) * ramp(11., 38., along)
     back = 31. if side == FAR else 28.
@@ -194,8 +196,8 @@ def taper(v, elbow, wrist):
     radius = np.linalg.norm(radial, axis=1)
     # Retain the muscle relief and the point of the elbow. Leave the
     # inside of the joint and the hand's overlapping wrist seam alone.
-    belly = 3.92 + .34 * ramp(.02, .25, along)
-    outline = belly - 1.54 * ramp(.24, .99, along)
+    belly = 4.01 + .68 * ramp(.02, .26, along)
+    outline = belly - 1.97 * ramp(.26, .99, along)
     shaft = ramp(.015, .17, along) * ramp(.97, .79, along)
     amount = .76 * shaft * ramp(6.2, 5., radius)
     return v + radial * (amount * (outline / np.maximum(radius, .1) - 1.))[:, None]
@@ -744,6 +746,10 @@ class Body:
             self.guard[shirt] = Traveler.profile(self.guard[shirt], cloth=True)
             blouse = np.asarray(self.names) == 'shirt'
             self.guard[blouse] = shirt_darts(self.guard[blouse])
+            # The wrists can reach shoulder height in the fighting guard.
+            # Carry the cap through the sleeve without moving either wrist.
+            upper = shirt | np.isin(self.names, ['sleeve' + tag for tag in SIDE.values()])
+            self.guard[upper] = Traveler.shoulders(self.guard[upper])
             # Split only chest weight, after the sleeve seams have been
             # blended. The child follows the chest until the shirt moves.
             chest = self.table[:, self.bones.index('Chest')]
@@ -863,10 +869,33 @@ class Body:
             blend = rear * ramp(83., 87., z) * ramp(97., 95., z)
             p[:, 2] += blend * crease[:, 0]
             change = np.clip(change + .35 * blend * crease[:, 1], -fixed, moving)
+        self.fit_leg(p, side)
         self.table[here, pelvis] += change
         self.table[here, leg] -= change
         self.points[here] = p
         self.shade[here] = normals(p, faces)
+
+    def fit_leg(self, p, side):
+        """Fit each trouser leg over the thigh and calf along its own axis."""
+        from .physique.aspen import Traveler, bell
+
+        hip, knee, ankle = (self.s.at[key] for key in LEG[side])
+        down = norm(knee - hip)
+        back = norm(np.cross(down, arr(1, 0, 0)))
+        length = np.linalg.norm(knee - hip)
+        t = (p - hip) @ down / length
+        out = np.cross(back, down)
+        volume = bell(t, .265, .23) * ramp(.018, .23, t)
+        p += np.outer(.102 * volume * ((p - hip) @ out) * ramp(.4, 3., side * p[:, 0]), out)
+        bone = ankle - knee
+        u = (p - knee) @ bone / (bone @ bone)
+        rear = norm(np.cross(bone, arr(1, 0, 0)))
+        across = np.cross(rear, norm(bone)) * side
+        wall, aft = (p - knee) @ across, (p - knee) @ rear
+        p += np.outer(Traveler.calf(u, wall), across)
+        p += np.outer((.76 * bell(u, .35, .32) + .29 * bell(u, .48, .415)) * ramp(-3., 4., aft), rear)
+        shift = 3.2 * bell(t, .18, .52) + 1.89 * bell(t, .13, .21) + .57 * bell(t, .48, .18)
+        p -= np.outer(shift * ramp(-.31, -.01, t) * ramp(.96, .72, t), back)
 
     def trouser_bend(self, here, faces, side):
         """Keep the cloth on the shin as the heel lifts on a high step."""
@@ -975,7 +1004,7 @@ class Body:
         out = (3.45 if near else 2.88) * bell(along, 3., 10.) * ramp(-2., 10., width)
         out -= (1.68 if near else .38) * bell(along, 18., 7.5) * ramp(0., 10., width)
         out += .5 * bell(along, 36., 12.) * ramp(1., 9., width)
-        lift = (6.53 if near else 4.68) * bell(along, 11., 19.) * ramp(-6., 9., depth)
+        lift = (6.24 if near else 3.88) * bell(along, 11., 19.) * ramp(-6., 9., depth)
         lift += .72 * bell(along, 30., 9.) * ramp(-1., 9., depth)
         front = 1.69 * ramp(115., 106., p[:, 2]) if near else -.86 * ramp(118., 107., p[:, 2])
         lift -= front * ramp(0., 9., -depth) * bell(along, 11., 10.)

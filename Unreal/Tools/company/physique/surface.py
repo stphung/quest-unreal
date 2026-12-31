@@ -83,7 +83,7 @@ def undress(hero):
     body.girths = dict(hero.girths)
     # A belt can take the twist in a short span. On bare skin carry it
     # gradually from the pelvis to the bottom of the ribs.
-    body.size = dict(hero.size, foot=(1.21, 1.196, 1.41), pelvis=(141., 107.), ribs=(125., 159.))
+    body.size = dict(hero.size, foot=(1.21, 1.26, 1.41), pelvis=(141., 107.), ribs=(125., 159.))
     for side in SIDE:
         body.hands[side].s = s
         for zone in ('Bicep', 'Leg', 'Shin'):
@@ -286,26 +286,49 @@ def fit_limbs(body, guard):
         lateral = off @ outward
         dist = np.linalg.norm(off, axis=1)
         cap = ramp(-2.8, 3.7, lateral) * ramp(10., 5., dist) * ramp(-7., .5, along)
-        guard += np.outer(2.45 * bell(along, 0.05, 7.45) * cap, outward)
+        guard += np.outer(2.45 * bell(along, .05, 7.45) * cap, outward)
         # Tuck the side of the cap into the front and back of the arm.
         facing = norm(np.cross([1., 0., 0.], arm))
         turn = ramp(-2., 2., lateral) * bell(along, 7., 7.) * ramp(9., 5., dist)
-        guard -= np.outer(0.115 * turn * ramp(-2., 3., along) * (off @ facing), facing)
+        guard -= np.outer(.115 * turn * ramp(-2., 3., along) * (off @ facing), facing)
         # Keep a single taper from the deltoid to the bony end of the
         # upper arm. Leave some of the difference between front and back.
-        radius = 4.56 + .74 * bell(along, 10., 8.5) - .48 * ramp(22., 37., along)
-        blend = .7 * ramp(10., 18., along) * ramp(39., 32., along) * ramp(7., 5.6, dist)
+        radius = 5.51 + .63 * bell(along, 15., 9.6) - .94 * ramp(22., 38., along)
+        blend = .81 * ramp(9., 16., along) * ramp(39., 32., along) * ramp(7., 5.6, dist)
         guard += off * (blend * (radius / np.maximum(1., dist) - 1.))[:, None]
 
+        # Carry the short head of the biceps up to the front of the
+        # shoulder. The armpit remains on the inside of the straight arm.
+        inside = ramp(2., -4., lateral) * ramp(8., 5.5, dist)
+        guard -= np.outer(2.49 * inside * bell(along, 16., 6.8), outward)
+        guard += np.outer(.44 * bell(along, 26., 7.5) * ramp(9., 6., dist), outward)
+        # Turn the biceps toward the elbow and leave a shallow channel
+        # beside the triceps below the back of the shoulder.
+        back = off @ facing
+        ridge = .39 * bell(along, 20., 9.5) * ramp(-2., 4., back)
+        carve = .32 * bell(along, 21., 6.4) * bell(back, -1.6, 2.35)
+        guard += np.outer(ridge * ramp(8., 6., dist), facing)
+        guard -= np.outer(carve * ramp(1., 4., lateral) * ramp(8., 6., dist), outward)
         down, front = norm(arm + fore), norm(fore - arm)
         along = (guard - elbow) @ down
         radial = guard - elbow - np.outer(along, down)
         distance = np.linalg.norm(radial, axis=1)
         centre = (np.hypot(along, 3.5) - 2.4) * (fore @ front)
         across = radial - np.outer(centre, front)
-        radius = 3.84 + .38 * ramp(0., 8., along) + .67 * ramp(0., -10., along)
+        # The inside of the elbow needs room to fold in the guard.
+        # Carry the volume to either side and down the forearm.
+        radius = 4.46 + .32 * ramp(0., 9., along) + .68 * ramp(0., -11., along)
+        radius += (.43 + .51 * bell(along, 5., 5.8)) * ramp(3.9, .3, across @ front)
         near = .86 * ramp(13., 3., abs(along)) * ramp(10., 7., distance)
         guard += across * (near * (radius / np.maximum(.1, np.linalg.norm(across, axis=1)) - 1.))[:, None]
+        # The shield arm rolls farther at rest. Ease the outside of
+        # its elbow over a broader ridge so it opens without a step.
+        edge = ramp(-1., 3., radial @ outward) * ramp(8., 6., distance)
+        point = .19 * bell(along, -2.9, 3.2) - .15 * bell(along, 2.1, 3.4)
+        # The ridge of the upper forearm crosses the outer elbow.
+        # Turn it into the biceps above the joint, taper toward the wrist.
+        point += .58 * bell(along, 1.8, 8.2)
+        guard += np.outer(edge * point * (1.04 if side != NEAR else .89), outward)
 
         hip, knee, ankle = (s.to[k] for k in LEG[side])
         axis = norm(knee - hip)
@@ -339,7 +362,9 @@ def shoulders(body, guard, weights):
         area = ramp(0., 10., outer) * ramp(33., 24., outer) * ramp(149., 161., z) * ramp(184., 175., z)
         total = weights[arm] + weights['Chest']
         share = weights[arm] / np.maximum(1e-6, total)
-        fold = .38 * area * share * (1. - share) * (1. - 2. * share) * total
+        # Spread the bend across the armpit so triangles keep their
+        # area when the arm closes over the ribs in the bind pose.
+        fold = 1.84 * area * share * (1. - share) * (1. - 2. * share) * total
         weights[arm] += fold
         weights['Chest'] -= fold
         blade = .6 * ramp(15., 3., outer) * ramp(181., 170., z) * ramp(4., -4., y)
@@ -354,11 +379,11 @@ def silhouette(body, guard):
     the open pose so widening the thigh doesn't move either foot or knee."""
     x, _, z = guard.copy().T
     flank = ramp(6., 17., abs(x)) * ramp(30., 24., abs(x)) * ramp(144., 134., z)
-    guard[:, 0] += np.sign(x) * flank * (.82 * bell(z, 124.8, 7.2) + 2.47 * bell(z, 112., 13.))
+    guard[:, 0] += np.sign(x) * flank * (.68 * bell(z, 124.8, 8.7) + 2.72 * bell(z, 105., 15.))
     # Ease from the iliac crest into the lower curve without moving
     # the narrow point of the waist or climbing the side of the ribs.
     high = bell(z, 133.4, 9.8) * ramp(146., 137., z)
-    guard[:, 0] += 1.85 * np.sign(x) * high * ramp(5., 14., abs(x)) * ramp(30., 25., abs(x))
+    guard[:, 0] += 1.68 * np.sign(x) * high * ramp(5., 14., abs(x)) * ramp(30., 25., abs(x))
     start = guard.copy()
     for side in SIDE:
         hip, knee, ankle = (body.s.to[k] for k in LEG[side])
@@ -369,10 +394,18 @@ def silhouette(body, guard):
         centre += ramp(-.17, .17, u)[:, None] * (knee + np.outer(u, shin) - centre)
         radial = start - centre
         near = ramp(.03, .45, t) * ramp(.83, .35, u) * ramp(137., 121., z)
-        near *= ramp(17., 13., np.linalg.norm(radial, axis=1)) * ramp(0., 6., side * x)
+        radius = np.linalg.norm(radial, axis=1)
+        near *= ramp(17., 13., radius) * ramp(0., 6., side * x)
         # The upper outside already has the width of the seat.
         near *= 1. - .82 * ramp(-.5, 7., radial[:, 0] * side) * ramp(.65, .21, t)
         fullness = .209 + .092 * ramp(.44, .93, t) - .069 * ramp(0., .26, u)
+        # The adductors meet high on the inner thigh, then taper
+        # into the long, quieter plane above the knee.
+        volume = bell(t, .278, .25) * ramp(.02, .24, t)
+        volume *= 1. - .66 * ramp(0., 10., side * radial[:, 0])
+        volume *= ramp(.4, 3., side * x) * ramp(19., 13., radius)
+        guard[:, 0] += .164 * volume * radial[:, 0]
+        fullness -= .104 * bell(t, .76, .173)
         guard += radial * (near * fullness)[:, None] * [1., .77, .8]
 
     x, y, z = guard.copy().T
@@ -380,6 +413,37 @@ def silhouette(body, guard):
     back = ramp(-1., -9., y) * ramp(26., 18., abs(x))
     guard[:, 0] += .34 * outer * (bell(z, 115., 9.) - .7 * bell(z, 125., 7.) + .6 * bell(z, 98., 10.))
     guard[:, 1] -= .66 * back * (1.45 * bell(z, 113., 13.) - .35 * bell(z, 101., 7.) + .4 * bell(z, 130., 8.))
+
+
+def rib_cage(body, points):
+    """Bring the sternum and the sides of the chest into the armholes.
+    Work in the rib cage's frame. One shoulder leads in the guard."""
+    pivot, frame = body.s.at['Chest'], body.s.chest.frame
+    above = points[:, 2] > 130.
+    out = (points[above] - pivot) @ frame + pivot
+    x, y, z = out.T
+    # Ease the hollow under the deltoid on the opened arm.
+    out[:, 2] += 1.22 * bell(abs(x), 20., 7.2) * bell(z, 164., 11.5) * ramp(17., 6., abs(y - 2.))
+    front = ramp(9., 17., y)
+    out[:, 1] += (.62 * bell(z, 159.5, 4.5) - .82 * bell(z, 168., 6.)) * bell(x, 0., 4.) * front
+    # The upper contour spreads toward the shoulder. Below it,
+    # the surface makes a shorter turn back to the ribs.
+    support = bell(abs(x), 8.8, 7.6) * front
+    out[:, 1] += support * (2.34 * bell(z, 158.5, 3.43) - .44 * bell(z, 172., 7.3))
+    out[:, 1] += .72 * bell(z, 167., 6.1) * bell(abs(x), 10., 4.4) * front
+    outer = ramp(7., 15., abs(x)) * ramp(23., 16., abs(x))
+    cap = ramp(157., 163., z) * ramp(182., 172., z) * ramp(5., 13., y)
+    out[:, 1] -= (.11 + .58 * bell(z, 174., 5.8)) * cap * bell(abs(x), 6.8, 9.8)
+    # Let the curve beneath the armhole turn back to the ribs
+    # earlier. Carry the lower edge around the front of the chest.
+    out[:, 1] -= 3.23 * outer * bell(z, 173., 7.4) * ramp(6., 16., y)
+    out[:, 2] -= 1.66 * outer * bell(z, 164., 7.8) * ramp(6., 14., y)
+    curve = 1.49 * bell(z, 168.5, 8.8) - 1.31 * bell(z, 157.8, 4.55)
+    out[:, 2] += curve * bell(abs(x), 8.7, 6.6) * ramp(9., 17., y)
+    out[:, 0] -= np.sign(x) * .86 * outer * bell(z, 171., 6.9) * ramp(3., 10., y)
+    out[:, 1] += .67 * bell(abs(x), 12., 4.3) * bell(z, 160., 3.9) * ramp(5., 15., y)
+    out[:, 1] += .91 * bell(x, 0., 9.) * bell(z, 152.8, 5.) * ramp(4., 12., y)
+    points[above] = (out - pivot) @ frame.T + pivot
 
 
 def profile(body, guard):
@@ -396,7 +460,16 @@ def profile(body, guard):
         band = ramp(.2, 7., side * guard[:, 0]) * ramp(18., 13., np.linalg.norm(radial, axis=1))
         band *= ramp(.06, .4, t) * ramp(1., .46, t)
         out += np.outer(.18 * (radial @ back) * band, back)
-        out[:, 1] -= 1.68 * band * bell(t, .54, .4)
+        out[:, 1] -= .58 * band * bell(t, .54, .4)
+        out[:, 0] -= side * .42 * band * ramp(2., 10., side * guard[:, 0])
+        across = side * radial[:, 0]
+        # The outside head of the quadriceps sweeps forward into
+        # the tendon. Its inner neighbour turns closer to the knee.
+        sweep = bell(across, 4.6 + 5. * (.5 - t), 3.42) * bell(t, .49, .32)
+        inner = bell(across, -4.7, 3.36) * bell(t, .73, .165)
+        plane = bell(across, 1.5, 2.8) * bell(t, .65, .31)
+        out[:, 1] += (.53 * sweep + .41 * inner - .19 * plane) * ramp(3., 8., radial[:, 1]) * ramp(16., 12., abs(across))
+    rib_cage(body, out)
     # Bring the turn of the outer thigh up toward the hip. The arms
     # cross this height in the open pose, so limit the change in width
     # as well as height. Leave the fold beneath the seat in place.
@@ -407,25 +480,38 @@ def profile(body, guard):
     band = ramp(30., 27., side)
     rise = ramp(66., 108., z) * ramp(139., 108., z) * band
     out[:, 2] += rise * (2.4 * outer + 2. * front)
-    out[:, 0] -= .28 * np.sign(x) * outer * bell(z, 95., 12.) * band * ramp(66., 76., z)
-    # Follow the plane of the pelvis to the top of the thigh.
-    out[:, 1] -= 1.02 * bell(z, 125., 10.8) * ramp(-9., -19., y)
+    sidewall = .98 * bell(z, 121., 13.3) - .43 * bell(z, 91., 14.6)
+    out[:, 0] += sidewall * np.sign(x) * outer * band * ramp(66., 76., z)
+    # Lift the inseam toward the hip joint. Keep the outer plane long.
+    out[:, 2] += 7.16 * bell(side, 0., 10.8) * bell(z, 101., 18.4) * (1. - ramp(-1., -17., y) * ramp(2., 9., side))
+    # Ease the line from the lower back to the fullest part
+    # of the hip, leaving the fold at the top of the hamstring.
+    out[:, 1] += (1.65 * bell(z, 134., 11.5) - .56 * bell(z, 123., 9.2)) * ramp(-4., -14., y)
     out[:, 2] += 2.45 * ramp(19., 5., side) * bell(z, 99., 14.) * ramp(-18., -6., y)
     # Ease the turn over the hip without changing the ankle or knee.
     # The back curves forward a little sooner where it meets the thigh.
     outer_back = ramp(-4., -14., y) * ramp(26., 17., side)
-    out[:, 1] += outer_back * (.88 * bell(z, 115., 12.) + .36 * bell(z, 94., 14.)
-                                - .06 * bell(z, 130., 6.5))
+    out[:, 2] += 1.24 * outer_back * bell(z, 102., 13.5)
+    out[:, 1] += outer_back * (1.32 * bell(z, 116., 9.5) + .36 * bell(z, 94., 14.)
+                                - 1.12 * bell(z, 130., 7.1))
     # Round the outside of the pelvis into the long curve of the thigh.
-    # Keep both the centre of the back and the widest point of the hip.
+    # Preserve the centre of the back and the widest point of the hip.
     sx, sy, sz = out.T
     flank = ramp(8., 18., abs(sx)) * ramp(-6., -15., sy) * ramp(28., 23., abs(sx))
     crest = .72 * bell(sz, 122., 6.4) - .29 * bell(sz, 111., 9.)
     out[:, 0] -= np.sign(sx) * flank * crest
     out[:, 1] += .65 * flank * crest
+    # Balance the pelvis over the femur. The front and the back move
+    # together, returning to the axis of the leg above the kneecap.
+    balance = 3.44 * bell(z, 108., 29.8) + 2.05 * bell(z, 114.45, 15.8)
+    out[:, 1] += balance * ramp(33., 25., side) * ramp(66., 88., z)
     # Carry the lower ribs down into the abdomen at profile depth.
     along = ramp(3., 11., y) * ramp(18., 9., side)
-    out[:, 1] += along * (.68 * bell(z, 143., 12.) - .36 * bell(z, 176., 7.5))
+    out[:, 1] += along * (.12 * bell(z, 128., 11.) + .56 * bell(z, 144., 9.5) - .29 * bell(z, 176., 7.5))
+    out[:, 1] -= .38 * bell(z, 110., 13.) * ramp(2., 12., y) * ramp(26., 16., side)
+    # Ease the surface from the iliac crest toward the inner thigh.
+    groove = bell(z, 119. + 1.16 * (side - 11.), 3.45) * bell(side, 11.8, 7.8)
+    out[:, 1] -= .66 * groove * ramp(2., 10., y)
     return out
 
 
@@ -440,6 +526,28 @@ def soften(guard, faces, band, amount, rounds):
     guard[band] += change * amount[band, None]
 
 
+def forearms(body, guard, faces, step):
+    """Ease the elbow without changing the hand or shoulder joins."""
+    s = body.s
+    for side in SIDE:
+        lower = ARM[side][1]
+        end = s.to[TWIST[side]]
+        axis = end - s.to[lower]
+        along = (guard - s.to[lower]) @ norm(axis)
+        t = along / np.linalg.norm(axis)
+        radial = guard - s.to[lower] - np.outer(t, axis)
+        radius = np.linalg.norm(radial, axis=1)
+        roll = ramp(-24., -12., along) * ramp(11., 4., along)
+        soften(guard, faces, (radius < 15.) & (along > -31.) & (along < 17.),
+               roll * ramp(11., 7., radius), round(82 * (.36 / step) ** 2))
+        # Smooth the distance from the centre line without shortening
+        # the forearm. This keeps rings out of the long turn of the muscle.
+        shaft = (radius < 9.) & (t > -.2) & (t < 1.08)
+        distance = radius[:, None].copy()
+        soften(distance, faces, shaft, ramp(.04, .21, t) * ramp(.95, .77, t), round(29 * (.36 / step) ** 2))
+        guard += radial * ((distance[:, 0] - radius) / np.maximum(.1, radius))[:, None]
+
+
 def soften_back(guard, faces, step):
     """Ease the high hip and the outside of the fold into the thigh."""
     x, y, z = guard.T
@@ -450,13 +558,40 @@ def soften_back(guard, faces, step):
     band = (z > 71.) & (z < 176.) & (abs(x) < 30.)
     soften(guard, faces, band, amount, round(235 * (.36 / step) ** 2))
 
-    # Carry the collar and shoulder blade over the deltoid. Protect
-    # the breast and the front of the neck where the face meets it.
+    # Ease the fold in front where the obliques pass the hip joint.
+    band = (z > 85.) & (z < 140.) & (abs(x) < 31.)
+    front = ramp(98., 110., z) * ramp(135., 123., z) * ramp(1., 8., y)
+    soften(guard, faces, band, front, round(150 * (.36 / step) ** 2))
+
+    # Blend the collar over the shoulder blade and into the outside
+    # of the arm. The elbow and the neck keep their own cross-sections.
     x, y, z = guard.T
-    top = ramp(151., 170., z) * ramp(192., 184., z)
-    front = ramp(170., 179., z) * ramp(1., 8., abs(x))
-    amount = top * ramp(32., 21., abs(x)) * np.maximum(ramp(3., -6., y), front)
-    soften(guard, faces, (z > 140.) & (abs(x) < 40.), amount, round(81 * (.36 / step) ** 2))
+    arms = ramp(21., 29., abs(x)) * ramp(137., 153., z)
+    upper = np.maximum(ramp(151., 164., z), arms) * ramp(196., 186., z)
+    amount = upper * ramp(44., 35., abs(x))
+    soften(guard, faces, (z > 128.) & (abs(x) < 50.), amount, round(190 * (.36 / step) ** 2))
+
+
+def landmarks(guard):
+    """Define the shoulder blades, clavicles and obliques after smoothing."""
+    x, y, z = guard.T
+    side = abs(x)
+    blade = bell(side, 9.4 + .16 * (z - 172.), 5.9) * bell(z, 173. - .29 * side, 9.5)
+    spine = bell(x, 0., 1.86) * bell(z, 162., 24.)
+    border = bell(side, 6.8 + .11 * (z - 172.), 1.9) * bell(z, 171., 6.6)
+    y += ramp(-2., -8., y) * (.57 * spine + .38 * border - .81 * blade)
+    level = 181.4 + .19 * side
+    clavicle = bell(side, 7.5, 7.) * (bell(z, level, 1.19) - .66 * bell(z, level + 1.9, 2.))
+    notch = bell(x, 0., 2.2) * bell(z, 182.6, 2.85)
+    y += ramp(3., 9., y) * (.53 * clavicle - .54 * notch)
+    # Follow the soft edge of the rib cage and the obliques into the waist.
+    ridge = bell(side, 6. + .15 * (z - 145.), 3.8) * bell(z, 145., 10.)
+    hollow = bell(side, 8.8 + .23 * (z - 142.), 2.25) * bell(z, 144., 12.)
+    y += (.53 * ridge - .39 * hollow) * ramp(4., 11., y)
+    # Turn the obliques around the pelvis and into the front of the thigh.
+    line = bell(z, 117.4 + 1.03 * (side - 11.), 2.15) * bell(side, 10.2, 6.1)
+    rim = bell(z, 125.1 + .64 * (side - 11.), 3.05) * bell(side, 13.4, 4.8)
+    y += (.32 * rim - .19 * line) * ramp(2., 11., y)
 
 
 def calves(body, guard):
@@ -476,14 +611,16 @@ def calves(body, guard):
         inside = ramp(4., -4., across)
         rear = ramp(3., -4., forward)
         # Separate the hollow at the knee from the fullness below.
-        crease = .28 * bell(t, .044, .112)
-        calf = 1.58 * bell(t, .37 + .045 * (inside - .5), .216)
+        crease = .43 * bell(t, .037, .105)
+        calf = 2.6 * bell(t, .35 + .109 * (inside - .5), .27)
         # Round the surface across the two heads. Their high points
         # remain offset, without a second corner in the side view.
-        calf += bell(t, .31, .14) * (1.49 * bell(across, 0., 3.6) - .85)
+        calf += bell(t, .30 + .056 * (inside - .5), .15) * (1.46 * bell(across, 0., 3.6) - .81)
+        # The broadest point on the inside sits below the outside.
+        calf += .29 * (inside - .5) * (bell(t, .431, .108) - bell(t, .254, .095))
         tendon = 1.11 * bell(t, .683, .198)
         # Carry the front down more directly, with the volume behind it.
-        tibia = .47 * bell(t, .36, .24) * ramp(.02, .18, t)
+        tibia = .19 * bell(t, .36, .24) * ramp(.02, .18, t)
         # The quadriceps runs into the top of the kneecap. Keep
         # the point of the patella with a shallower hollow above it.
         tibia -= .36 * bell(t, -.088, .065) * ramp(1.5, 5., forward)
@@ -495,11 +632,52 @@ def calves(body, guard):
         guard += np.outer(depth * at + .54 * heel, front)
         # Spread the lateral crest over a longer span and let the medial
         # curve fall away a little later. Preserve the ankle landmarks.
-        outer = .235 * bell(t, .38, .125) - .33 * bell(t, .225, .095)
-        inner = .22 * bell(t, .46, .125) - .15 * bell(t, .30, .101)
+        outer = .175 * bell(t, .389, .162) - .24 * bell(t, .215, .105)
+        inner = .189 * bell(t, .466, .152) - .10 * bell(t, .31, .135)
         sidewall = outer * ramp(1., 5., across) - inner * ramp(-1., -5., across)
+        sidewall += Traveler.calf(t, across)
         sidewall += .09 * bell(t, .765, .135) * np.clip(across / 3.5, -1., 1.)
+        # Carry the mass of the calf a little outside the shin.
+        sidewall += 1.14 * bell(t, .382, .332) * ramp(-.035, .257, t)
         guard += np.outer(sidewall * at, out)
+        # Ease the teardrop of the inner quadriceps into the patella.
+        kneecap = 1.11 * bell(t, -.019, .077) * bell(across, 0., 3.25)
+        vastus = .77 * bell(t, -.148, .117) * bell(across, -3.9, 3.66)
+        tendon = .33 * bell(t, .074, .051) * bell(across, 0., 2.62)
+        edge = .29 * bell(t, -.01, .099) * bell(abs(across), 3.6, 1.42)
+        guard += np.outer((kneecap + vastus - tendon - edge) * ramp(1., 5., forward) * at, front)
+
+
+def feet(body, guard):
+    """Shape each foot above its own sole, independent of the knee bend."""
+    for side in SIDE:
+        foot = LEG[side][2]
+        frame = body.s.turn[foot]
+        x, y, z = ((guard - body.s.to[foot]) @ frame).T
+        above = z + body.s.at[foot][2]
+        near = ramp(11., 7., abs(x)) * ramp(15., 8., above)
+        # Fan the metatarsals beyond the arch. Carry the inside ankle
+        # into the instep and turn the outside more gently into the ball.
+        spread = ramp(4., 14., y)
+        guard += np.outer(.235 * spread * near * x, frame[:, 0])
+        outer = side * x
+        arch = bell(y, 6., 4.1) * ramp(2., -3., outer)
+        instep = .52 * arch * ramp(1., 6., above)
+        pad = ramp(15., 18., y + .47 * outer)
+        # Keep the toes rounded over their pads and let the floor
+        # flatten the pads slightly where they take the weight.
+        top = (.49 - 1.11 * bell(y, 14.5, 3.85)) * ramp(.95, 2.55, above)
+        sole = smin(.85 * above, .30, .1) * ramp(1.45, .4, above)
+        # Let the ball roll down into each toe. Trace the extensor
+        # tendons back over the instep, fading out before the ankle.
+        ball = bell(y + .23 * outer, 17.8, 4.3) * ramp(2.05, 5.1, above)
+        guard -= np.outer(.92 * near * ball, frame[:, 1])
+        fan = ramp(2., 16., y)
+        ridge = sum(bell(outer, -.41 + position * (.44 + .56 * fan), .46)
+                    for position in (-2.52, -.31, 1.45, 3.05))
+        relief = .165 * ridge * bell(y, 12.8, 5.1) * ramp(2.5, 5.1, above)
+        rise = instep + pad * (top - sole) - .84 * ball + relief
+        guard += np.outer(near * rise, frame[:, 2])
 
 
 def folds(body, guard, weights):
@@ -567,7 +745,14 @@ def upper_thigh(guard):
     # depth farther down before easing back into the leg.
     outer = ramp(4., 11., abs(x))
     taper = ramp(0., 11., below) * ramp(22. + 6. * outer, 11. + 8. * outer, below)
-    y -= .7 * taper * ramp(22., 14., abs(x)) * ramp(7., 17., -y)
+    y -= .71 * taper * ramp(22., 14., abs(x)) * ramp(7., 17., -y)
+    # Round each side of the pelvis into the hamstring. Keep the
+    # turn of the fold short on the inside and soft across the side.
+    band = ramp(-6., -15., y)
+    saddle = bell(x, 0., 3.99) * bell(z, 114., 12.)
+    end = 103.55 + .032 * (abs(x) - 11.) ** 2
+    fold = bell(abs(x), 10., 8.2) * bell(z, end, 2.9)
+    y += band * (1.96 * saddle + 1.13 * fold)
 
 
 def paint(body, form, v, guard, normals, detail):
@@ -655,10 +840,22 @@ def aspen(hero, step=.36):
     silhouette(body, guard)
     folds(body, guard, weights)
     guard = profile(body, guard)
+    guard = Traveler.shoulders(guard)
     soften_back(guard, faces, step)
+    # Ease the shallow oblique folds toward the navel.
+    x, y, z = guard.T
+    front = ramp(138., 145., z) * ramp(162., 154., z) * ramp(19., 14., abs(x))
+    soften(guard, faces, (z > 130.) & (z < 172.) & (abs(x) < 25.),
+           front * ramp(4., 14., y) * ramp(0., 5., abs(x)), round(52 * (.36 / step) ** 2))
+    forearms(body, guard, faces, step)
+    landmarks(guard)
     stride(guard, weights)
     upper_thigh(guard)
     calves(body, guard)
+    feet(body, guard)
+    # Ease the contours below the thigh while keeping the patella and ankle.
+    lower = ramp(13., 30., z) * ramp(99., 85., z)
+    soften(guard, faces, (z > 8.) & (z < 108.), lower, round(102 * (.36 / step) ** 2))
     normals = road.normals(guard, faces.tolist())
     for side in SIDE:
         body.wrist_band(side, guard, normals)

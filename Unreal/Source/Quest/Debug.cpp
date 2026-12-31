@@ -402,6 +402,16 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
             GetNameSafe(HUD.HeroRig->GetSkinnedAsset()),
             HUD.BeastRig->IsVisible() || HUD.FallenRig->IsVisible() ? TEXT("enemy") : TEXT("clear"),
             HUD.OnLocation ? HUD.Destination : HUD.Departed};
+        if (HUD.HeroRig->GetSkinnedAsset())
+        {
+            // The roster turns the whole hero towards the camera. Measure
+            // forward in the hips' frame, independent of that turn and the gaze.
+            const auto Space = EBoneSpaces::WorldSpace;
+            const FVector Hips = HUD.HeroRig->GetBoneLocationByName(TEXT("Pelvis"), Space);
+            const FVector Ahead = FVector::VectorPlaneProject(HUD.Legs->GetRightVector(), FVector::UpVector).GetSafeNormal();
+            const auto Offset = [&](FName Joint) { return Ahead | (HUD.HeroRig->GetBoneLocationByName(Joint, Space) - Hips); };
+            Lines.Add(FString::Printf(TEXT("posture %.3f %.3f"), Offset(TEXT("Neck")), Offset(TEXT("Head"))));
+        }
         FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
     else if (Verb == TEXT("targets"))
