@@ -207,6 +207,23 @@ int Measure(FName Name)
     return FMath::RoundToInt(Read(Cvar::Edges) * 100.);
 }
 
+void ApplyGraphics();
+
+// UE 5.9 leaks memory for as long as it traces rays on a Mac (#427, #435), so
+// players there can't use them. A development build can. There, Quest.PlayerRays 1
+// shows what a player on a Mac gets.
+bool RaysBlocked()
+{
+#if UE_BUILD_SHIPPING
+    return PLATFORM_MAC;
+#else
+    static TAutoConsoleVariable<int32> PlayerRays(
+        TEXT("Quest.PlayerRays"), 0, TEXT("1 turns ray tracing off, as it is for players on a Mac."),
+        FConsoleVariableDelegate::CreateLambda([](IConsoleVariable *) { ApplyGraphics(); }));
+    return PlayerRays.GetValueOnGameThread() != 0;
+#endif
+}
+
 void ApplyGraphics()
 {
     FStore &S = Store();
@@ -242,7 +259,8 @@ void ApplyGraphics()
         Put(TEXT("r.Lumen.DiffuseIndirect.Allow"), Light != NoGI);
         Put(Cvar::Probes, Light == CinematicGI ? 8 : Light == HighGI ? 16 : 32);
         Put(Cvar::Rays, Light == CinematicGI ? 16 : Light == HighGI ? 8 : 4);
-        const bool Rays = Get(Option::Hardware) && (Quality == Native || Supported(Option::Hardware, 1));
+        const bool Rays = Get(Option::Hardware) && !RaysBlocked() &&
+                          (Quality == Native || Supported(Option::Hardware, 1));
         Put(Cvar::Hardware, Rays);
         Put(Cvar::LampRays, Rays);
         Put(Cvar::Lamps, Get(Option::Lamps) && (Quality == Native || Rays));
@@ -582,7 +600,8 @@ int CheckSystem()
     FTextureMemoryStats MemoryStats;
     RHIGetTextureMemoryStats(MemoryStats);
     const int64 VideoGiB = MemoryStats.DedicatedVideoMemory / (1ll << 30);
-    const bool RoomForHigh = !Supported(Option::Hardware, 1) || VideoGiB >= 10;
+    // Judge a Mac by the same rule, though its players go without the rays.
+    const bool RoomForHigh = !IsRayTracingAllowed() || VideoGiB >= 10;
     Store().Recommendation = Tier >= 3 && RoomForHigh ? High : Tier >= 2 ? Smooth : Performance;
     UE_LOG(LogTemp, Display, TEXT("Quest graphics check %dx%d CPU %.1f adjusted GPU %.1f in %.2fs, suggested %s"),
            Size.X, Size.Y, CPU, GPU, FPlatformTime::Seconds() - StartTime, *PresetName(Recommended()));
@@ -606,11 +625,17 @@ FString PresetName(int Choice)
 bool Supported(FName Name, int To)
 {
     if (Name == Option::Hardware && To)
-        return IsRayTracingAllowed(); // Rays that are switched off can come back.
+        return IsRayTracingAllowed() && !RaysBlocked(); // Rays that are switched off can come back.
     if (Name == Option::Shadows && To == 2)
         return DoesPlatformSupportVirtualShadowMaps(GMaxRHIShaderPlatform) &&
                DoesRuntimeSupportNanite(GMaxRHIShaderPlatform, true, true);
     return true;
+}
+
+FString Unavailable(FName Name)
+{
+    return Name == Option::Hardware && IsRayTracingAllowed() ? TEXT("Disabled due to compatibility issues") :
+                                                               TEXT("Unavailable on this device");
 }
 
 TArray<FString> Remembered(const FString &Subject)
@@ -738,7 +763,9 @@ FString Help(const FOption &O)
             return TEXT("Edit any row. Try a preset and choose Custom again to get your edits back.");
     }
     if (Name == Option::Hardware && !Offered(Name))
-        return TEXT("Hardware ray tracing is unavailable on this device. Lighting can still use software tracing.");
+        return IsRayTracingAllowed() ?
+                   TEXT("Ray tracing is disabled on Mac due to compatibility issues. Lighting still works without it.") :
+                   TEXT("Hardware ray tracing is unavailable on this device. Lighting can still use software tracing.");
     if (Name == Option::Shadows && !Supported(Name, 2))
         return TEXT("This device supports shadows up to Medium. High needs virtual shadow maps.");
     if (Name == Option::Resolution)

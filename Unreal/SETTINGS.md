@@ -14,7 +14,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Image detail | Low, Medium or High | Combines world resolution and sharpening. Text stays sharp at every level. |
 | Anti-aliasing | Off, FXAA, TAA or TSR | [Temporal reconstruction](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) can keep fine edges steady in motion. |
 | Lighting | Off, Low, Medium or High | Sets the sampling budget for bounced light (global illumination). Direct lights remain when off. |
-| Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Off, Low and Medium also stop Unreal from preparing rays, which leaks memory on a Mac ([#427](https://github.com/stphung/quest-unreal/issues/427)). Quest manages MegaLights internally. |
+| Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Off, Low and Medium also stop Unreal from preparing rays. **Players on a Mac can't turn it on**: the row says “Disabled due to compatibility issues”, because UE 5.9 leaks memory while it traces rays there ([#427](https://github.com/stphung/quest-unreal/issues/427)). Development builds keep it. Set `Quest.PlayerRays 1` to see what a player on a Mac gets. [#435](https://github.com/stphung/quest-unreal/issues/435) tracks the fix from Epic. Quest manages MegaLights internally. |
 | Shadows | Low, Medium or High | High needs virtual shadow maps. Lower levels use standard maps. |
 | Reflections | Off, Standard or High | Standard uses the current view. High uses Lumen to reflect objects outside the picture. |
 | Separate volumes | Main, music, effects, films, and mute in the background | [Xbox guideline 105](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/105). Only the scenes have sound today. Music and effects wait for [issue #13](https://github.com/stphung/quest-unreal/issues/13). |
@@ -32,7 +32,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | --- | --- | --- | --- | --- | --- | --- |
 | Low | 67% | TAA | Low | Off | Low | Off |
 | Medium | 83% | TAA | Low | Off | Medium | Standard |
-| High | 100% | TSR | High | Auto when supported | High when supported, otherwise Medium | Standard |
+| High | 100% | TSR | High | Auto when supported. Off for players on a Mac | High when supported, otherwise Medium | Standard |
 
 First launch saves Medium before running Unreal’s [hardware benchmark](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UGameUserSettings/RunHardwareBenchmark). A failed or interrupted check leaves a usable setting. Quest calls the underlying scalability benchmark directly to avoid changing Unreal’s saved quality groups. It discounts GPU results above 1920 × 1080 in proportion to drawable pixels. The lower of Unreal’s shadow and global illumination tiers selects Low below engine High, Medium at engine High and High at Epic. When hardware rays are available, automatic High also requires at least 10 GiB of dedicated video memory. That conservative cutoff leaves headroom for ray tracing, which the synthetic benchmark does not measure. High remains selectable on smaller cards. This is an estimate for a 60 fps target. Calibrate it with sustained game measurements on each platform. **Check my system again** updates the recommendation on success. **Apply preset** changes the picture. **Cancel** keeps it.
 
