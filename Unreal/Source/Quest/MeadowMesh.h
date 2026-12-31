@@ -959,7 +959,7 @@ class Mesh
 };
 
 // The scenery seed at the first particle starts Niagara. Values match drift.ush.
-enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, Flurry, Loom, None };
+enum class DriftLayer : uint8 { Cave, Forest, Dungeon, Reef, Flurry, Loom, Reach, None };
 struct DriftCue
 {
     DriftLayer Layer = DriftLayer::None;
@@ -970,6 +970,9 @@ struct DriftCue
     int32 Shards = 0;
     V Shuttle = V::ZeroVector;
     FLinearColor ShardColor = FLinearColor::White;
+    TArray<int32> ReachSlots = {};
+
+    static DriftCue Reach(FRandomStream &Stream, Finish Stone, Finish Seam);
 
     static FLinearColor Paint(Finish Dye)
     {

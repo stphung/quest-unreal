@@ -145,7 +145,7 @@ class ContentTests(Folder):
                           "NS_Origin", *(f"SM_Origin{i}" for i in range(6)),
                           "NS_Strands", *(f"SM_Strands{i}" for i in range(5)),
                           "NS_Pollen", "SM_Pollen0",
-                          "NS_Drift", *(f"SM_Drift{i}" for i in range(7)),
+                          "NS_Drift", *(f"SM_Drift{i}" for i in range(9)),
                           "NS_Spray", *(f"SM_Spray{i}" for i in range(12)),
                           "NS_Earth", "SM_Clod0", "SM_Clod1", "SM_Dust"]:
                 with self.subTest(machine=machine.name, asset=asset):

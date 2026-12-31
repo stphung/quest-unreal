@@ -2,6 +2,7 @@
 #include "Preferences.h"
 #include "Camera/CameraActor.h"
 #include "NiagaraComponent.h"
+#include "NiagaraDataInterfaceArrayFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #if WITH_EDITOR
 #include "NiagaraSimCache.h"
@@ -175,7 +176,8 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
     if (RoadDrift->IsActive())
         RoadDrift->DeactivateImmediate();
     const bool Flurry = Cue.Layer == Layer::Flurry || Cue.Layer == Layer::Loom;
-    const int Count = Flurry ? Cue.Shards + Cue.FirstCount + Cue.SecondCount :
+    const bool Reach = Cue.Layer == Layer::Reach;
+    const int Count = Reach ? Cue.ReachSlots.Num() : Flurry ? Cue.Shards + Cue.FirstCount + Cue.SecondCount :
                       Cue.Layer == Layer::None ? 0 : Cue.Layer == Layer::Dungeon ? 64 :
                       Cue.Layer == Layer::Reef ? 67 + 192 : 192;
     if (Cue.Layer == Layer::Loom)
@@ -183,7 +185,9 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
         RoadDrift->SetVariableVec4(TEXT("User.Shuttle"), FVector4(Cue.Shuttle, double(Cue.Shards)));
         RoadDrift->SetVariableLinearColor(TEXT("User.ShardColor"), Cue.ShardColor);
     }
-    if (Flurry)
+    if (Reach)
+        UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayInt32(RoadDrift, TEXT("User.ReachSlots"), Cue.ReachSlots);
+    if (Flurry || Reach)
     {
         RoadDrift->SetVariableInt(TEXT("User.FlurrySplit"), Cue.FirstCount);
         RoadDrift->SetVariableLinearColor(TEXT("User.FlurryFirst"), Cue.First);
@@ -463,11 +467,13 @@ bool AMeadowHUD::CheckPollen()
 bool AMeadowHUD::CheckDrift()
 {
     using Layer = Meadow::DriftLayer;
-    auto Check = [&](Meadow::DriftCue Cue, float Seconds)
+    auto Check = [&](const Meadow::DriftCue &Cue, float Seconds)
     {
         const bool Sea = Cue.Layer == Layer::Reef, Crypt = Cue.Layer == Layer::Dungeon;
         const bool Loom = Cue.Layer == Layer::Loom, Flurry = Loom || Cue.Layer == Layer::Flurry;
-        const int Count = Flurry ? Cue.Shards + Cue.FirstCount + Cue.SecondCount : Sea ? 259 : Crypt ? 64 : 192;
+        const bool Reach = Cue.Layer == Layer::Reach;
+        const int Count = Reach ? Cue.ReachSlots.Num() : Flurry ? Cue.Shards + Cue.FirstCount + Cue.SecondCount :
+                          Sea ? 259 : Crypt ? 64 : 192;
         SampleWeather(Sea ? FIntVector(8, 1, 0) : FIntVector(1, 2, Crypt ? 2 : 0), false, Seconds);
         TArray<FVector> Positions, Scale;
         TArray<int32> Dye;
@@ -484,7 +490,8 @@ bool AMeadowHUD::CheckDrift()
         // per-slot jumps. Hidden diamonds and glints still consume draws.
         FRandomStream Rng(Cue.Seed);
         int Slot = 0;
-        for (int I = Sea ? -67 : -Cue.Shards; I < (Flurry ? Cue.FirstCount + Cue.SecondCount : 192); ++I)
+        const int Candidates = Reach ? 279 : Flurry ? Cue.FirstCount + Cue.SecondCount : 192;
+        for (int I = Sea ? -67 : -Cue.Shards; I < Candidates; ++I)
         {
             const bool Bubble = Sea && I < 0;
             FVector P, Size;
@@ -492,7 +499,19 @@ bool AMeadowHUD::CheckDrift()
             int Paint;
             bool Hidden;
             FLinearColor Color = FLinearColor::White;
-            if (Loom && I < 0)
+            if (Reach)
+            {
+                P = FVector(Rng.FRandRange(562, 1512), Rng.FRandRange(-961, 961), Rng.FRandRange(-83, 457));
+                if (FMath::Abs(P.Y) < 216.)
+                    continue;
+                if (!Cue.ReachSlots.IsValidIndex(Slot) || Cue.ReachSlots[Slot] != I)
+                    return false;
+                Size = FVector{2., Rng.FRandRange(2, 24), Rng.FRandRange(.6, 2.1)};
+                Paint = I % 3 ? 7 : 8;
+                Color = I % 3 ? Cue.First : Cue.Second;
+                Hidden = false;
+            }
+            else if (Loom && I < 0)
             {
                 P = Cue.Shuttle + FVector(0., Rng.FRandRange(9, 146), Rng.FRandRange(-116, 139));
                 Size = FVector::OneVector;
@@ -534,8 +553,20 @@ bool AMeadowHUD::CheckDrift()
             FVector Lift(9 * sin(.4 * T), 26 * sin(S) + 9 * cos(.73 * T), 14 * sin(T) + 6 * cos(1.51 * S));
             if (Sea)
                 Lift *= FVector(1, 1.16, 1.87);
+            // Compare the tilted ends with the original per-vertex wind.
+            // The linear approximation varies most at the longest span.
+            const auto &Shape = Dynamic[Slot];
+            if (Reach)
+                for (int Side : {-1, 1})
+                {
+                    const double Delta = Side * Size.Y * .0037;
+                    const double U = T + 3.4 * Delta, W = S - 1.24 * Delta;
+                    const FVector End(9 * sin(.4 * U), 26 * sin(W) + 9 * cos(.73 * U), 14 * sin(U) + 6 * cos(1.51 * W));
+                    if (!(Lift + FVector(Shape.Y, Shape.Z, Shape.W) * Side).Equals(End, .8))
+                        return false;
+                }
             if (!Positions[Slot].Equals(P + Lift, .09) || !Scale[Slot].Equals(Hidden ? FVector::ZeroVector : Size, .001) ||
-                !Dynamic[Slot].Equals(FVector4(Lean, 0., 0., 0.), .001) ||
+                (Reach ? Shape.X != 0. : !Shape.Equals(FVector4(Lean, 0., 0., 0.), .001)) ||
                 Dye[Slot] != Paint || !Colors[Slot].Equals(Color, .001f))
             {
                 UE_LOG(LogTemp, Error, TEXT("Drift slot %d at %.3f expected %s mesh %d %s, got %s mesh %d %s"),
@@ -547,7 +578,10 @@ bool AMeadowHUD::CheckDrift()
         }
         return Slot == Count;
     };
+    FRandomStream Corridor(-3521), Garden(281);
     const Meadow::DriftCue Cases[] = {
+        Meadow::DriftCue::Reach(Corridor, 0x665e94, {0x7ce9f7, .89, 0, .94}),
+        Meadow::DriftCue::Reach(Garden, 0x665e94, {0x7ce9f7, .89, 0, .94}),
         {Layer::Loom, -840, 88, 47, {1, .5f, .04f, 1.22f}, {1, .5f, .04f, 1.12f},
          71, {920, 544, 287}, {1, .7f, .12f, .76f}},
         {Layer::Loom, 621, 88, 47, {.2f, .3f, .4f, 1.22f}, {.2f, .3f, .4f, 1.12f}},
@@ -1177,7 +1211,7 @@ bool AMeadowHUD::PrepareImpacts()
     OriginTrail = Prepare(Origin, nullptr, 1000);
     Strands = Prepare(Threads, nullptr, 1000);
     Pollen = Prepare(Field, nullptr, 800);
-    RoadDrift = Prepare(Drifting, nullptr, 1400);
+    RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
     for (auto &Hook : FishingSpray)
         Hook = Prepare(Spray, nullptr, 400);
     EarthSmoke = UMaterialInstanceDynamic::Create(Smoke, this);

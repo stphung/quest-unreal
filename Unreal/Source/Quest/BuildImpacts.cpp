@@ -16,6 +16,7 @@
 #include "NiagaraNodeCustomHlsl.h"
 #include "NiagaraNodeInput.h"
 #include "NiagaraDataInterfaceArrayFloat.h"
+#include "NiagaraDataInterfaceArrayInt.h"
 #include "Materials/Material.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshAttributes.h"
@@ -107,6 +108,8 @@ UStaticMesh *PaintedMesh(FString Name, Meadow::Finish Dye, UMaterial *Paint, Bur
     else if (Kind == Burst::Drift && Index == 6)
         Shape.Tri(-FVector::RightVector * 4., FVector::UpVector * 6., FVector::RightVector * 3., Dye,
                   -FVector::ForwardVector);
+    else if (Kind == Burst::Drift && (Index == 7 || Index == 8))
+        Shape.Block(FVector::ZeroVector, FVector::OneVector, Dye);
     else if (Kind == Burst::Pollen || Kind == Burst::Drift)
         Shape.Quad(-FVector::RightVector, FVector::UpVector, FVector::RightVector, -FVector::UpVector, Dye,
                    -FVector::ForwardVector);
@@ -164,6 +167,11 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
                                                                            FName(*Node->GetFunctionName()));
     return G::GetOrCreateStackFunctionInputOverridePin(*Node, Key, Type, {}, {});
 }
+FNiagaraVariable ReachSlots()
+{
+    return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayInt32::StaticClass()), TEXT("User.ReachSlots"));
+}
+
 // The stack editor's single-expression helper isn't exported. Author a
 // multi-output Niagara function so all bindings share one evaluation.
 bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *Samples, Burst Kind)
@@ -193,6 +201,8 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Node->Signature.Inputs.Emplace(Ty::GetParameterMapDef(), TEXT("Map"));
     if (Samples)
         Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
+    if (Kind == Burst::Drift)
+        Node->Signature.Inputs.Emplace(ReachSlots().GetType(), TEXT("Candidates"));
     const FName Names[] = {TEXT("Tail"), TEXT("Stretch"), TEXT("Rotation"), TEXT("Dye"), TEXT("Tone"), TEXT("Lean")};
     for (int I = 0; I < Pins.Num(); ++I)
         Node->Signature.Outputs.Emplace(Attributes[I].GetType(), Names[I]);
@@ -203,6 +213,17 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Creator.Finalize();
     if (Samples)
         Node->FindPinChecked(TEXT("Samples"), EGPD_Input)->MakeLinkTo(Samples->FindPinChecked(TEXT("Input"), EGPD_Output));
+    if (Kind == Burst::Drift)
+    {
+        // A standalone array input would read its baked default. Ask the
+        // stack for a parameter map read and feed it to the function itself.
+        const auto Slots = ReachSlots();
+        auto &Binding = Input(Set, TEXT("Candidates"), Slots.GetType());
+        G::SetLinkedParameterValueForFunctionInput(Binding, Slots, {Slots});
+        auto *Read = Binding.LinkedTo[0];
+        Node->FindPinChecked(TEXT("Candidates"), EGPD_Input)->MakeLinkTo(Read);
+        Binding.GetOwningNode()->RemovePin(&Binding);
+    }
     auto *Map = Node->FindPin(TEXT("Map"), EGPD_Input);
     if (!Map)
         return false;
@@ -385,6 +406,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
         Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), TEXT("User.Shuttle")));
         Params.AddParameter(FNiagaraVariable(Ty::GetColorDef(), TEXT("User.ShardColor")));
         Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BreezeSeconds")));
+        Params.AddParameter(ReachSlots());
     }
     else if (Kind == Burst::Pollen)
     {
@@ -512,7 +534,8 @@ void Build()
     BuildBurst(Burst::Pollen, TEXT("NS_Pollen"), TEXT("Tools/pollen.ush"), Draws.Num(), TEXT("SM_Pollen"), Gold, Draws);
     const Meadow::Finish Drift[] = {{0x71fae6, 1, 0, 2.1}, {0xf1e267, 1, 0, 2.1},
                                     {0xffb757, 1, 0, 1.7}, {0x19638b, .24, 0, .31}, {0xffffff, 1, 0, 1},
-                                    {0xffffff, .73, .05, 1}, {0xffffff, .73, .05, 1}};
+                                    {0xffffff, .73, .05, 1}, {0xffffff, .73, .05, 1},
+                                    {0xffffff, .82, 0, 1}, {0xffffff, .89, 0, 1}};
     BuildBurst(Burst::Drift, TEXT("NS_Drift"), TEXT("Tools/drift.ush"), 0, TEXT("SM_Drift"), Drift);
 }
 static FAutoConsoleCommand Author(TEXT("Quest.BuildImpacts"), TEXT("Generate painted combat and fishing particles"),

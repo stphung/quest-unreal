@@ -175,7 +175,8 @@ class ResultTests(Scratch):
         scenes = "".join((start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
                          for name in ("Sequencer", "Preview", "Owners"))
         surfaces = [(start + done).replace("Fabrics", name)
-                    for name in ("Survey", "Soulforge", "FlurryStream", "LoomSurfaces", "DungeonSurfaces", "TombSurfaces",
+                    for name in ("Survey", "Soulforge", "FlurryStream", "ReachStream", "LoomSurfaces",
+                                 "DungeonSurfaces", "TombSurfaces",
                                  "HavenSurfaces", "WinterSurfaces", "Woodland", "GroveSurfaces",
                                  "FishingPier", "FishingWater", "FishingScenery")]
         hud = (start + done).replace("Environment.Fabrics", "HUD.MainQuest").replace("Fabrics", "MainQuest")

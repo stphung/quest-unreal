@@ -3,6 +3,11 @@
 int layer = User.DriftLayer;
 bool sea = layer == 3;
 int index = ExecIndex();
+bool reach = layer == 6;
+int candidate;
+Candidates.Get(index, candidate);
+// Vector VM lacks integer remainder. Stay off the division boundary.
+bool seam = int((candidate + .5) / 3.) * 3 == candidate;
 bool bubble = sea && index < 67;
 bool loom = layer == 5;
 int shards = loom ? int(User.Shuttle.w) : 0;
@@ -13,7 +18,10 @@ int localSlot = second ? diamond - User.FlurrySplit : diamond;
 bool glint = loom && second;
 // Two draws per shard, four per diamond and five per glint. Advance
 // the remainder first, then skip whole groups of four in draw_four.
-int offset = shard ? index * 2 : shards * 2 + diamond * 4 + (glint ? localSlot : 0);
+// Each earlier Reach candidate drew a position. Only the surviving
+// blocks before this one (index) also drew two dimensions.
+int offset = reach ? candidate * 3 + index * 2
+           : shard ? index * 2 : shards * 2 + diamond * 4 + (glint ? localSlot : 0);
 int slot = offset >> 2;
 int state = User.DriftSeed;
 state = (offset & 1) != 0 ? state * 196314165 + 907633515 : state;
@@ -26,7 +34,8 @@ float2 tip = lerp(float2(-7., 4.), float2(9., 11.), pair);
 float2 shift = lerp(float2(9., -116.), float2(146., 139.), draw.DRIFT_PAIR);
 float3 unit = draw.DRIFT_AXES;
 bool flurry = layer == 4 || loom;
-float3 p = shard ? User.Shuttle.xyz + float3(0., shift)
+float3 p = reach ? lerp(float3(562., -961., -83.), float3(1512., 961., 457.), unit)
+         : shard ? User.Shuttle.xyz + float3(0., shift)
          : glint ? lerp(float3(227., -811., 41.), float3(899., 811., 462.), unit)
          : flurry ? lerp(float3(-140., -820., 29.), float3(1250., 820., 449.), unit)
          : bubble ? lerp(float3(75., -714., 19.), float3(647., 714., 482.), unit)
@@ -34,14 +43,21 @@ float3 p = shard ? User.Shuttle.xyz + float3(0., shift)
 float radius = flurry ? lerp(.57, 1.86, draw.w) : bubble ? lerp(1., 4., draw.w) : lerp(.38, 1.68, draw.w);
 // Both flurries share a random stream, but each starts its own
 // every-fourth exception to the foreground clearance.
-bool clear = shard ? false : glint ? abs(p.y) <= 293. && p.z <= 276.
+bool clear = reach || shard ? false : glint ? abs(p.y) <= 293. && p.z <= 276.
            : flurry ? abs(p.y) < 216. && p.z < 256. && (localSlot & 3) != 0
                     : !bubble && abs(p.y) < 223. && p.z < 263.;
-Tone = shard ? User.ShardColor : flurry ? (second ? User.FlurrySecond : User.FlurryFirst) : float4(1., 1., 1., 1.);
-Stretch = clear ? float3(0., 0., 0.) : shard ? float3(1., 1., 1.)
+Tone = reach ? (seam ? User.FlurrySecond : User.FlurryFirst)
+     : shard ? User.ShardColor : flurry ? (second ? User.FlurrySecond : User.FlurryFirst) : float4(1., 1., 1., 1.);
+Stretch = reach ? float3(2., lerp(2., 24., draw.w), lerp(.6, 2.1, extra))
+        : clear ? float3(0., 0., 0.) : shard ? float3(1., 1., 1.)
         : glint ? float3(1., 1.3, tip.y) : float3(radius, radius, radius);
-Lean = float4(glint && !clear ? tip.x : 0., 0., 0., 0.);
 Rotation = float4(0., 0., 0., 1.);
-Dye = shard ? 6 : glint ? 5 : loom ? 4 : sea ? (bubble ? 3 : 0) : layer;
+Dye = reach ? (seam ? 8 : 7) : shard ? 6 : glint ? 5 : loom ? 4 : sea ? (bubble ? 3 : 0) : layer;
 float3 gain = sea ? float3(1., 1.16, 1.87) : float3(1., 1., 1.);
 #include "drift_wind.ush"
+// Long blocks lean as the breeze varies along Y. Take the slope of
+// drift_wind at the center and send the displacement of the +Y end.
+float3 slope = float3(9.*.4*3.4*cos(.4*t),
+                      -26.*1.24*cos(s) - 9.*.73*3.4*sin(.73*t),
+                      14.*3.4*cos(t) + 6.*1.51*1.24*sin(1.51*s));
+Lean = float4(glint && !clear ? tip.x : 0., slope * (reach ? .0037 * Stretch.y : 0.));
