@@ -331,12 +331,14 @@ void DeepPage(Board &B, const FJsonObject &Deep)
 bool ObjectivePage(Board &B, const FQuestSession &Run, int32 &Selected, FString &Previous)
 {
     const View *Entry = nullptr;
-    FString Goal, Status, Step, Why;
+    FString Goal, Step, Why;
+    bool Automatic = false, PlayerStep = false;
     const List *Notes = nullptr;
     if (B.D.TryGetObjectField(TEXT("objective"), Entry))
     {
         (*Entry)->TryGetStringField(TEXT("goal"), Goal);
-        (*Entry)->TryGetStringField(TEXT("status"), Status);
+        (*Entry)->TryGetBoolField(TEXT("automatic"), Automatic);
+        (*Entry)->TryGetBoolField(TEXT("playerStep"), PlayerStep);
         (*Entry)->TryGetStringField(TEXT("step"), Step);
         (*Entry)->TryGetStringField(TEXT("why"), Why);
         (*Entry)->TryGetArrayField(TEXT("notes"), Notes);
@@ -355,8 +357,6 @@ bool ObjectivePage(Board &B, const FQuestSession &Run, int32 &Selected, FString 
         return false;
 
     B.Text(TEXT("MAIN QUEST"), 737, 126, 18, Sun, false, true, 320, 145);
-    B.Gem({1285, 126}, 5, 7, Sun);
-    B.Text(Status.ToUpper(), 1422, 126, 18, Sun, true, true, 242, 105);
     B.Text(Goal, 733, 179, 41, Ivory, false, true, 816);
     const FString Zone = Run.Text(TEXT("zone"));
     FString Place = Run.Text(TEXT("place"));
@@ -369,7 +369,14 @@ bool ObjectivePage(Board &B, const FQuestSession &Run, int32 &Selected, FString 
     B.Fade(727, 264, 832, 144, Mix(Glass, Sun, .055), Night);
     B.Box(727, 264, 3, 144, Sun);
     B.Gem({728, 297}, 7, 9, Sun);
-    B.Text(Step, 752, 297, 26, Sun, false, true, 780);
+    if (Automatic || PlayerStep)
+        QuestEnamel::JourneyMark(B, {763, 297}, Automatic);
+    else
+    {
+        B.Stroke({754, 297}, {761, 304}, Sun, 3);
+        B.Stroke({761, 304}, {773, 290}, Sun, 3);
+    }
+    B.Text(Step, 788, 297, 26, Sun, false, true, 750);
     B.Wrap(Why, 753, 339, 20, Ivory, 777, 25);
 
     B.Text(TEXT("JOURNEY NOTES"), 737, 443, 17, Sun, false, true, 343, 114);

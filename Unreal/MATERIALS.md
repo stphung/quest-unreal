@@ -23,7 +23,7 @@ Use the Antechamber of Echoes (zone 23, part 1) as the detail reference. Check t
 
 Reuse [CarvedArch](Source/Quest/CarvedArch.cpp) for fitted blocks with real returns, recessed faces and rounded mouldings. Set the stone, bed, groove and metal finishes at the call site. Keep the opening clear on ruined spans. The [court](Source/Quest/QuestLandscape.cpp) separates stair treads from risers and wraps the carpet over each edge. Both royal seats use [TuftedBack](Source/Quest/QuestLandscapeBrush.h) for the fabric relief and brass tacks. Check side light and a grayscale view at normal scale before adding small ornaments.
 
-Use the shared [finish function](Tools/finish_graph.py) and the [grain catalogue](Source/Quest/Grain.h) for these surfaces. When two finishes meet on a patch, keep each triangle on one array layer. At a metal-to-stone or cloth boundary, copy the matching roughness and metal fraction to the split corner. `Quest.Environment.Fabrics` exercises both seams.
+Use the shared [finish function](Tools/finish_graph.py) and the [grain catalogue](Source/Quest/Grain.h) for these surfaces. When two finishes meet on a patch, keep each triangle on one array layer. At any seam involving metal or woven cloth, copy roughness and metal fraction from the corner that supplies the layer. This keeps local polish intact even where two metals meet. `Quest.Environment.Fabrics` checks cloth and stone borders. `Quest.Environment.SharedSteel` checks Plate Mail and the Soulforge anvil, including its ground face.
 
 For curved objects, check the silhouette and the highlight separately. Use [Forging::Turn](Source/Quest/Forging.h) for a stepped profile or smooth normals on a stem with a fixed side count. Place cloth trim on the same folds as the cloth. Use the rest coordinates to set the weave direction. The Loom wraps three repeats across and two back on the shared cord tile to follow the bobbin without a separate cylinder for each strand.
 
@@ -34,6 +34,8 @@ Run `Quest.Environment.TombSurfaces` with the other surface checks. It checks th
 `NS_Drift` uses `SM_Drift4` for snow, ash and other flurry diamonds. Its opaque `M_Flurry` takes linear dye from Niagara particle RGB and emission strength from alpha. Keep wind off this material. Niagara moves each particle once at its center. The furnace and the Verge use two consecutive layers with independent foreground clearance. Run `Quest.Environment.FlurryStream` to check that later scenery draws stay in sync with the cinematic sets.
 
 The Loom adds long glints (`SM_Drift5`) after the diamonds. Dynamic material parameter 1 shifts the tips sideways by opposite amounts using the mesh's local Z in UV3.x. Leave this parameter at zero for all other particles. At Thread Impact, Last Shuttle fragments (`SM_Drift6`) draw from the same random stream before the diamonds. Run `Quest.Environment.LoomSurfaces` for all 100 locations and `make smoke` to compare Niagara samples with the sequential scenery stream.
+
+In the Wailing Reach, `SM_Drift7` carries the stone finish and `SM_Drift8` the bright seam. `User.ReachSlots` contains original candidate numbers, so a gap in the corridor still counts toward the every-third seam pattern. Read it from the Niagara parameter map at spawn and update. A baked array input misses the current route. Niagara sends the wind slope along each block in dynamic channels 2–4. UV2.y tilts the two ends in opposite directions. Run `Quest.Environment.ReachStream` for the five routes, including The Last Light where only edge crystals remain.
 
 ### Check the playable Haven
 

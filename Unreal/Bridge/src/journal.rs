@@ -214,6 +214,25 @@ impl Session {
         Road
     }
 
+    // Warn only about the crossing Journey is currently guiding the hero toward.
+    pub(crate) fn ascension_reserve(&self) -> Option<u64> {
+        if self.state.vessel_signal_discovered {
+            return Some(vessel::LAUNCH_PR_COST);
+        }
+        use Frontier::*;
+        let id = self.state.zone_progression.current_zone_id;
+        match self.frontier() {
+            Explore => Some(quest::deep::DEEP_MIN_PRESTIGE_RANK),
+            Rank(rank) => Some(rank),
+            // Stormbreaker grants passage to the Expanse at any rank.
+            Road if id == FINAL_ZONE_ID => None,
+            Road | Layer(_) | Patterns(_) | Ascend(_) => {
+                Some(get_zone(id + 1)?.prestige_requirement)
+            }
+            Storm | Regroup | Gateway | Saved | Last | Unknown => None,
+        }
+    }
+
     // Old recordings and the Ascent replay tool use this short crossing label.
     // Both views consume the same decision, never each other's prose.
     fn crossing_label(&self, gate: Frontier, finale: Option<&str>) -> String {

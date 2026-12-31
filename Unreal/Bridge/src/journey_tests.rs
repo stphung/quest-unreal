@@ -683,19 +683,47 @@ fn objective(run: &Session) -> Value {
 fn objective_survives_fights_detours_retreat_and_prestige() {
     let mut run = Session::new();
     let goal = objective(&run)["goal"].clone();
-    for _ in 0..KILLS_FOR_BOSS {
+    for remaining in (1..=KILLS_FOR_BOSS).rev() {
+        let entry = objective(&run);
+        assert_eq!(entry["automatic"], true);
+        assert_eq!(
+            entry["step"],
+            if remaining > 2 {
+                "Exploring Sunny Fields"
+            } else {
+                "The Field Guardian draws near"
+            }
+        );
         run.state.zone_progression.record_kill();
     }
     assert_eq!(objective(&run)["goal"], goal);
-    assert_eq!(objective(&run)["step"], "Fighting Field Guardian");
+    assert_eq!(objective(&run)["step"], "Facing the Field Guardian");
     fixtures::active_fishing_session(&mut run.state);
     assert_eq!(objective(&run)["goal"], goal);
-    assert_eq!(objective(&run)["status"], "Paused");
+    assert_eq!(objective(&run)["status"], "Automatic");
+    assert_eq!(
+        objective(&run)["step"],
+        format!(
+            "Fishing at {}",
+            run.state.active_fishing.as_ref().unwrap().spot_name
+        )
+    );
+    assert!(objective(&run)["why"]
+        .as_str()
+        .unwrap()
+        .contains("automatically"));
     assert_eq!(objective(&run)["playerStep"], false);
     run.state.active_fishing = None;
     run.state.active_dungeon = Some(fixtures::dungeon_in_progress(1));
     assert_eq!(objective(&run)["goal"], goal);
-    assert_eq!(objective(&run)["status"], "Paused");
+    assert_eq!(objective(&run)["status"], "Automatic");
+    assert_eq!(
+        objective(&run)["step"],
+        format!(
+            "Exploring the {}",
+            frame(&mut run)["dungeon"]["name"].as_str().unwrap()
+        )
+    );
     assert_eq!(objective(&run)["playerStep"], false);
     run.state.active_dungeon = None;
     assert_eq!(objective(&run)["status"], "Automatic");
@@ -707,7 +735,7 @@ fn objective_survives_fights_detours_retreat_and_prestige() {
     assert!(objective(&run)["step"]
         .as_str()
         .unwrap()
-        .contains("Regroup"));
+        .contains("Regaining strength in the Meadow"));
     clear_zone_boss(&mut run);
     clear_zone_boss(&mut run);
     let rank = get_zone(run.state.zone_progression.current_zone_id + 1)
@@ -717,8 +745,10 @@ fn objective_survives_fights_detours_retreat_and_prestige() {
     run.state.character_level =
         u32::try_from(get_next_prestige_tier(rank - 1).required_level - 1).unwrap();
     assert_eq!(objective(&run)["status"], "Automatic");
+    assert_eq!(objective(&run)["step"], "Growing stronger for Prestige");
     run.state.character_level += 1;
     assert_eq!(objective(&run)["status"], "Next step");
+    assert_eq!(objective(&run)["step"], "One last Prestige opens the way");
     prestige(&mut run);
     assert_eq!(objective(&run)["goal"], goal);
     assert_eq!(objective(&run)["status"], "Automatic");
@@ -1029,14 +1059,19 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
         fixtures::advance_to_zone(&mut run.state, id - 1, 1);
         run.state.prestige_rank = rank;
         let waiting = objective(&run);
-        assert_eq!(waiting["status"], "Paused", "{waiting}");
+        assert_eq!(waiting["status"], "Next step", "{waiting}");
+        assert!(waiting["step"]
+            .as_str()
+            .unwrap()
+            .starts_with("The Loom needs more "));
+        assert!(waiting["why"].as_str().unwrap().contains("/h"));
         assert_eq!(waiting["playerStep"], true);
         // Calibrate with Quest's tracker instead of copying its ticks-per-hour constant.
         let mut unit = quest::loom::types::RateTracker::new();
         unit.push(1., 1.);
         let requirements = &run.loom.persistent.patterns[count - 1].requirements;
         for (i, r) in requirements.iter().enumerate() {
-            assert_eq!(objective(&run)["status"], "Paused", "{i}");
+            assert_eq!(objective(&run)["status"], "Next step", "{i}");
             run.loom
                 .rate_trackers
                 .entry(r.resource)
@@ -1046,6 +1081,11 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
         let weaving = objective(&run);
         assert_eq!(weaving["status"], "Automatic");
         assert_eq!(weaving["goal"], waiting["goal"]);
+        assert_eq!(
+            weaving["step"],
+            format!("Weaving {}", run.loom.persistent.patterns[count - 1].name)
+        );
+        assert!(weaving["why"].as_str().unwrap().contains("left"));
         let rates = run
             .loom
             .rate_trackers
@@ -1067,14 +1107,25 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
             run.state.prestige_rank = rank + cost - 1;
             let before = objective(&run);
             assert_eq!(before["goal"], waiting["goal"]);
-            assert!(
-                before["step"]
-                    .as_str()
-                    .unwrap()
-                    .contains(&format!("Ascension {} ·", to_roman(next))),
-                "{before}"
+            assert_eq!(
+                before["step"],
+                format!("Ascension {} awaits", to_roman(next))
             );
             assert!(before["why"].as_str().unwrap().contains("1 short"));
+            run.input("Text:u");
+            assert!(run.panel()["decision"]["tip"]
+                .as_str()
+                .unwrap()
+                .contains("1 short"));
+            run.input("Text:n");
+            run.state.prestige_rank += 1;
+            run.input("Text:u");
+            assert_eq!(
+                run.panel()["decision"]["tip"],
+                "Ascension survives prestige."
+            );
+            run.input("Text:n");
+            run.state.prestige_rank -= 1;
             assert!(matches!(
                 ascension::ascend(
                     &mut run.state,
@@ -1091,7 +1142,7 @@ fn woven_objective_checks_simultaneous_rates_first_ascension_and_remaining_balan
             let entry = objective(&run);
             // The last pattern leaves the Loom paying ranks by itself.
             let earns = if count == vessel::LAUNCH_REQUIRED_PATTERNS {
-                "The Loom earns ranks"
+                "The Loom is weaving prestige ranks"
             } else {
                 "Prestige"
             };
@@ -1123,11 +1174,10 @@ fn a_rank_goal_says_what_earns_the_ranks_and_how_fast() {
     let need = get_zone(zone).unwrap().prestige_requirement;
     run.state.prestige_rank = need - 1;
     let slow = objective(&run);
-    assert_eq!(
-        slow["step"],
-        format!("Power Cores earn {daily} ranks a day · 1 short of P{need}")
-    );
-    assert!(slow["why"].as_str().unwrap().contains("the Loom earns"));
+    assert_eq!(slow["step"], "Your Power Cores are gathering strength");
+    let why = slow["why"].as_str().unwrap();
+    assert!(why.contains(&format!("{daily} prestige ranks a day")));
+    assert!(why.contains("the Loom earns"));
     run.loom.persistent.discovered = false;
     assert!(!objective(&run).to_string().contains("the Loom earns"));
 
@@ -1137,9 +1187,9 @@ fn a_rank_goal_says_what_earns_the_ranks_and_how_fast() {
     run.state.prestige_rank = vessel::LAUNCH_PR_COST - 200_000;
 
     let idle = objective(&run);
-    assert_eq!(idle["status"], "Paused", "{idle}");
+    assert_eq!(idle["status"], "Next step", "{idle}");
     assert_eq!(idle["playerStep"], true);
-    assert!(idle["step"].as_str().unwrap().contains("Woven Reality"));
+    assert_eq!(idle["step"], "The Loom needs Woven Reality");
 
     run.loom
         .rate_trackers
@@ -1151,10 +1201,8 @@ fn a_rank_goal_says_what_earns_the_ranks_and_how_fast() {
     assert!(paid > 48, "{paid} an hour from {output} Woven Reality");
     let paying = objective(&run);
     assert_eq!(paying["status"], "Automatic", "{paying}");
-    assert_eq!(
-        paying["step"],
-        "The Loom earns ranks · 200000 short of P250000"
-    );
+    assert_eq!(paying["step"], "The Loom is weaving prestige ranks");
+    assert!(paying["notes"].to_string().contains("200000 more"));
     assert!(paying["why"]
         .as_str()
         .unwrap()
@@ -1278,4 +1326,70 @@ fn every_gate_holds_and_opens_the_same_after_a_reload() {
     }
     // Zones 3 to 10 and 12 to 50.
     assert_eq!(gates, 47);
+}
+
+#[test]
+fn prestige_uses_the_next_rank_and_keeps_passive_gains_automatic() {
+    let mut run = Session::new();
+    fixtures::advance_to_zone(&mut run.state, 2, 1);
+    run.state.character_level = get_next_prestige_tier(0).required_level as u32;
+    let ready = objective(&run);
+    assert_eq!(ready["step"], "Prestige awaits");
+    assert!(ready["notes"]
+        .to_string()
+        .contains("All gear lost on reset"));
+    fixtures::unlock_power_cores(&mut run.achievements, 2, UtcTime::now().as_secs());
+    let passive = objective(&run);
+    assert_eq!(passive["step"], "Your Power Cores are gathering strength");
+    assert_eq!(passive["automatic"], true);
+    assert!(passive["notes"]
+        .to_string()
+        .contains("5 more prestige ranks"));
+}
+
+#[test]
+fn named_guardians_keep_one_article_and_the_loom_keeps_its_clock() {
+    let mut run = Session::new();
+    let zone = get_zone(6).unwrap();
+    let last = zone.subzones.last().unwrap();
+    fixtures::advance_to_zone(&mut run.state, zone.id, last.id);
+    run.state.prestige_rank = get_zone(zone.id + 1).unwrap().prestige_requirement;
+    run.state.zone_progression.kills_in_subzone = KILLS_FOR_BOSS - 1;
+    assert_eq!(objective(&run)["step"], "The Frozen One draws near");
+    run.state.zone_progression.record_kill();
+    assert_eq!(objective(&run)["step"], "Facing the Frozen One");
+
+    gateway(&mut run, 0);
+    fixtures::advance_to_zone(&mut run.state, FIRST_LOOM_ZONE_ID - 1, 1);
+    let stalled = objective(&run);
+    assert_eq!(stalled["step"], "The Loom needs more Ember");
+    assert!(stalled["why"].as_str().unwrap().contains("25/h"));
+    let mut tracker = quest::loom::types::RateTracker::new();
+    tracker.push(1., 1.);
+    let resource = run.loom.persistent.patterns[0].requirements[0].resource;
+    run.loom.rate_trackers.insert(resource, tracker);
+    let weaving = objective(&run);
+    assert_eq!(weaving["step"], "Weaving the First Thread");
+    assert!(weaving["why"].as_str().unwrap().contains("left"));
+}
+
+#[test]
+fn optional_ascension_warns_before_spending_an_open_crossings_rank() {
+    let mut run = Session::new();
+    gateway(&mut run, 4);
+    fixtures::advance_to_zone(&mut run.state, FIRST_LOOM_ZONE_ID - 1, 1);
+    run.state.prestige_rank = get_zone(FIRST_LOOM_ZONE_ID).unwrap().prestige_requirement;
+    assert_eq!(objective(&run)["step"], "Exploring The First Crack");
+    run.input("Text:u");
+    assert!(run.panel()["decision"]["tip"]
+        .as_str()
+        .unwrap()
+        .contains("35 short"));
+    run.input("Text:n");
+    run.state.zone_progression.unlock_zone(FIRST_LOOM_ZONE_ID);
+    run.input("Text:u");
+    assert_eq!(
+        run.panel()["decision"]["tip"],
+        "Ascension survives prestige."
+    );
 }

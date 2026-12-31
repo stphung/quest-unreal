@@ -3,8 +3,62 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Cloak.h"
 #include "Harness.h"
+#include "Smithy.h"
 #include "Tunic.h"
 #include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSteelTest, "Quest.Environment.SharedSteel",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestSteelTest::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    // Read the finished sections, including the corners split at metal seams.
+    // A steel selector alone cannot detect a corner carrying iron's roughness.
+    const auto Steel = Profile(Grain::Steel);
+    const auto Gold = Profile(Grain::Gold);
+    auto Check = [&](const TCHAR *Name, Mesh &Model, bool Anvil) {
+        auto *Part = NewObject<UProceduralMeshComponent>();
+        Model.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section))
+            return;
+        int32 Regular = 0, Ground = 0, Wrong = 0, Trim = 0, WrongTrim = 0;
+        for (const auto &P : Section->ProcVertexBuffer)
+        {
+            if (P.Color.A == uint8(Grain::Gold))
+            {
+                // Epic armor overrides the polish. The anvil uses ordinary gold.
+                ++Trim;
+                if (P.UV0.X != (Anvil ? Gold.Roughness : .28f) || P.UV0.Y != Gold.Metal || P.UV1.Y != -Gold.RepeatCm)
+                    ++WrongTrim;
+            }
+            if (P.Color.A != uint8(Grain::Steel))
+                continue;
+            if (P.UV0.Y == Steel.Metal && P.UV0.X == Steel.Roughness && P.UV1.Y == -Steel.RepeatCm)
+                ++Regular;
+            else if (Anvil && P.UV0.Y == Steel.Metal && P.UV0.X == .4f && P.UV1.Y == -Steel.RepeatCm * .32f)
+                ++Ground;
+            else
+                ++Wrong;
+        }
+        TestTrue(FString::Printf(TEXT("%s uses shared steel"), Name), Regular > 0);
+        TestEqual(FString::Printf(TEXT("%s steel corners with another finish"), Name), Wrong, 0);
+        TestTrue(FString::Printf(TEXT("%s has gold trim"), Name), Trim > 0);
+        TestEqual(FString::Printf(TEXT("%s gold corners with another finish"), Name), WrongTrim, 0);
+        if (Anvil)
+            TestTrue(TEXT("The anvil face keeps its shorter repeat and local polish"), Ground > 0);
+        AddInfo(FString::Printf(TEXT("%s vertices: %d steel, %d ground steel, %d gold"), Name, Regular, Ground, Trim));
+    };
+    Outfit Gear;
+    Gear.Armor = Piece{TEXT("Plate Mail"), TEXT("Epic")};
+    Traveler Hero(Gear);
+    Check(TEXT("Plate Mail"), Hero.Chest, false);
+    Mesh Anvil(true);
+    Temper::Anvil(Anvil);
+    Check(TEXT("Anvil"), Anvil, true);
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFabricTest, "Quest.Environment.Fabrics",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

@@ -82,8 +82,8 @@ def session(profile):
     return tool("check_session.py", "--library", str(REPO / BRIDGE_TARGET / profile / host.LIBRARY))
 
 
-EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "Survey"), ("Environment", "Soulforge"),
-                ("Environment", "FlurryStream"),
+EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "SharedSteel"), ("Environment", "Survey"), ("Environment", "Soulforge"),
+                ("Environment", "FlurryStream"), ("Environment", "ReachStream"),
                 ("Environment", "LoomSurfaces"), ("Environment", "DungeonSurfaces"), ("Environment", "TombSurfaces"),
                 ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"),
                 ("Environment", "Woodland"), ("Environment", "GroveSurfaces"), ("Environment", "FishingPier"),
