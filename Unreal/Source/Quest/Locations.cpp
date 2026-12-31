@@ -971,7 +971,13 @@ V Rod(Mesh &M, double Load, double Crank)
     }
     const V Grip = Reel + Front * 7 + Right * (cos(Crank) * 8) + Up * (sin(Crank) * 8);
     M.Stem(Reel + Front * 7, Grip, 1.6, 1.6, Brass);
+    const int32 Handle = M.FirstVertex();
     M.Stem(Grip, Grip + Front * 6, 2.4, 2.2, Timber);
+    // The grip travels around the reel. Keep the grain fixed to its spindle.
+    M.Pattern(Handle, [&](int, V P) {
+        const V D = P - Grip;
+        return V(D.Y, D.Z, D | Front);
+    });
     M.Stem(Up * 23, Up * 28, 3.9, 3.3, Brass);
     constexpr int Pieces = 24;
     V Points[Pieces + 1] = {Up * 27};

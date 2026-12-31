@@ -145,7 +145,7 @@ class Mesh
     bool Sunlit = true;
     // Keep the specified stem sides on faceted scenery, even for stone and metal.
     bool KeepFacets = false;
-    // The playable Haven carries metal and wood grain onto the cut faces.
+    // Playable scenery carries metal and wood grain onto the cut faces.
     // The discovery sequence retains its original end treatment.
     bool FinishCuts = false;
 
@@ -573,16 +573,28 @@ class Mesh
         V Position, Normal;
         Finish Paint;
     };
-    template <typename SampleAt> void Patch(int Columns, int Rows, SampleAt Sample)
+    template <typename SampleAt, typename RestAt = std::nullptr_t>
+    void Patch(int Columns, int Rows, SampleAt Sample, RestAt Rest = nullptr)
     {
         const int Start = Indices.Num();
         const int First = Points.Num();
+        // Keep the original grid coordinates at a seam, including corners
+        // duplicated below for a different finish on the same surface.
+        auto MapCorner = [&](int Source) {
+            if constexpr (!std::is_same_v<RestAt, std::nullptr_t>)
+            {
+                const V P = Rest(Source % Columns, Source / Columns, Points.Last(), Grain(Colors.Last().A));
+                LocalXY.Last() = FVector2D(P.X, P.Y);
+                LocalZ.Last().X = P.Z;
+            }
+        };
         bool Mixed = false;
         for (int J = 0; J < Rows; ++J)
             for (int I = 0; I < Columns; ++I)
             {
                 const PatchSample S = Sample(I, J);
                 Vertex(S.Position, S.Normal, S.Paint);
+                MapCorner(Points.Num() - 1 - First);
                 Mixed |= Colors.Last().A != Colors[First].A;
                 if (I && J)
                 {
@@ -622,6 +634,7 @@ class Mesh
                 Emission.Add(FVector2D(Emission[K].X, Emission[Use].Y));
                 LocalXY.Add(FVector2D(LocalXY[K]));
                 LocalZ.Add(FVector2D(LocalZ[K]));
+                MapCorner(K - First);
             }
         }
     }
@@ -828,7 +841,8 @@ class Mesh
         V U, W;
         N.FindBestAxisVectors(U, W);
         const int32 First = FirstVertex();
-        const bool Twisted = Paint.Kind == Grain::Cord || Paint.Kind == Grain::Braid;
+        const bool Axial = Paint.Kind == Grain::Cord || Paint.Kind == Grain::Braid ||
+                           (FinishCuts && Paint.Kind == Grain::Wood);
         const bool Turned = !KeepFacets && Sides >= 8 && FMath::Max(R, Tip) >= 11. &&
             (Paint.Kind == Grain::Stone || Paint.Kind == Grain::Steel || Paint.Kind == Grain::Iron ||
              Paint.Kind == Grain::Bronze || Paint.Kind == Grain::Gold || Paint.Kind == Grain::WornSteel);
@@ -860,7 +874,7 @@ class Mesh
                 Tri(A, Points[L], Points[Next], Paint, -N);
                 Tri(B, Points[L + 1], Points[Next + 1], Paint, N);
             }
-            if (Twisted)
+            if (Axial)
                 AlongGrain(First, N);
             return;
         }
@@ -874,7 +888,7 @@ class Mesh
             Tri(B, B + Last * Tip, B + Next * Tip, Paint, N);
             Last = Next;
         }
-        if (Twisted)
+        if (Axial)
             AlongGrain(First, N);
     }
 

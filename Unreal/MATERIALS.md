@@ -59,6 +59,8 @@ Unreal Data Validation follows the shared finish function through both `M_Meadow
 
 Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep the discovery sequence on its approved finishes. The ground uses `M_Meadow` and the buildings use `M_Vision`. Align wooden beams, posts and seats along the full length of the piece, including the cut faces. The test checks UV3.x against the beam axis on tilted examples.
 
+Treat a palette colour as a dye. Crimson, cream and teal start as linen for banners. Give the same colours a wood profile on doors, shutter braces, gates and fences. Follow the roof finish through the backing and each course. The Bedroom uses the fibrous Bark profile for thatch. Check the plans as well as the built tiers.
+
 The built dock uses a separate section of the same component for `M_Sea`. Its vertex colour holds foam, underwater light, shadow and thinness. Its UVs carry the wave displacement at miniature scale. The gray plan keeps still water on `M_Vision`. Compare the two states and check the camera in motion on Smooth. The automated checks cannot judge the look of the water or whether a silhouette reads well.
 
 ### Check the air in the Deep
@@ -230,6 +232,8 @@ Edit MF_Finish to change a finish everywhere. Edit [Grain.h](Source/Quest/Grain.
 ### Choose a projection and normal
 
 Use the board's long axis for timber and the unbent pattern for cloth. A pre-skinned position gives the bind pose, which can already contain a folded cuff or a rotated plank. The authored rest coordinates preserve the direction and spacing of the grain through those bends.
+
+For playable scenery, scope `Mesh::FinishCuts` to the builder so that both smooth and hewn wooden shafts include the ends. For moving parts, map from the part's own resting origin, as on the [fishing reel](Source/Quest/Locations.cpp). For a ring with mixed finishes, supply the rest coordinates to `Mesh::Patch` so both copies of a split corner keep the correct projection. The [cart wheel](Source/Quest/QuestLandscape.cpp) closes the wood grain on a whole repeat while the iron tyre keeps its original coordinates.
 
 Check the input types with Unreal's `MaterialEditingLibrary.get_material_function_inputs` before substituting an [engine function](https://dev.epicgames.com/documentation/en-us/unreal-engine/texturing-material-functions-in-unreal-engine). The following distinctions matter in 5.9.
 

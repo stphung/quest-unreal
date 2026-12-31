@@ -316,6 +316,8 @@ struct Tiling
 template <typename Map, typename Ends, typename Size>
 void Tiles(Mesh &M, const Map &At, Ends Reach, Size Wide, Tiling How, Finish Dye, double Key)
 {
+    // Preserve the village's thatch all the way to the outer courses.
+    const Finish Cover = M.FinishCuts && Dye.Kind == Grain::Bark ? Dye : Dye.As(Grain::Stone);
     for (int J = 0; J < How.Rows; ++J)
     {
         const double Step = 1. / How.Rows, Low = J * Step;
@@ -331,7 +333,7 @@ void Tiles(Mesh &M, const Map &At, Ends Reach, Size Wide, Tiling How, Finish Dye
                 continue;
             const double Slip = Vary(Mark, .14 * Step), High = FMath::Min(1., Low + Step * 1.32);
             const double Tilt = Vary(Mark + .4, How.Loose), Raise = How.Thick * (.85 + .5 * Chance(Mark + .2));
-            Finish Slate = Tint(Dye.As(Grain::Stone), Mark, .24).Shade(.88 + .2 * Low);
+            Finish Slate = Tint(Cover, Mark, .24).Shade(.88 + .2 * Low);
             if (Chance(Mark + 7.) < How.Moss * (1.2 - Low))
                 Slate = Terra::Blend(Slate, Hue::Leafage, .55);
             const V N = (At(B, Low + Step * .5, 0.) - At(A, Low + Step * .5, 0.)).GetSafeNormal();

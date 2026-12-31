@@ -508,6 +508,7 @@ struct Landing : Scene
     // steps; the boards have separate ends, cut edges, bolts and grain.
     void Pier()
     {
+        TGuardValue<bool> Cuts(Ground.FinishCuts, true);
         const Finish Timber = PierWood(Site);
         const Finish Rope(Grain::Cord, 0xa98755, -1, 0, .035);
         const Finish Iron(Grain::Iron, 0x42516b), Brass = Forging::Brass, Bark(Grain::Bark, 0x543637);
@@ -1546,6 +1547,7 @@ bool CheckCascade(int32 Slot, double Time, V Center, V Scale, FQuat Turn, FVecto
 // so they stand still and keep casting shadows after combat resumes.
 void TrailLanding(Mesh &Ground, Mesh &Mist, const FString &Spot)
 {
+    TGuardValue<bool> Cuts(Ground.FinishCuts, true);
     const Fishery &Site = FishingPlace(Spot);
     const Finish Timber = PierWood(Site);
     FRandomStream Wear(931 + 41 * int(Site.Kind));
@@ -1750,13 +1752,29 @@ bool FQuestFishingPier::RunTest(const FString &Parameters)
     Angling::BuildBucket(Pail, Bail);
     CheckShore(*this, Part, Pail, TEXT("Pail"), {Grain::Wood, Grain::Steel, Grain::Water});
     CheckShore(*this, Part, Bail, TEXT("Handle"), {Grain::Steel, Grain::Leather});
+    TArray<V> Rest;
     for (double Load : {0., 1.})
     {
         Mesh Pole, Line(false);
         const V Tip = Rod(Pole, Load, 2. * Load);
         CheckShore(*this, Part, Pole, TEXT("Rod"), {Grain::Wood, Grain::Leather, Grain::Bronze, Grain::Iron});
+        // Both the bent cane and the moving crank grip must carry their rest grain.
+        TArray<V> Pattern;
+        for (const auto &P : Part->GetProcMeshSection(0)->ProcVertexBuffer)
+            if (P.Color.A == uint8(Grain::Wood))
+                Pattern.Emplace(P.UV2.X, P.UV2.Y, P.UV3.X);
         if (Load == 0.)
+        {
             TestTrue(TEXT("Resting line starts at the tip"), Tip.Equals(Up * 213.));
+            Rest = MoveTemp(Pattern);
+        }
+        else if (TestEqual(TEXT("Rod sample count"), Pattern.Num(), Rest.Num()))
+        {
+            int32 Shifted = 0;
+            for (int32 I = 0; I < Rest.Num(); ++I)
+                Shifted += !Pattern[I].Equals(Rest[I], .0001);
+            TestEqual(TEXT("Wood samples sliding under load"), Shifted, 0);
+        }
         CastLine(Line, Tip, .4, Load, 1., 0.);
         CheckShore(*this, Part, Line, TEXT("Cast"), {Grain::Cord, Grain::Wood, Grain::Water});
     }
