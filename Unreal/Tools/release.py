@@ -46,7 +46,7 @@ ART_PACK = ROOT / "Saved/SourceBuild/pack.json"
 ENTITLEMENTS = ROOT / "Build/Mac/Resources/Quest.entitlements"
 # The oldest macOS that Unreal 5.9 supports. The library must not ask for a newer one.
 MACOS = "14.0"
-# Playing takes 20 s. On a computer that has never run the game, Unreal then
+# Playing takes four minutes, most of it the start of every scene. On a computer that has never run the game, Unreal then
 # waits for the graphics driver to finish compiling shaders before it closes.
 PLAY_LIMIT = 600
 # A made-up Steam player for the check, in the shape of a real one.

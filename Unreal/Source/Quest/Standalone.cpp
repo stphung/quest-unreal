@@ -264,7 +264,8 @@ void AMeadowHUD::CheckPackage(UQuestViewport &Keys)
     case Viewing:
         if (!Film)
             PackageStep = Opening;
-        else if (Screening == EScreening::Rolling && FilmReel && FilmReel->Rolling() && FilmAt > 4.)
+        else if (Screening == EScreening::Rolling && FilmReel && FilmReel->Rolling() &&
+                 FilmAt > FMath::Min(4., Film->Length() * .5)) // The short return is over in three seconds.
         {
             PackageScenes->SetNumberField(FilmBill->Moment, FilmAt);
             Shoot(*FString::Printf(TEXT("Scene-%s"), FilmBill->Moment));
