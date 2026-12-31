@@ -36,8 +36,9 @@ inline V BendPoint(V Root, V Joint, V Tip, double T)
 void Limb(Mesh &M, V Root, V Joint, V Tip, double Thick, double Thin, Finish Wood);
 
 // Detail is chosen once for the closest view in a shot. Skyline is for
-// distant, front-facing ridges only. Both other forms work from any angle.
-enum class FirDetail { Skyline, Stand, Specimen };
+// distant, front-facing ridges only. Forked keeps the Stand arrangement
+// but divides each bough into smaller sprays for close views.
+enum class FirDetail { Skyline, Stand, Specimen, Forked };
 void FirTree(Mesh &M, V Foot, V Rise, Finish Needles, double Seed, FirDetail Detail,
              double Spread = .255, bool Snow = false, bool Wind = true);
 

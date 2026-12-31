@@ -33,14 +33,16 @@ void RidgeFir(Mesh &M, V P, V Rise, double Key, double Width, Finish Dye)
 
 // A bough has a heavy, shaded keel, two broken shoulders and a much
 // narrower sun plane. The tip kicks up beyond the sag of the branch.
-void Spray(Mesh &M, V Joint, V Out, double Reach, double Drop, double Key, Finish Dye, bool Fine, bool Snow)
+void Spray(Mesh &M, V Joint, V Out, double Reach, double Drop, double Key, Finish Dye, FirDetail Detail, bool Snow)
 {
+    const bool Fine = Detail == FirDetail::Specimen;
+    const bool Forked = Detail == FirDetail::Forked;
     const V Side = Up ^ Out;
     const Finish Pool = Blend(Dye, Finish(0x112f38, .94, 0., .12), .44).Shade(.68);
     const Finish Light = Blend(Dye, Finish(0x98aa54, .92, 0., .18), .22);
     const Finish Frost(0xd0e5ee, .96, 0., .16);
     const Finish Cap = !Snow ? Light : Dye.Kind == Grain::Needles ? Frost.As(Grain::Snow) : Frost;
-    const int Rows = Fine ? 6 : 4;
+    const int Rows = Forked ? 11 : Fine ? 6 : 4;
     M.Patch(5, Rows, [&](int I, int J) -> Mesh::PatchSample {
         const int K = I % 4;
         const double T = J / double(Rows - 1);
@@ -51,6 +53,19 @@ void Spray(Mesh &M, V Joint, V Out, double Reach, double Drop, double Key, Finis
         const double Hook = .236 * T * T * T * T;
         const V Axis = Joint + (Out * T + Side * Sweep + Up * (Hook - Drop * T - .12 * Arc)) * Reach;
         const double Bulk = (1. - T) * (.37 + .39 * Arc);
+        // Stagger the fans on either side of the ridge. Keep the forward
+        // sweep below half a row so the tips don't fold through the keel.
+        if (Forked && Wing)
+        {
+            const bool Tip = (J % 2 == 0) == (K == 2);
+            const double Vary = sin(Key + S * 1.8 + J * 1.73);
+            const double Width = (Tip ? .88 : .46) + .11 * Vary;
+            const double Lead = Tip ? .045 * Arc : 0.;
+            const V Rib = (Side * (S * Width) - Up * (.18 + .12 * Vary)) * Bulk + Out * Lead;
+            const V Face = (Side * S + Out * (Tip ? .64 : -.11) + Up * (.18 + .36 * Vary)).GetSafeNormal();
+            const Finish Edge = Blend(Pool, Dye, .65 + .18 * Vary);
+            return {Axis + Rib * Reach, Face, Edge.Shade((Tip ? 1.32 : .72) + .18 * T)};
+        }
         const double Cut = Wing && Fine && (I + J + (K == 2 ? 1 : 0)) % 2 ? .68 : 1.;
         const V Rib = (Side * (S * Cut) + Up * (K == 1 ? .65 : K == 3 ? -.49 : -.19)
                         + Out * (Wing ? .56 * Cut * Arc : .0)) * (Reach * Bulk);
@@ -113,7 +128,7 @@ void FirTree(Mesh &M, V Foot, V Rise, Finish Needles, double Seed, FirDetail Det
             const double Length = Width * (1. - .81 * T) * (1. + .17 * Lee + .14 * sin(I * 3.7 + Key));
             const double Drop = .33 + .23 * T + .13 * sin(A * 3. + T) + (Snow ? .13 : 0.);
             const double Light = .75 + .37 * T + .14 * Out.Y + .09 * sin(3.2 * A);
-            Spray(M, Spine(U), Out, Length, Drop, A, Needles.Shade(Light), Fine, Snow);
+            Spray(M, Spine(U), Out, Length, Drop, A, Needles.Shade(Light), Detail, Snow);
         }
         const V Fork = (Up + Right * (.29 * sin(Key))) * (.093 * H);
         M.Stem(Spine(.92), Spine(.92) + Fork, .084 * Width, .001 * H, Needles.Shade(.88), 4);
