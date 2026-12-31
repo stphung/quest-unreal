@@ -1,4 +1,5 @@
 #include "Debug.h"
+#include "FinishSurvey.h"
 
 #if QUEST_DEBUG_MENU
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -60,29 +61,40 @@ FCorner Read(const FStaticMeshVertexBuffers &Data, uint32 I)
 
 // UV1.y separates paint from a named finish, including Steel (index zero).
 // Check the whole packed selector before discarding the axis bits.
-constexpr int32 InvalidRole = -2, PlainPaint = -1;
-int32 Selector(const FCorner &P, bool Packed)
+constexpr int32 MixedRoles = -3, InvalidRole = -2, PlainPaint = -1;
+int32 Selector(const FCorner &P, bool Packed, bool Webbed)
 {
     if (!FMath::IsFinite(P.Light.Y))
         return InvalidRole;
     if (P.Light.Y >= 0.)
         return PlainPaint;
-    const double Code = Packed ? P.Code : double(P.Dye.A);
+    double Code = Packed ? P.Code : double(P.Dye.A);
+    // The hide keeps web thickness in the fraction, below one half. See varnish.py.
+    if (Webbed && Code >= 0. && FMath::Frac(Code) < .5)
+        Code = FMath::FloorToDouble(Code);
     if (!(Code >= 0. && Code < (Packed ? 192. : 64.)) || Code != FMath::FloorToDouble(Code))
         return InvalidRole;
     return int32(Code) % 64 < int32(Meadow::Grain::Count) ? int32(Code) : InvalidRole;
 }
 
-FString PatchName(const FCorner &A, const FCorner &B, const FCorner &C, bool Packed)
+int32 FaceRole(const FCorner &A, const FCorner &B, const FCorner &C, bool Packed, bool Webbed)
 {
-    const int32 X = Selector(A, Packed), Y = Selector(B, Packed), Z = Selector(C, Packed);
-    FString Finish;
+    const int32 X = Selector(A, Packed, Webbed), Y = Selector(B, Packed, Webbed), Z = Selector(C, Packed, Webbed);
     if (X == InvalidRole || Y == InvalidRole || Z == InvalidRole)
+        return InvalidRole;
+    return X == Y && X == Z ? X : MixedRoles;
+}
+
+FString PatchName(const FCorner &A, const FCorner &B, const FCorner &C, bool Packed, bool Webbed)
+{
+    const int32 Role = FaceRole(A, B, C, Packed, Webbed);
+    FString Finish;
+    if (Role == InvalidRole)
         Finish = TEXT("Invalid");
-    else if (X != Y || X != Z)
+    else if (Role == MixedRoles)
         Finish = TEXT("Mixed");
     else
-        Finish = X == PlainPaint ? FString(TEXT("Painted")) : FString::FromInt(X % 64);
+        Finish = Role == PlainPaint ? FString(TEXT("Painted")) : FString::FromInt(Role % 64);
     const TCHAR *Look = A.Light.X > .3 ? TEXT("lit") : A.Finish.Y > .15 ? TEXT("metal") : TEXT("matt");
     const FColor Dye = A.Dye.ReinterpretAsLinear().ToFColorSRGB();
     return FString::Printf(TEXT("%s\t%x%x%x\t%s"), *Finish, Dye.R >> 4, Dye.G >> 4, Dye.B >> 4, Look);
@@ -112,22 +124,15 @@ struct FSurveySections
         const FString Fallback = !Skin ? TEXT("Missing\t-\t-") :
                                  Parent.Equals(TEXT("M_Sea")) ? TEXT("Water\t-\t-") : TEXT("Other\t-\t-");
         const bool Packed = IsPacked(Decoder);
-        // The hide keeps how thin its web is in the fraction, up to one half. See varnish.py.
         const bool Webbed = Decoder.Equals(TEXT("M_Hide"));
-        const auto Corner = [&](int32 At) {
-            FCorner P = ReadCorner(At);
-            if (Webbed && FMath::Frac(P.Code) < .5)
-                P.Code = FMath::FloorToDouble(P.Code);
-            return P;
-        };
         const FTransform Place = Component ? Component->GetComponentTransform() : FTransform::Identity;
         TMap<FString, FPatch> Found;
         if (Status || !Faces)
             Found.Add(FString::Printf(TEXT("%s\t-\t-"), Status ? Status : TEXT("Empty")), {Faces, 0.});
         for (int32 I = 0; !Status && I < Faces; ++I)
         {
-            const FCorner A = Corner(3 * I), B = Corner(3 * I + 1), C = Corner(3 * I + 2);
-            FPatch &Patch = Found.FindOrAdd(Decoder.IsEmpty() ? Fallback : PatchName(A, B, C, Packed));
+            const FCorner A = ReadCorner(3 * I), B = ReadCorner(3 * I + 1), C = ReadCorner(3 * I + 2);
+            FPatch &Patch = Found.FindOrAdd(Decoder.IsEmpty() ? Fallback : PatchName(A, B, C, Packed, Webbed));
             ++Patch.Faces;
             Patch.Area += .5 * (Place.TransformVector(B.At - A.At) ^ Place.TransformVector(C.At - A.At)).Size();
         }
@@ -267,12 +272,21 @@ void Screen(const AMeadowHUD &HUD, FTally &Tally)
     }
 }
 
+FString FigureDecoder(const FString &Name)
+{
+    if (Name.Equals(TEXT("StormLeviathan")))
+        return TEXT("M_Hide");
+    if (Name.Equals(TEXT("UndyingStorm")))
+        return TEXT("M_Squall");
+    return Name.StartsWith(TEXT("Merc")) ? TEXT("M_Company") : TEXT("M_Meadow");
+}
+
 // Every imported model, whether or not a playtest ever meets it.
 void Library(FTally &Tally)
 {
     const auto &Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     TArray<FAssetData> Models;
-    const FName Deep(TEXT("/Game/Deep")), Impacts(TEXT("/Game/Impacts")), LightCard(TEXT("/Game/Deep/DeepCard")), Storm(TEXT("UndyingStorm"));
+    const FName Deep(TEXT("/Game/Deep")), Impacts(TEXT("/Game/Impacts")), LightCard(TEXT("/Game/Deep/DeepCard"));
     for (const FName Folder : {FName(TEXT("/Game/Figures")), FName(TEXT("/Game/Legends")), Deep, Impacts})
         Registry.GetAssetsByPath(Folder, Models);
     for (const auto &Model : Models)
@@ -280,17 +294,11 @@ void Library(FTally &Tally)
         const FString Name = Model.AssetName.ToString();
         // Infer the exported layout, never the live binding. Niagara meshes
         // carry their own materials. DeepCard is a light, outside MF_Finish.
-        FString Coat = TEXT("M_Meadow");
+        FString Coat = FigureDecoder(Name);
         if (Model.PackagePath == Impacts || Model.PackageName == LightCard)
             Coat.Reset();
         else if (Model.PackagePath == Deep)
             Coat = TEXT("M_Deep");
-        else if (Name == TEXT("StormLeviathan"))
-            Coat = TEXT("M_Hide");
-        else if (Model.AssetName == Storm)
-            Coat = TEXT("M_Squall");
-        else if (Name.StartsWith(TEXT("Merc")))
-            Coat = TEXT("M_Company");
         FSurveySections Report{Tally.Lines, Model.PackagePath.ToString().RightChop(6), Name, nullptr, Coat, {}};
         const auto *Asset = Model.GetAsset();
         if (const auto *Still = Cast<UStaticMesh>(Asset))
@@ -299,7 +307,61 @@ void Library(FTally &Tally)
             Report.Mesh(*Body);
     }
 }
+
+// Check each rendered triangle before grouping it by finish. A single bad
+// corner can otherwise disappear among thousands of correctly shaded faces.
+FString CheckLevel(const FStaticMeshVertexBuffers &Buffers, TConstArrayView<uint32> Order, int32 LOD,
+                   bool Packed, bool Webbed, bool AllowPaint)
+{
+    const auto &Flat = Buffers.StaticMeshVertexBuffer;
+    const uint32 Count = Flat.GetNumVertices();
+    if (!Count || !Flat.GetTexCoordData() || Flat.GetNumTexCoords() < 4)
+        return FString::Printf(TEXT("needs UV0 through UV3 for finishes at LOD %d"), LOD);
+    if (!Buffers.ColorVertexBuffer.GetVertexData() || Buffers.ColorVertexBuffer.GetNumVertices() != Count)
+        return FString::Printf(TEXT("needs vertex colors at LOD %d"), LOD);
+    if (Order.IsEmpty() || Order.Num() % 3 || Buffers.PositionVertexBuffer.GetNumVertices() != Count ||
+        !Buffers.PositionVertexBuffer.GetVertexData())
+        return FString::Printf(TEXT("has unreadable triangles at LOD %d"), LOD);
+    bool HasFinish = false;
+    for (int32 I = 0; I < Order.Num(); I += 3)
+    {
+        const uint32 A = Order[I], B = Order[I + 1], C = Order[I + 2];
+        if (A >= Count || B >= Count || C >= Count)
+            return FString::Printf(TEXT("has a bad vertex index at LOD %d triangle %d"), LOD, I / 3);
+        const int32 Role = FaceRole(Read(Buffers, A), Read(Buffers, B), Read(Buffers, C), Packed, Webbed);
+        HasFinish |= Role >= 0;
+        if (Role < 0 && !(AllowPaint && Role == PlainPaint))
+        {
+            const TCHAR *Reason = Role == PlainPaint ? TEXT("unexpected paint") :
+                                  Role == MixedRoles ? TEXT("mixed finishes") : TEXT("an invalid finish");
+            return FString::Printf(TEXT("has %s at LOD %d triangle %d"), Reason, LOD, I / 3);
+        }
+    }
+    if (!HasFinish)
+        return FString::Printf(TEXT("has only plain paint at LOD %d"), LOD);
+    return {};
+}
 } // namespace
+
+FString UFinishSurvey::CheckFigure(const USkeletalMesh *Mesh, bool AllowPaint)
+{
+    const auto *Data = Mesh ? Mesh->GetResourceForRendering() : nullptr;
+    if (!Data || Data->LODRenderData.IsEmpty())
+        return TEXT("has no render data");
+    const FString Decoder = FigureDecoder(Mesh->GetName());
+    const bool Packed = IsPacked(Decoder), Webbed = Decoder.Equals(TEXT("M_Hide"));
+    for (int32 LOD = 0; LOD < Data->LODRenderData.Num(); ++LOD)
+    {
+        const auto &Level = Data->LODRenderData[LOD];
+        TArray<uint32> Order;
+        if (Level.MultiSizeIndexContainer.IsIndexBufferValid())
+            Level.MultiSizeIndexContainer.GetIndexBuffer(Order);
+        const FString Problem = CheckLevel(Level.StaticVertexBuffers, Order, LOD, Packed, Webbed, AllowPaint);
+        if (!Problem.IsEmpty())
+            return Problem;
+    }
+    return {};
+}
 
 void FQuestDebug::Survey(const AMeadowHUD &HUD, const FString &File, bool Whole)
 {
@@ -417,6 +479,10 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
             Flat.SetVertexUV(I, 1, FVector2f(0, -38));
         }
     }
+    // The same vertex buffers back the import check and the live report.
+    auto &Buffers = Data->LODResources[1].VertexBuffers;
+    const TArray<uint32> Order = {0, 1, 2};
+    TestTrue(TEXT("Missing rest coordinates"), CheckLevel(Buffers, Order, 1, false, false, false).Contains(TEXT("UV0 through UV3")));
     Model->SetRenderData(MoveTemp(Data));
     FSurveySections{Tally.Lines, TEXT("Figures"), TEXT("Example"), nullptr, TEXT("M_Company"), {}}.Mesh(*Model);
     TestTrue(TEXT("Unavailable geometry keeps its LOD and slot"),
@@ -425,6 +491,26 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
              Has(TEXT("Figures\tExample\tM_Meadow\tInvalid\tfff\tmatt\t1\t3\t1\t0\t0\tasset\tM_Meadow\tM_Company")));
     TestTrue(TEXT("An unreferenced slot has no section or faces"),
              Has(TEXT("Figures\tExample\tM_Meadow\tUnused\t-\t-\t0\t0\t-1\t-1\t2\tasset")));
+
+    FStaticMeshVertexBuffers Body;
+    Body.PositionVertexBuffer.Init(TArray<FVector3f>{{0, 0, 0}, {2, 0, 0}, {0, 3, 0}});
+    auto &Flat = Body.StaticMeshVertexBuffer;
+    Flat.Init(3, 4);
+    for (int32 I = 0; I < 3; ++I)
+        for (int32 Channel = 0; Channel < 4; ++Channel)
+            Flat.SetVertexUV(I, Channel, FVector2f(0, Channel == 1 ? -38 : 0));
+    const auto Validate = [&](bool Legacy = false) { return CheckLevel(Body, Order, 1, false, false, Legacy); };
+    TestTrue(TEXT("Missing vertex colors"), Validate().Contains(TEXT("vertex colors")));
+    Body.ColorVertexBuffer.InitFromSingleColor(FColor(255, 255, 255, 0), 3);
+    TestTrue(TEXT("Vertex alpha zero is Steel"), Validate().IsEmpty());
+    Body.ColorVertexBuffer.VertexColor(1).A = uint8(Grain::Gold);
+    TestTrue(TEXT("Legacy paint cannot excuse a mixed face"), Validate(true).Contains(TEXT("mixed finishes")));
+    Body.ColorVertexBuffer.VertexColor(1).A = 255;
+    TestTrue(TEXT("Bad finish includes the location"), Validate().Contains(TEXT("invalid finish at LOD 1 triangle 0")));
+    for (int32 I = 0; I < 3; ++I)
+        Flat.SetVertexUV(I, 1, FVector2f::ZeroVector);
+    TestTrue(TEXT("Lost named finish"), Validate().Contains(TEXT("unexpected paint")));
+    TestTrue(TEXT("Even a hero needs named finishes"), Validate(true).Contains(TEXT("only plain paint")));
 
     return true;
 }

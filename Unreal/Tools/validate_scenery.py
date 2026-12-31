@@ -332,6 +332,11 @@ def figure_errors(mesh):
         yield f'needs its clothes in slot 0 and bare hands in slot 1, found {slots}. Repair the Blender materials'
     if not slots:
         yield 'has no material slot, so nothing can be painted. Assign one in Blender and reimport'
+    # The Captain shares Rowan's head. These people still mix finishes with legacy paint.
+    legacy = hero or path in PEOPLE or path.startswith('/Game/Figures/Merc')
+    problem = ue.FinishSurvey.check_figure(mesh, legacy)
+    if problem:
+        yield f'{problem}. Repair the finish and vertex channels in Blender, re-export and reimport'
     yield from traced(mesh)
 
 

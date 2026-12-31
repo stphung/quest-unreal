@@ -163,6 +163,7 @@ def fake_unreal():
         return lambda asset: getattr(asset, name)
 
     unreal = SimpleNamespace(uclass=identity, ufunction=identity, EditorValidatorBase=object)
+    unreal.FinishSurvey = SimpleNamespace(check_figure=Mock(return_value=''))
     for kind in (Material, Texture2D, Texture2DArray, StaticMesh, SkeletalMesh, AnimSequence, NiagaraSystem, World,
                  Light, PostProcessVolume):
         setattr(unreal, kind.__name__, kind)
@@ -543,6 +544,16 @@ class FigureTest(RuleTest):
     def test_unreal_may_return_another_spelling_of_a_bone(self):
         self.check_asset(self.monster())
 
+    def test_only_people_allow_legacy_paint(self):
+        check = self.unreal.FinishSurvey.check_figure
+        for mesh, legacy in ((self.hero(), True), (self.monster(package='/Game/Figures/MercVanguardCommonOne'), True),
+                             (self.monster(), False), (self.monster(package='/Game/Legends/StormLeviathan'), False)):
+            self.check_asset(mesh)
+            check.assert_called_with(mesh, legacy)
+        check.return_value = 'has mixed finishes at LOD 0 triangle 17'
+        self.check_asset(self.hero(), 'mixed finishes', 'LOD 0 triangle 17', 'reimport')
+        self.check_asset(self.monster(), 'mixed finishes', 'LOD 0 triangle 17', 'reimport')
+
     def test_figures_keep_aim_impact_scale_and_paint(self):
         self.check_asset(self.monster(package='/Game/Legends/StormLeviathan'))
         self.check_asset(self.monster(without='Impact'), 'missing the bones Impact')
@@ -558,7 +569,9 @@ class FigureTest(RuleTest):
             return SkeletalMesh('/Game/Figures/Captain', support_ray_tracing=True,
                                 bones=[bone(*pair) for pair in bones.items() if pair[1] != 'gone'],
                                 materials=[SimpleNamespace(material_slot_name='Skin')])
-        self.check_asset(person())
+        captain = person()
+        self.check_asset(captain)
+        self.unreal.FinishSurvey.check_figure.assert_called_with(captain, True)
         self.check_asset(person(HandL='gone'), 'missing the bones HandL', 'Blender rig')
         self.check_asset(person(HandR='ArmR'), 'hangs HandR from ArmR instead of ForearmR')
 
