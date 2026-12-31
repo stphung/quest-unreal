@@ -56,7 +56,8 @@ void Board::Skyward()
     const bool Wait = B(TEXT("waiting"));
     const FString Outcome = S(TEXT("outcome"));
     const bool FinalFlight = N(TEXT("lives")) == 1 && Outcome.IsEmpty();
-    const bool Crashed = Outcome == TEXT("Loss") && !B(TEXT("forfeit"));
+    // A loss on the launch screen has no impact or previous flight position.
+    const bool Crashed = !Wait && Outcome == TEXT("Loss") && !B(TEXT("forfeit"));
     const P Bird(X + (N(TEXT("x")) + 1) * CW, Y + (N(TEXT("y")) + .5) * CH);
     Header(TEXT("The clockwork bird"));
     const C Stone = Dye(0x242a47);

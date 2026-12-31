@@ -84,6 +84,7 @@ class FQuestMenu
     FString Refused;
     FName PendingOption;
     int PendingValue = 0;
+    double NextSliderTick = 0.;
     bool Monochrome = false, CheckReady = false;
 
     TArray<EItem> Items() const;

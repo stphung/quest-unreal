@@ -44,6 +44,7 @@ debug.tabs  [10]
 debug.tabs[]  string
 debug.undo  string
 description  string
+dropRarity  string
 dungeon  object|null
 dungeon.cleared  int
 dungeon.count  int
@@ -70,6 +71,7 @@ enemySwing  bool
 equipment  list
 equipment[]  [6]
 equipment[][]  string
+fallen  bool
 figure  "female"|"male"
 fish  object|null
 fish.catchCap  int

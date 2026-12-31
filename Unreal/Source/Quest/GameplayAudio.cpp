@@ -52,11 +52,23 @@ bool AboveField(const FCue &Cue)
 
 FSoftObjectPath PathFor(FName SoundName)
 {
-    static const bool Light = FParse::Param(FCommandLine::Get(), TEXT("QuestLightBlade"));
     FString Name = SoundName.ToString();
-    if (Light && (SoundName == FName(TEXT("Swing")) || SoundName == FName(TEXT("Hide")) || SoundName == FName(TEXT("Plate"))))
-        Name += TEXT("Light");
-    return FSoftObjectPath(FString::Printf(TEXT("/Game/QuestAudio/%s.%s"), *Name, *Name));
+#if WITH_EDITOR
+    static const bool Light = FParse::Param(FCommandLine::Get(), TEXT("QuestLightBlade"));
+    static const bool Review = Light || !FPackageName::DoesPackageExist(TEXT("/Game/ActOneAudio/UiMove"));
+    if (Review)
+    {
+        if (Light && (SoundName == FName(TEXT("Swing")) || SoundName == FName(TEXT("Hide")) || SoundName == FName(TEXT("Plate"))))
+            Name += TEXT("Light");
+        return FSoftObjectPath(FString::Printf(TEXT("/Game/QuestAudio/%s.%s"), *Name, *Name));
+    }
+#endif
+    return FSoftObjectPath(FString::Printf(TEXT("/Game/ActOneAudio/%s.%s"), *Name, *Name));
+}
+
+bool Installed()
+{
+    return FPackageName::DoesPackageExist(PathFor(TEXT("UiMove")).GetLongPackageName());
 }
 
 bool Tracing()
@@ -79,15 +91,10 @@ void QuestAudio::Cue(UWorld *World, FName SoundName)
 
 bool UQuestGameplayAudio::ShouldCreateSubsystem(UObject *Outer) const
 {
-    // The private sound library is intentionally absent from packaged builds.
-#if WITH_EDITOR
     const UWorld *World = Cast<UWorld>(Outer);
     return Super::ShouldCreateSubsystem(Outer) && World && World->IsGameWorld() && FApp::CanEverRenderAudio() &&
            !FParse::Param(FCommandLine::Get(), TEXT("NoQuestAudio")) &&
-           FPackageName::DoesPackageExist(TEXT("/Game/QuestAudio/UiMove"));
-#else
-    return false;
-#endif
+           Installed();
 }
 
 void UQuestGameplayAudio::OnWorldBeginPlay(UWorld &World)
@@ -340,13 +347,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestMixTest, "Quest.Audio.Mix",
 bool FQuestMixTest::RunTest(const FString &Parameters)
 {
     TSet<FName> Seen;
-    const bool Installed = FPackageName::DoesPackageExist(TEXT("/Game/QuestAudio/UiMove"));
+    const bool HasAudio = Installed();
     for (const auto &Cue : Cues)
     {
         TestFalse(TEXT("One treatment per signal"), Seen.Contains(Cue.Name));
         Seen.Add(Cue.Name);
         TestTrue(TEXT("Cue has headroom"), Cue.Level > 0.f && Cue.Level < 1.f);
-        if (Installed)
+        if (HasAudio)
             TestTrue(*Cue.Name.ToString(), FPackageName::DoesPackageExist(PathFor(Cue.Name).GetLongPackageName()));
         if (Cue.Name == FName(TEXT("Bite")) || Cue.Name == FName(TEXT("UiWarn")))
             TestEqual(TEXT("Alerts do not contend with hits or loot"), int(Cue.Family), int(Danger));

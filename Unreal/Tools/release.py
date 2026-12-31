@@ -33,6 +33,7 @@ import zipfile
 
 import bridge
 import build_art
+import gameplay_audio
 from build_art import digest
 import host
 import icon
@@ -247,6 +248,10 @@ def package(target, edition, app, folder):
     unreal, project = engine(), ROOT / "Quest.uproject"
     run("Compiling the editor", host.compile_editor(project), logs / "editor.log")
     check_art()
+    try:
+        gameplay_audio.ensure(required=True)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise Problem(str(exc)) from exc
     command = [host.PACKAGER, "BuildCookRun", f"-project={project}",
                "-target=Quest", f"-platform={target.platform}", "-clientconfig=Shipping",
                f"-ubtargs=-QuestEdition={edition.capitalize()} -QuestSteamApp={app}", "-build", "-skipbuildeditor", "-cook", "-stage",
@@ -366,7 +371,7 @@ FORBIDDEN = (".blend", ".fbx", ".uasset", ".umap", ".uproject", ".pdb", ".dsym",
 MOVIES = (".mp4", ".m4v", ".mov", ".avi", ".webm", ".mkv", ".wmv", ".bk2")
 # What Steam carries between computers. cli_save/cloud.rs writes it.
 CLOUD_FILE = "heroes.json"
-PRIVATE = ("questprofiles", ".quest", ".active-account", ".ds_store", "saved", "developers", "progress")
+PRIVATE = ("questaudio", "questprofiles", ".quest", ".active-account", ".ds_store", "saved", "developers", "progress")
 
 
 def files(game):
@@ -413,6 +418,12 @@ def check_contents(game, logs, target, app=0):
     art = {f"Quest/{path.as_posix()}" for name in models for path in build_art.packages(name)}
     art |= {f"Quest/Content/{name}.uasset" for name in build_art.SURFACES}
     art |= {f"Quest/{path.as_posix()}" for path in build_art.MOTION}
+    bank = f"Quest/Content/{gameplay_audio.PRODUCTION}/"
+    approved = {bank + name + ".uasset" for name in gameplay_audio.MASTERS}
+    extra = {name for name in archived if name.startswith(bank) and name.endswith(".uasset")} - approved
+    if extra:
+        raise Problem(f"Unapproved audio {sorted(extra)[0]} must not ship")
+    art |= approved
     art |= {"Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"}
     if art - archived:
         raise Problem(f"{len(art - archived)} files were not cooked, such as {sorted(art - archived)[0]}")

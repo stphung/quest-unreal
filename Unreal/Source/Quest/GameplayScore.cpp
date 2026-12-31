@@ -78,6 +78,13 @@ enum class EVisit
     Road, Roster, Haven, Forge, Camp, Deep, Loom, Storm, Board, Flight, Shrine, Arrival, Film
 };
 
+EVisit DeepDestination(const FDeepSight &Sight)
+{
+    // On the way back from a guild promotion the camera starts at the
+    // fire even when the player has a cavern selected. Start one ambience.
+    return Sight.HeadingToCamp ? EVisit::Camp : EVisit::Deep;
+}
+
 FScore Route(EVisit Visit, FIntVector Place, bool Boss)
 {
     // Detours take precedence over an unrelated battle still advancing in
@@ -133,7 +140,7 @@ QuestAudio::FScore AMeadowHUD::GameplayScore() const
         if (AtRoster)
             return EVisit::Roster;
         if (Sight)
-            return Sight->Layer > 0 ? EVisit::Deep : EVisit::Camp;
+            return DeepDestination(*Sight);
         if (AtHome)
             return EVisit::Haven;
         if (AtForge)
@@ -196,6 +203,15 @@ bool FQuestScoreTest::RunTest(const FString &Parameters)
     TestEqual(TEXT("Dungeon wins over field combat"), Route(EVisit::Road, {2, 1, 2}, true).Music, FName(TEXT("Ruins")));
     TestEqual(TEXT("Boss after arrival"), Route(EVisit::Road, Field, true).Music, FName(TEXT("Citadel")));
     TestTrue(TEXT("Threshold stays unscored through combat"), Route(EVisit::Road, {29, 1, 0}, true).Music.IsNone());
+    FDeepSight Sight;
+    Sight.Layer = 0;
+    Sight.HeadingToCamp = false;
+    TestEqual(TEXT("Promotion returns directly to the selected cavern"),
+              Route(DeepDestination(Sight), Field, false).Ambience, FName(TEXT("Cavern")));
+    Sight.Layer = 3;
+    Sight.HeadingToCamp = true;
+    TestEqual(TEXT("Recruiting returns directly to the fire"),
+              Route(DeepDestination(Sight), Field, false).Ambience, FName(TEXT("Fire")));
     for (const auto Visit : {EVisit::Roster, EVisit::Haven, EVisit::Forge, EVisit::Camp, EVisit::Deep, EVisit::Loom,
                              EVisit::Storm, EVisit::Board, EVisit::Flight, EVisit::Shrine})
     {

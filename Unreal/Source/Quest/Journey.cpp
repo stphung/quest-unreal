@@ -65,6 +65,11 @@ void AMeadowHUD::SetLocation(bool Roster, const Trials::View &Fish, const Trials
         QuestAudio::Cue(GetWorld(), TEXT("Victory"));
     FacingBoss = Boss && !Roster;
     const bool Switching = AtRoster != Roster;
+    // PassagePose can hold the old road for several frames after the lobby
+    // arrives. Stop the departing hero once, at the visible cut.
+    if (Switching && Roster)
+        if (auto *Audio = GetWorld()->GetSubsystem<UQuestGameplayAudio>())
+            Audio->Silence();
     const bool Different = Switching || Lost || Scene != LastScene || (Fishing && FishingSpot != Destination) ||
                            (Dungeon && Maze->GetStringField(TEXT("name")) != Destination);
     const bool NextRoom = !Different && Dungeon && Room != LastRoom;

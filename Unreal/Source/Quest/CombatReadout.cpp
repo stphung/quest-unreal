@@ -74,24 +74,15 @@ bool Exceptional(const FString &Rarity)
     return Rarity == TEXT("Epic") || Rarity == TEXT("Legendary") || Rarity == TEXT("God");
 }
 
-// Do not infer an item drop from XP or parse player-facing notices. The
-// structured equipment rows also cover upgrades of the same weapon model.
-FName EquipmentCue(const Trials::View &Before, const Trials::View &Now)
+// The bridge keeps drops even when salvaged, or superseded by a level
+// notice. An individual catch owns its own landing sound.
+FName RewardCue(const FString &Rarity, bool Levelled)
 {
-    const Trials::List *Old = nullptr, *New = nullptr;
-    if (!Before || !Before->TryGetArrayField(TEXT("equipment"), Old) || !Now->TryGetArrayField(TEXT("equipment"), New))
-        return NAME_None;
-    FName Result;
-    for (int I = 0; I < FMath::Min(Old->Num(), New->Num()); ++I)
-    {
-        const auto &Item = (*New)[I]->AsArray();
-        if (Item.Num() < 4 || Item[3]->AsString().IsEmpty() || FJsonValue::CompareEqual(*(*Old)[I], *(*New)[I]))
-            continue;
-        if (Exceptional(Item[3]->AsString()))
-            return TEXT("Rare");
-        Result = TEXT("Loot");
-    }
-    return Result;
+    if (Exceptional(Rarity))
+        return TEXT("Rare");
+    if (Levelled)
+        return TEXT("Level");
+    return Rarity.IsEmpty() ? NAME_None : FName(TEXT("Loot"));
 }
 } // namespace
 
@@ -243,15 +234,17 @@ void AMeadowHUD::ReceiveStep(int OldLevel)
 
     const bool Landing = Flag(Now, TEXT("landed"));
     FString Message = String(Now, TEXT("notice"));
-    FName Reward;
-    if (Active && !Message.IsEmpty() && !Caught && QuestAudio::Enabled(GetWorld()))
-        Reward = EquipmentCue(LastGameFrame, Now);
-    if (OldLevel < Run.Number(TEXT("level")))
+    const bool Levelled = OldLevel < Run.Number(TEXT("level"));
+    // Journey owns departures from bosses and dungeons. Death in a
+    // regular field encounter can leave us in the very same place.
+    const bool FieldLoss = Active && Flag(Now, TEXT("fallen")) && LastGameFrame &&
+                           LastScene.Z == 0 && !Flag(LastGameFrame, TEXT("boss"));
+    const FName Reward = FieldLoss ? FName(TEXT("Retreat")) :
+                         RewardCue(Active && !Caught ? String(Now, TEXT("dropRarity")) : FString(), Levelled);
+    if (Levelled)
     {
         const FString Up = FString::Printf(TEXT("Level %d"), Run.Number(TEXT("level")));
         Message = Message.IsEmpty() ? Up : Up + TEXT("     /     ") + Message;
-        if (Reward != TEXT("Rare"))
-            Reward = TEXT("Level");
     }
     if (!Message.IsEmpty())
     {
@@ -300,9 +293,9 @@ void AMeadowHUD::CombatPose()
     const bool Roster = Page && (Page->HasField(TEXT("lobby")) || Page->HasField(TEXT("accounts")));
     const bool Audible = !Reviewing && !Studying && !Film && !Page && !GameMenu.IsOpen() && !Sheet && QuestAudio::Enabled(GetWorld());
     const bool ChangedHero = LastGameFrame && LastGameFrame->GetStringField(TEXT("hero")) != Run.Text(TEXT("hero"));
-    // A departing hero's welcome and in-flight effects cannot follow the
-    // next one. Browsing the roster itself should keep its phrase playing.
-    if (!AtRoster && (Roster || ChangedHero))
+    // A direct switch can bypass the roster. The normal doorway transition
+    // releases the old hero's voices when SetLocation shows the roster.
+    if (ChangedHero && !Roster && !AtRoster)
         if (auto *Audio = GetWorld()->GetSubsystem<UQuestGameplayAudio>())
             Audio->Silence();
     if (Roster || ChangedHero)
@@ -519,20 +512,11 @@ bool FQuestFieldEventsTest::RunTest(const FString &Parameters)
     TestEqual(TEXT("Bite takes precedence over the cast"), Line.Sample(1., true), FName(TEXT("Bite")));
     TestTrue(TEXT("Only one bite for a pair"), Line.Sample(1., true).IsNone());
 
-    auto Gear = [](const TCHAR *Rarity) {
-        auto Frame = MakeShared<FJsonObject>();
-        Trials::List Row;
-        for (const TCHAR *Cell : {TEXT("Weapon"), TEXT("Blade"), TEXT("Sword"), Rarity})
-            Row.Add(MakeShared<FJsonValueString>(Cell));
-        Frame->SetArrayField(TEXT("equipment"), {MakeShared<FJsonValueArray>(Row)});
-        return Frame;
-    };
-    const auto Empty = Gear(TEXT(""));
-    const auto Sword = Gear(TEXT("Common"));
-    TestEqual(TEXT("New equipment"), EquipmentCue(Empty, Sword), FName(TEXT("Loot")));
-    TestEqual(TEXT("Exceptional upgrade"), EquipmentCue(Sword, Gear(TEXT("Legendary"))), FName(TEXT("Rare")));
-    TestTrue(TEXT("Identical snapshot"), EquipmentCue(Sword, Gear(TEXT("Common"))).IsNone());
-    TestTrue(TEXT("Reset is not a reward"), EquipmentCue(Sword, Empty).IsNone());
+    TestEqual(TEXT("A salvaged drop still counts"), RewardCue(TEXT("Common"), false), FName(TEXT("Loot")));
+    TestEqual(TEXT("Level takes priority over ordinary loot"), RewardCue(TEXT("Rare"), true), FName(TEXT("Level")));
+    TestEqual(TEXT("Exceptional treasure wins"), RewardCue(TEXT("Epic"), true), FName(TEXT("Rare")));
+    TestEqual(TEXT("Mythic treasure"), RewardCue(TEXT("God"), false), FName(TEXT("Rare")));
+    TestTrue(TEXT("No drop on a snapshot"), RewardCue(TEXT(""), false).IsNone());
     return true;
 }
 #endif

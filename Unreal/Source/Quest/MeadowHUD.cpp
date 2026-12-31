@@ -134,9 +134,22 @@ void AMeadowHUD::DrawHUD()
 {
     if (!Canvas)
         return;
+    bool Unavailable = !Stage;
+    auto Feedback = [&](const FString &Warning) {
+        auto *Audio = GetWorld()->GetSubsystem<UQuestGameplayAudio>();
+        if (Reviewing || Studying || !Audio)
+            return;
+        const bool Visible = !Film && !Shore.Quiet && !HiddenUI && !GameMenu.IsOpen() && QuestPreferences::TrialLeft() <= 0.;
+        const FIntPoint Book(Sheet ? SheetPage : INDEX_NONE, Sheet && SheetPage == 2 ? JourneyNote : 0);
+        const FName Sound = InterfaceCue.Observe(Challenge, Book, Warning, Visible, Unavailable,
+                                                  Unavailable && Audio->EffectsPending());
+        if (!Sound.IsNone() && QuestCue.Since != Clock)
+            Audio->Play(Sound);
+    };
     if (!Stage)
     {
         DrawText(TEXT("Quest could not load its artwork. Rebuild the game assets."), FLinearColor::White, 32, 32);
+        Feedback({});
         return;
     }
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
@@ -165,7 +178,7 @@ void AMeadowHUD::DrawHUD()
         TGuardValue<Trials::View> Live(Run.Frame, Quiet(Run.Frame)), Shown(ShownFrame, Quiet(ShownFrame));
         if (Film && Screening == EScreening::Held)
             DrawFilm();
-        DrawInterface();
+        DrawInterface(Unavailable);
         DrawGuardian();
         DrawPassage();
         DrawFilmShade();
@@ -179,17 +192,9 @@ void AMeadowHUD::DrawHUD()
         Panel.Flush();
     }
     FString Warning;
-    if (!Ready || !Run.Frame)
-        return;
-    Run.Frame->TryGetStringField(TEXT("saveWarning"), Warning);
-    if (!Reviewing && !Studying && QuestAudio::Enabled(GetWorld()))
-    {
-        const bool Visible = !Film && !Shore.Quiet && !HiddenUI && !GameMenu.IsOpen() && QuestPreferences::TrialLeft() <= 0.;
-        const FIntPoint Book(Sheet ? SheetPage : INDEX_NONE, Sheet && SheetPage == 2 ? JourneyNote : 0);
-        const FName Sound = InterfaceCue.Observe(Challenge, Book, Warning, Visible);
-        if (!Sound.IsNone() && QuestCue.Since != Clock)
-            QuestAudio::Cue(GetWorld(), Sound);
-    }
+    if (Ready && Run.Frame)
+        Run.Frame->TryGetStringField(TEXT("saveWarning"), Warning);
+    Feedback(Warning);
     if (Warning.IsEmpty())
         return;
     // The roster has room for the full warning in context. Elsewhere,
@@ -214,7 +219,7 @@ void AMeadowHUD::DrawHUD()
     Canvas->DrawItem(Line);
 }
 
-void AMeadowHUD::DrawInterface()
+void AMeadowHUD::DrawInterface(bool &Unavailable)
 {
     // The journal always reads the current account, even when the scene
     // is still showing the previous blow or a fish on the line.
@@ -309,6 +314,7 @@ void AMeadowHUD::DrawInterface()
     };
     if (!Ready)
     {
+        Unavailable = true;
         Box(0, 375, 1600, 150, Ink);
         Label(TEXT("Quest could not load the Rust game. Start with Unreal/play.sh."), 800, 450, 26, Paper,
               true);
@@ -959,8 +965,10 @@ void AMeadowHUD::DrawInterface()
     {
         const Trials::List *Area = nullptr, *Rows = nullptr;
         if (!Panel->TryGetArrayField(TEXT("bounds"), Area) || Area->Num() != 4 ||
-            !Panel->TryGetArrayField(TEXT("runs"), Rows))
+            !Panel->TryGetArrayField(TEXT("runs"), Rows) || Rows->IsEmpty() ||
+            (*Area)[2]->AsNumber() <= (*Area)[0]->AsNumber() || (*Area)[3]->AsNumber() <= (*Area)[1]->AsNumber())
         {
+            Unavailable = true;
             Box(425,379,750,142,Ink);
             Label(TEXT("This screen could not be displayed."),800,421,25,Paper,true);
             QuestEnamel::Prompts(Atlas, TEXT("[Esc]   Back"), 800, 472, 19, Gold, true);
@@ -969,7 +977,6 @@ void AMeadowHUD::DrawInterface()
         const auto &Bounds = *Area;
         const double L = Bounds[0]->AsNumber(), T = Bounds[1]->AsNumber();
         const double R = Bounds[2]->AsNumber(), B = Bounds[3]->AsNumber();
-        if (R<=L || B<=T) return;
         const double Zoom=FMath::Clamp(FMath::Min(120./(R-L),40./(B-T)),1.,1.33);
         const double W=12*Zoom, H=20*Zoom;
         const double DX = 800 - (L + R) * W * .5, DY = 450 - (T + B) * H * .5;

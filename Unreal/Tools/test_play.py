@@ -32,7 +32,8 @@ class PlayTest(unittest.TestCase):
         # A folder name with a space is ordinary on Windows.
         self.root = Path(folder.name).resolve() / "Quest here"
         for part in ("play.sh", "play.cmd", "Config/Smooth.txt", "Tools/editor_log.py", "Tools/play.py", "Tools/host.py",
-                     "Tools/bridge.py", "Tools/binary_cache.py", "Tools/art_cache.py"):
+                     "Tools/bridge.py", "Tools/binary_cache.py", "Tools/art_cache.py",
+                     "Tools/gameplay_audio.py", "Tools/gameplay_waves.json"):
             target = self.root / "Unreal" / part
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(UNREAL / part, target)

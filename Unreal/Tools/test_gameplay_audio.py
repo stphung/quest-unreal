@@ -1,6 +1,7 @@
 """The normal build and test suite do not need a private audio library."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import unittest
 from unittest import mock
 import wave
@@ -26,6 +27,40 @@ class LibraryTest(unittest.TestCase):
         self.write("Unrelated")
         self.assertEqual(len(audio.LIBRARY), 54)
         self.assertEqual(set(audio.sources(self.root)), audio.LIBRARY)
+
+    def test_only_approved_masters_enter_the_game(self):
+        self.assertEqual(set(json.loads(audio.APPROVAL.read_text())), audio.MASTERS)
+        self.assertEqual(len(audio.MASTERS), 51)
+        (self.root / "PlateLight.wav").unlink()
+        manifest = self.root / "masters.json"
+        manifest.write_text(json.dumps({n: audio.digest(self.root / (n + ".wav")) for n in audio.MASTERS}))
+        with mock.patch.object(audio, "APPROVAL", manifest):
+            self.assertEqual(set(audio.approved(self.root)), audio.MASTERS)
+            self.write("Tide", frames=20)
+            with self.assertRaisesRegex(ValueError, "Tide"):
+                audio.approved(self.root)
+
+    def test_build_requires_an_intact_set_when_configured_or_packaging(self):
+        with mock.patch.object(audio, "ROOT", self.root), mock.patch.object(Path, "home", return_value=self.root), \
+                mock.patch.dict(audio.os.environ, {"QUEST_AUDIO_WAVES": ""}):
+            audio.ensure()
+            with self.assertRaisesRegex(RuntimeError, "QUEST_AUDIO_WAVES"):
+                audio.ensure(required=True)
+            bank = self.root / "Content" / audio.PRODUCTION
+            bank.mkdir(parents=True)
+            for name in audio.MASTERS:
+                (bank / (name + ".uasset")).write_bytes(b"wave")
+            receipt = self.root / "Saved/Audio/ActOne.json"
+            receipt.parent.mkdir(parents=True)
+            receipt.write_text(json.dumps(audio.inventory(bank)))
+            audio.ensure(required=True)
+            (bank / "SwingLight.uasset").write_bytes(b"study")
+            with self.assertRaisesRegex(RuntimeError, "stale"):
+                audio.ensure()
+            (bank / "SwingLight.uasset").unlink()
+            (bank / "Meadow.uasset").write_bytes(b"replacement")
+            with self.assertRaisesRegex(RuntimeError, "stale"):
+                audio.ensure(required=True)
 
     def test_missing_alternate(self):
         (self.root / "PlateLight.wav").unlink()

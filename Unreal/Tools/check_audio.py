@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 import wave
 
-from gameplay_audio import LIBRARY, MUSIC
+from gameplay_audio import LIBRARY, MASTERS, MUSIC, PRODUCTION, REVIEW
 from playtest import Game, ROOT
 
 
@@ -99,15 +99,25 @@ def check(game):
     board = log.read_bytes()[offset:].decode(errors="replace")
     if "Quest cue Milestone" not in board or "Quest cue Victory" in board or "Quest cue Retreat" in board:
         errors.append("Expected the board result without a field result")
+    # The lobby frame arrives before the camera leaves the road. Never
+    # restart the road mix under the transition, even for a single frame.
+    game.send(["send Debug:Do:jump.vessel", "send Debug:Do:speed:0", "wait 4"])
+    offset = log.stat().st_size
+    game.send(["press Menu:Open", "press Menu:Row:3", "wait 2"])
+    passage = log.read_bytes()[offset:].decode(errors="replace")
+    starts = [line.partition("Quest bed ")[2].split()[0] for line in passage.splitlines() if "Quest bed " in line]
+    if "lobby" not in (game.frame().get("panel") or {}) or sorted(starts) != ["Meadow", "Stream"]:
+        errors.append(f"Expected one return to roster, heard {starts}")
     if errors:
         raise SystemExit(f"{', '.join(errors)}. See {log}")
-    print("Gameplay, independent category mutes, master mute, travel, scene return and board priority passed.")
+    print("Gameplay, independent category mutes, master mute, travel, scene return, board priority and roster passed.")
 
 
 def main():
-    missing = sorted(name for name in LIBRARY if not (ROOT / "Content/QuestAudio" / (name + ".uasset")).is_file())
+    bank, waves = (REVIEW, LIBRARY) if "-QuestLightBlade" in sys.argv else (PRODUCTION, MASTERS)
+    missing = sorted(name for name in waves if not (ROOT / "Content" / bank / (name + ".uasset")).is_file())
     if missing:
-        raise SystemExit("Install the private library with gameplay_audio.py first")
+        raise SystemExit(f"Install {bank} with gameplay_audio.py first. Missing {', '.join(missing)}")
     game = Game("Audio" + uuid4().hex[:10])
     try:
         game.start(False, ["-QuestAudioTrace", *sys.argv[1:]], audio=True)

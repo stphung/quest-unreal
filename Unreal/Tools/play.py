@@ -155,6 +155,8 @@ def play(options):
                          else ["--target-dir", str(target)])
             compiled = time.monotonic()
         build_art.run(detected=detected)
+        import gameplay_audio
+        gameplay_audio.ensure()
     finally:
         os.chdir(launch)
     if command == "--build":

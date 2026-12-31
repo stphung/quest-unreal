@@ -106,6 +106,7 @@ class ContentTests(Folder):
         self.patch(build_art.figures, names=lambda tools: {"Rowan"})
         self.manifest([f"Quest/{path.as_posix()}" for path in build_art.packages("Rowan")] +
                       [f"Quest/{path.as_posix()}" for path in build_art.MOTION] +
+                      [f"Quest/Content/ActOneAudio/{name}.uasset" for name in release.gameplay_audio.MASTERS] +
                       [f"Quest/Content/{name}.uasset" for name in build_art.SURFACES] + ["Quest/Config/Smooth.txt", "Quest/Config/Performance.txt"])
 
     def manifest(self, names):
@@ -130,6 +131,17 @@ class ContentTests(Folder):
             with self.subTest(machine.name):
                 release.shutil.rmtree(self.root / "game", ignore_errors=True)
                 self.assertIn("all 1 models", release.check_contents(*self.game(machine)))
+
+    def test_only_approved_gameplay_audio_can_ship(self):
+        for platform in (release.MAC, release.WINDOWS):
+            game = self.game(platform)
+            manifest = self.root / f"logs/Manifest_UFSFiles_{platform.platform}.txt"
+            complete = manifest.read_text()
+            for bank in ("QuestAudio", "ActOneAudio"):
+                manifest.write_text(complete + f"\nQuest/Content/{bank}/PlateLight.uasset\t2026-12-24T00:00:00Z")
+                self.refuses("must not ship", release.check_contents, *game)
+            manifest.write_text(complete.replace("ActOneAudio/Tide", "Other/Tide"))
+            self.refuses("Tide", release.check_contents, *game)
 
     def test_particle_systems_and_every_paint_must_be_cooked(self):
         for machine in (release.MAC, release.WINDOWS):

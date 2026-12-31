@@ -95,6 +95,8 @@ struct FDeepSight
     bool Evening = false;
     // The layer in the middle of the picture. Zero is the camp.
     int Layer = 0;
+    // The camera can still be crossing the shaft on its way to this destination.
+    bool HeadingToCamp = true;
     // A scene that holds the interface back until it ends or is skipped.
     bool Playing = false;
     // A great scene comes once, so a stray key doesn't end it.

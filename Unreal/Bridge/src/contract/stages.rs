@@ -327,3 +327,51 @@ fn recent_encounters_are_bounded_and_scoped_to_one_hero() {
     s.render(vec![]);
     assert_eq!(s.journal()["log"], serde_json::json!([]));
 }
+
+#[test]
+fn drops_and_defeats_belong_to_the_tick_even_when_the_notice_changes() {
+    use quest::{Rarity, TickEvent};
+    let mut session = Session::new();
+    let drop = |rarity, equipped| TickEvent::ItemDropped {
+        item_name: "Sword".to_owned(),
+        rarity,
+        tier: 1,
+        ilvl: 10,
+        power: 9,
+        equipped,
+        slot: "Weapon".into(),
+        stats: String::new(),
+        from_boss: false,
+    };
+    let mut render = |events| -> Value {
+        session.render(events);
+        serde_json::from_slice(session.frame.as_bytes()).unwrap()
+    };
+    for rarity in [
+        Rarity::Rare,
+        Rarity::Epic,
+        Rarity::Legendary,
+        Rarity::Mythic,
+    ] {
+        let frame = render(vec![drop(rarity, false), drop(Rarity::Common, true)]);
+        assert_eq!(frame["dropRarity"], rarity.name());
+        assert_eq!(frame["fallen"], false);
+    }
+    let frame = render(vec![
+        TickEvent::DungeonTreasureFound {
+            item_name: "Ring".into(),
+            rarity: Rarity::Magic,
+            tier: 1,
+            ilvl: 10,
+            power: 9,
+            equipped: false,
+        },
+        TickEvent::PlayerDiedInDungeon,
+    ]);
+    assert_eq!(frame["dropRarity"], "Magic");
+    assert_eq!(frame["fallen"], true);
+    assert_eq!(render(vec![TickEvent::PlayerDied])["fallen"], true);
+    let next = render(vec![]);
+    assert_eq!(next["fallen"], false);
+    assert_eq!(next["dropRarity"], "");
+}
