@@ -150,6 +150,8 @@ The window check starts the game several times with a settings file of its own. 
 
 The roster check creates two disposable heroes and pauses the playtest clock after a normal encounter. It reads the visible scene, hero mesh, enemy visibility and title from Unreal. Inspect the `Roster-*.png` screenshots for an empty meadow behind the preview, the same hero before, during and after Wiki and Report, and the correct Small or Legendary Dungeon title after switching in both directions. It dismisses each link with Escape.
 
+The same check samples Aspen through a breath in the roster and again when she has lowered her guard on the road. It projects the neck and head onto the forward direction of her hips, so turning toward the camera does not change the reading. Inspect her profile as she settles and as she starts walking. A strike or a reach can still bring her shoulders forward. `python3 -B Unreal/Tools/check_scenes.py` holds the kneeling reach through two breaths to check that her hand stays on the hilt.
+
 For independent compatibility checks, generate saves with the terminal game's own executable. After building with the launcher, pass `--release` to `check_session.py` and `replay_ascent.py` to test the exact Rust library used for normal play. Both default to the debug library.
 
 ```sh
@@ -371,6 +373,8 @@ Each hand on `Cinema::Actor` accepts `Relax`, `Open`, `Reach`, `Spread`, `Point`
 
 ### Check Aspen’s travelling coat
 
+Run `python3 -B Unreal/Tools/check_arms.py --figure female` to check Aspen’s eight outfits. The probes sample both sides of the coat opening below the buckle, both sides of the chest and the outer curve behind the clasp. Compare the front and both three-quarter views as the sword arm draws back. Look for the shirt breaking through the red vent or an edge of the armor.
+
 With Aspen in road clothes, run `python3 -B Unreal/Tools/check_cloth.py`. The [tunic study](Tools/tunic_study.cpp) uses the game’s [split hem](Source/Quest/SplitHem.h) at 30 and 60 fps. It checks the pins, seam, separate front edges, leg, forearm and pommel contact, settling, Reduced Motion and recovery after a cut or jump. Its test figure uses simple shapes. Check the imported figure too.
 
 After a change to the hips or trousers, rebuild with `./Unreal/play.sh --build` and repeat the fitting and strike captures above with `--figure female`. Compare the front, sides and back on Smooth against Rowan’s looser cut. Watch a walk, quick turn, stop, high step, bend and swing at play size and close up. The belt and pouch should stay seated as the leading panel rides up the thigh, shows its red facing and falls closed. Check the pommel and free forearm on recovery. Equip leather and plate, then remove them and check that the folds start afresh.
@@ -459,6 +463,8 @@ The rig audit writes the positions that Unreal actually loaded to `Saved/ArtRevi
 ### Check body landmarks and weapon anchors
 
 [The landmark checks](Tools/landmarks.py) use the approved Rowan rest positions from [#153](https://github.com/stphung/quest-unreal/issues/153). Aspen and the Vanguard recruits retain their `26814bf` measurements. The import allowance is 0.01 cm for all four. Run `python3 -B Unreal/Tools/check_surface.py --rowan` for the fitted skin, clothing weights and forearm axes. After an anatomy change, remeasure the poses and attachments and check the gear on each body. Clothing ease, the shape of the cuff, the length of the sole and the moving hand's path are separate fit decisions.
+
+Run `python3 -B Unreal/Tools/check_surface.py` for Aspen. It checks the continuous fitting surface in open guard, the shirt and trouser clearances, and how the arms and legs bend. The portrait and animated hands are separate. The game exports the dressed hero and exposed skin. For the standing pose, run `python3 -B Unreal/Tools/check_roster.py` and compare the road and roster offsets with the side view.
 
 Use `python3 -B Unreal/Tools/check_hands.py` for wrist seats, both sets of Tailor pivots and the stowed weapon positions. The check compiles the game's measurements and hook calculation with the wearer at the origin and no chest rotation.
 

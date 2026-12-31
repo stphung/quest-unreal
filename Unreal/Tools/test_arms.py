@@ -19,10 +19,25 @@ class ArmLog(unittest.TestCase):
                       for suit in arms.WARDROBE for side in ("left", "right")
                       for name, (limit, _) in arms.LIMITS.items()]
 
-    def read(self, lines):
-        (self.logs / "Arms-test.log").write_text("\n".join(lines))
+    def read(self, lines, figure="test"):
+        (self.logs / f"Arms-{figure}.log").write_text("\n".join(lines))
         with patch.object(arms, "LOGS", self.logs):
-            return arms.measure("test", None, True)
+            return arms.measure(figure, None, True)
+
+    def test_aspen_front_panels(self):
+        coats = [f"Quest coat {suit} 26.168 25.857 29.812 30.583 7.834 30.1 29.1 32.9"
+                 for suit, armored in arms.WARDROBE.items() if armored]
+        riding = "Quest riding coat Bare 25.062 22.729 19.088 19.205"
+        log = "\n".join([*self.lines, riding, *coats])
+        self.read([log], "female")
+        # The original hip, hem and lip measurements all passed even
+        # with the shirt coming through on just one side of the seam.
+        for pair, fault in (("19.088 19.205", "16.28 19.205"), ("19.088 19.205", "19.088 16.10"),
+                            ("30.1 29.1", "26.1 29.1"), ("30.1 29.1", "30.1 21.14"),
+                            ("29.1 32.9", "29.1 17.4"), ("30.1 29.1", "30.1"),
+                            ("19.088 19.205", "nan 19.205")):
+            with self.subTest(fault=fault), self.assertRaises(SystemExit):
+                self.read([log.replace(pair, fault, 1)], "female")
 
     def test_invalid_samples(self):
         key = self.lines[0].rsplit(" ", 2)[0]

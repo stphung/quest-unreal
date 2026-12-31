@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 import time
 
 import host
-from playtest import Game, ROOT
+from playtest import Game, ROOT, written
 
 
 # A second of a scene in which one hand has to be where the scene needs it.
@@ -25,6 +25,35 @@ def check_palm(lines, name, second, hand):
     assert misses, f"No {hand} hand readings in {name}"
     assert max(misses) <= .5, f"{name} at {second} s missed the {hand} palm target by {max(misses):.1f} cm"
     print(f"{name} at {second} s: {len(misses)} {hand} palm readings within {max(misses):.1f} cm")
+
+
+def hold_contact(game, name, duration=1):
+    # Read only the current hold, after the actor has reached the mark.
+    second, hand = CONTACTS[name]
+    game.send([f"film {name} {second}", "wait 1"], timeout=300)
+    log = Path(game.running()["folder"]) / "game.log"
+    start = log.stat().st_size
+    game.send([f"wait {duration}"])
+    with log.open("rb") as stream:
+        stream.seek(start)
+        check_palm(stream.read().decode(errors="replace"), name, second, hand)
+
+
+def check_sword():
+    """The narrower shoulders put the right hand farther from the hilt.
+    Hold the kneeling reach through both ends of the breathing cycle."""
+    with TemporaryDirectory(prefix="Sword-", dir=ROOT / "Saved/Playtests") as account:
+        game = Game(Path(account).name)
+        try:
+            game.start(False, ["-QuestHands"])
+            game.send(["type Nia", "key Right", "key Enter", "key Enter"])
+            game.skip_opening()
+            pose = game.home / "kneeling.txt"
+            game.send(["send Debug:Do:speed:0", "film FirstPrestige 1", "wait 0.5", f"scene {pose}"], timeout=300)
+            assert written(pose).decode().splitlines()[1] == "Aspen", "Wrong hero kneeling"
+            hold_contact(game, "FirstPrestige", duration=7)
+        finally:
+            game.stop()
 
 
 def said(game, text, limit=120):
@@ -91,17 +120,12 @@ try:
         game.send(["wait 0.5"], timeout=300)
         assert f"Quest scene {name} set up" in log.read_text(errors="replace"), f"{name} was not up when its moment was"
         if name in CONTACTS:
-            # The taller shoulder and shorter arm must still put the hand on its mark.
-            game.send([f"film {name} {CONTACTS[name][0]}", "wait 1"], timeout=300)
-            start = log.stat().st_size
-            game.send(["wait 1"])
-            with log.open("rb") as stream:
-                stream.seek(start)
-                check_palm(stream.read().decode(errors="replace"), name, *CONTACTS[name])
+            hold_contact(game, name)
         game.send(["key Escape", "wait 2"])
 finally:
     game.stop()
 print(f"Held a moment of {len(names)} scenes: {', '.join(names)}")
+check_sword()
 with TemporaryDirectory(prefix="quest-scenes-") as folder:
     settings = Path(folder) / "Settings.ini"
     settings.touch()

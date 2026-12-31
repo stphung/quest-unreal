@@ -20,6 +20,25 @@ def check(game):
         if actual[:len(expected)] != list(expected):
             errors.append(f"{label} expected {expected}, saw {actual}")
 
+    def standing(label):
+        # Sample a full breath. A single still can hide a forward lean
+        # when the hero looks up or shifts weight onto the rear foot.
+        paths = [game.home / f"{label}{i}.txt" for i in range(9)]
+        game.send([order for path in paths for order in ("wait 0.45", f"scene {path}")])
+        samples = []
+        for path in paths:
+            lines = written(path).decode().splitlines()
+            if lines[1:3] != ["Aspen", "clear"] or not lines[-1].startswith("posture "):
+                errors.append(f"{path.stem} lost Aspen's standing pose, saw {lines}")
+                return
+            neck, head = map(float, lines[-1].split()[1:])
+            samples.append((neck, head))
+        for joint, values, limit in zip(("neck", "head"), zip(*samples), (2.5, 3.)):
+            span = f"{label} Aspen's {joint} offset from her hips ranges from {min(values):.2f} to {max(values):.2f} cm"
+            print(span)
+            if not all(abs(value) < limit for value in values):
+                errors.append(f"{span}, expected within {limit:g} cm")
+
     def roster():
         lobby = game.frame()["panel"]["lobby"]
         assert lobby["page"] == "heroes", lobby
@@ -76,7 +95,12 @@ def check(game):
     journey("Field", "Exploring Sunny Fields")
     change()
     picture("AfterFight", "1 1 0", "Aspen", "clear")
+    standing("Roster")
     play("Nia")
+    # Clearing the encounter while paused lets her settle without
+    # starting another fight or changing the hero's weapon.
+    game.send(["send Debug:Do:speed:0", "send Debug:Do:foe", "wait 2"])
+    standing("Road")
     dungeon(0, "Small Dungeon", "Aspen")
     journey("Dungeon", "Exploring the Small Dungeon")
     change()

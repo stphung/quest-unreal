@@ -1290,8 +1290,14 @@ void AMeadowHUD::Pose()
         (K.Twist + 6 * Action.Coil - 10 * Action.Drive) * (1 - Walk) + Gaited.ChestYaw, 7. - 12 * Wind + 8 * Follow - 4 * Tension, Grip) + (Acting ? Staged->Twist : 0.);
     const double ActionWeight = (1 - Walk) * (1 - Grip);
     const FQuat Fold = FRotator(0, 0, Action.Hinge * ActionWeight).Quaternion();
+    // Above Aspen's hips the bind pose carries the neck 4.6 cm forward.
+    // Centre the ribs as she settles, leaving the gaze, the braced stance
+    // and the animation graph's walk and strikes on their original targets.
+    const double WatchRoad = RestPose * (1 - Walk) * (1 - Grip);
+    const double Standing = Poised ? 1. : (IsAspen && OnRoad && !NativeGuard ? WatchRoad : 0.);
+    const double Upright = FromGraph ? 0. : Standing * (Poised ? 4.2 : 5.4);
     FQuat Chest = Fold *
-        FRotator(-14 * Stooping - 8 * Single - (2.4 * Relax - 1.9 * Planted) * Bear - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + Gaited.ChestRoll + Rest * (3 + .7 * Breath - 4 * Wind) + (Acting ? Staged->Bank : 0.), Twist + Action.Ribs * ActionWeight, Tilt).Quaternion();
+        FRotator(-14 * Stooping - 8 * Single - (2.4 * Relax - 1.9 * Planted) * Bear - Action.Bank * (Poised ? .76 : 1.4) * ActionWeight + Gaited.ChestRoll + Rest * (3 + .7 * Breath - 4 * Wind) + (Acting ? Staged->Bank : 0.), Twist + Action.Ribs * ActionWeight, Tilt - Upright).Quaternion();
     FQuat Hips = FRotator(ActionWeight * Action.Bank + Gaited.HipRoll,
                                 -9 * Stooping + ActionWeight * Action.Yaw + Gaited.HipYaw + 6 * Flinch + Rest * (5. - 9. * Wind + 4. * Follow) + (Acting ? .3 * Staged->Twist : 0.),
                                 .56 * ActionWeight * Action.Lean - 3 * Flinch)
@@ -1538,7 +1544,6 @@ void AMeadowHUD::Pose()
     Body->SetWorldLocationAndRotation(Origin, Chest);
     // Look down the road as the grip loosens. Let the head tip toward
     // shorter creatures only after they have entered the hero's eyeline.
-    const double WatchRoad = RestPose * (1 - Walk) * (1 - Grip);
     const double FollowFoe = Beast ? Motion(SpawnTime, .13, .82) * (1 - Walk) : 0.;
     const double Nod = 18 * Inspect + 17. * Stooping + 12. * InspectCoffer +
                        FollowFoe * FMath::Clamp((151. - GuardZ) * .081, -4., 6.) +
@@ -1548,7 +1553,10 @@ void AMeadowHUD::Pose()
                                    WatchRoad * 5.7 * sin(.97 * Clock),
                                1 + .35 * Tilt + ActionWeight * (.28 * Action.Hinge + Action.Head) + Grip * (13. + Breath - 4. * Wind - 3. * Tension) + 1.3 * Idle - 5 * Flinch + Nod + 11 * Wound - 10 * Glance)
                           .Quaternion();
-    const FQuat NeckAim = FQuat::Slerp(Chest, Look, .56);
+    // The remaining 4 cm of forward offset is between Neck and Head.
+    // Let the neck ease out through the first step even when the graph
+    // has taken over the ribs. The eyes and helmet still follow Look.
+    const FQuat NeckAim = FQuat::Slerp(Chest, Look, .56) * FRotator(0., 0., -13.4 * Standing).Quaternion();
     auto Neck = HeroRig->GetBoneTransformByName(TEXT("Neck"), Space);
     Neck.SetRotation(NeckAim * Chest.Inverse() * Neck.GetRotation());
     HeroRig->SetBoneTransformByName(TEXT("Neck"), Neck, Space);

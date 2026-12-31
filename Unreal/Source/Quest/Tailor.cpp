@@ -79,18 +79,17 @@ const Pattern &RowanTorso()
     return Cut;
 }
 
-// Aspen stands 230 cm with a finer frame.
-// Her shoulders are narrow, her waist is high and her hips are as wide as her shoulders. Each level
-// clears her shirt by about as much as it clears his.
+// Follow the shirt out from the high waist, across the ribs and over the
+// shoulder blades. Both the strap and the armor use the same armholes.
 const Pattern &AspenTorso()
 {
     static const Pattern Cut{{84, 90, -2, 2.5, .70, .66},       {94, 100, -1, 2, .73, .61},
                              {104, 110, .3, 1, .755, .58},     {113, 118, 1, .6, .75, .52},
                              {121, 126, 1, 1, .71, .47},        {129, 133.5, 1.3, 2.6, .615, .49},
-                             {137, 140.5, 1.6, 3.8, .52, .53},  {145, 147, 2, 4.8, .55, .665},
-                             {153, 154, 2.8, 6.4, .57, .745},   {161, 161, 4.5, 7, .545, .79},
-                             {169, 168, 6.3, 6.6, .49, .755},   {176, 175, 6.5, 4.8, .47, .68},
-                             {181, 181.5, 6.2, 3.6, .51, .60},  {187, 186, 5.4, 2.8, .49, .55},
+                             {137, 140.5, 1.6, 3.8, .52, .53},  {145, 147, 2, 5.6, .565, .665},
+                             {153, 154, 2.8, 7.7, .61, .745},   {161, 161, 4.5, 7.5, .64, .80},
+                             {169, 168, 6.3, 7.3, .63, .81},    {176, 175, 6.5, 4.6, .59, .77},
+                             {181, 181.5, 6.2, 2.1, .55, .68},  {187, 186, 5.4, 1.5, .50, .63},
                              {192, 189.5, 5.6, 3.8, .44, .43},  {200, 193.5, 6.5, 5.6, .43, .41},
                              {210, 198, 7, 7, .43, .41}};
     return Cut;
@@ -244,14 +243,20 @@ void FitAspen(Mesh &Chest, Mesh &Legs, Mesh &Headgear, const Outfit &Gear)
     Chest.Reshape([&](V P) {
         V Q = Trunk(P);
         Q.Y -= (Armored ? 4.1 : 5.6) * Back(Q);
-        if (Rigid)
+        if (Armored)
         {
-            // Keep the rolled rim outside the cloth as the steel follows
-            // the lower ribs. Compress all the front layers together.
-            const double Rise = FMath::SmoothStep(139., 151., Q.Z) * (1. - FMath::SmoothStep(168., 183., Q.Z));
-            Q.Y -= .22 * FMath::Max(0., Q.Y - 10.) * Rise;
+            // Round the whole front out to the armholes. A narrow
+            // breastplate can clear the seam and still cut into the shirt
+            // just behind the clasp when the arm comes forward.
+            const double Rise = FMath::SmoothStep(151., 164., Q.Z) * (1. - FMath::SmoothStep(178., 193., Q.Z));
+            const double Front = Rise * FMath::SmoothStep(1., 17., Q.Y);
+            Q.X *= 1. + .17 * Front;
+            Q.Y += 1.6 * Front;
+            // Draw in the lower ribs and keep the trim seated on the panel.
+            const double Ribs = FMath::SmoothStep(141., 153., Q.Z) * (1. - FMath::SmoothStep(155., 166., Q.Z));
+            Q.Y -= ((Rigid ? .1 : .075) * Rise + .22 * Ribs) * FMath::Max(0., Q.Y - 12.);
         }
-        else if (!Armored)
+        else
         {
             // Strap, stitching and buckle follow one arc over the cloth.
             const double Arch = FMath::SmoothStep(155., 164., Q.Z) * (1. - FMath::SmoothStep(173., 186., Q.Z));
@@ -280,6 +285,11 @@ void FitAspen(Mesh &Chest, Mesh &Legs, Mesh &Headgear, const Outfit &Gear)
             Q.X += Q.X < 0. ? Inset : -Inset;
         }
         Q.Y -= (Armored ? 7.8 : 7.) * Back(Q);
+        // Bow the front panels over the shirt below the buckle. Fade
+        // into the sides before the hand and the scabbard pass them.
+        const double Front = FMath::SmoothStep(6., 14., Q.Y) * (1. - FMath::SmoothStep(6., 16., FMath::Abs(Q.X)));
+        const double Fold = FMath::SmoothStep(107., 125., Q.Z) * (1. - FMath::SmoothStep(129., 141., Q.Z));
+        Q.Y += 3.25 * Front * Fold;
         if (Armored)
         {
             // Ease the left panel over the leading thigh. Turn in the
@@ -351,12 +361,18 @@ void Traveler::Fit(const Outfit &Gear, bool Filmed)
     const bool Rolled = Male && !Gear.Armor.Worn();
     Shoulder.Reshape([=](V P) {
         // Extend the lower lip along the arm while keeping the crown at the same height.
-        return Rolled ? V(.735 * P.X - .75, .77 * P.Y, .83 * P.Z) : P * (Male ? .66 : .42);
+        if (Male)
+            return Rolled ? V(.735 * P.X - .75, .77 * P.Y, .83 * P.Z) : P * .66;
+        // Seat the cap over the wider sleeve without lifting the neck edge.
+        return V(.515 * P.X, .53 * P.Y, .49 * P.Z - .5);
     });
     Arm.Reshape([=](V P) {
         if (Rolled)
             return V(.88 * P.X - 1., .88 * P.Y + 1.9, P.Z * Scale);
-        return V(P.X * Upper, P.Y * Upper, P.Z * (Male ? Scale : .86));
+        // The strap on Aspen's sword arm follows the front of the
+        // gathered sleeve. Leave the elbow cup on the joint.
+        const double Facing = Male ? 0. : 1.75 * (1. - FMath::SmoothStep(30., 37., -P.Z));
+        return V(P.X * Upper, P.Y * Upper + Facing, P.Z * (Male ? Scale : .86));
     });
     Vambrace.Reshape([=](V P) { return V(P.X * Lower, P.Y * Scale, P.Z * Lower); });
     OffHand.Reshape([=](V P) {

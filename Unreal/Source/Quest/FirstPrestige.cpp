@@ -819,8 +819,10 @@ struct Prestige final : Film
             const double Across = Ease(T, Kneel + .75, Kneel + 1.95), Hold = Swell(T, Lay - 1.55, Lay - 1.1, Lay - .85, Lay - .45);
             const double Down = Ease(T, Lay - .85, Lay - .02), Slip = Ease(T, Lay + .55, Lay + 1.6), Left = Ease(T, Lay + 1., Lay + 1.9);
             Hero.Give = Across * (1. - .8 * Slip);
-            // Low enough for the hand to arrive at any moment of a breath.
-            Hero.Lean += 10. * Down;
+            // A narrower shoulder is farther from the hilt. Lower it
+            // through the hold, then release it with the fingers.
+            const double Reach = 8. * FMath::Max(0., -Size.Broad) * (1. - Slip);
+            Hero.Lean += (10. + Reach) * Down;
             // Palm down, with the thumb toward the pommel. No wrist lays a blade across the other way.
             Hero.Clasp = 168.;
             Hero.Hilt = Hilt + V(-20. - 3. * Hold, 0., 34. + 3.5 * Hold) * (1. - Down) + V(-13. * Slip, 5. * Slip, 3. * Ease(T, Lay + .55, Lay + .8) + 11. * Slip);
