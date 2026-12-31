@@ -98,7 +98,9 @@ with TemporaryDirectory() as folder:
         if set(bpy.data.meshes) != existing or bpy.data.materials or bpy.data.objects:
             raise ValueError(f'Bake left {len(bpy.data.meshes) - len(existing)} extra meshes and {len(bpy.data.materials)} materials')
 
-    bake()
+    with patch('deepset.root.body') as trunk:
+        bake()
+        trunk.assert_not_called()
     check_cleanup()
     for name in ('DeepMallet', 'DeepPlank'):
         root, _ = parse_fbx.parse(str(Path(folder) / 'Art/Sculpt' / (name + '.fbx')))
@@ -110,4 +112,12 @@ with TemporaryDirectory() as folder:
         with TestCase().assertRaisesRegex(OSError, 'export failed'):
             bake()
     check_cleanup()
+
+    with patch.object(deep_set, '__file__', str(script)), patch.object(studio, 'clean'), \
+            patch.dict(os.environ, QUEST_FIGURE='DeepHall01FloorA,DeepHall02FloorA', QUEST_SHARE=''), \
+            patch('deepset.shallows.build'), patch('deepset.root.body') as trunk, \
+            patch.object(studio, 'occlude') as shade, patch.object(studio, 'export'):
+        deep_set.main()
+        trunk.assert_called_once_with()
+        TestCase().assertEqual([call.args[1] for call in shade.call_args_list], [[trunk.return_value]] * 2)
 print('Verified Deep bake cleanup and export names.')

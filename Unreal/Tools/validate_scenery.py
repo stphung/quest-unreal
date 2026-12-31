@@ -485,8 +485,8 @@ def packages(root):
     return sorted(name for name in names if name.startswith(root + '/'))
 
 
-def validate(names, root='/Game'):
-    """Validate these packages below a folder. Return each result with the validators that produced it."""
+def validate(names, root='/Game', *, batch=1):
+    """Validate these packages. A full audit also names each asset's validators."""
     if not registered:
         raise RuntimeError("Quest's asset rules are not registered. Check init_unreal.py in the log")
     subsystem = ue.get_editor_subsystem(ue.EditorValidatorSubsystem)
@@ -504,36 +504,50 @@ def validate(names, root='/Game'):
     # Start from the files, so that one Unreal skips or cannot read still counts as a failure.
     report = {name: dict(valid=False, errors=[], warnings=[], validators=[]) for name in names}
     results = {name: [] for name in names}
-    for data in registry.get_assets_by_path(root, recursive=True):
-        name = str(data.package_name)
-        if name not in report:
-            continue
-        entry = report[name]
-        # One call each. An asset that cannot load would otherwise lose the results of all the others.
+    assets = [data for data in registry.get_assets_by_path(root, recursive=True) if str(data.package_name) in report]
+    # Validator statistics cover the whole request, so the detailed audit
+    # still asks one at a time to identify which rules checked each asset.
+    for start in range(0, len(assets), batch):
+        request = assets[start:start + batch]
         try:
-            _, outcome = subsystem.validate_assets_with_settings([data], settings)
+            _, outcome = subsystem.validate_assets_with_settings(request, settings)
         except RuntimeError as error:
-            entry['errors'].append(str(error))
+            if len(request) > 1:
+                # Isolate an unreadable asset without losing the other results.
+                # A batch failure must still stop the build if retries all pass.
+                individual = validate(names, root)
+                if all(entry['valid'] for entry in individual.values()):
+                    raise
+                return individual
+            name = str(request[0].package_name)
+            report[name]['errors'].append(str(error))
             results[name].append(None)
             continue
-        for details in outcome.get_editor_property('assets_details').values():
-            results[name].append(details.get_editor_property('result'))
+        details = dict(outcome.get_editor_property('assets_details').items())
+        for data in request:
+            name = str(data.package_name)
+            entry = report[name]
+            item = details.get(f'{name}.{data.asset_name}')
+            if item is None:
+                results[name].append(None)
+                continue
+            results[name].append(item.get_editor_property('result'))
             for kind in ('errors', 'warnings'):
-                entry[kind] += [str(line) for line in details.get_editor_property('validation_' + kind)]
-        # Unreal lists validators that declined the asset too. Only these returned a result.
-        entry['validators'] = sorted({*entry['validators'], *(
-            str(path.asset_name) for path, count in outcome.get_editor_property('validator_statistics').items()
-            if count.get_editor_property('assets_validated'))})
+                entry[kind] += [str(line) for line in item.get_editor_property('validation_' + kind)]
+            if batch == 1:
+                # Leave out validators that declined this asset.
+                entry['validators'] = sorted({*entry['validators'], *(
+                    str(path.asset_name) for path, count in outcome.get_editor_property('validator_statistics').items()
+                    if count.get_editor_property('assets_validated'))})
     for name, entry in report.items():
         entry['valid'] = bool(results[name]) and all(r == ue.DataValidationResult.VALID for r in results[name])
     return report
 
 
-def require(root='/Game', models=None):
+def require(root='/Game', models=None, *, batch=24):
     """Stop an import before the build can install what it made.
 
-    Other editors move their own finished models into the first one's project while it still works.
-    They have already validated those, so answer only for the models that this editor was asked for.
+    Each editor validates the models it claimed before the build combines the projects.
     """
     start = time.monotonic()
     names = packages(root)
@@ -546,7 +560,7 @@ def require(root='/Game', models=None):
                  or not name.startswith(('/Game/Deep/', '/Game/Figures/', '/Game/Legends/'))]
     if not names:
         raise RuntimeError(f'Nothing to validate in {root}')
-    report = validate(names, root)
+    report = validate(names, root, batch=batch)
     faults = [' '.join(entry['errors']) or f'{name} returned no result'
               for name, entry in report.items() if not entry['valid']]
     if faults:

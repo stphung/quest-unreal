@@ -5,6 +5,7 @@ steps. Start it through them.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import re
@@ -49,11 +50,28 @@ def compile_game(rules):
     env = cargo_environment()
     cargo = subprocess.Popen(["cargo", "build", "--release", "--locked", "--manifest-path",
                               str(ROOT / "Bridge/Cargo.toml"), *rules], cwd=ROOT, env=env) if rules else None
-    game = subprocess.run(host.compile_editor(PROJECT), cwd=ROOT, env=env).returncode
+    game = subprocess.run(host.compile_editor(PROJECT), cwd=ROOT, env=ubt_environment(env)).returncode
     # Wait for both, so that neither is still writing files when this ends.
     status = (cargo.wait() if cargo else 0) or game
     if status:
         raise Stop(status)
+
+
+def ubt_environment(env):
+    """Speed up .NET startup for UnrealBuildTool without overriding local tuning."""
+    def configured(*names):
+        return any(prefix + name in env for name in names for prefix in ("DOTNET_", "COMPlus_"))
+
+    # Compile methods quickly on first use and optimize hot ones later.
+    build_env = env.copy()
+    for option in ("TieredCompilation", "TC_QuickJit", "TC_QuickJitForLoops"):
+        if not configured(option):
+            build_env["DOTNET_" + option] = "1"
+    # Engine file prefetch can occupy every worker while the main thread
+    # waits for the continuation of SingleInstanceMutex.AcquireAsync.
+    if not configured("ThreadPool_ForceMinWorkerThreads", "ThreadPool_ForceMaxWorkerThreads", "PROCESSOR_COUNT"):
+        build_env["DOTNET_ThreadPool_ForceMinWorkerThreads"] = hex(host.logical_cpus() + 1)
+    return build_env
 
 
 def play(options):
@@ -106,10 +124,22 @@ def play(options):
     # else reads. An ordinary game and a release never contain them.
     start = time.monotonic()
     target = ROOT / "Bridge/target"
-    compile_game(["--features", "playtest", "--target-dir", str(target / "playtest")] if command == "--debug"
-                 else ["--target-dir", str(target)])
-    compiled = time.monotonic()
-    script("build_art.py")
+    # Keep relative tool and cache paths anchored to the project, as for the other
+    # build scripts. Restore the terminal folder before starting the game.
+    launch = Path.cwd()
+    try:
+        os.chdir(ROOT)
+        # Looking up tool versions on every launch includes starting Blender.
+        # Only that read-only check can start before the new module is ready.
+        import build_art
+        with ThreadPoolExecutor(1) as pool:
+            detected = pool.submit(build_art.tools)
+            compile_game(["--features", "playtest", "--target-dir", str(target / "playtest")] if command == "--debug"
+                         else ["--target-dir", str(target)])
+            compiled = time.monotonic()
+        build_art.run(detected=detected)
+    finally:
+        os.chdir(launch)
     if command == "--build":
         end = time.monotonic()
         print(f"Build complete in {end - start:.1f}s · Rust and QuestEditor {compiled - start:.1f}s "

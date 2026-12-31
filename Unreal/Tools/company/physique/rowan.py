@@ -210,7 +210,8 @@ class Rowan(Physique):
         d = smin(d, blend(3, rod(q, (0, -1.6, 150), (0, -.6, 166), 7.6, 6.8), egg(q, (0, -4.8, 151), (11, 6.9, 10))), 3)
         for side in (NEAR, FAR):
             hit = np.flatnonzero(q[:, 0] * side > -5)
-            u, e = q[hit] * arr(side, 1, 1), lay(d[hit], q[hit] * arr(side, 1, 1), self.muscles[side])
+            u = q[hit] * arr(side, 1, 1)
+            e = lay(d[hit], u, self.muscles[side])
             # Chest: a fan on the ribs, heaviest along its lower edge, that gathers into the arm.
             front = np.flatnonzero((u[:, 1] > 2) & (u[:, 2] > 128) & (u[:, 2] < 158) & (np.abs(e) < 9))
             v = u[front]

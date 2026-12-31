@@ -20,7 +20,19 @@ def bring(source, folder='/Game/Deep'):
     for key, value in dict(filename=str(source), destination_path=folder, destination_name=source.stem, automated=True, replace_existing=True, save=False, options=options,
                            factory=ue.FbxFactory()).items():
         task.set_editor_property(key, value)
-    ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+
+    # The FBX factory builds the mesh, broadcasts this event, then calls
+    # PostEditChange. Cache the first distance field before that second build.
+    def finish(_factory, asset):
+        if isinstance(asset, ue.StaticMesh):
+            ue.SystemLibrary.execute_console_command(None, 'Editor.AsyncAssetCompilationFinishAll')
+
+    imported = ue.get_editor_subsystem(ue.ImportSubsystem).on_asset_post_import
+    imported.add_callable(finish)
+    try:
+        ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    finally:
+        imported.remove_callable(finish)
     mesh = ue.load_asset(path)
     if not isinstance(mesh, ue.StaticMesh):
         raise RuntimeError(f'No mesh imported for {source.name}')

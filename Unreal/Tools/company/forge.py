@@ -25,6 +25,9 @@ def norm(v):
 
 
 def length(q):
+    if q.shape[-1] == 3:
+        x, y, z = q[..., 0], q[..., 1], q[..., 2]
+        return np.sqrt(x * x + y * y + z * z)
     return np.sqrt((q * q).sum(-1))
 
 
@@ -74,11 +77,17 @@ def egg(P, c, r, frame=None):
 
 def rod(P, a, b, ra, rb=None):
     """A bar with round ends whose radius runs from ra to rb."""
+    # Rowan bounds a flat muscle with a bar whose ends share one point.
+    if a is b and rb is None:
+        return ball(P, a, ra)
     rb = ra if rb is None else rb
     a, b = arr(*a), arr(*b)
-    d = b - a
-    t = np.clip(((P - a) @ d) / max(1e-6, float(d @ d)), 0, 1)
-    return length(P - a - t[:, None] * d) - (ra + (rb - ra) * t)
+    d, q = b - a, P - a
+    t = ((q @ d) / max(1e-6, float(d @ d))).clip(0, 1)
+    x = q[:, 0] - t * d[0]
+    y = q[:, 1] - t * d[1]
+    z = q[:, 2] - t * d[2]
+    return np.sqrt(x * x + y * y + z * z) - (ra + (rb - ra) * t)
 
 
 def spline(points, n=6):
@@ -86,13 +95,11 @@ def spline(points, n=6):
     if len(p) < 3:
         return np.linspace(p[0], p[-1], n + 1)
     q = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
-    out = []
-    for i in range(1, len(q) - 2):
-        a, b, c, d = q[i - 1:i + 3]
-        for u in np.arange(n) / n:
-            out.append(.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - 3 * c + d - a) * u ** 3))
-    out.append(p[-1])
-    return np.array(out)
+    # Interpolate all the intervals with the same samples.
+    a, b, c, d = (q[i:i + len(p) - 1, None] for i in range(4))
+    u = (np.arange(n) / n)[None, :, None]
+    out = .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - 3 * c + d - a) * u ** 3)
+    return np.vstack((out.reshape(-1, p.shape[1]), p[-1]))
 
 
 def cord(P, points, radii, k=0., n=5):
@@ -111,11 +118,12 @@ def strap(P, points, radii, flat, face, k=0., n=4):
     row = np.column_stack([np.asarray(points, np.float64), np.broadcast_to(np.asarray(radii, np.float64), (len(points),))])
     row, face, s, out = spline(row, n), norm(face), 1 / flat ** 2, None
     for a, b in zip(row[:-1], row[1:]):
-        d = arr(*(b - a)[:3])
-        w = P - arr(*a[:3])
-        t = np.clip((w @ d) / max(1e-6, float(d @ d)), 0, 1)
+        d = (b[:3] - a[:3]).astype(R)
+        w = P - a[:3].astype(R)
+        size = max(1e-6, float(d @ d))
+        t = ((w @ d) / size).clip(0, 1)
         w = w - t[:, None] * d
-        h = (w @ norm(face - d * float(face @ d) / max(1e-6, float(d @ d)))) ** 2
+        h = (w @ norm(face - d * float(face @ d) / size)) ** 2
         w = np.einsum('ij,ij->i', w, w)
         r = np.sqrt(w + (s - 1) * h)
         r = r * (r - a[3] - (b[3] - a[3]) * t) / np.sqrt(np.maximum(w + (s * s - 1) * h, 1e-6))
@@ -170,7 +178,9 @@ def outline(q, points):
         a, b = v[i], v[i - 1]
         e, w = b - a, q - a
         t = np.clip((w @ e) / max(1e-9, float(e @ e)), 0, 1)
-        d = np.minimum(d, ((w - t[:, None] * e) ** 2).sum(-1))
+        x = w[:, 0] - t * e[0]
+        y = w[:, 1] - t * e[1]
+        d = np.minimum(d, x * x + y * y)
         c1, c2, c3 = q[:, 1] >= a[1], q[:, 1] < b[1], e[0] * w[:, 1] > e[1] * w[:, 0]
         flip = (c1 & c2 & c3) | (~c1 & ~c2 & ~c3)
         inside ^= flip
@@ -207,13 +217,16 @@ def carve(shape, lo, hi, step, adapt=0., settle=2):
     grid = np.stack(np.meshgrid(*[np.arange(b) for b in blocks], indexing='ij'), -1).reshape(-1, 3)
     d = shape((lo + (grid + .5) * B * step).astype(R))
     field = np.empty(tuple(blocks * B), R)
-    big = np.repeat(np.repeat(np.repeat(np.sign(d).reshape(blocks), B, 0), B, 1), B, 2) * (step * 3)
-    field[:] = big
+    # Fill whole blocks by broadcasting their sign into the grid.
+    x, y, z = blocks
+    field.reshape(x, B, y, B, z, B)[:] = (np.sign(d) * (step * 3)).reshape(x, 1, y, 1, z, 1)
     near = grid[np.abs(d) < B * step * .87 * 1.5 + step]
     if not len(near):
         raise ValueError('Nothing to cast here')
     cell = np.stack(np.meshgrid(*[np.arange(B)] * 3, indexing='ij'), -1).reshape(-1, 3)
-    for part in np.array_split(near, max(1, len(near) // 600)):
+    # Each block expands to 512 positions and several temporary arrays.
+    # Keep about 30,000 samples together while evaluating the shape.
+    for part in np.array_split(near, max(1, len(near) // 60)):
         at = (part[:, None, :] * B + cell[None]).reshape(-1, 3)
         field[tuple(at.T)] = shape((lo + at * step).astype(R))
     np.clip(field, -step * 3, step * 3, out=field)

@@ -145,16 +145,49 @@ After changing a hero, close the editor and run `./Unreal/play.sh --build`. The 
 | Materials and textures | [surface builder](Tools/import_surfaces.py), [shared functions](Tools/finish_graph.py), material scripts and `.ush` shaders | Twenty materials, three material functions and four texture assets |
 | Level layout, lighting and animation | [Quest runtime](Source/Quest) and [render settings](Config) | Built by the game at runtime |
 
-The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. Blender uses every core, at a low priority, and up to six editors import at once. Set `QUEST_IMPORTERS=1` to run a single editor while Blender still uses the available cores. A complete rebuild took 92 seconds on a 12-core Mac mini with 24 GB of memory. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
+The [build driver](Tools/build_art.py) creates a temporary Unreal project with the compiled module, configuration and font. Blender runs with a fresh scene. The importer verifies every requested mesh and saves its matching skeleton. The gear export runs before the normal game requests assets. No previous `.blend`, FBX, Unreal packages, art backups, movies, wiki or profile are required.
+
+### Choose art workers
+
+Run one build at a time. Let the build choose the counts for this machine. To see the current limits for a full build, run the following from the repository root. If Blender is installed it also checks the lighting device in a fresh background session. It makes no art and starts no Unreal editor.
+
+```sh
+python3 -B Unreal/Tools/build_art.py --workers
+```
+
+The build samples the resources available to the process at the start of generation and again before import. The two stages run in sequence. A partial build can use fewer workers. The smallest applicable limit wins, with at least one worker when a stage has work. The optional environment variables can only lower those limits. A change of worker count keeps cached art valid.
+
+| Stage | Allow one process for each | Optional cap |
+| --- | --- | --- |
+| Generate models, join libraries, paint maps and make portraits together | One logical CPU, 3 GiB of total RAM and 2 GiB currently available | `QUEST_BLENDER_JOBS` |
+| Deep and Warband, each within that pool | 4 GiB total and 3 GiB available. Deep also budgets 2 GiB per process when free NVIDIA memory is known. Warband has ten independent casts. | Same shared cap |
+| Import into separate Unreal projects | Three logical CPUs (round up), 4 GiB of available RAM and 30 models (round down). Also reserve 3 GiB of total RAM for the system. Use at most six editors. | `QUEST_IMPORTERS` |
+
+Available memory is an estimate. Linux also checks the process's CPU quota, memory throttle and hard limit in the cgroup v2 hierarchy. Windows reports available physical memory. On macOS the build counts free and inactive pages. If the availability reading fails the total RAM limits still apply. A large program opening mid-build can still affect the result.
+
+**GPU use.** Blender chooses a [supported Cycles device](https://docs.blender.org/manual/en/latest/render/cycles/gpu_rendering.html) for the Deep's ambient shadows. Look for `Deep lighting` in `Unreal/Saved/SourceBuild/Deep.log`. On RTX cards Blender can use OptiX, then CUDA if the driver does not support OptiX. On Apple silicon it can use Metal. CPU baking works if no GPU is available. The build checks the devices that Blender reports and leaves personal preferences alone.
+
+Each scenery process has its own scene. When `nvidia-smi` reports free VRAM, the build uses the lowest reading across cards. A Mac [shares memory between the CPU and GPU](https://developer.apple.com/documentation/metal/mtldevice/hasunifiedmemory). The same RAM budget covers both. Faster graphics do not increase the number of C++ compilers or import editors. Most model construction uses the CPU and the import projects run without rendering.
+
+On an eight-thread Linux PC with 15 GiB of RAM and an RTX 3070, a quiet machine allowed five generation processes and then three import editors. In the [full build trials](https://github.com/stphung/quest-unreal/issues/361#issuecomment-8242888014), five finished ahead of four and six with the same character limit. Three editors imported and validated 824 models in 9m 26s. Two took 12m 05s and used about 2 GiB less at peak. A ten-thread computer with 24 GiB total and 20 GiB available would allow eight generation processes and four editors. Use the stage timings to compare limits on your own machine.
+
+The editors take the largest FBX first, then the rest in name order. This starts the slowest level-of-detail work early and spreads out the other large meshes. Each editor takes the next available model when it finishes one. With a custom local cache path, the first editor starts the Zen cache before the others join.
+
+Each editor validates up to 24 assets at a time. With less than 4 GiB available per editor the batch falls to 12, and below 3 GiB the editor checks one at a time. The build combines the projects only after validation passes and every requested model has arrived exactly once. The full asset audit still checks individual assets so it can report which validators ran on each one.
+
+For cache restores, installation and `--verify`, the build uses one file reader per two logical CPUs (round up), up to eight. All checks finish before the build replaces any installed files. On an unchanged repeat the build checks file metadata and reuses the recorded checksums.
 
 ### When the art build runs out of memory
 
-Each import editor needs about 3 GB, and the build starts as many as the computer’s memory allows, up to six. On a computer with 16 GB or less, close other programs first. If the build stops with no error of its own, check the system log for an out-of-memory kill. On Ubuntu run `journalctl --user --since "-1 hour" | grep -i oom`.
+Check the last build message and logs in `Unreal/Saved/SourceBuild`. A library name such as `Warband.log` points to generation. The import editors write `import.log`, `import-1.log` and so on. If the build stops with no error of its own, check the system log for an out-of-memory kill. On Ubuntu run `journalctl --user --since "-1 hour" | grep -i oom`.
 
-Then run `QUEST_IMPORTERS=1 ./Unreal/play.sh --build`. Finished Blender models are cached, so only the import repeats. On Ubuntu such a kill can also end the terminal or agent that started the build. Start it as its own job to keep them apart.
+Close other programs and retry with `QUEST_BLENDER_JOBS=2 ./Unreal/play.sh --build` for generation or `QUEST_IMPORTERS=1 ./Unreal/play.sh --build` for import. To run both stages one process at a time, use `QUEST_BLENDER_JOBS=1 QUEST_IMPORTERS=1 ./Unreal/play.sh --build`. Completed Blender libraries enter the shared cache before import, so a failed import can reuse them. Leave the cache in place.
+
+On Ubuntu a kill can also end the terminal or agent that started the build. Start the build as its own job to keep them apart. This example passes both limits to the service and returns the build’s exit status.
 
 ```sh
-systemd-run --user --wait --collect --pipe --working-directory="$PWD" --setenv=PATH="$PATH" ./Unreal/play.sh --build
+systemd-run --user --wait --collect --pipe --working-directory="$PWD" --setenv=PATH="$PATH" \
+  --setenv=QUEST_BLENDER_JOBS=2 --setenv=QUEST_IMPORTERS=1 ./Unreal/play.sh --build
 ```
 
 A stopped build can leave a `Build-` folder of several gigabytes in `Unreal/Saved/SourceBuild`. With no build running, delete only those folders.
@@ -200,11 +233,21 @@ An exit code is not enough. Unreal’s DataValidation commandlet also exits with
 
 ## Find out what rebuilt
 
-Run `./Unreal/play.sh --build` twice in the same checkout with the editor closed. The summary separates the parallel Rust and QuestEditor builds from art preparation. Rust and QuestEditor start together, so their individual times overlap.
+Run `./Unreal/play.sh --build` twice in the same checkout with the editor closed. The summary reports elapsed time. Rust, QuestEditor and the read-only art tool version checks start together. Art preparation waits for both compilers to succeed. On an unchanged repeat, expect an up-to-date target and no generation or import.
+
+The launcher runs UnrealBuildTool on every build. To reduce startup time, it enables [.NET quick JIT](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/compilation) and sets the [.NET worker thread minimum](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/threading#minimum-threads) to one more than the logical CPU count. This lets the build lock finish while other threads scan engine files. Existing runtime overrides take precedence. The number of C++ compiler processes stays under Unreal’s control.
 
 - **Rust** prints the crates it compiles. The editor, playtest and viewport builds share Cargo intermediates in this checkout’s `Unreal/Bridge/target`. Cargo tracks features separately and writes the playable, playtest and viewport libraries to distinct destinations. Debug and release profiles compile separately. Keep other worktrees and the private Ascent and Deep clocks separate even when their manifests match. Their sources can differ.
 - **QuestEditor** reports the actions UnrealBuildTool ran. A fresh worktree needs its own intermediate files. A repeat build should report an up-to-date target. An edit to a shared header can affect many translation units. On a Mac [the editor target](Source/QuestEditor.Target.cs) keeps only line numbers for Quest’s own code, which compiles in under half the time. Crash reports and breakpoints still name the file and line. To inspect variables in a debugger, add `-ForceDebugInfo` to the UnrealBuildTool command. That compiles every file again, and so does the next build without it.
-- **Art** lists stale recipes first, then which ones it restored. Look for Blender generation, Unreal import and motion logs to identify new work. A fresh checkout can restore all 823 models. A change to shared build logic can require a full rebuild once. If the next unchanged build repeats it, compare recipe keys in `Unreal/Saved/SourceBuild/manifest.json` and check the tool versions and cache location.
+- **Art** lists stale recipes first, then which ones it restored. A fresh checkout can restore every model from the shared cache. Compare [worker counts](#choose-art-workers) only for runs that actually generated or imported the same assets with the same cache state. Record elapsed time and peak memory. A change to shared build logic can require a full rebuild once. If the next unchanged build repeats it, compare recipe keys in `Unreal/Saved/SourceBuild/manifest.json` and check the tool versions and cache location.
+
+### Choose compiler processes
+
+UnrealBuildTool picks its own C++ process count. The art limits above apply only after compilation. Leave `MaxParallelActions` at its automatic value of zero so Unreal can reduce concurrency when memory is tight.
+
+On the four-core Linux test machine, a cold editor build alongside Rust took 237 seconds with four compiler processes, 224 with six and 213 with eight. Eight used about 29% more CPU time than four. Extra processes did not consistently speed up unchanged builds.
+
+For frequent cold builds on an idle machine with hardware threads, try [UnrealBuildTool’s `bAllCores` setting](https://dev.epicgames.com/documentation/unreal-engine/build-configuration-for-unreal-engine) in the project's local `Unreal/Saved/UnrealBuildTool/BuildConfiguration.xml`. Set `<bAllCores>true</bAllCores>` inside `<BuildConfiguration>`. Compare the elapsed time on the same workload. Leave the default in place if the computer needs to stay responsive.
 
 ## Use Unreal MCP
 

@@ -87,10 +87,11 @@ bool Audit(UPoseableMeshComponent *Rig)
     // check_bindings.py compares these joints to the original Blender files.
     FString Rest = TEXT("mesh\tbone\tparent\tx\ty\tz\n");
     auto Reference = [&](const USkeletalMesh *Mesh) {
-        // Dress hides the bare hands of a hero under gloves. They are the only part that is drawn on its own.
-        const bool Hero = Mesh->GetName() == TEXT("Rowan") || Mesh->GetName() == TEXT("Aspen");
+        // The three travelers in sculpt.py have a separate section for their hands.
+        const bool SeparateHands = Mesh->GetName() == TEXT("Rowan") || Mesh->GetName() == TEXT("Aspen") ||
+                                   Mesh->GetName() == TEXT("Captain");
         const int32 Drawn = Mesh->GetResourceForRendering()->LODRenderData[0].RenderSections.Num();
-        if (Drawn != (Hero ? Meadow::BareHands + 1 : 1))
+        if (Drawn != (SeparateHands ? Meadow::BareHands + 1 : 1))
         {
             UE_LOG(LogTemp, Error, TEXT("%s is drawn in %d sections"), *Mesh->GetName(), Drawn);
             ++Errors;
@@ -115,7 +116,7 @@ bool Audit(UPoseableMeshComponent *Rig)
         }
     };
     for (const TCHAR *Path : {TEXT("/Game/Figures/Rowan.Rowan"), TEXT("/Game/Figures/Aspen.Aspen"),
-                              TEXT("/Game/Legends/StormLeviathan.StormLeviathan")})
+                              TEXT("/Game/Figures/Captain.Captain"), TEXT("/Game/Legends/StormLeviathan.StormLeviathan")})
     {
         if (const auto *Mesh = LoadObject<USkeletalMesh>(nullptr, Path))
             Reference(Mesh);

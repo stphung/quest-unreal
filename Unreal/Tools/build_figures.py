@@ -2,7 +2,7 @@
 import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import os
 from pathlib import Path
 import re
@@ -15,8 +15,10 @@ import time
 
 import host
 
-_SCRIPTS = {"Meadow": "sculpt.py", "Bestiary": "bestiary.py",
-            "StormLeviathan": "storm_leviathan.py", "Warband": "warband.py", "Deep": "deep_set.py"}
+# Queue the long casts first. Leave the short, independently claimed
+# Bestiary sculpts for workers that finish a library early.
+_SCRIPTS = {"Warband": "warband.py", "Meadow": "sculpt.py", "StormLeviathan": "storm_leviathan.py",
+            "Deep": "deep_set.py", "Bestiary": "bestiary.py"}
 GROUPS = tuple(_SCRIPTS)
 # Scenery for static meshes. It has no Blender project to open, only its code.
 SCENERY = {"Deep"}
@@ -106,12 +108,33 @@ def names(tools: Path, group=None) -> set[str]:
     return result
 
 
-def jobs() -> int:
-    """Processes to run at once. They use every core, but give way to other work."""
-    return os.cpu_count() or 1
+def jobs(machine) -> int:
+    """Allow 3 GiB installed and at least 2 GiB currently available per worker."""
+    return machine.limit("QUEST_BLENDER_JOBS", min(machine.total // 3, machine.available // 2))
 
 
-def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> None:
+def shares(tools, library, limit, machine):
+    """Cap the heavier libraries within the common pool."""
+    if library == "Bestiary":
+        return limit
+    if library not in ("Warband", "Deep"):
+        return 1
+    count = min(limit, machine.total // 4, machine.available // 3)
+    if library == "Warband":
+        script = tools / _SCRIPTS[library]
+        casts = len(_registry(script, "WARBAND")) * len(_registry(script, "CASTS"))
+        count = min(count, casts)
+    else:
+        # Every scenery process owns its own Cycles scene and GPU context.
+        free = host.free_gpu_memory()
+        if free is not None:
+            print(f"Deep · {free:.1f} GiB of NVIDIA memory available", flush=True)
+            count = min(count, free // 2)
+    return max(1, int(count))
+
+
+@contextmanager
+def workspace(tools: Path, output: Path, blender: Path, group=None):
     """Publish a fresh Sculpt directory only after all requested exports succeed."""
     tools = tools.resolve()
     output = output.absolute()
@@ -148,23 +171,7 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
             took = time.monotonic() - start
             return made, f"Building {library} {share} took {took:.1f} s\n{made.stdout}"
 
-        # Blender shapes a model on one core. Share the monsters between cores. A hall of the
-        # Deep or a mercenary needs more memory than a monster, so fewer of them run at once.
-        with (log.open("w") if log else nullcontext(sys.stdout)) as out:
-            for library in groups:
-                workers = jobs() if library == "Bestiary" else 1
-                if library in ("Deep", "Warband"):
-                    workers = max(1, min(jobs(), int(host.memory() // 4)))
-                # Numbered shares write partial libraries that require a join.
-                shares = [str(i) for i in range(workers)] if workers > 1 else [""]
-                with ThreadPoolExecutor(len(shares)) as pool:
-                    results = list(pool.map(lambda share: run(library, share), shares))
-                if len(shares) > 1 and library not in SCENERY and not any(made.returncode for made, _ in results):
-                    results.append(run(library, "join"))
-                for _, text in results:
-                    print(text, file=out, flush=True)
-                for made, _ in results:
-                    made.check_returncode()
+        yield run
         stage = root / "Art/Sculpt"
         actual = {p.name for p in stage.iterdir()}
         if actual != expected:
@@ -177,6 +184,34 @@ def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> 
                     if stream.read(18) != b"Kaydara FBX Binary":
                         raise RuntimeError(f"Invalid FBX export {path.name}")
         stage.rename(output)
+
+
+def submit(pool, count, run, library, out):
+    """Start the shares now. Wait and join outside the process pool."""
+    # Only numbered shares write partial libraries that require a join.
+    parts = [str(i) for i in range(count)] if count > 1 else [""]
+    pending = [pool.submit(run, library, share) for share in parts]
+
+    def finish():
+        results = [job.result() for job in pending]
+        if count > 1 and library not in SCENERY and not any(made.returncode for made, _ in results):
+            results.append(pool.submit(run, library, "join").result())
+        for _, text in results:
+            print(text, file=out, flush=True)
+        for made, _ in results:
+            made.check_returncode()
+
+    return finish
+
+
+def build(tools: Path, output: Path, blender: Path, group=None, *, log=None) -> None:
+    machine = host.capacity()
+    limit = jobs(machine)
+    with workspace(tools, output, blender, group) as run, ThreadPoolExecutor(limit) as pool, \
+            (log.open("w") if log else nullcontext(sys.stdout)) as out:
+        for library in _groups(group):
+            finish = submit(pool, shares(tools, library, limit, machine), run, library, out)
+            finish()
 
 
 if __name__ == "__main__":

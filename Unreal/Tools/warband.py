@@ -68,7 +68,8 @@ FACES = {
         "Saboteur": dict(skin=0x6e4631, hair=0x2a2430, eyes=0xb08a4a, without=DOWN, beard=False, cloth=0x9a9080),
     },
 }
-CASTS = {"Aspen": ("One", "Two"), "Rowan": ("Three", "Four")}
+# Rowan's casts take longer. Start those first and finish with the shorter ones.
+CASTS = {"Rowan": ("Three", "Four"), "Aspen": ("One", "Two")}
 
 
 def names():
@@ -128,8 +129,8 @@ def export():
         if {o.name for o in bpy.data.objects if o.type == "MESH"} != wanted:
             raise RuntimeError("The shared mercenaries are incomplete")
     else:
-        for who in WARBAND:
-            for hero in CASTS:
+        for hero in CASTS:
+            for who in WARBAND:
                 if share:
                     try:
                         (output.parent / "Claims" / f"{who}{hero}").mkdir(parents=True)

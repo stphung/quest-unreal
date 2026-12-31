@@ -329,13 +329,31 @@ def hide(m):
     xs = np.array(xs)
     ys,zs = np.arange(-66.,66.1,.88),np.arange(30.,164.,.88)
     d = np.empty((len(xs),len(ys),len(zs)),np.float32)
-    mesh = np.stack(np.meshgrid(ys,zs,indexing='ij'),-1)
-    for i in range(0,len(xs),24):
-        part = xs[i:i+24]
+    # The field uses the absolute distance from the center plane.
+    # Sample one side in small slices. The bend in the tail comes later.
+    center = len(ys)//2
+    mesh = np.stack(np.meshgrid(ys[center:],zs,indexing='ij'),-1)
+    batch = 3
+    for i in range(0,len(xs),batch):
+        part = xs[i:i+batch]
         p = np.empty((len(part),*mesh.shape[:2],3))
         p[...,0] = part[:,None,None]
         p[...,1:] = mesh
-        d[i:i+24] = field(p)
+        d[i:i+batch,center:] = field(p)
+    d[:,:center] = d[:,:center:-1]
+
+    # Floating-point steps in arange leave the reflected coordinates slightly
+    # off. Surface nets interpolate only along edges that cross the surface.
+    # Resample both ends of those edges at the original coordinates.
+    half = d[:,:center+1]
+    near = np.zeros_like(half,dtype=bool)
+    for axis in range(3):
+        edge = np.moveaxis(near,axis,0)
+        crossing = np.diff(np.moveaxis(half,axis,0)<0,axis=0)
+        edge[1:] |= crossing
+        edge[:-1] |= crossing
+    i,j,k = np.nonzero(near[:,:center])
+    d[i,j,k] = field(np.column_stack((xs[i],ys[j],zs[k])))
     p,faces = nets(d,xs,ys,zs)
     mean = neighbors(faces,len(p))
     # The tail sweeps to one side.
@@ -349,7 +367,6 @@ def hide(m):
     # What is inside the mouth, and where the lips are.
     inner = cavity(folded)
     between = gape(folded)
-    mouth = ramp(1.6,-1.,np.minimum(inner-1.4,np.maximum(between-.6,(solid(folded)+4.2)*-1)))*ramp(6.,-2.,x-2.)
     outside = solid(folded)
     mouth = np.maximum(ramp(-3.2,-6.,outside)*ramp(3.,1.4,np.minimum(inner,between)),0.)
     wet = np.minimum(1,mouth)

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import textwrap
 import time
 import unittest
 from unittest.mock import patch
@@ -45,8 +46,13 @@ class PlayTest(unittest.TestCase):
         self.program(self.editor, 'print(os.environ["EDITOR_SAYS"])')
         self.program(self.compiler)
         self.program(self.cargo, 'print("intermediates", os.environ.get("CARGO_BUILD_BUILD_DIR"))')
-        for part in ("build_art.py", "record.py"):
-            (self.root / "Unreal/Tools" / part).write_text(TELL.format(name=part))
+        tools = self.root / "Unreal/Tools"
+        (tools / "record.py").write_text(TELL.format(name="record.py"))
+        (tools / "build_art.py").write_text(
+            "def tools(): return ('Blender', 'Unreal', 'compiler')\n"
+            "def run(*, detected):\n"
+            "    assert detected.result() == ('Blender', 'Unreal', 'compiler')\n"
+            + textwrap.indent(TELL.format(name="build_art.py"), "    "))
         self.calls = self.root / "calls"
 
     def program(self, path, code=""):
@@ -120,6 +126,60 @@ class PlayTest(unittest.TestCase):
         result, _, _ = self.play("--build")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertRegex(result.stdout, r"Build complete in [0-9.]+s .*Rust and QuestEditor [0-9.]+s in parallel .*art [0-9.]+s")
+
+    def test_quick_start_is_local_to_unreal_build_tool_and_respects_overrides(self):
+        minimum = "ThreadPool_ForceMinWorkerThreads"
+        options = ("TieredCompilation", "TC_QuickJit", "TC_QuickJitForLoops", minimum)
+        report = f"*(os.environ.get('DOTNET_' + name) for name in {options!r})"
+        self.program(self.compiler, f"print('Editor build', {report})")
+        self.program(self.cargo, f"print('Cargo build', {report})")
+        with patch.dict(os.environ):
+            for name in (*options, "ThreadPool_ForceMaxWorkerThreads", "PROCESSOR_COUNT"):
+                for prefix in ("DOTNET_", "COMPlus_"):
+                    os.environ.pop(prefix + name, None)
+            result = self.play("--build")[0]
+            self.assertEqual(result.returncode, 0, result.stdout)
+            cpus = host.logical_cpus()
+            self.assertIn(f"Editor build 1 1 1 {hex(cpus + 1)}", result.stdout)
+            self.assertIn("Cargo build None None None None", result.stdout)
+            custom = self.play("--build", DOTNET_TC_QuickJit="0", COMPlus_TC_QuickJitForLoops="0",
+                               DOTNET_ThreadPool_ForceMinWorkerThreads="3")[0]
+            self.assertIn("Editor build 1 0 None 3", custom.stdout)
+            for name in ("COMPlus_" + minimum, "DOTNET_ThreadPool_ForceMaxWorkerThreads", "DOTNET_PROCESSOR_COUNT"):
+                custom = self.play("--build", **{name: "4"})[0]
+                self.assertIn("Editor build 1 1 1 None", custom.stdout)
+
+    def test_only_version_detection_overlaps_the_compiler(self):
+        import threading
+        import build_art
+        import play
+
+        started = threading.Event()
+        finished = threading.Event()
+
+        def compile_game(rules):
+            self.assertTrue(started.wait(5))
+            finished.set()
+
+        def versions():
+            started.set()
+            self.assertEqual(Path.cwd(), play.ROOT)
+            self.assertTrue(finished.wait(5))
+            return ("Blender", "Unreal", "compiler")
+
+        def run(*, detected):
+            self.assertTrue(finished.is_set())
+            self.assertEqual(detected.result(), ("Blender", "Unreal", "compiler"))
+            self.assertEqual(Path.cwd(), play.ROOT)
+
+        launch = Path.cwd()
+        with patch.object(play, "compile_game", compile_game), patch.object(play.host, "EDITOR", self.editor), \
+                patch.object(play, "REPO", self.root), patch.object(play, "ROOT", self.root / "Unreal"), \
+                patch.object(build_art, "tools", versions), \
+                patch.object(build_art, "run", side_effect=run) as art:
+            play.play(["--build"])
+            art.assert_called_once()
+        self.assertEqual(Path.cwd(), launch)
 
     def test_a_failed_compile_never_opens_the_game(self):
         builds = (self.cargo, self.compiler)

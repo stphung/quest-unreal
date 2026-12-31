@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
@@ -213,6 +214,21 @@ def snapshot(steps):
     return result
 
 
+def readers(cpus):
+    """Leave time for other work. Four readers on eight logical CPUs nearly matched eight."""
+    return min(8, (cpus + 1) // 2)
+
+
+def file_checks(paths, check, *, parallel=True):
+    """Check independent files concurrently and return results in input order."""
+    count = min(len(paths), readers(host.logical_cpus())) if parallel and len(paths) > 1 else 1
+    if count == 1:
+        yield from map(check, paths)
+        return
+    with ThreadPoolExecutor(count) as pool:
+        yield from pool.map(check, paths)
+
+
 def plan(steps, previous, *, force=False, full=False, baseline=None):
     if baseline is None:
         steps = tuple(steps)
@@ -221,8 +237,11 @@ def plan(steps, previous, *, force=False, full=False, baseline=None):
     for step in steps:
         prior = previous.get(step.name, {})
         rebuild = force or prior.get("key") != step.key
-        for path in step.outputs:
-            state = inspect(ROOT / path, baseline[path], prior.get("files", {}).get(str(path)), full=full)
+
+        def status(path):
+            return path, inspect(ROOT / path, baseline[path], prior.get("files", {}).get(str(path)), full=full)
+
+        for path, state in file_checks(step.outputs, status, parallel=full):
             if state == "edited":
                 preserve.add(path)
             if state != "current" or rebuild:
@@ -243,12 +262,37 @@ def editor(stage, log, *args):
                            "\n".join((errors or tail)[-8:]))
 
 
-def importers(models):
-    """Editors to import with. Each needs about 3 GB, and half a minute to start and stop."""
+def importers(models, machine):
+    """Allow for editor startup, multithreaded mesh builds and large skeletal meshes."""
     batches = models // 30
     if batches < 2:
         return 1
-    return max(1, min(int(os.environ.get("QUEST_IMPORTERS", "6")), 6, int(host.memory() // 4), figures.jobs(), batches))
+    budget = min(machine.total - 3, machine.available)
+    return machine.limit("QUEST_IMPORTERS", min(6, budget // 4, batches), threads=3)
+
+
+def validation_batch(machine, editors):
+    """Leave room for the editor itself when even a single importer is short on memory."""
+    available = machine.available / editors
+    return 24 if available >= 4 else 12 if available >= 3 else 1
+
+
+def worker_plan():
+    """Show what a full rebuild would use right now without starting an editor."""
+    machine = host.capacity()
+    limit = figures.jobs(machine)
+    count = importers(len(figures.names(TOOLS)), machine)
+    print(f"{machine.cpus} logical CPUs · {machine.available:.1f} GiB available of {machine.total:.1f} GiB")
+    print(f"Generation · shared process limit {limit}")
+    for group in ("Warband", "Deep", "Bestiary"):
+        print(f"  {group} · up to {figures.shares(TOOLS, group, limit, machine)}")
+    print(f"Import · editor limit {count}, validation batch limit {validation_batch(machine, count)}")
+    print(f"File checks · reader limit {readers(machine.cpus)}", flush=True)
+    if BLENDER.is_file():
+        if host.blender(TOOLS / "deepset/studio.py"):
+            raise SystemExit("Could not check the Blender lighting device")
+    else:
+        print("Install Blender or set BLENDER to check the lighting device.")
 
 
 def staging_project(stage):
@@ -271,13 +315,6 @@ def generate(stage, dirty):
     sculpts = art / "Sculpt"
     sculpts.mkdir(exist_ok=True)
 
-    def sculpt(group):
-        print(f"Generating {group} in Blender…", flush=True)
-        output = stage / "Figures" / group
-        figures.build(TOOLS, output, BLENDER, group, log=CACHE / (group + ".log"))
-        for path in output.iterdir():
-            path.rename(sculpts / path.name)
-
     def paint():
         print("Painting the terrain and sunlight maps…", flush=True)
         for cpp, image in PAINT.items():
@@ -287,10 +324,30 @@ def generate(stage, dirty):
     def armory():
         build_armory.export(stage, CACHE, TOOLS, editor)
 
-    # None of these reads what another one makes.
-    work = [lambda group=group: sculpt(group) for group in figures.GROUPS if group in dirty]
-    work += [make for name, make in (("Paint", paint), ("Armory", armory)) if name in dirty]
-    together(work)
+    groups = [group for group in figures.GROUPS if group in dirty]
+    others = [make for name, make in (("Paint", paint), ("Armory", armory)) if name in dirty]
+    if not (groups or others):
+        return
+    start = time.monotonic()
+    machine = host.capacity()
+    limit = figures.jobs(machine)
+    counts = {group: figures.shares(TOOLS, group, limit, machine) for group in groups}
+    print(f"Generating art with up to {limit} process{'es' if limit != 1 else ''} · {machine.cpus} logical CPUs, "
+          f"{machine.available:.1f} GiB available.", flush=True)
+    # Stop all processes before discarding any workspace, even after a failure.
+    with ExitStack() as exports, ThreadPoolExecutor(limit) as pool:
+        work = []
+        for group in groups:
+            print(f"Generating {group} in Blender · worker limit {counts[group]}", flush=True)
+            output = stage / "Figures" / group
+            run = exports.enter_context(figures.workspace(TOOLS, output, BLENDER, group))
+            log = exports.enter_context((CACHE / (group + ".log")).open("w"))
+            work.append(figures.submit(pool, counts[group], run, group, log))
+        together(work + [pool.submit(make).result for make in others])
+    for group in groups:
+        for path in (stage / "Figures" / group).iterdir():
+            path.rename(sculpts / path.name)
+    print(f"Generated art in {time.monotonic() - start:.1f}s.", flush=True)
 
 
 def together(work):
@@ -316,9 +373,27 @@ def import_assets(stage, dirty):
                 shutil.copyfile(ROOT / source, dest)
     if not (selected or surfaces):
         return
-    print(f"Importing {len(selected)} models" + (" and rebuilding materials" if surfaces else "") +
-          " in a clean Unreal project…", flush=True)
-    models, count = sorted(selected), importers(len(selected))
+    start = time.monotonic()
+    machine = host.capacity()
+    models, count = sorted(selected), importers(len(selected), machine)
+    batch = validation_batch(machine, count)
+    print(f"Importing {len(models)} models" + (" and rebuilding materials" if surfaces else "") +
+          f" with {count} Unreal editor{'s' if count != 1 else ''} · {machine.available:.1f} GiB available, "
+          f"checking up to {batch} assets at a time…", flush=True)
+
+    # The largest mesh can take minutes to reduce to its lower detail levels.
+    # Start it early, but keep the others in name order so all the largest
+    # meshes and their temporary data aren't in memory at the same time.
+    folder = stage / "Art/Sculpt"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in models:
+        target = folder / (name + ".fbx")
+        if not target.exists():
+            shutil.copyfile(ROOT / ART / "Sculpt" / target.name, target)
+    if models:
+        largest = max(models, key=lambda name: (folder / (name + ".fbx")).stat().st_size)
+        models.remove(largest)
+        models.insert(0, largest)
 
     def run(part):
         # Two editors cannot share a project. The first one uses the stage.
@@ -326,16 +401,8 @@ def import_assets(stage, dirty):
         if part:
             project.mkdir()
             staging_project(project)
-        chosen = models[part::count]
-        for name in chosen:
-            fbx = ART / "Sculpt" / (name + ".fbx")
-            target = staged(project, fbx)
-            if not target.exists():
-                made = staged(stage, fbx)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(made if made.exists() else ROOT / fbx, target)
         (project / "Tools/request.json").write_text(json.dumps(
-            {"models": chosen, "surfaces": surfaces and not part}))
+            {"models": models, "stage": str(stage), "surfaces": surfaces and not part, "batch": batch}))
         log = CACHE / (f"import-{part}.log" if part else "import.log")
         # The Mac launcher quotes arguments containing spaces. Passing literal
         # quote characters too makes Unreal parse an empty -script value. It
@@ -343,13 +410,29 @@ def import_assets(stage, dirty):
         editor(project, log, "-run=pythonscript", "-script=" + (project / "Tools/import_generated.py").as_posix())
         if not (project / "Tools/complete").is_file():
             raise RuntimeError(f"Unreal did not finish the import. See {log}")
-        if part:
-            for path in (path for name in chosen for path in packages(name)):
-                target = staged(stage, path)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                staged(project, path).replace(target)
+        return project, json.loads((project / "Tools/complete").read_text())
 
-    together([lambda part=part: run(part) for part in range(count)])
+    with ThreadPoolExecutor(count) as pool:
+        first = pool.submit(run, 0)
+        # With a custom data path, two editors can choose different ports
+        # and keep restarting each other's Zen server. The first commandlet
+        # opens the queue after startup. The default cache has a fixed port.
+        if count > 1 and host.custom_zen_path():
+            while not (stage / "Claims").is_dir():
+                if first.done():
+                    first.result()
+                    break
+                time.sleep(.1)
+        others = [pool.submit(run, part) for part in range(1, count)]
+        results = [first.result(), *(job.result() for job in others)]
+    if sorted(name for _, chosen in results for name in chosen) != sorted(selected):
+        raise RuntimeError("The editors did not import each requested model exactly once")
+    for project, chosen in results[1:]:
+        for path in (path for name in chosen for path in packages(name)):
+            target = staged(stage, path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            staged(project, path).replace(target)
+    print(f"Imported and validated art in {time.monotonic() - start:.1f}s.", flush=True)
 
 
 def staged(stage, path):
@@ -409,12 +492,16 @@ def share_exports(stage, steps, missing, checked):
         return
     if list(recipes(*tools())) != steps:
         raise RuntimeError("Art inputs changed while building. Please retry.")
+
+    def exported(path):
+        file = staged(stage, path)
+        return path, art_cache.stamp(file), inventory(file)
+
     for step in exports:
         files, stamps = {}, {}
-        for path in step.outputs:
-            file = staged(stage, path)
-            stamps[path] = art_cache.stamp(file)
-            files[str(path)] = inventory(file)
+        for path, stamp, info in file_checks(step.outputs, exported):
+            stamps[path] = stamp
+            files[str(path)] = info
         art_cache.store(step, stage / "Art", files, relative_to=ART)
         # Reuse the checksums at installation only if the staged files stayed intact.
         checked[step.name] = {p: (stamp, files[str(p)]["sha256"]) for p, stamp in stamps.items()}
@@ -431,17 +518,27 @@ def publish(stage, steps, dirty, previous, preserve, restored=None):
         checked = (restored or {}).get(step.name, {})
         paths = replacements(step, dirty)
         files = {} if len(paths) == len(step.outputs) else previous[step.name]["files"].copy()
-        for path in paths:
+
+        def record(path):
             src = staged(stage, path)
-            files[str(path)] = inventory(src, checked.get(path))
+            return path, src, inventory(src, checked.get(path))
+
+        for path, src, info in file_checks(paths, record, parallel=len(checked) != len(paths)):
+            files[str(path)] = info
             changes.append((src, path))
         state[step.name] = {"key": step.key, "files": files}
     # A changed recipe can rewrite a file that appeared current on the warm
     # path. Check its bytes before letting any prior copy become disposable.
     known = {name: info for step in previous.values() for name, info in step["files"].items()}
     preserve = set(preserve)
-    for _, path in changes:
-        if inspect(ROOT / path, art_cache.stamp(ROOT / path), known.get(str(path)), full=True) == "edited":
+
+    def existing(change):
+        _, path = change
+        dest = ROOT / path
+        return path, inspect(dest, art_cache.stamp(dest), known.get(str(path)), full=True)
+
+    for path, status in file_checks(changes, existing):
+        if status == "edited":
             preserve.add(path)
     new = stage / "manifest.json"
     new.write_text(json.dumps({"format": FORMAT, "steps": state}, indent=2, sort_keys=True) + "\n")
@@ -503,8 +600,9 @@ def load_manifest():
     return steps
 
 
-def build(*, verify=False, force=False):
-    steps = list(recipes(*tools()))
+def build(*, verify=False, force=False, detected=None):
+    versions = detected.result() if detected is not None else tools()
+    steps = list(recipes(*versions))
     previous = load_manifest()
     baseline = snapshot(steps)
     dirty, preserve = plan(steps, previous, force=force, full=verify or force, baseline=baseline)
@@ -528,7 +626,7 @@ def build(*, verify=False, force=False):
 
         shared = {}
         if not force:
-            with ThreadPoolExecutor(len(wanted)) as pool:
+            with ThreadPoolExecutor(min(len(wanted), readers(host.logical_cpus()))) as pool:
                 shared = {step.name: files for step, files in zip(wanted, pool.map(restore, wanted)) if files}
         if shared:
             print("Already built on this computer · " + ", ".join(shared), flush=True)
@@ -561,21 +659,29 @@ def build(*, verify=False, force=False):
     print(f"Built local art in {time.monotonic() - start:.1f}s.")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--verify", action="store_true", help="recheck all hashes without rebuilding")
-    group.add_argument("--force", action="store_true", help="rebuild every generated art group")
-    args = parser.parse_args()
+def run(*, verify=False, force=False, detected=None):
     if CACHE.resolve() != CACHE or (CACHE / "build.lock").is_symlink() or MANIFEST.is_symlink():
         raise SystemExit(f"Refusing a redirected build cache at {CACHE}")
     CACHE.mkdir(parents=True, exist_ok=True)
     with (CACHE / "build.lock").open("a") as guard:
         host.lock(guard)
         try:
-            build(verify=args.verify, force=args.force)
+            build(verify=verify, force=force, detected=detected)
         except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
             raise SystemExit(f"Art build failed: {exc}\nLogs: {CACHE}") from exc
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--verify", action="store_true", help="recheck all hashes without rebuilding")
+    group.add_argument("--force", action="store_true", help="rebuild every generated art group")
+    group.add_argument("--workers", action="store_true", help="show the current process limits for a full build and exit")
+    args = parser.parse_args()
+    if args.workers:
+        worker_plan()
+        return
+    run(verify=args.verify, force=args.force)
 
 
 if __name__ == "__main__":

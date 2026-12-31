@@ -2,28 +2,43 @@
 import numpy as np
 
 
-def _hash(x, y, z, seed):
-    h = (x * 374761393 + y * 668265263 + z * 1440662683 + seed * 1274126177) & 0xffffffff
-    h = ((h ^ (h >> 13)) * 1103515245) & 0xffffffff
-    h = ((h ^ (h >> 16)) * 2246822519) & 0xffffffff
+_X, _Y, _Z = 374761393, 668265263, 1440662683
+
+
+def _cell(x, y, z, seed):
+    return (x * _X + y * _Y + z * _Z + seed * 1274126177).astype(np.uint32)
+
+
+def _mix(h):
+    # All three steps wrap at 32 bits.
+    h = (h ^ (h >> 13)) * 1103515245
+    h = (h ^ (h >> 16)) * 2246822519
     return h ^ (h >> 13)
+
+
+def _hash(x, y, z, seed):
+    return _mix(_cell(x, y, z, seed))
 
 
 def value(p, seed=0):
     """Smooth noise between -1 and 1 at an array of points (n, 3)."""
     p = np.asarray(p, np.float32)
+    # Store each axis contiguously while interpolating the corner weights.
+    p = np.ascontiguousarray(p.T)
     cell = np.floor(p).astype(np.int64)
     t = p - cell
     t = t * t * t * (t * (t * 6 - 15) + 10)
-    out = np.zeros(len(p), np.float32)
-    for i in (0, 1):
-        wx = t[:, 0] if i else 1 - t[:, 0]
-        for j in (0, 1):
-            wy = t[:, 1] if j else 1 - t[:, 1]
-            for k in (0, 1):
-                wz = t[:, 2] if k else 1 - t[:, 2]
-                h = _hash(cell[:, 0] + i, cell[:, 1] + j, cell[:, 2] + k, seed)
-                out += wx * wy * wz * (h.astype(np.float32) / 2147483648. - 1)
+    out = np.zeros(p.shape[1], np.float32)
+    # All eight corners share the lower corner's integer coordinates.
+    base = _cell(*cell, seed)
+    x, y, z = t
+    layers = ((0, 1 - z), (_Z, z)) if np.any(z) else ((0, 1.),)
+    for dx, wx in ((0, 1 - x), (_X, x)):
+        for dy, wy in ((0, 1 - y), (_Y, y)):
+            weight = wx * wy
+            for dz, wz in layers:
+                h = _mix(base + (dx + dy + dz))
+                out += weight * wz * (h.astype(np.float32) / 2147483648. - 1)
     return out
 
 

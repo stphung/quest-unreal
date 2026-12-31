@@ -74,8 +74,9 @@ def chain(p, points, radii):
         d = path[i+1]-path[i]
         size = np.linalg.norm(d)
         d = d/size
-        t = np.clip((p-path[i])@d/size,0,1)
-        off = p-path[i]-t[...,None]*(d*size)
+        relative = p-path[i]
+        t = np.clip(relative@d/size,0,1)
+        off = relative-t[...,None]*(d*size)
         side = np.array((0.,1.,0.))
         if abs(d[1])>.9:
             side = np.array((0.,0.,1.))
@@ -85,9 +86,9 @@ def chain(p, points, radii):
         w = lerp(wide[i][0],wide[i+1][0],t)
         h = lerp(wide[i][1],wide[i+1][1],t)
         e = np.minimum(w,h)
-        q = np.stack(((off@side)/w,(off@up)/h,(off@d)/e),-1)
-        k = np.maximum(np.linalg.norm(q,axis=-1),1e-4)
-        g = np.sqrt((q[...,0]/w)**2+(q[...,1]/h)**2+(q[...,2]/e)**2)
+        x,y,z = (off@side)/w,(off@up)/h,(off@d)/e
+        k = np.maximum(np.sqrt(x*x+y*y+z*z),1e-4)
+        g = np.sqrt((x/w)**2+(y/h)**2+(z/e)**2)
         v = k*(k-1)/np.maximum(g,1e-6)
         best = v if best is None else np.minimum(best,v)
     return best
