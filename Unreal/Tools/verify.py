@@ -86,7 +86,7 @@ EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "SharedSteel"), ("En
                 ("Environment", "StoneRelief"), ("Environment", "FlurryStream"), ("Environment", "ReachStream"),
                 ("Environment", "LoomSurfaces"), ("Environment", "DungeonSurfaces"), ("Environment", "TombSurfaces"),
                 ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"),
-                ("Environment", "SkySurfaces"),
+                ("Environment", "SkySurfaces"), ("Environment", "ReefSurfaces"),
                 ("Environment", "Woodland"), ("Environment", "GroveSurfaces"), ("Environment", "FishingPier"),
                 ("Environment", "FishingWater"), ("Environment", "FishingScenery"),
                 ("Scenes", "Sequencer"), ("Scenes", "Preview"), ("Scenes", "Owners"), ("HUD", "MainQuest"),

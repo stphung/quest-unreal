@@ -1097,6 +1097,13 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-31T11:45:42-08:00",
+      "Carved arches and branching coral in the Sunken Kingdom",
+      "The Sunken Kingdom and Stillborn Sea now use shared finishes for stone, coral, crystal and living waterweed. A Mac playtest checked the ground and distant scenery at all nine stops. Only the distant wash still uses paint. The two shoals and the bubbles kept their timing. The linked dungeon clip shows the earlier arch reference.",
+      "visuals",
+      "HD-Dungeon"
+    ],
+    [
       "2026-12-31T10:07:35-08:00",
       "Moorings on the Floating Isles and windows in Storm Citadel",
       "Eight locations now use shared finishes for the island ground, foliage, dock ropes, roof metal and tower masonry (#218, #219). A private Mac playtest on Smooth found the same base draw counts at Cloud Docks and Lightning Fields. In a matched Lightning Fields replay, median frame time rose from 9.37 to 10.03 ms. The linked dungeon clip is earlier reference footage.",
@@ -2216,7 +2223,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-31T10:07:35-08:00",
+  "updated": "2026-12-31T11:45:42-08:00",
   "videos": [
     [
       "Quest-Departure-07",
