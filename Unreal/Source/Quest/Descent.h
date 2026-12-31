@@ -1,6 +1,16 @@
 #pragma once
 #include "Challenges.h"
 
+// One cue for the air surrounding the current Deep camera target.
+// Fire and seal use local xyz plus strength. Dust w sets the rise direction.
+struct FDeepAir
+{
+    FVector Origin;
+    double Seconds, Draft;
+    FVector4 Dust, Fire = FVector4(0, 0, 0, 0), Seal = FVector4(0, 0, 0, 0), Tint = FVector4(0, 0, 0, 0);
+    FQuat Facing = FQuat::Identity;
+};
+
 // What is spoken for before Quest knows of it: the squads that go out again as
 // soon as every report is read, and the guild's next rank.
 struct FDeepBooked

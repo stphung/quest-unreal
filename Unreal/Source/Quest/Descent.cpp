@@ -173,7 +173,7 @@ struct FDeepStage
     using FHand = Descent::FHand;
     using FHall = Descent::FHall;
     TArray<FHall> Halls;
-    UProceduralMeshComponent *Rope, *Air, *Smoke, *Marks, *Pines;
+    UProceduralMeshComponent *Rope, *Air, *Marks, *Pines;
     Carved::FProp Deck, Gate, Way; // The hoist, the ring at the bottom, and what lies behind it.
     TArray<Carved::FProp> Camp, Gems, Lamps, Pale, Wakes, Vigils, Crates, Planks, Mallets, Seal, Flues, Roots;
     TArray<UPointLightComponent *> Lights;
@@ -644,6 +644,7 @@ void AMeadowHUD::DeepScene()
         }
         if (AtDeep)
         {
+            SampleDeepAir(nullptr);
             for (auto &Part : DeepParts)
                 Cast<USceneComponent>(Part)->SetVisibility(false);
             Daylight(true);
@@ -700,9 +701,8 @@ void AMeadowHUD::DeepScene()
             Hall.Core.Make(Stage, DeepParts);
         }
         S.Rope = Part();
-        for (auto **Slot : {&S.Air, &S.Smoke, &S.Marks})
+        for (auto **Slot : {&S.Air, &S.Marks})
             *Slot = Part(false);
-        S.Smoke->SetMaterial(0, UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke")), this));
         S.Deck.Make(Stage, DeepParts, TEXT("DeepDeck"));
         S.Gate.Make(Stage, DeepParts);
         S.Way.Make(Stage, DeepParts, nullptr, true);
@@ -2743,20 +2743,15 @@ void AMeadowHUD::DeepScene()
     }
 
     // ── Air: dust, embers and the light that climbs ────────────────────────
-    Mesh Smoke(false);
     {
         const V Middle(0, 0, Eye.Target.Z);
         const FLinearColor Mote = Tint(Near == 0 ? 0xffb266 : Look.Accent);
-        const uint32 Dust = Near == 0 ? 0xffb266 : Look.Accent;
-        // Three steps that never fall into a row, so that no line shows in the dust.
-        for (int I = 0; I < 64 && !Calm; ++I)
-        {
-            const double Life = FMath::Frac(.8191725134 * I + Clock * (.019 + .004 * (I % 5)));
-            const double Way = Near == 5 ? 1 : TierOf(FMath::Max(1, Near)) == ETier::Reach ? -1 : 1;
-            const V At(-330 + 760 * FMath::Frac(.6710436067 * I), -900 + FMath::Frac(.5497004779 * I) * 1800 + 30 * sin(Clock * .4 + I), Way * (Life - .5) * 860);
-            const double Size = 1.1 + .55 * (I % 4);
-            Air.Glow(Middle + At, East * Size, Up * Size, Meadow::Finish(Dust, 1, 0, 1.1 * sin(Life * UE_DOUBLE_PI) / FMath::Max(.35f, Mote.GetLuminance())));
-        }
+        const FLinearColor Paint = Mote.ToFColor(false).ReinterpretAsLinear() * (1.1f / FMath::Max(.35f, Mote.GetLuminance()));
+        FDeepAir Breath;
+        Breath.Origin = Shaft + Middle;
+        Breath.Seconds = Clock;
+        Breath.Draft = Draft;
+        Breath.Dust = FVector4(Paint.R, Paint.G, Paint.B, TierOf(FMath::Max(1, Near)) == ETier::Reach ? -1. : 1.);
         if (Home)
         {
             const double Strength = (Setback ? .64 : Evening ? 1.13 : 1. + .18 * Rally) * (1. + .23 * Struck);
@@ -2767,19 +2762,8 @@ void AMeadowHUD::DeepScene()
             Air.Burn(Coals + V(-9, -21, 2), AcrossFire * 24., Up * (74. * Strength) - AcrossFire * 10., Mesh::Fuel::Torch, 4.2, .84);
             Air.Burn(Coals + V(-19, 16, 1), AcrossFire * 22., Up * (63. * Strength) + AcrossFire * 6., Mesh::Fuel::Torch, 1.2, .78);
             Air.Glow(Coals + V(-31, 0, 26), AcrossFire * 92, Up * 71, Meadow::Finish(0xff7022, 1, 0, .14 * FirePulse * Strength));
-            for (int I = 0; I < 11 && !Calm; ++I)
-            {
-                const double Life = FMath::Frac(.8191725134 * I + Draft * (.47 + .054 * (I % 4)));
-                const double Drift = (17 + Life * 31) * sin(I * 2.2 + Life * 1.7) + 22 * Life * Life;
-                const V At = Coals + V(-22 + 19 * sin(I * 1.3), Drift, 32 + (106 + 15 * (I % 5)) * Life);
-                Air.Glow(At, AcrossFire * (1.8 - Life), Up * (3.3 - Life * 2), Meadow::Finish(I % 3 ? 0xff8926 : 0xffce72, 1, 0, 2.4 * (1 - Life) * Strength));
-            }
-            for (int I = 0; I < 5 && !Calm; ++I)
-            {
-                const double U = FMath::Frac(I * .2 + Draft * .27), Radius = 19. + 49. * U;
-                const V At = Coals + V(18, 14 * sin(7 * U + I) + 84 * U * U, 72 + 206 * U);
-                Smoke.Puff(At, AcrossFire * Radius, Up * Radius * 1.37, FLinearColor(.28, .24, .23), .13 * sin(U * UE_DOUBLE_PI), I);
-            }
+            Breath.Fire = FVector4(Coals - Middle, Strength);
+            Breath.Facing = FRotationMatrix::MakeFromYZ(AcrossFire, Up).ToQuat();
         }
         if (Plugged && !Breaking && Strain > 0)
         {
@@ -2790,12 +2774,10 @@ void AMeadowHUD::DeepScene()
             for (const double Deep2 : {-74., -34.})
                 Air.Glow(Under + V(Deep2, 0, 0), East * 170, Up * 74, Meadow::Finish(Color, 1, 0, 1.5 * Leak));
             Air.Glow(Under + V(-60, 0, 78), East * 190, Up * 96, Meadow::Finish(Color, 1, 0, .11 * Leak));
-            for (int I = 0; I < 16 && !Calm; ++I)
-            {
-                const double Life = FMath::Frac(.8191725134 * I + Clock * (.16 + .02 * (I % 4))), A = I * 2.399;
-                Air.Glow(Under + V(-104 + 12 * sin(A), 128 * sin(A * 1.7) + 7 * sin(Clock + A), 10 + 170 * Life), East * (2.2 - Life), Up * (2.8 - 1.2 * Life), Meadow::Finish(Color, 1, 0, 3.2 * Leak * sin(Life * UE_DOUBLE_PI)));
-            }
+            Breath.Seal = FVector4(Under - Middle, 3.2 * Leak);
+            Breath.Tint = FVector4(Meadow::Finish(Color).Color.ToFColor(false).ReinterpretAsLinear());
         }
+        SampleDeepAir(Calm ? nullptr : &Breath);
         if (Shutting && T > Slam - .05 && T < Slam + 2.4)
         {
             // Eight stones fall into place at once. Dust comes out from between them.
@@ -2993,13 +2975,6 @@ void AMeadowHUD::DeepScene()
             for (int I = 0; I < 14; ++I)
                 Air.Glow(Foot + V(0, (I - 6.5) * (24 + 34 * Age), 14 * sin(I * 1.9) + 30 * Age), East * (40 + 60 * Age), Up * (26 + 40 * Age), Meadow::Finish(0xcdbda6, 1, 0, .2 * Puff));
         }
-    }
-    S.Smoke->SetVisibility(Home && !Calm);
-    if (Home && !Calm)
-    {
-        auto *Billow = CastChecked<UMaterialInstanceDynamic>(S.Smoke->GetMaterial(0));
-        Billow->SetScalarParameterValue(TEXT("BreezeSeconds"), Draft);
-        Smoke.Apply(S.Smoke, Billow);
     }
     Air.Apply(S.Air, Haze, WorldFire);
     S.Air->SetVisibility(true);

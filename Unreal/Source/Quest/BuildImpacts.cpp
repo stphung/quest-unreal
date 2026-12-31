@@ -42,7 +42,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -220,7 +220,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     // Flurries bind the mesh renderer's particle color to dye and glow.
     if (Kind == Burst::Earth)
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
-    else if (Kind == Burst::Drift || Kind == Burst::Shore || Kind == Burst::Vents)
+    else if (Kind == Burst::Drift || Kind == Burst::Shore || Kind == Burst::Vents || Kind == Burst::DeepAir)
     {
         Attributes.Emplace(Ty::GetColorDef(), TEXT("Particles.Color"));
         Attributes.Emplace(Ty::GetVec4Def(), TEXT("Particles.DynamicMaterialParameter"));
@@ -443,7 +443,37 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     SpawnCount.DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
     UNiagaraNodeInput *Samples = nullptr;
-    if (Kind == Burst::Vents)
+    if (Kind == Burst::DeepAir)
+    {
+        for (const TCHAR *InputName : {TEXT("User.AirTime"), TEXT("User.AirDust"), TEXT("User.AirTint"),
+                                       TEXT("User.AirSeal"), TEXT("User.AirFire")})
+            Params.AddParameter(FNiagaraVariable(Ty::GetVec4Def(), InputName));
+        Params.AddParameter(FNiagaraVariable(Ty::GetQuatDef(), TEXT("User.AirFacing")));
+        // Reuse the Haven cards. Only smoke borrows the camp's material
+        // clock, so its slot-zero override needs a separate renderer.
+        auto *Glow = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Impacts/SM_Vent1.SM_Vent1"));
+        auto *Puff = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Impacts/SM_Vent0.SM_Vent0"));
+        if (!Glow || !Puff)
+            return;
+        for (int Index = 0; Index < 2; ++Index)
+        {
+            auto *Renderer = NewObject<UNiagaraMeshRendererProperties>(E.Emitter);
+            Renderer->MotionVectorSetting = ENiagaraRendererMotionVectorSetting::Disable;
+            Renderer->Meshes.SetNum(Index + 1);
+            Renderer->Meshes[Index].Mesh = Index ? Puff : Glow;
+            if (Index)
+            {
+                const FNiagaraVariable Lent(Ty::GetUMaterialDef(), TEXT("User.AirSmoke"));
+                Params.AddParameter(Lent);
+                Renderer->bOverrideMaterials = true;
+                auto &Use = Renderer->OverrideMaterials.AddDefaulted_GetRef();
+                Use.ExplicitMat = Puff->GetMaterial(0);
+                Use.UserParamBinding.Parameter = Lent;
+            }
+            E.Emitter->AddRenderer(Renderer, E.Version);
+        }
+    }
+    else if (Kind == Burst::Vents)
     {
         const FNiagaraVariable CountParam(Ty::GetIntDef(), TEXT("User.VentCount"));
         Params.AddParameter(CountParam);
@@ -598,6 +628,7 @@ void Build()
     BuildBurst(Burst::Shore, TEXT("NS_Shore"), TEXT("Tools/shore.ush"), 0, TEXT("SM_Shore"), Shore);
     const Meadow::Finish Vents[] = {{0xffffff, 1., 0., 1.}, {0xffffff, 1., 0., 1.}};
     BuildBurst(Burst::Vents, TEXT("NS_Vents"), TEXT("Tools/vents.ush"), 0, TEXT("SM_Vent"), Vents);
+    BuildBurst(Burst::DeepAir, TEXT("NS_DeepAir"), TEXT("Tools/deep_air.ush"), 64 + 16 + 11 + 5, nullptr, {});
     BuildBurst(Burst::Spray, TEXT("NS_Spray"), TEXT("Tools/spray.ush"), 37 + 2 * 31, TEXT("SM_Spray"), Spray);
     BuildBurst(Burst::Impact, TEXT("NS_Impact"), TEXT("Tools/impact.ush"), 22, TEXT("SM_Chip"), Chips);
     BuildBurst(Burst::Embers, TEXT("NS_Embers"), TEXT("Tools/embers.ush"), 74, TEXT("SM_Ember"), Embers);

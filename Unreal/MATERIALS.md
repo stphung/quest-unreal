@@ -61,6 +61,12 @@ Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep th
 
 The built dock uses a separate section of the same component for `M_Sea`. Its vertex colour holds foam, underwater light, shadow and thinness. Its UVs carry the wave displacement at miniature scale. The gray plan keeps still water on `M_Vision`. Compare the two states and check the camera in motion on Smooth. The automated checks cannot judge the look of the water or whether a silhouette reads well.
 
+### Check the air in the Deep
+
+`NS_DeepAir` shares the two Haven cards. The smoke renderer uses its own material clock so a held view can freeze the camp draft. The additive renderer draws the floating dust, embers and motes at a strained seal. Keep the fixed halos, fuel flames and lamps on the set. The system follows the camera target down the shaft. Reduce Motion and leaving the Deep clear it.
+
+Compare the campfire in the roster, a moving descent, a breakthrough in progress and the return to the field. Dust falls in the Reach and rises elsewhere. Check an interruption, a late replay and re-entry on Smooth. The smoke check reads particle state directly because the mesh survey covers the set rather than Niagara slots.
+
 ### Check the Meadow and Dark Forest
 
 Run `Quest.Environment.Woodland` and `Quest.Environment.GroveSurfaces` in `make check-engine`. Check both the ground and vista in all six locations. Keep the sky, sun and cloud banks separate from physical surfaces. Check Sunny Fields in the opening film too. Its close camera reveals the flag stitching, lantern fittings, roots and road shoulder.

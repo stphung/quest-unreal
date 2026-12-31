@@ -2,6 +2,7 @@
 #include "Preferences.h"
 #include "QuestShore.h"
 #include "HavenKit.h"
+#include "Descent.h"
 #include "Camera/CameraActor.h"
 #include "NiagaraComponent.h"
 #include "NiagaraDataInterfaceArrayFunctionLibrary.h"
@@ -220,6 +221,32 @@ void AMeadowHUD::SampleVents(TConstArrayView<Hearth::VentCue> Sources, FQuat Fac
     Arrays::SetNiagaraArrayVector4(HomeAir, TEXT("User.Vents"), Mouths);
     HomeAir->SetVariableQuat(TEXT("User.VentFacing"), Facing);
     AdvanceBurst(HomeAir, false);
+}
+
+// The motion rates are whole thousandths of a cycle per second. Reduce
+// them before converting to Niagara floats, separately from the wind
+// angles and the material clock. A late replay must still move smoothly.
+void AMeadowHUD::SampleDeepAir(const FDeepAir *Cue)
+{
+    if (!Cue)
+    {
+        if (ShaftAir->IsActive())
+            ShaftAir->DeactivateImmediate();
+        return;
+    }
+    ShaftAir->SetWorldLocation(Cue->Origin);
+    const double Seconds = Cue->Seconds;
+    ShaftAir->SetVariableVec4(TEXT("User.AirTime"), FVector4(
+        FMath::Fmod(Seconds, 1000.), FMath::Fmod(Cue->Draft, 1000.),
+        FMath::Fmod(.4 * Seconds, 2. * UE_DOUBLE_PI), FMath::Fmod(Seconds, 2. * UE_DOUBLE_PI)));
+    ShaftAir->SetVariableVec4(TEXT("User.AirDust"), Cue->Dust);
+    ShaftAir->SetVariableVec4(TEXT("User.AirTint"), Cue->Tint);
+    ShaftAir->SetVariableVec4(TEXT("User.AirSeal"), Cue->Seal);
+    ShaftAir->SetVariableVec4(TEXT("User.AirFire"), Cue->Fire);
+    ShaftAir->SetVariableQuat(TEXT("User.AirFacing"), Cue->Facing);
+    if (Cue->Fire.W > 0.)
+        CampSmoke->SetScalarParameterValue(TEXT("BreezeSeconds"), Cue->Draft);
+    AdvanceBurst(ShaftAir, false);
 }
 
 void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
@@ -703,6 +730,60 @@ bool AMeadowHUD::CheckDrift()
 // of up to .0011 (VectorSin in UnrealMathNeon.h). It grows with the radius that
 // the sine is multiplied by.
 constexpr double SineError = PLATFORM_CPU_ARM_FAMILY ? .0011 : 0.;
+
+bool AMeadowHUD::CheckDeepAir()
+{
+    // Exercise actual renderer slots at camp, in the Reach, on replay
+    // and after a period with Reduce Motion enabled.
+    FDeepAir Cue;
+    const FQuat Turn = FRotator(0., -12., 0.).Quaternion();
+    for (double Time : {0., 1.25, 1209600.25, .25, .25, 3.})
+    {
+        const bool Camp = Time < 1., Leaking = Time > 0.;
+        Cue.Seconds = Cue.Draft = Time;
+        Cue.Origin = FVector(0, 120000, Camp ? 180 : -9610);
+        Cue.Dust = FVector4(.75, .4, .2, Camp ? 1. : -1.);
+        Cue.Fire = FVector4(-50, -372, -168, Camp ? 1. : 0.);
+        Cue.Facing = Turn;
+        Cue.Seal = FVector4(30, 0, -320, Leaking ? 1.6 : 0.);
+        Cue.Tint = FVector4(.8, .2, .4, 0.);
+        SampleDeepAir(&Cue);
+        TArray<FVector> Points, Scale;
+        TArray<int32> Meshes;
+        TArray<FQuat> Turns;
+        TArray<FLinearColor> Colors;
+        TArray<FVector4> Parameters;
+        if (!ReadBurst(ShaftAir, Points, Scale, Meshes, &Turns, &Colors, &Parameters) ||
+            Points.Num() != 96 || Scale.Num() != 96 || Meshes.Num() != 96 ||
+            Turns.Num() != 96 || Colors.Num() != 96 || Parameters.Num() != 96)
+            return false;
+        for (int I = 0; I < 96; ++I)
+        {
+            const bool Live = I < 64 || (I < 80 ? Leaking : Camp);
+            if (Points[I].ContainsNaN() || Scale[I].ContainsNaN() || Meshes[I] != int(I >= 91) ||
+                (Scale[I].Y > 0.) != Live || (Scale[I].Z > 0.) != Live ||
+                !Turns[I].Equals(I < 80 ? FQuat::Identity : Turn, .001))
+                return false;
+        }
+        const double Life = FMath::Frac(Time * .019), Wave = sin(Life * UE_DOUBLE_PI);
+        const double U = FMath::Frac(.4 + Time * .27);
+        if (!Points[0].Equals(FVector(-330, -900 + 30 * sin(Time * .4), Cue.Dust.W * (Life - .5) * 860), .05 + 30 * SineError) ||
+            !FMath::IsNearlyEqual(double(Colors[0].R), .75 * Wave, .002) ||
+            !FMath::IsNearlyEqual(Points[64].Z, -310. + 170. * FMath::Frac(Time * .16), .01) ||
+            !FMath::IsNearlyEqual(Points[80].Z, -136. + 106. * FMath::Frac(Time * .47), .01) ||
+            !FMath::IsNearlyEqual(Points[93].Z, -96. + 206. * U, .01) ||
+            !FMath::IsNearlyEqual(Parameters[93].X, .13 * sin(U * UE_DOUBLE_PI), .001) || Colors[93].R != 2.f)
+            return false;
+        if (Time == 1.25)
+        {
+            SampleDeepAir(nullptr);
+            if (ShaftAir->IsActive())
+                return false;
+        }
+    }
+    SampleDeepAir(nullptr);
+    return !ShaftAir->IsActive();
+}
 
 bool AMeadowHUD::CheckVents()
 {
@@ -1572,13 +1653,14 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
     auto *ShoreSystem = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
     auto *Vents = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Vents.NS_Vents"));
+    auto *Below = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_DeepAir.NS_DeepAir"));
     auto *Flock = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Flock.NS_Flock"));
     auto *Crystals = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
     auto *Spray = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Spray.NS_Spray"));
     auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !ShoreSystem || !Vents || !Flock || !Crystals || !Spray)
+        !Field || !Drifting || !ShoreSystem || !Vents || !Below || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -1597,6 +1679,7 @@ bool AMeadowHUD::PrepareImpacts()
     Drifting->WaitForCompilationComplete();
     ShoreSystem->WaitForCompilationComplete();
     Vents->WaitForCompilationComplete();
+    Below->WaitForCompilationComplete();
     Flock->WaitForCompilationComplete();
     Crystals->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
@@ -1634,6 +1717,9 @@ bool AMeadowHUD::PrepareImpacts()
     RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
     ShoreLights = Prepare(ShoreSystem, nullptr, 1300);
     HomeAir = Prepare(Vents, nullptr, 950);
+    ShaftAir = Prepare(Below, nullptr, 1800); // Seal within 1.6 floors of the camera, plus the lens offset.
+    CampSmoke = UMaterialInstanceDynamic::Create(Smoke, this);
+    ShaftAir->SetVariableMaterial(TEXT("User.AirSmoke"), CampSmoke);
     UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(
         ShoreLights, TEXT("User.Cascades"), Meadow::Country::CascadeSources());
     ShoreLights->SetVariableLinearColor(TEXT("User.Falling"), Meadow::DriftCue::Paint(Meadow::Finish(0xbdfdfa, .79, 0., .54)));
@@ -1703,6 +1789,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDeepAir())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Deep air smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckVents())
