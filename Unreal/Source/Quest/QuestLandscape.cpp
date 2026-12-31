@@ -1375,24 +1375,108 @@ struct Realm : Scene
         Flurry(Storm ? 0x9ee6ff : 0xffddb6, 73);
     }
 
+    // Both flights share a taper and rise. Cut each stone between the same
+    // two radial planes as its neighbours, even on the outside of the bend.
+    void Flight(int Side, Finish Veil, Finish Body, Finish Shimmer)
+    {
+        const V Center(1531., -29., -93.);
+        auto Radial = [&](double Step) {
+            const double A = 7.41 * Step / 51. + .167;
+            return V(-Side * sin(A), Side * cos(A), 0.);
+        };
+        auto Orbit = [&](double Step, double Offset) {
+            const double T = Step / 51.;
+            return Center + Radial(Step) * (462. - 126. * T + Offset) + Up * (581. * T);
+        };
+        for (int I = 0; I < 52; ++I)
+        {
+            const double T = I / 51.;
+            const V Root = Orbit(I, 0.);
+            const Finish Bed = Mix(Veil, Body, .38 + .31 * T).As(Grain::Stone);
+            const Finish Cap = Mix(Body, Shimmer, .26 + .37 * T).As(Grain::Stone);
+            // Recess the bed below the projecting nosing and bevel the lip.
+            auto Corner = [&](double Step, double Offset, double Height) {
+                V P = Orbit(Step, Offset);
+                P.Z = Root.Z + Height;
+                return P;
+            };
+            auto Course = [&](double Width, double Height, double Half) {
+                return TStaticArray<V, 4>{Corner(I - Half, -Width, Height), Corner(I - Half, Width, Height),
+                                          Corner(I + Half, Width, Height), Corner(I + Half, -Width, Height)};
+            };
+            const auto Base = Course(55., -10., .5), Seat = Course(55., 3., .5);
+            const auto Lip = Course(59., 3., .51), Edge = Course(59., 7., .51), Top = Course(57., 9., .48);
+            Vista.Quad(Base[0], Base[1], Base[2], Base[3], Bed.Shade(.46), -Up);
+            Vista.Quad(Top[0], Top[1], Top[2], Top[3], Cap, Up);
+            for (int K = 0; K < 4; ++K)
+            {
+                const int J = (K + 1) % 4;
+                const V Out = ((Seat[K] + Seat[J]) * .5 - Root).GetSafeNormal2D();
+                Vista.Quad(Base[K], Base[J], Seat[J], Seat[K], Bed, Out);
+                Vista.Quad(Seat[K], Seat[J], Lip[J], Lip[K], Forging::Oxide, -Up);
+                Vista.Quad(Lip[K], Lip[J], Edge[J], Edge[K], Cap.Shade(.78), Out);
+                Vista.Quad(Edge[K], Edge[J], Top[J], Top[K], Cap.Shade(1.35), Out);
+            }
+            if (I % 4 == 0 || I == 51)
+            {
+                const V Post = Orbit(I, 48.);
+                Forging::Turn(Vista, Up, {{8., 9., .8, Forging::Oxide}, {12., 9., 1., Forging::Brass},
+                              {16., 5., 1.2, Forging::Brass}, {19., 3., 1., Forging::BlueSteel},
+                              {36., 3., 1., Forging::BlueSteel}, {40., 6., 1., Forging::Brass},
+                              {44., 7., 1.2, Forging::Gilt}, {46., 5., 1., Forging::Gilt}}, Post, 0., 16);
+                Crystal(Vista, Post + Up * 45., Post + Up * 65., 7., Shimmer, Shimmer.Shade(1.65));
+            }
+        }
+        // Sweep a round handrail through the collars and two load-bearing
+        // stringers under the treads, including the exposed ends of each run.
+        auto Rail = [&](double Offset, double Height, double Radius, Finish Metal) {
+            auto Point = [&](double Step) { return Orbit(Step, Offset) + Up * Height; };
+            Vista.Patch(13, 157, [&](int I, int J) -> Mesh::PatchSample {
+                const double Step = J / 3. - .5, Angle = Circle * (I % 12) / 12.;
+                const V Along = (Point(Step + .01) - Point(Step - .01)).GetSafeNormal();
+                const V Across = (Along ^ Up).GetSafeNormal();
+                const V N = Across * cos(Angle) + (Along ^ Across) * sin(Angle);
+                return {Point(Step) + N * Radius, N, Metal};
+            });
+            for (double End : {-.5, 51.5})
+                Vista.Oval(Point(End), V(Radius * 1.08), Forging::Brass, 12, true);
+        };
+        Rail(48., 41., 2.7, Forging::Gilt);
+        for (int S : {-1, 1})
+            Rail(S * 41., -10., 8., Forging::BlueSteel);
+        Light(Center + V(-563., Side * 134., 179.), 241., 277., 0x6cb0ec, .17);
+    }
+
     void Prism()
     {
         const bool Cave = Zone == 7, Sun = Zone == 17;
-        Finish Veil(Cave ? 0x392451 : Sun ? 0x925b60 : Zone == 16 ? 0x4a356c : 0x383967);
+        const Finish Veil(Grain::Rock, Cave ? 0x392451 : Sun ? 0x925b60 : Zone == 16 ? 0x4a356c : 0x383967);
         const auto &Mirror = Mineral(CrystalCut::Mirror);
-        Finish Body = Zone == 15 ? Mirror.Body : Finish(Cave ? 0x4969b0 : Sun ? 0x7a6392 : 0x9289cb, .54, .12, .097);
-        Finish Shimmer = Zone == 15 ? Mirror.Shine : Finish(Cave ? 0x78e0ff : Sun ? 0xffdd84 : 0xffc3f2, .61, .09, .55);
+        // Fine inclusions on the broad facets. The default gear scale reads
+        // as a grid on the distant peaks and the polished face of the Heart.
+        auto MineralFace = [](Finish Dye) {
+            Dye.RepeatScale = .32f;
+            return Dye;
+        };
+        const Finish Body = MineralFace(Zone == 15 ? Mirror.Body :
+            Finish(Grain::Crystal, Cave ? 0x4969b0 : Sun ? 0x7a6392 : 0x9289cb, .22, 0, .097));
+        const Finish Shimmer = MineralFace(Zone == 15 ? Mirror.Shine :
+            Finish(Grain::Crystal, Cave ? 0x78e0ff : Sun ? 0xffdd84 : 0xffc3f2, .14, 0, .55));
+        Finish PeakRock = Body.As(Grain::Rock);
+        PeakRock.RepeatScale = .24f;
         Sky(Sun ? 0xffb39a : Cave ? 0x7158b2 : 0x93d8eb, Sun ? 0x673974 : Cave ? 0x17193a : 0x3d448f);
-        Path(Sun ? 0x9e8392 : Cave ? 0x675481 : 0x8e9dac, Veil, Zone >= 16, Zone < 16);
-        Ridge(2310., 117., 179., Veil, Body);
+        const Finish Track(Zone >= 16 ? Grain::Stone : Grain::Soil, Sun ? 0x9e8392 : Cave ? 0x675481 : 0x8e9dac);
+        Path(Track, Veil, Zone >= 16, Zone < 16);
+        Ridge(2310., 117., 179., Veil, PeakRock);
         if (Cave)
         {
-            Canyon(0x2e2148, false);
+            Canyon(Finish(Grain::Rock, 0x2e2148), false);
             for (int I = 0; I < 38; ++I)
             {
                 V Top(Pick(535., 1421.), Pick(-1050., 1050.), 509.);
                 double L = Pick(82., 201.) + (FMath::Abs(Top.Y) > 519. ? 89. : 0.);
-                Crystal(Vista, Top, Top + V(7., Pick(-51., 51.), -L), L * .219, Mix(Veil, Body, .23), Body);
+                Crystal(Vista, Top, Top + V(7., Pick(-51., 51.), -L), L * .219,
+                        MineralFace(Mix(Veil, Body, .23).As(Grain::Crystal)), Body);
             }
             if (Sub == 4)
             {
@@ -1401,10 +1485,12 @@ struct Realm : Scene
                 for (int I = 0; I < 18; ++I)
                 {
                     V A = Heart + V(Pick(-156., 31.), Pick(-171., 171.) + (I % 2 ? -477. : 477.), -209.);
-                    Crystal(Vista, A, A + V(-9., A.Y * .38, Pick(219., 314.)), 34., Veil, Body);
+                    Crystal(Vista, A, A + V(-9., A.Y * .38, Pick(219., 314.)), 34.,
+                            MineralFace(Veil.As(Grain::Crystal)), Body);
                 }
                 const V Spire = Heart + V(-14., -37., 401.);
-                Crystal(Vista, Heart, Spire, 148., 0x562e88, 0xda95f7);
+                Crystal(Vista, Heart, Spire, 148., MineralFace(Finish(Grain::Crystal, 0x562e88)),
+                        MineralFace(Finish(Grain::Crystal, 0xda95f7)));
                 // Broken strata cradle the high crystal. Leave the central
                 // facet blue-violet to separate it from the colossus.
                 for (int I = -4; I <= 4; ++I)
@@ -1412,10 +1498,10 @@ struct Realm : Scene
                     const double W = 79. + 21. * sin(2.13 * I);
                     V A = Heart + V(-178. + 13. * I, I * 57., -23. + FMath::Abs(I) * 14.);
                     const double Peak = .77 + .27 * cos(4.2 * I);
-                    Terra::Outcrop(Vista, A - Up * 115., V(1.36 * W, 1.13 * W, 148.), 0x422f67);
-                    Terra::Outcrop(Vista, A, V(.91, 1.39, Peak) * W, 0x3e285e);
+                    Terra::Outcrop(Vista, A - Up * 115., V(1.36 * W, 1.13 * W, 148.), Finish(Grain::Rock, 0x422f67));
+                    Terra::Outcrop(Vista, A, V(.91, 1.39, Peak) * W, Finish(Grain::Rock, 0x3e285e));
                     Crystal(Vista, A, A + V(-18., I * 21., 48. + FMath::Abs(I) * 23.), W * .33,
-                            0x3b2a69, 0x983794);
+                            Finish(Grain::Crystal, 0x3b2a69), Finish(Grain::Crystal, 0x983794));
                 }
                 Light(Heart + V(-383., 0., 17.), 487., 277., 0x8472fa, .23);
                 Light(Heart + V(-128., 0., 257.), 391., 512., 0xed70fb, .34);
@@ -1428,16 +1514,24 @@ struct Realm : Scene
             {
                 V B(2210., Sub == 5 ? S * 369. - 178. : 57., S ? 214. : 302.);
                 Disc(B, S ? 54. : 83., S ? 0x9ee7ff : 0xffda5c);
-                for (double K : {1.31, 1.41, 1.76})
-                    Halo(Vista, B, (S ? 57. : 84.) * K, 3., Brass);
+                const double Scale = S ? 57. : 84.;
+                Hoop(B, Right, Scale * 1.31, 4., 80, Forging::Brass);
+                Hoop(B + Front * 3., Right, Scale * 1.41, 2.6, 80, Forging::Gilt);
+                Hoop(B, Right, Scale * 1.76, 3.8, 96, Forging::Brass);
                 for (int J = 0; J < 24; ++J)
                 {
-                    V Out(0., cos(Circle * J / 24.), sin(Circle * J / 24.));
-                    Vista.Stem(B + Out * 103., B + Out * (J % 2 ? 143. : 191.), 5, 1., Brass);
+                    const V Out(0., cos(Circle * J / 24.), sin(Circle * J / 24.));
+                    const V Hub = B + Out * (Scale * 1.76);
+                    Vista.Stem(B + Out * (Scale * 1.28), Hub, 5., 3., Forging::Brass, 12, true);
+                    if (J % 2 == 0)
+                    {
+                        Vista.Stem(Hub, B + Out * (Scale * 2.28), 6., .8, Forging::Gilt, 12, true);
+                        Vista.Oval(Hub + Front * 4., {4., 6., 6.}, Shimmer, 12, true);
+                    }
                 }
             }
         }
-        Ridge(1600., -61., 96., Veil, Mix(Body, Veil, .57));
+        Ridge(1600., -61., 96., Veil, Mix(PeakRock, Veil, .57));
         for (int S : {-1, 1})
         {
             for (int I = 0; I < 21; ++I)
@@ -1470,38 +1564,7 @@ struct Realm : Scene
             }
             Light({202., S * 399., 69.}, 187., 261., Sun ? 0xff9c4f : Cave ? 0x9e6afa : 0x57e8e7, .24);
             if (Zone == 16)
-            {
-                // The two halves of the impossible staircase reflect
-                // through one another. A rising spiral, with light grading
-                // from the blue depths to the sunlit upper landing.
-                const V C(1531., -29., -93.);
-                auto Orbit = [&](double T) {
-                    const double A = 7.41 * T + .167;
-                    const double W = 462. - 126. * T;
-                    return C + V(-S * W * sin(A), S * W * cos(A), T * 581.);
-                };
-                for (int I = 0; I < 52; ++I)
-                {
-                    const double T = I / 51.;
-                    const V Center = Orbit(T);
-                    const V Edge = (Orbit(T + .01) - Orbit(T - .01)).GetSafeNormal2D();
-                    const V N = Edge ^ Up;
-                    const double Half = (Orbit(T + .01) - Orbit(T - .01)).Size2D() * .49;
-                    const FRotator Turn = Edge.Rotation();
-                    const Finish Stonework = Mix(Veil, Body, .38 + .31 * T);
-                    Vista.Block(Center, {Half, 57., 8.}, Stonework, Turn);
-                    Vista.Block(Center + Up * 7., {Half + 1., 59., 1.4}, Mix(Body, Shimmer, .26 + .37 * T), Turn);
-                    if (I % 4 == 0)
-                    {
-                        const V Post = Center + N * 52.;
-                        Vista.Stem(Post, Post + Up * 34., 4., 2., Stonework, 7);
-                        Vista.Oval(Post + Up * 37., {5., 5., 7.}, Shimmer, 7, true);
-                    }
-                }
-                auto Vein = [&](double T) { return Orbit(T) - Up * 14.; };
-                Stroke(Vista, Vein, Mix(Body, Veil, .37), 9., 111);
-                Light(C + V(-563., S * 134., 179.), 241., 277., 0x6cb0ec, .17);
-            }
+                Flight(S, Veil, Body, Shimmer);
             if (Zone == 15 && Weather)
                 Weather->Crystals.Add(CrystalCut::Mirror, Rng, V::ZeroVector, 0., S);
             if (Cave || Zone == 16)
@@ -2041,6 +2104,98 @@ void BuildAround(Mesh &Ground, Mesh &Vista, Mesh &Dust, Mesh &Mist, int Zone, in
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
+namespace
+{
+template <typename Effect>
+TSet<Meadow::Grain> CheckRoadFinishes(FAutomationTestBase &Test, const FString &Name,
+                                     const FProcMeshSection &Section, Effect AllowPaint)
+{
+    using namespace Meadow;
+    const auto &Vertices = Section.ProcVertexBuffer;
+    const auto &Indices = Section.ProcIndexBuffer;
+    TSet<Grain> Found;
+    int32 Bad = 0, Mixed = 0;
+    for (const auto &P : Vertices)
+    {
+        const Grain Kind = Grain(P.Color.A);
+        if (Kind == Grain::Painted)
+        {
+            Bad += !AllowPaint(P);
+            continue;
+        }
+        Bad += Kind >= Grain::Count || P.UV1.Y >= 0. || P.Position.ContainsNaN() ||
+               (Profile(Kind).Metal > .5f) != (P.UV0.Y > .5);
+        Found.Add(Kind);
+    }
+    for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+    {
+        const uint8 Kind = Vertices[Indices[I]].Color.A;
+        Mixed += Vertices[Indices[I + 1]].Color.A != Kind || Vertices[Indices[I + 2]].Color.A != Kind;
+    }
+    Test.TestEqual(Name + TEXT(" invalid physical finishes"), Bad, 0);
+    Test.TestEqual(Name + TEXT(" triangles crossing finish IDs"), Mixed, 0);
+    return Found;
+}
+} // namespace
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestPrismSurfaces, "Quest.Environment.PrismSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestPrismSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    const auto &Mirror = Country::Mineral(CrystalCut::Mirror);
+    TestTrue(TEXT("Floating shards share the cut crystal finish"),
+             Mirror.Body.Kind == Grain::Crystal && Mirror.Shine.Kind == Grain::Crystal);
+    // Before cutting the treads. Weather continues from the scenery's random stream.
+    constexpr int32 Seeds[] = {
+        -1511900648, -544404537, 423091574, 1276655274,
+        -1135790670, -521977559, 91835552, 705648663, 1319461774,
+        929427207, -820196522, 1725147045, -24476684, -1774100413,
+        -440767790, -1996594159, 742546768, -813279601, 1925861326,
+    };
+    int32 Site = 0;
+    for (int Zone : {7, 15, 16, 17})
+        for (int Sub = 1; Sub <= (Zone == 7 ? 4 : 5); ++Sub)
+        {
+            Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            DriftCue Weather;
+            const FString Place = FString::Printf(TEXT("Prism %d.%d"), Zone, Sub);
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub, &Weather)))
+                return false;
+            TestTrue(Place + TEXT(" glints"), Weather.Layer == DriftLayer::Flurry && Weather.FirstCount == 132);
+            TestEqual(Place + TEXT(" floating shards"), Weather.Crystals.Count, Zone == 15 ? 30 : 0);
+            TestEqual(Place + TEXT(" glint seed"), Weather.Seed, Seeds[Site++]);
+            int32 Faces = 0;
+            for (Mesh *Layer : {&Ground, &Vista})
+            {
+                const bool Far = Layer == &Vista;
+                const FString Name = Place + (Far ? TEXT(" vista") : TEXT(" ground"));
+                Layer->Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section))
+                    return false;
+                Faces += Section->ProcIndexBuffer.Num() / 3;
+                const auto Found = CheckRoadFinishes(*this, Name, *Section, [&](const FProcMeshVertex &P) {
+                    const bool Sky = P.Position.X == 4920.;
+                    const bool Sun = Zone == 17 && P.Position.X > 2190. && P.UV1.X > 2.;
+                    return Far && (Sky || Sun);
+                });
+                TestTrue(Name + TEXT(" crystal on rock"), Found.Contains(Grain::Rock) && Found.Contains(Grain::Crystal));
+                if (!Far)
+                    TestTrue(Name + TEXT(" track"), Found.Contains(Zone >= 16 ? Grain::Stone : Grain::Soil));
+                else if (Zone == 16)
+                    TestTrue(Name + TEXT(" stair masonry and fittings"), Found.Contains(Grain::Stone) &&
+                             Found.Contains(Grain::Bronze) && Found.Contains(Grain::Iron));
+                else if (Zone == 17)
+                    TestTrue(Name + TEXT(" solar rings"), Found.Contains(Grain::Gold));
+            }
+            TestTrue(Place + TEXT(" triangle budget"), Faces < 95000);
+        }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFurnaceSurfaces, "Quest.Environment.FurnaceSurfaces",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -2076,32 +2231,12 @@ bool FQuestFurnaceSurfaces::RunTest(const FString &Parameters)
                 const auto *Section = Part->GetProcMeshSection(0);
                 if (!TestNotNull(Name, Section))
                     return false;
-                const auto &Vertices = Section->ProcVertexBuffer;
-                const auto &Indices = Section->ProcIndexBuffer;
-                Faces += Indices.Num() / 3;
-                TSet<Grain> Found;
-                int32 Bad = 0, Mixed = 0;
-                for (const auto &P : Vertices)
-                {
-                    const Grain Kind = Grain(P.Color.A);
-                    if (Kind == Grain::Painted)
-                    {
-                        // Sky, caldera plume and luminous effects are independent of the rock beneath them.
-                        const bool Smoke = Zone == 5 && P.Position.X > 1600. && P.Position.Z > 180. && P.UV1.X >= .2;
-                        Bad += !Far || (P.UV1.X < .5 && !Smoke);
-                        continue;
-                    }
-                    Bad += Kind >= Grain::Count || P.UV1.Y >= 0. || P.Position.ContainsNaN() ||
-                           (Profile(Kind).Metal > .5f) != (P.UV0.Y > .5);
-                    Found.Add(Kind);
-                }
-                for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
-                {
-                    const uint8 Kind = Vertices[Indices[I]].Color.A;
-                    Mixed += Vertices[Indices[I + 1]].Color.A != Kind || Vertices[Indices[I + 2]].Color.A != Kind;
-                }
-                TestEqual(Name + TEXT(" invalid physical finishes"), Bad, 0);
-                TestEqual(Name + TEXT(" triangles crossing finish IDs"), Mixed, 0);
+                Faces += Section->ProcIndexBuffer.Num() / 3;
+                const auto Found = CheckRoadFinishes(*this, Name, *Section, [&](const FProcMeshVertex &P) {
+                    // Sky, caldera plume and luminous effects are independent of the rock beneath them.
+                    const bool Smoke = Zone == 5 && P.Position.X > 1600. && P.Position.Z > 180. && P.UV1.X >= .2;
+                    return Far && (P.UV1.X >= .5 || Smoke);
+                });
                 TestTrue(Name + TEXT(" basalt"), Found.Contains(Grain::Rock));
                 if (!Far)
                 {

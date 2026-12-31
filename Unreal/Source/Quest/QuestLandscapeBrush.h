@@ -25,7 +25,7 @@ inline const CrystalPaint Minerals[] = {
     {0x2b2d50, {0x7ce9f7, .89, 0, .94}},
     {0x3c1e46, {0xff4146, .71, 0, 1.43}},
     {{Grain::Rock, 0x40213d}, {0xc86464, .73, .05, .76}},
-    {{0x5097ae, .54, .12, .097}, {0x75ece4, .61, .09, .55}},
+    {{Grain::Crystal, 0x5097ae, .22, 0, .097}, {Grain::Crystal, 0x75ece4, .14, 0, .55}},
     {0x3c2533, {0xdf6f36, .91, 0, .81}}};
 inline const CrystalPaint &Mineral(CrystalCut Cut)
 {
