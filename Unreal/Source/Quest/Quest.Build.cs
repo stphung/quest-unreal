@@ -20,6 +20,13 @@ public class Quest : ModuleRules
             Steam();
         }
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+        // A shared engine PCH embeds the physical project root. A module PCH
+        // uses UBA's virtual project path, including for the generated wrapper.
+        if (Target.bBuildEditor && Target.Platform == UnrealTargetPlatform.Mac && Target.bUseVFS)
+        {
+            PrivateIncludePaths.Add(ModuleDirectory);
+            PrivatePCHHeaderFile = "QuestEditorPCH.h";
+        }
         ForceIncludeFiles.Add(Path.Combine(ModuleDirectory, "Compiler.h"));
         PublicDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "Json", "RenderCore", "SlateCore", "ProceduralMeshComponent"
