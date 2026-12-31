@@ -352,7 +352,11 @@ if share=="join":
         raise RuntimeError("The shared monster scenes are incomplete")
     for name in names:
         scene.collection.children.link(bpy.data.collections[name])
-for i,name in enumerate(names):
+# Start the largest sculpt early without moving it in the gallery.
+order=enumerate(names)
+if share:
+    order=sorted(order,key=lambda entry: entry[1]!="UndyingStorm")
+for i,name in order:
     if not mine(i): continue
     body=Skin(name)
     models[name](body)

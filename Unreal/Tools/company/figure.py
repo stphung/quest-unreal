@@ -28,21 +28,22 @@ class Stuff:
         self.deep = None if deep is None else pigment(deep)
 
 
-def hashed(i):
-    i = (i ^ (i >> 13)) * 1274126177 & 0xffffffff
-    return ((i ^ (i >> 16)) & 0xffff).astype(R) / 65535
-
-
 def noise(p, seed=0):
     f = np.floor(p).astype(np.int64)
     u = p - f
     u = u * u * (3 - 2 * u)
-    out = 0
-    for i in range(8):
-        o = (i & 1, i >> 1 & 1, i >> 2)
-        w = np.prod([u[:, k] if o[k] else 1 - u[:, k] for k in range(3)], 0)
-        q = f + o
-        out = out + w * hashed(q[:, 0] * 374761393 + q[:, 1] * 668265263 + q[:, 2] * 2147483647 + seed * 97531 & 0xffffffff)
+    # Wrap lattice coordinates at 32 bits. Each of the eight corners
+    # just adds the offset for the axes along which we took a step.
+    dx, dy, dz = 374761393, 668265263, 2147483647
+    base = (f[:, 0] * dx + f[:, 1] * dy + f[:, 2] * dz + seed * 97531).astype(np.uint32)
+    out = np.zeros(len(p), np.float64)
+    for z, wz in ((0, 1 - u[:, 2]), (dz, u[:, 2])):
+        for y, wy in ((0, 1 - u[:, 1]), (dy, u[:, 1])):
+            for x, wx in ((0, 1 - u[:, 0]), (dx, u[:, 0])):
+                h = base + (x + y + z)
+                h = (h ^ (h >> 13)) * 1274126177
+                value = ((h ^ (h >> 16)) & 0xffff).astype(R) / 65535
+                out += wx * wy * wz * value
     return (out * 2 - 1).astype(R)
 
 
@@ -62,9 +63,14 @@ def unfold(p, cut, up):
 
     def lie(f):
         """1 for a face that looks where its points looked, -1 for one that is upside down."""
-        a, b, c = p[f]
-        n, e = np.cross(b - a, c - a), up[f].sum(0)
-        return float(n @ e) / max(1e-12, float(np.linalg.norm(n) * np.linalg.norm(e)))
+        # Avoid gathering an array of three rows for each triangle.
+        i, j, k = f
+        a = p[i]
+        x, y, z = p[j] - a
+        u, v, w = p[k] - a
+        n = np.array((y * w - z * v, z * u - x * w, x * v - y * u))
+        e = up[i] + up[j] + up[k]
+        return float(n @ e) / max(1e-12, float(np.sqrt(n @ n) * np.sqrt(e @ e)))
 
     def slide(i):
         for a in cut[i]:
@@ -72,9 +78,10 @@ def unfold(p, cut, up):
             worst = min(lie(cut[j]) for j in ring)
             to = p[list({b for j in ring for b in cut[j]} - {a})].mean(0) - was
             to -= up[a] * float(to @ up[a])
+            threshold = max(.3, worst)
             for much in (1, .5, .25):
                 p[a] = was + to * much
-                if min(lie(cut[j]) for j in ring) > max(.3, worst):
+                if all(lie(cut[j]) > threshold for j in ring):
                     return True
             p[a] = was
         return False
@@ -88,7 +95,10 @@ def unfold(p, cut, up):
             j = other.pop()
             d = next(x for x in cut[j] if x not in (a, b))
             new = [a, d, c], [d, b, c]
-            if not rings[c] & rings[d] and min(map(lie, new)) > max(lie(cut[i]), -.5) and min(map(lie, new)) >= min(lie(cut[i]), lie(cut[j])):
+            if rings[c] & rings[d]:
+                continue
+            worst, before = min(map(lie, new)), lie(cut[i])
+            if worst > max(before, -.5) and worst >= min(before, lie(cut[j])):
                 cut[i], cut[j] = new
                 rings[b].remove(i), rings[a].remove(j), rings[d].add(i), rings[c].add(j)
                 return True
@@ -148,7 +158,7 @@ class Figure:
             if ratio >= .98:
                 continue
             data = bpy.data.meshes.new('thin')
-            data.from_pydata(v.tolist(), [], faces)
+            data.from_pydata(v.tolist(), [], faces, shade_flat=False)
             obj = bpy.data.objects.new('thin', data)
             bpy.context.scene.collection.objects.link(obj)
             mod = obj.modifiers.new('thin', 'DECIMATE')

@@ -634,25 +634,36 @@ class SceneTest(RuleTest):
 class GateTest(RuleTest):
     """The import gate starts from the files, so nothing that Unreal skips can pass."""
 
-    def run_gate(self, files, outcomes, root='/Game', twice=None, **scope):
+    def run_gate(self, files, outcomes, root='/Game', twice=None, batch_error=None, **scope):
         unreal, asked = self.unreal, []
+        self.batches = []
         self.settings = {}
         unreal.ValidateAssetsSettings = lambda: SimpleNamespace(set_editor_property=self.settings.__setitem__)
         unreal.DataValidationUsecase = constants('SCRIPT')
         registry = SimpleNamespace(search_all_assets=Mock(), scan_paths_synchronous=Mock(), get_assets_by_path=lambda *a, **k: [
-            SimpleNamespace(package_name=name, first=first) for name in outcomes for first in ((True, False) if twice else (False,))])
+            SimpleNamespace(package_name=name, asset_name='Extra' if first else name.rsplit('/', 1)[1], first=first)
+            for name in outcomes for first in ((True, False) if twice else (False,))])
         unreal.AssetRegistryHelpers = SimpleNamespace(get_asset_registry=lambda: registry)
 
         def validate(assets, settings):
-            data, = assets
-            asked.append(data.package_name)
-            outcome = twice if data.first else outcomes[data.package_name]
-            if isinstance(outcome, Exception):
-                raise outcome
-            detail = dict(result=outcome[0], validation_errors=outcome[1], validation_warnings=[])
-            values = dict(assets_details={0: SimpleNamespace(get_editor_property=detail.get)}, validator_statistics={
+            self.batches.append(len(assets))
+            if batch_error and len(assets) > 1:
+                raise batch_error
+            details, counts = {}, {}
+            for data in assets:
+                asked.append(data.package_name)
+                outcome = twice if data.first else outcomes[data.package_name]
+                if isinstance(outcome, Exception):
+                    raise outcome
+                if outcome is None:
+                    continue
+                detail = dict(result=outcome[0], validation_errors=outcome[1], validation_warnings=[])
+                details[f'{data.package_name}.{data.asset_name}'] = SimpleNamespace(get_editor_property=detail.get)
+                for name, count in outcome[2].items():
+                    counts[name] = counts.get(name, 0) + count
+            values = dict(assets_details=details, validator_statistics={
                 Rule(name): SimpleNamespace(get_editor_property=lambda key, count=count: count)
-                for name, count in outcome[2].items()})
+                for name, count in counts.items()})
             return None, SimpleNamespace(get_editor_property=values.get)
         self.subsystem.validate_assets_with_settings = validate
         with tempfile.TemporaryDirectory() as content:
@@ -674,10 +685,26 @@ class GateTest(RuleTest):
         report = self.unreal.log.call_args.args[0]
         self.assertIn('validated 1 imported assets', report)
 
+    def test_only_the_import_batches_validation(self):
+        outcomes = {'/Game/M_A': self.valid, '/Game/M_B': ('VALID', [], {'QuestSceneryValidator': 1})}
+        self.run_gate(['M_A.uasset', 'M_B.uasset'], outcomes)
+        self.assertEqual(self.batches, [2])
+        report = self.rules.validate(outcomes)
+        self.assertEqual(self.batches, [2, 1, 1])
+        self.assertEqual(report['/Game/M_A']['validators'], ['QuestFigureValidator'])
+        self.assertEqual(report['/Game/M_B']['validators'], ['QuestSceneryValidator'])
+
+    def test_a_batch_failure_cannot_be_hidden_by_successful_retries(self):
+        with self.assertRaisesRegex(RuntimeError, 'batch failed'):
+            self.run_gate(['M_A.uasset', 'M_B.uasset'], {'/Game/M_A': self.valid, '/Game/M_B': self.valid},
+                          batch_error=RuntimeError('batch failed'))
+
     def test_validation_does_not_keep_every_model_in_memory(self):
         # Unreal keeps what it loads unless told otherwise. A 15 GB computer ran out during an import.
-        self.run_gate(['Figures/Aspen.uasset'], {'/Game/Figures/Aspen': self.valid})
+        names = [f'Figures/Model{i}' for i in range(49)]
+        self.run_gate([f'{name}.uasset' for name in names], {f'/Game/{name}': self.valid for name in names})
         self.assertIs(self.settings.get('unload_assets_loaded_for_validation'), True)
+        self.assertEqual(self.batches, [24, 24, 1])
 
     def test_failures_stop_the_build(self):
         broken = ('INVALID', ['Aspen lost a bone'], {})
@@ -695,7 +722,7 @@ class GateTest(RuleTest):
             self.run_gate(['M_A.uasset', 'M_B.uasset'], {'/Game/M_A': RuntimeError('cannot load'), '/Game/M_B': self.valid})
 
     def test_models_from_another_editor_are_left_to_it(self):
-        """build_art.py moves each finished import into the first editor's project while that one still works."""
+        """Each import editor owns its claimed models and its own non-model packages."""
         mine = ['Figures/Aspen.uasset', 'Figures/Aspen_Skeleton.uasset', 'Deep/DeepRoot.uasset', 'M_Haze.uasset']
         others = ['Figures/Rowan.uasset', 'Figures/Rowan_Skeleton.uasset', 'Deep/DeepCard.uasset', 'Legends/StormLeviathan.uasset']
         made = {'/Game/' + name[:-7]: self.valid for name in mine}
@@ -711,6 +738,8 @@ class GateTest(RuleTest):
         registry = {'/Game/M_A': self.valid}
         with self.assertRaisesRegex(RuntimeError, 'first is broken'):
             self.run_gate(['M_A.uasset'], registry, twice=('INVALID', ['first is broken'], {}))
+        with self.assertRaisesRegex(RuntimeError, 'returned no result'):
+            self.run_gate(['M_A.uasset'], {'/Game/M_A': None}, twice=self.valid)
 
     def test_unregistered_rules_cannot_pass(self):
         self.rules.registered.clear()

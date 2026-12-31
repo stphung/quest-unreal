@@ -100,12 +100,19 @@ def _land(x, y, fine=True):
     ground += 34 * np.exp(-((x - TREE[0]) ** 2 + (y - TREE[1]) ** 2) / 105. ** 2)
     ground -= 14 * np.exp(-((y - _river(x)) / 34) ** 2) * smooth(120, 260, x)
     # Mountains on both sides, and one that is higher than all of them.
-    sharp = noise.ridged(at / 1150 + np.float32([.35, .2, 0]), 5 if fine else 4, 47, .5)
-    wall = np.clip(sharp - .52, 0, 1) * 1750 * far * (.40 + .60 * smooth(60, 900, np.abs(y + 130)))
     d = np.hypot(x - 3300, (y + 760) * 1.1)
     peak = np.clip(1 - d / 1250, 0, 1)
+    # The hills and mountains have no effect before their respective ramps.
+    mountains = (far > 0) | (peak > 0)
+    sharp = np.zeros(len(x), np.float32)
+    if mountains.any():
+        sharp[mountains] = noise.ridged(at[mountains] / 1150 + np.float32([.35, .2, 0]), 5 if fine else 4, 47, .5)
+    wall = np.clip(sharp - .52, 0, 1) * 1750 * far * (.40 + .60 * smooth(60, 900, np.abs(y + 130)))
     wall = np.maximum(wall, 1180 * peak ** 1.25 * (.72 + .5 * sharp))
-    foot = 120 * smooth(420, 900, x) * noise.fbm(at / 380 + 3, 3, 53).clip(0)
+    foot = 120 * smooth(420, 900, x)
+    hills = foot > 0
+    if hills.any():
+        foot[hills] *= noise.fbm(at[hills] / 380 + 3, 3, 53).clip(0)
     return ground + foot + wall
 
 

@@ -182,6 +182,11 @@ def check_scratch(logs):
     return root
 
 
+def custom_zen_path():
+    """Whether this build redirects the editor's local data cache."""
+    return any(os.environ.get(key) for key in ("UE_ZenDataPath", "UE_ZenSubprocessDataPath", "UE_LocalDataCachePath"))
+
+
 def apart(zen=None):
     """Options and settings that keep an editor with another home folder out of the way of the others here."""
     # The editor leaves its trace server running in that home, which then can't be removed.
@@ -192,8 +197,7 @@ def apart(zen=None):
         if zen is not None:
             # A second Zen with the default port can shut down another checkout's server.
             options.append("-ini:Engine:[Zen.AutoLaunch]:bDesiredPortFromDataPath=True")
-            if not any(os.environ.get(key) for key in ("UE_ZenDataPath", "UE_ZenSubprocessDataPath",
-                                                       "UE_LocalDataCachePath")):
+            if not custom_zen_path():
                 zen.mkdir(exist_ok=True)
                 if shutil.disk_usage(zen).free < 4 * 2**30:
                     raise OSError(f"Need 4 GiB free in {zen} for editor checks. "
@@ -222,6 +226,21 @@ def memory():
     kilobytes = ctypes.c_ulonglong()
     ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kilobytes))
     return kilobytes.value / 2 ** 20
+
+
+def logical_cpus():
+    """Prefer this process's CPU allocation when Python exposes it."""
+    return getattr(os, "process_cpu_count", os.cpu_count)() or 1
+
+
+def process_limit(setting, maximum, *, threads=1):
+    """Limit concurrent processes to the CPU allocation and any lower user cap."""
+    cpus = logical_cpus()
+    limit = max(1, min((cpus + threads - 1) // threads, maximum))
+    try:
+        return max(1, min(limit, int(os.environ.get(setting, limit))))
+    except ValueError:
+        raise ValueError(f"{setting} must be a number of processes") from None
 
 
 def lock(stream, wait=True):

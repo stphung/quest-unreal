@@ -223,12 +223,6 @@ def only(light, things):
     light.light_linking.receiver_collection = group
 
 
-def finish(made, samples=32):
-    """Settle the paint of one hall with the root in its place."""
-    from . import root
-    occlude([made['hall'], made['far']], [root.body()], samples=samples)
-
-
 def picture(models, path, *, target=(60, 122, 262), distance=2700., pitch=-9.5, yaw=0., lens=34., size=(1600, 900), lamps=(),
             samples=192, bounces=6, region=None, heat=1., ember=(1., .32, .06)):
     """What the game's camera would see, with every ray of light traced. The game should come close to this."""

@@ -4,12 +4,19 @@ import os
 import runpy
 import unreal as ue
 
-folder=Path(__file__).resolve().parents[1]/'Art'/'Sculpt'
+def selection():
+    """Direct Blender export imports can select a subset by name."""
+    folder = Path(__file__).resolve().parents[1] / 'Art/Sculpt'
+    names = os.environ.get('QUEST_FIGURE')
+    wanted = set(names.split(',')) if names is not None else None
+    for source in sorted(folder.glob("*.fbx")):
+        if wanted is None or source.stem in wanted:
+            yield source
+
+
 meshes=ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
 pending=[]
-for source in sorted(folder.glob("*.fbx")):
-    if source.stem not in os.environ.get('QUEST_FIGURE',source.stem).split(','):
-        continue
+for source in globals().get("sources", selection()):
     if source.stem.startswith('Deep') and source.stem!='DeepSiren':
         # Scenery never bends, so it arrives as a static mesh. The Deep Siren is a monster.
         runpy.run_path(str(Path(__file__).with_name('import_scenery.py')))['bring'](source)

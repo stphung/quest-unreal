@@ -52,7 +52,7 @@ def room(middle):
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import bpy
-    from deepset import sdf, studio
+    from deepset import root, sdf, studio
     sdf.COARSE = float(os.environ.get("QUEST_COARSE", "1"))
     samples = int(os.environ.get("QUEST_SAMPLES", "32"))
     output = Path(__file__).resolve().parents[1] / "Art/Sculpt"
@@ -86,30 +86,44 @@ def main():
                     if not item.users:
                         collection.remove(item)
 
-    studio.clean()
-    for module, layers in TIERS.items():
-        for layer in layers:
-            if only and not any(name.startswith((f"DeepHall{layer:02d}", f"DeepFar{layer:02d}")) for name in only):
-                continue
-            if not mine(f"{layer:02d}"):
-                continue
-            start = time.monotonic()
-            tier = importlib.import_module("deepset." + module)
-            made = tier.build(layer)
-            with temporary_data():
-                studio.finish(made, samples)
-                for part in made["hall"].divide((ROOMS, room)):
-                    studio.export(part, output)
-                studio.export(made["far"], output, made["lamps"])
-            print(f"Layer {layer} took {time.monotonic() - start:.1f} s", flush=True)
-    for name, (module, make, *how) in PIECES.items():
+    def piece(name):
         if (only and name not in only) or not mine(name):
-            continue
+            return
+        module, make, *how = PIECES[name]
         part = getattr(importlib.import_module("deepset." + module), make)(name, *how)
         with temporary_data():
             if name not in OPEN:
                 studio.occlude([part], samples=samples)
             studio.export(part, output)
+
+    studio.clean()
+    # The view through the Gateway takes several halls' worth of time.
+    # One worker draws it while the others start on the halls.
+    if share:
+        piece("DeepGateWay")
+    trunk = None
+    for module, layers in TIERS.items():
+        for layer in layers:
+            if only and not any(name.startswith((f"DeepHall{layer:02d}", f"DeepFar{layer:02d}")) for name in only):
+                continue
+            if not mine(f"Layer{layer:02d}"):
+                continue
+            start = time.monotonic()
+            tier = importlib.import_module("deepset." + module)
+            made = tier.build(layer)
+            with temporary_data():
+                # Every hall is shaded against the same root. Only the hall
+                # and its distant scenery receive paint during this bake.
+                if trunk is None:
+                    trunk = root.body()
+                studio.occlude([made["hall"], made["far"]], [trunk], samples=samples)
+                for part in made["hall"].divide((ROOMS, room)):
+                    studio.export(part, output)
+                studio.export(made["far"], output, made["lamps"])
+            print(f"Layer {layer} took {time.monotonic() - start:.1f} s", flush=True)
+    for name in PIECES:
+        if not share or name != "DeepGateWay":
+            piece(name)
 
 
 if __name__ == "__main__":

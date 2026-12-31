@@ -12,6 +12,7 @@ is, HAIR is hair and DYED is cloth. In those two the color is gray. One half sta
 that the game sends, and the rest is light, shade and folds.
 """
 from copy import copy
+from itertools import chain
 import re
 
 import numpy as np
@@ -128,16 +129,22 @@ def y_front(q):
 def pieces(n, faces):
     """Which piece of a mesh each point belongs to, by its lowest point, how many handles all of them
     have, and how many edges two faces follow the same way. One of those two shows its back."""
-    e = np.array([(f[i - 1], f[i]) for f in faces for i in range(len(f))])
-    turned = len(e) - len(np.unique(e[:, 0] * n + e[:, 1]))
-    e = np.unique(np.sort(e, 1), axis=0)
+    # Close each face by connecting its last point to its first.
+    lengths = np.fromiter(map(len, faces), dtype=np.int64)
+    end = np.cumsum(lengths)
+    b = np.fromiter(chain.from_iterable(faces), dtype=np.int64)
+    a = np.roll(b, 1)
+    a[end - lengths] = b[end - 1]
+    # Check winding before merging the two directions of each edge.
+    turned = len(b) - len(np.unique(a * n + b))
+    a, b = np.divmod(np.unique(np.minimum(a, b) * n + np.maximum(a, b)), n)
     up = np.arange(n)
     while True:
         low = up.copy()
-        np.minimum.at(low, e[:, 0], up[e[:, 1]]), np.minimum.at(low, e[:, 1], up[e[:, 0]])
+        np.minimum.at(low, a, up[b]), np.minimum.at(low, b, up[a])
         low = low[low]
         if (low == up).all():
-            return up, len(np.unique(up)) - (n - len(e) + len(faces)) // 2, turned
+            return up, len(np.unique(up)) - (n - len(a) + len(faces)) // 2, turned
         up = low
 
 
@@ -987,6 +994,9 @@ class Soldier:
         and its turn. Gives back their points."""
         lean, over = self.s.chest, self.yoke
         v, faces, places, below = [], [], [], None
+        # Each step needs the distance to the shoulder and a centered
+        # difference on each axis. Evaluate all seven samples together.
+        offsets = np.vstack((np.zeros(3), np.eye(3), -np.eye(3))).astype(R) * .4
         nu, nv = 7, 11
         for i, (r0, r1, count, wide, stand, turn) in reversed(list(enumerate(rows))):
             a = (np.arange(count) + turn) * 2 * np.pi / count
@@ -994,8 +1004,10 @@ class Soldier:
             p, paths = lean.carry(np.stack([np.sin(a) * 9, np.cos(a) * 9 - 1.5, np.full(count, 157.)], -1)), []
             for step in range(int(r1 / .5) + 1):
                 for _ in range(3 if step else 24):  # Back onto the cloth.
-                    d = over(p.astype(R))
-                    n = np.stack([over((p + arr(*e)).astype(R)) - over((p - arr(*e)).astype(R)) for e in np.eye(3) * .4], -1)
+                    samples = (p + offsets[:, None]).reshape(-1, 3).astype(R)
+                    distances = over(samples).reshape(7, count)
+                    d = distances[0]
+                    n = (distances[1:4] - distances[4:]).T.copy()
                     n /= np.maximum(1e-3, np.linalg.norm(n, axis=1, keepdims=True))
                     p = p - n * np.clip(d, -2, 2)[:, None] * .8
                 way = out - lean.frame[:, 2] * .55
@@ -1349,8 +1361,12 @@ class Soldier:
             p = s.chest.carry(np.stack([x - 2.5 * v, y, z], -1))
             for _ in range(6 if tuck else 0):
                 p[:, 1] += np.maximum(0, self.yoke(p.astype(R)) - .5) * ramp(131, 136, z)
-            for part in np.array_split(p, 40):  # A round finger from every point of the coat keeps it away.
-                part[:, 1] = smin(part[:, 1], (coat[:, 1] + .10 * ((part[:, None, ::2] - coat[None, :, ::2]) ** 2).sum(-1)).min(1) - 2.4, 1.5)
+            # Each point of the coat pushes the cape away. Compare about
+            # 100,000 pairs at a time to keep the distance arrays small.
+            for part in np.array_split(p, max(1, len(p) * len(coat) // 100_000)):
+                distance2 = (part[:, None, 0] - coat[:, 0]) ** 2
+                distance2 += (part[:, None, 2] - coat[:, 2]) ** 2
+                part[:, 1] = smin(part[:, 1], (coat[:, 1] + .10 * distance2).min(1) - 2.4, 1.5)
             return p
         v, f, uv = sheet(fall, 110, 120, .55)
         a, low = uv[:, 0], ramp(.90, 1, uv[:, 1])

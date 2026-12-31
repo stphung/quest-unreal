@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from threading import Barrier, current_thread
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -105,7 +106,7 @@ class CacheTests(unittest.TestCase):
         def commandlet(root, log, *args):
             self.assertEqual(root, stage)
             self.assertEqual(args, ("-run=pythonscript", "-script=" + (stage / "Tools/import_generated.py").as_posix()))
-            (stage / "Tools/complete").write_text("ok")
+            (stage / "Tools/complete").write_text(json.dumps(["Rowan"]))
 
         with patch.object(art, "editor", commandlet):
             art.import_assets(stage, {self.name: set(self.rowan)})
@@ -332,6 +333,31 @@ class CacheTests(unittest.TestCase):
         self.assertEqual((self.root / "Art/Preserved" / self.stage.name / model).read_bytes(), edit)
         self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
 
+    def test_concurrent_checks_finish_before_installing_any_package(self):
+        previous = self.install()
+        paths = self.steps[0].outputs
+        for path in paths:
+            self.write(self.stage, path, PACKAGE + b"new")
+        main = current_thread()
+        ready = Barrier(2, timeout=5)
+        readers = {self.stage: set(), self.root: set()}
+
+        def read(file):
+            folder = self.stage if self.stage in file.parents else self.root
+            readers[folder].add(current_thread())
+            if current_thread() != main:
+                ready.wait()
+            # Even when checking the last old file, none may have been replaced.
+            for path in paths:
+                self.assertEqual((self.root / path).read_bytes(), PACKAGE)
+            return art_cache.digest(file)
+
+        with patch.object(art.host, "logical_cpus", return_value=2), patch.object(art, "digest", read):
+            art.publish(self.stage, self.steps, {self.name: set(paths)}, previous, set())
+        for threads in readers.values():
+            self.assertEqual(len(threads), 2)
+        self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
     def test_manifest_install_error_restores_every_prior_file(self):
         previous = self.install()
         for path in self.rowan:
@@ -490,31 +516,69 @@ class CacheTests(unittest.TestCase):
 
     def test_every_import_is_shared_out_once(self):
         names = [f"Beast{i}" for i in range(70)]
+        ready = Barrier(3, timeout=5)
         dirty = {"Import Bestiary": {p for name in names for p in art.packages(name)}}
-        for name in names:
-            self.write(self.stage, art.ART.relative_to("Saved/SourceBuild") / "Sculpt" / (name + ".fbx"), b"FBX")
+        for i, name in enumerate(names):
+            # A repair may use a freshly staged file or the installed export.
+            root, folder = (self.root, art.ART) if i % 2 else (self.stage, Path("Art"))
+            self.write(root, folder / "Sculpt" / (name + ".fbx"), b"FBX" + bytes(i))
         requested = []
 
         def commandlet(project, log, *args):
+            ready.wait()  # The normal cache can start all editors together.
             request = json.loads((project / "Tools/request.json").read_text())
-            requested.append((project, request["models"]))
-            for name in request["models"]:
-                self.assertTrue((project / "Art/Sculpt" / (name + ".fbx")).exists())
+            self.assertEqual(request["models"], [names[-1], *sorted(names[:-1])])
+            subprocess.run([sys.executable, "-B", project / "Tools/import_generated.py"], check=True)
+            chosen = json.loads((project / "Tools/complete").read_text())
+            self.assertEqual(chosen, (project / "Tools/validated").read_text().split())
+            requested.append((project, chosen))
+            for name in chosen:
+                self.assertEqual((project / "Art/Sculpt" / (name + ".fbx")).read_bytes(), b"FBX" + bytes(names.index(name)))
                 for path in art.packages(name):
                     self.write(project, path)
-            (project / "Tools/complete").write_text("ok")
 
         def project(folder):
-            (folder / "Tools").mkdir()
+            tools = folder / "Tools"
+            tools.mkdir()
+            (tools / "import_generated.py").write_bytes((art.TOOLS / "import_generated.py").read_bytes())
+            (tools / "import_sculpts.py").write_text("for source in sources: assert source.is_file()\n")
+            (tools / "validate_scenery.py").write_text(
+                "from pathlib import Path\n"
+                "def require(models): Path(__file__).with_name('validated').write_text(' '.join(models))\n")
+            (tools / "validated").touch()
 
         project(self.stage)
         with patch.object(art, "editor", commandlet), patch.object(art, "staging_project", project), \
-                patch.object(art, "importers", lambda models: 3):
+                patch.object(art, "importers", lambda models: 3), \
+                patch.dict(os.environ, UE_ZenDataPath="", UE_ZenSubprocessDataPath="", UE_LocalDataCachePath=""):
             art.import_assets(self.stage, dirty)
         self.assertEqual(len({p for p, _ in requested}), 3)
         self.assertEqual(sorted(n for _, some in requested for n in some), sorted(names))
         for path in dirty["Import Bestiary"]:
             self.assertTrue((self.stage / path).exists())
+
+    def test_cache_startup_failure_stops_other_editors(self):
+        (self.stage / "Tools").mkdir()
+        self.write(self.stage, Path("Art/Sculpt/Rowan.fbx"), b"FBX")
+        with patch.dict(os.environ, UE_ZenDataPath=str(self.root / "Zen")), \
+                patch.object(art, "importers", return_value=3), patch.object(art, "staging_project") as extra, \
+                patch.object(art, "editor", side_effect=RuntimeError("editor startup failed")) as start:
+            with self.assertRaisesRegex(RuntimeError, "editor startup failed"):
+                art.import_assets(self.stage, {self.name: set(self.rowan)})
+        start.assert_called_once()
+        extra.assert_not_called()
+
+    def test_import_rejects_missing_or_duplicate_claims(self):
+        for i, claimed in enumerate(([], ["Rowan", "Rowan"], ["Other"])):
+            stage = self.stage / str(i)
+            (stage / "Tools").mkdir(parents=True)
+            self.write(stage, Path("Art/Sculpt/Rowan.fbx"), b"FBX")
+
+            def commandlet(project, log, *args):
+                (project / "Tools/complete").write_text(json.dumps(claimed))
+
+            with patch.object(art, "editor", commandlet), self.assertRaisesRegex(RuntimeError, "exactly once"):
+                art.import_assets(stage, {self.name: set(self.rowan)})
 
     def test_incomplete_manifest_stops_before_install(self):
         art.MANIFEST.write_text('{"format":1,"steps":{"Meadow":{}}}')
@@ -531,6 +595,92 @@ class CacheTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+    def test_process_limits_respect_memory_cpu_and_independent_overrides(self):
+        with patch.object(os, "process_cpu_count", return_value=8, create=True) as cpus, \
+                patch.object(art.host, "memory", return_value=15) as memory, patch.dict(os.environ):
+            os.environ.pop("QUEST_BLENDER_JOBS", None)
+            os.environ.pop("QUEST_IMPORTERS", None)
+            self.assertEqual(art.figures.jobs(), 5)
+            self.assertEqual(art.importers(824), 3)
+            self.assertEqual(art.importers(59), 1)
+            self.assertEqual(art.importers(60), 2)
+            os.environ["QUEST_BLENDER_JOBS"] = "1"
+            self.assertEqual(art.figures.jobs(), 1)
+            self.assertEqual(art.importers(824), 3)
+            os.environ.update(QUEST_IMPORTERS="1", QUEST_BLENDER_JOBS="99")
+            self.assertEqual(art.importers(824), 1)
+            self.assertEqual(art.figures.jobs(), 5)
+            os.environ["QUEST_IMPORTERS"] = "99"
+            memory.return_value = 16
+            self.assertEqual((art.figures.jobs(), art.importers(824)), (5, 3))
+            memory.return_value = 24
+            cpus.return_value = 10
+            self.assertEqual((art.figures.jobs(), art.importers(824)), (8, 4))
+            memory.return_value = 64
+            cpus.return_value = 32
+            self.assertEqual(art.importers(824), 6)
+            cpus.return_value = 2
+            self.assertEqual((art.figures.jobs(), art.importers(824)), (2, 1))
+            memory.return_value = 3
+            self.assertEqual((art.figures.jobs(), art.importers(824)), (1, 1))
+            os.environ["QUEST_BLENDER_JOBS"] = "many"
+            with self.assertRaisesRegex(ValueError, "QUEST_BLENDER_JOBS"):
+                art.figures.jobs()
+
+    def test_generation_limit_includes_every_library_joins_and_portraits(self):
+        work = []
+
+        def generate(command, *, env=None, **options):
+            if env is None:
+                work.append((current_thread(), "Paint", ""))
+                return
+            script, share = Path(command[-1]), env["QUEST_SHARE"]
+            group = next(name for name, path in art.figures._SCRIPTS.items() if path == script.name)
+            work.append((current_thread(), group, share))
+            folder = script.parents[1] / "Art/Sculpt"
+            folder.mkdir(parents=True, exist_ok=True)
+            if share in ("", "join") and group not in art.figures.SCENERY:
+                (folder / f"{group}.blend").write_bytes(bytes(1024))
+            return subprocess.CompletedProcess(command, 0, stdout="")
+
+        def portraits(*args):
+            work.append((current_thread(), "Armory", ""))
+
+        for limit in (1, 2):
+            work.clear()
+            with self.subTest(limit=limit), TemporaryDirectory() as temp, \
+                    patch.object(art, "CACHE", Path(temp)), patch.object(art.host, "memory", return_value=16), \
+                    patch.object(art.figures, "jobs", return_value=limit), patch.object(art.figures, "names", return_value=set()), \
+                    patch.object(art.build_armory, "export", portraits), patch("subprocess.run", generate), \
+                    patch.object(art.host, "compile_cpp"), patch.object(art, "PAINT", {"grain.cpp": "Grain.dds"}):
+                art.generate(Path(temp), {*art.figures.GROUPS, "Armory", "Paint"})
+                self.assertLessEqual(len({thread for thread, _, _ in work}), limit)
+                for group in (*art.figures.GROUPS, "Armory", "Paint"):
+                    shares = [share for _, name, share in work if name == group]
+                    if limit == 1 or group in ("Meadow", "StormLeviathan", "Armory", "Paint"):
+                        self.assertEqual(shares, [""])
+                    else:
+                        if group != "Deep":
+                            self.assertEqual(shares.pop(), "join")
+                        self.assertCountEqual(shares, ["0", "1"])
+
+    def test_failed_share_does_not_join_or_publish(self):
+        shares = []
+
+        def broken(command, *, env, **options):
+            share = env["QUEST_SHARE"]
+            shares.append(share)
+            return subprocess.CompletedProcess(command, int(share == "1"), stdout="test output")
+
+        with TemporaryDirectory() as temp, patch.object(art.figures, "jobs", return_value=2), \
+                patch("subprocess.run", broken):
+            log, output = Path(temp) / "log", Path(temp) / "exports"
+            with self.assertRaises(subprocess.CalledProcessError):
+                art.figures.build(art.TOOLS, output, Path("blender"), "Bestiary", log=log)
+            self.assertEqual(log.read_text().count("test output"), 2)
+            self.assertCountEqual(shares, ["0", "1"])
+            self.assertFalse(output.exists())
+
     def test_single_warband_worker_writes_the_final_library(self):
         def blender(command, *, env, **options):
             share = env["QUEST_SHARE"]
@@ -595,7 +745,7 @@ class SourceTests(unittest.TestCase):
             (source.replace(b'"impact.ush"', b'pick_shader()'), set(baseline)),
             (source.replace(b'"impact.ush"', b'"other.py"'), set(baseline)),
             (source.replace(b'"impact.ush"', b'"../other.ush"'), set(baseline)),
-            (source.replace(b'figures.build(', b'figures.export('), set(baseline)),
+            (source.replace(b'figures.submit(', b'figures.export('), set(baseline)),
             (source + b"\nUNKNOWN = 1\n", set(baseline)),
         ]:
             self.assertNotEqual(edit, source)
@@ -1113,6 +1263,37 @@ class SourceTests(unittest.TestCase):
             engine.EditorAssetLibrary.delete_asset.side_effect = lambda path: False
             with self.assertRaises(RuntimeError):
                 bring(Path("DeepRoot.fbx"))
+
+    def test_scenery_finishes_the_first_build_before_the_factory_rebuilds(self):
+        engine, listeners = MagicMock(), set()
+        engine.StaticMesh = MagicMock
+        mesh = engine.load_asset.return_value
+        mesh.get_num_vertices.return_value = 3
+        event = engine.get_editor_subsystem().on_asset_post_import
+        event.add_callable.side_effect = listeners.add
+        event.remove_callable.side_effect = listeners.remove
+        finish = engine.SystemLibrary.execute_console_command
+
+        def import_mesh(tasks):
+            self.assertEqual(len(listeners), 1)
+            for callback in listeners:
+                callback(None, None)
+                finish.assert_not_called()
+                callback(None, mesh)
+            # UFactory calls PostEditChange before returning control to Python.
+            finish.assert_called_once_with(None, "Editor.AsyncAssetCompilationFinishAll")
+
+        importer = engine.AssetToolsHelpers.get_asset_tools().import_asset_tasks
+        with patch.dict("sys.modules", unreal=engine):
+            bring = runpy.run_path(str(art.TOOLS / "import_scenery.py"))["bring"]
+            importer.side_effect = import_mesh
+            bring(Path("DeepRoot.fbx"))
+            self.assertFalse(listeners)
+            importer.side_effect = RuntimeError("bad FBX")
+            with self.assertRaisesRegex(RuntimeError, "bad FBX"):
+                bring(Path("DeepGate.fbx"))
+            self.assertFalse(listeners)
+            engine.EditorAssetLibrary.save_loaded_asset.assert_called_once_with(mesh, False)
 
     def test_maps_build_twice_from_cpp(self):
         with TemporaryDirectory() as temp:
