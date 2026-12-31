@@ -645,6 +645,7 @@ void AMeadowHUD::DeepScene()
         if (AtDeep)
         {
             SampleDeepAir(nullptr);
+            SampleDeepEvents(Shaft, {});
             for (auto &Part : DeepParts)
                 Cast<USceneComponent>(Part)->SetVisibility(false);
             Daylight(true);
@@ -2778,28 +2779,22 @@ void AMeadowHUD::DeepScene()
             Breath.Tint = FVector4(Meadow::Finish(Color).Color.ToFColor(false).ReinterpretAsLinear());
         }
         SampleDeepAir(Calm ? nullptr : &Breath);
-        if (Shutting && T > Slam - .05 && T < Slam + 2.4)
+        FDeepEvents Events;
+        // With Reduce Motion there is no ambient dust to warm the card.
+        // Start the landing dark so its first visible frame is on the beat.
+        if (Shutting && T > Slam - .25 && T < Slam + 2.4)
         {
             // Eight stones fall into place at once. Dust comes out from between them.
-            const double Age = T - Slam + .05;
+            const double Age = FMath::Max(0., T - Slam + .05);
             const uint32 Color = FMath::Lerp(Tint(0x9c8b74), Tint(LookOf(TierOf(Scene.Layer)).Accent), .35f).ToFColorSRGB().ToPackedARGB() & 0xffffff;
-            const V Ring2 = Taproot::Hoist + Up * Floor(Scene.Layer);
-            for (int I = 0; I < 56; ++I)
-            {
-                // Every puff has a place, a size and a height of its own, or they add up to one white band.
-                const double Side = 2 * FMath::Frac(.6180339887 * I) - 1, Luck = FMath::Frac(.7548776662 * I), Depth = FMath::Frac(.5698402910 * I);
-                const double Out = FMath::Sqrt(Age), Grown = (9 + 17 * Luck) * (1 + 1.7 * Out);
-                const V Puff(-150 + 120 * Depth, Side * (128 + 150 * Out * (.4 + Luck)), -8 + (24 + 130 * Depth) * Out * (1 - .5 * FMath::Abs(Side)));
-                Air.Glow(Ring2 + Puff, East * Grown, Up * (.8 * Grown), Meadow::Finish(Color, 1, 0, (.03 + .05 * Luck) * FMath::Square(1 - Age / 2.45)));
-            }
-            for (int I = 0; I < 26 && !Calm; ++I)
-            {
-                // Splinters jump and fall back.
-                const double Side = 2 * FMath::Frac(.6180339887 * I + .3) - 1, Luck = FMath::Frac(.7548776662 * I + .5), Fly = 190 + 170 * Luck;
-                const double Rise = Fly * Age - 490 * Age * Age;
-                if (Rise > -20)
-                    Air.Glow(Ring2 + V(-140 + 40 * Luck, Side * (130 + 120 * Age), Rise), East * (1.4 + Luck), Up * (1.4 + Luck), Meadow::Finish(Color, 1, 0, 1.6 * (1 - Age / 2.45)));
-            }
+            Events.Landing = Calm ? 56 : 56 + 26; // Dust remains after the splinters are suppressed.
+            Events.Add(Taproot::Hoist + Up * Floor(Scene.Layer) - Middle, Age, Color, T > Slam - .05 ? 1. : 0.);
+        }
+        else if (Scene.Kind == EScene::Raise && T > 2.75 && T < 4.2)
+        {
+            const V Foot = Taproot::Plot(Scene.Build) + V(-130, 0, Floor(Scene.Layer) + 20);
+            Events.Landing = 14;
+            Events.Add(Foot - Middle, FMath::Max(0., T - 3.), 0xcdbda6, Pulse(T, 2.95, 3.05, 3.1, 4.2));
         }
         if (Breaking)
         {
@@ -2962,19 +2957,10 @@ void AMeadowHUD::DeepScene()
             const V Foot = Pair.Value.At - V(40, 0, 0);
             Shine(9, Pair.Value.At + V(-120, 0, 170), 0xffd27a, Candela * 14 * Shines);
             Air.Glow(Foot + Up * 90, East * 74, Up * 150, Meadow::Finish(0xffc45a, 1, 0, .26 * Shines));
-            for (int I = 0; I < 24 && !Calm; ++I)
-            {
-                const double Life = FMath::Frac(.8191725134 * I + Age * .7), A = I * 2.399 + 2.2 * Age;
-                Air.Glow(Foot + V(24 * cos(A), 52 * sin(A), 8 + 240 * Life), East * 2.6, Up * (4 + 5 * (1 - Life)), Meadow::Finish(0xffd98a, 1, 0, 2.4 * Shines * sin(Life * UE_DOUBLE_PI)));
-            }
+            if (!Calm && Shines > 0.)
+                Events.Add(Foot - Middle, Age, 0xffd98a, Shines);
         }
-        if (Scene.Kind == EScene::Raise)
-        {
-            const V Foot = Taproot::Plot(Scene.Build) + V(-130, 0, Floor(Scene.Layer) + 20);
-            const double Age = FMath::Max(0., T - 3.), Puff = Pulse(T, 2.95, 3.05, 3.1, 4.2);
-            for (int I = 0; I < 14; ++I)
-                Air.Glow(Foot + V(0, (I - 6.5) * (24 + 34 * Age), 14 * sin(I * 1.9) + 30 * Age), East * (40 + 60 * Age), Up * (26 + 40 * Age), Meadow::Finish(0xcdbda6, 1, 0, .2 * Puff));
-        }
+        SampleDeepEvents(Breath.Origin, Events);
     }
     Air.Apply(S.Air, Haze, WorldFire);
     S.Air->SetVisibility(true);

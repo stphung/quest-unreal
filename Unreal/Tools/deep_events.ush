@@ -1,0 +1,44 @@
+// One seal or construction landing, then one group per promoted hand.
+// Each source supplies its local foot and age, then linear color and gain.
+// Sample the same paths on spawn, update, pause and rewind.
+int id = ExecIndex();
+int landing = User.LandingCount;
+bool gold = id >= landing;
+bool building = !gold && landing == 14;
+bool chip = !gold && id >= 56;
+int hand = int((max(0, id - landing) + .5) / 24.);
+int source = gold ? hand + (landing > 0 ? 1 : 0) : 0;
+float4 foot, color;
+Candidates.Get(2 * source, foot);
+Candidates.Get(2 * source + 1, color);
+float age = foot.w;
+float i = float(id - (gold ? landing + 24 * hand : chip ? 56 : 0));
+
+// Dust comes through the seams as the stones drop. Each puff has
+// a different depth and height so they don't form a single white band.
+float side = 2. * frac(.6180339887 * i + (chip ? .3 : 0.)) - 1.;
+float luck = frac(.7548776662 * i + (chip ? .5 : 0.));
+float depth = frac(.5698402910 * i);
+float spread = sqrt(age);
+float fade = 1. - age / 2.45;
+float grown = (9. + 17. * luck) * (1. + 1.7 * spread);
+float3 dust = float3(-150. + 120. * depth, side * (128. + 150. * spread * (.4 + luck)),
+                     -8. + (24. + 130. * depth) * spread * (1. - .5 * abs(side)));
+float rise = (190. + 170. * luck) * age - 490. * age * age;
+float3 splinter = float3(-140. + 40. * luck, side * (130. + 120. * age), rise);
+float size = rise > -20. ? 1.4 + luck : 0.;
+float3 puff = float3(0., (i - 6.5) * (24. + 34. * age), 14. * sin(i * 1.9) + 30. * age);
+
+// The golden spiral follows the hand, even if the squad moves away.
+float life = frac(.8191725134 * i + age * .7);
+float a = i * 2.399 + 2.2 * age;
+float3 spark = float3(24. * cos(a), 52. * sin(a), 8. + 240. * life);
+float2 span = gold ? float2(2.6, 9. - 5. * life) : building ? float2(40. + 60. * age, 26. + 40. * age)
+            : chip ? float2(size, size) : float2(grown, .8 * grown);
+float gain = gold ? 2.4 * sin(life * 3.14159265359) : building ? .2
+           : chip ? 1.6 * fade : (.03 + .05 * luck) * fade * fade;
+Tail = foot.xyz + (gold ? spark : building ? puff : chip ? splinter : dust);
+Stretch = float3(1., span);
+Rotation = float4(0., 0., 0., 1.);
+Dye = 0;
+Tone = float4(color.rgb * (color.w * gain), 1.);

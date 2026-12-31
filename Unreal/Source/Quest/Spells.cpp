@@ -249,6 +249,32 @@ void AMeadowHUD::SampleDeepAir(const FDeepAir *Cue)
     AdvanceBurst(ShaftAir, false);
 }
 
+void FDeepEvents::Add(FVector Point, double Age, uint32 Color, double Strength)
+{
+    const auto Paint = Meadow::Finish(Color).Color.ToFColor(false).ReinterpretAsLinear();
+    Sources.Emplace(Point, Age);
+    Sources.Emplace(Paint.R, Paint.G, Paint.B, Strength);
+}
+
+void AMeadowHUD::SampleDeepEvents(FVector Origin, const FDeepEvents &Cue)
+{
+    const int Hands = Cue.Sources.Num() / 2 - int(Cue.Landing > 0);
+    const int Count = Cue.Landing + 24 * Hands;
+    if (DeepEventCount != Count)
+    {
+        if (ShaftEvents->IsActive())
+            ShaftEvents->DeactivateImmediate();
+        DeepEventCount = Count;
+        ShaftEvents->SetVariableInt(TEXT("User.EventCount"), Count);
+    }
+    if (!Count)
+        return;
+    ShaftEvents->SetWorldLocation(Origin);
+    ShaftEvents->SetVariableInt(TEXT("User.LandingCount"), Cue.Landing);
+    UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(ShaftEvents, TEXT("User.DeepSources"), Cue.Sources);
+    AdvanceBurst(ShaftEvents, false);
+}
+
 void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
 {
     using Layer = Meadow::DriftLayer;
@@ -730,6 +756,71 @@ bool AMeadowHUD::CheckDrift()
 // of up to .0011 (VectorSin in UnrealMathNeon.h). It grows with the radius that
 // the sine is multiplied by.
 constexpr double SineError = PLATFORM_CPU_ARM_FAMILY ? .0011 : 0.;
+
+bool AMeadowHUD::CheckDeepEvents()
+{
+    const FVector Origin(0., 120000., -15200.);
+    // Hold, let the chips fall, rewind, suppress them, then cut to a build.
+    // Two promotions overlap the landing and finish separately.
+    auto Check = [&](int Landing, double Age, int Hands)
+    {
+        FDeepEvents Cue;
+        Cue.Landing = Landing;
+        if (Landing)
+            Cue.Add(FVector(30., 0., -240.), Age, 0xffffff, Age > 0. ? 1. : 0.);
+        for (int I = 0; I < Hands; ++I)
+            Cue.Add(FVector(0., I * 90., -180.), Age + I * .1, 0xffd98a, .5);
+        SampleDeepEvents(Origin, Cue);
+        TArray<FVector> Points, Scale;
+        TArray<int32> Meshes;
+        TArray<FLinearColor> Colors;
+        const int Count = Landing + 24 * Hands;
+        if (!ReadBurst(ShaftEvents, Points, Scale, Meshes, nullptr, &Colors) ||
+            Points.Num() != Count || Scale.Num() != Count || Meshes.Num() != Count || Colors.Num() != Count)
+            return false;
+        for (int I = 0; I < Count; ++I)
+        {
+            const bool Visible = I < 56 || I >= Landing || Age < 1.;
+            if (Meshes[I] != 0 || Points[I].ContainsNaN() || !FMath::IsFinite(Colors[I].R) || Scale[I].ContainsNaN() ||
+                (Scale[I].Y > 0.) != Visible || (Scale[I].Z > 0.) != Visible)
+                return false;
+        }
+        if (Age == 0.)
+        {
+            for (const auto &Tint : Colors)
+                if (!Tint.IsAlmostBlack())
+                    return false;
+        }
+        else if (Landing == 14)
+        {
+            if (!Points[0].Equals(FVector(30., -6.5 * (24. + 34. * Age), -240. + 30. * Age), .01) ||
+                !FMath::IsNearlyEqual(Colors[0].R, .2f, .001f))
+                return false;
+        }
+        else if (Landing)
+        {
+            if (!FMath::IsNearlyEqual(Points[0].Z, -248. + 12. * sqrt(Age), .01) ||
+                !FMath::IsNearlyEqual(double(Colors[0].R), .03 * FMath::Square(1. - Age / 2.45), .001) ||
+                (Landing == 82 && !FMath::IsNearlyEqual(Points[56].Z, -240. + 275. * Age - 490. * Age * Age, .01)))
+                return false;
+        }
+        for (int I = 0; I < Hands; ++I)
+        {
+            const int Slot = Landing + 24 * I;
+            const double Life = FMath::Frac(.7 * (Age + I * .1));
+            if (!FMath::IsNearlyEqual(Points[Slot].Z, -172. + 240. * Life, .01) ||
+                !FMath::IsNearlyEqual(double(Colors[Slot].R), 1.2 * sin(Life * UE_DOUBLE_PI), .001 + 1.2 * SineError))
+                return false;
+        }
+        return true;
+    };
+    if (!Check(82, 0., 0) || !Check(82, .25, 0) || !Check(82, .25, 0) || !Check(82, 1., 0) ||
+        !Check(82, .1, 0) || !Check(56, 0., 0) || !Check(56, .1, 0) || !Check(14, 0., 0) ||
+        !Check(14, .1, 0) || !Check(14, .25, 2) || !Check(0, .5, 2) || !Check(0, .75, 1))
+        return false;
+    SampleDeepEvents(Origin, {});
+    return !ShaftEvents->IsActive();
+}
 
 bool AMeadowHUD::CheckDeepAir()
 {
@@ -1653,6 +1744,7 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Drifting = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Drift.NS_Drift"));
     auto *ShoreSystem = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Shore.NS_Shore"));
     auto *Vents = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Vents.NS_Vents"));
+    auto *Events = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_DeepEvents.NS_DeepEvents"));
     auto *Below = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_DeepAir.NS_DeepAir"));
     auto *Flock = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Flock.NS_Flock"));
     auto *Crystals = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Crystals.NS_Crystals"));
@@ -1660,7 +1752,7 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Earth = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     auto *Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Smoke.M_Smoke"));
     if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !ShoreSystem || !Vents || !Below || !Flock || !Crystals || !Spray)
+        !Field || !Drifting || !ShoreSystem || !Vents || !Below || !Events || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
         return false;
@@ -1680,6 +1772,7 @@ bool AMeadowHUD::PrepareImpacts()
     ShoreSystem->WaitForCompilationComplete();
     Vents->WaitForCompilationComplete();
     Below->WaitForCompilationComplete();
+    Events->WaitForCompilationComplete();
     Flock->WaitForCompilationComplete();
     Crystals->WaitForCompilationComplete();
     Spray->WaitForCompilationComplete();
@@ -1717,6 +1810,7 @@ bool AMeadowHUD::PrepareImpacts()
     RoadDrift = Prepare(Drifting, nullptr, 1550); // Reach blocks extend to X=1512 before wind.
     ShoreLights = Prepare(ShoreSystem, nullptr, 1300);
     HomeAir = Prepare(Vents, nullptr, 950);
+    ShaftEvents = Prepare(Events, nullptr, 1800);
     ShaftAir = Prepare(Below, nullptr, 1800); // Seal within 1.6 floors of the camera, plus the lens offset.
     CampSmoke = UMaterialInstanceDynamic::Create(Smoke, this);
     ShaftAir->SetVariableMaterial(TEXT("User.AirSmoke"), CampSmoke);
@@ -1789,6 +1883,11 @@ bool AMeadowHUD::PrepareImpacts()
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDrift())
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara drift smoke test failed"));
+        return false;
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDeepEvents())
+    {
+        UE_LOG(LogTemp, Error, TEXT("Niagara Deep event smoke test failed"));
         return false;
     }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckDeepAir())

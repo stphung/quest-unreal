@@ -65,6 +65,8 @@ The built dock uses a separate section of the same component for `M_Sea`. Its ve
 
 `NS_DeepAir` shares the two Haven cards. The smoke renderer uses its own material clock so a held view can freeze the camp draft. The additive renderer draws the floating dust, embers and motes at a strained seal. Keep the fixed halos, fuel flames and lamps on the set. The system follows the camera target down the shaft. Reduce Motion and leaving the Deep clear it.
 
+`NS_DeepEvents` reuses the additive card for dust and splinters when a seal slams shut, dust when a building lands and gold sparks around promoted crew. Supply the landing first, then each promoted hand with its own position, age and strength. Keep the fixed gold column and lamp in the scene. Reduce Motion preserves both dust cues and suppresses splinters and sparks. Leaving the Deep clears the burst.
+
 Compare the campfire in the roster, a moving descent, a breakthrough in progress and the return to the field. Dust falls in the Reach and rises elsewhere. Check an interruption, a late replay and re-entry on Smooth. The smoke check reads particle state directly because the mesh survey covers the set rather than Niagara slots.
 
 ### Check the Meadow and Dark Forest

@@ -959,6 +959,7 @@ class SourceTests(unittest.TestCase):
             ("shore.ush", {"Materials"}),
             ("vents.ush", {"Materials"}),
             ("deep_air.ush", {"Materials"}),
+            ("deep_events.ush", {"Materials"}),
             ("flock.ush", {"Materials"}),
             ("crystals.ush", {"Materials"}),
             ("QuestLandscapeBrush.h", {"Materials"}),
