@@ -544,15 +544,35 @@ The rig audit writes the positions that Unreal actually loaded to `Saved/ArtRevi
 
 ### Check body landmarks and weapon anchors
 
-[The landmark checks](Tools/landmarks.py) use the approved Rowan rest positions from [#153](https://github.com/stphung/quest-unreal/issues/153). Aspen and the Vanguard recruits retain their `26814bf` measurements. The import allowance is 0.01 cm for all four. Run `python3 -B Unreal/Tools/check_surface.py --rowan` for the fitted skin, clothing weights and forearm axes. After an anatomy change, remeasure the poses and attachments and check the gear on each body. Clothing ease, the shape of the cuff, the length of the sole and the moving hand's path are separate fit decisions.
+With the editor closed, run these on one revision in order. The rig audit writes the imported Meadow and recruit poses to `Saved/ArtReview/Reference.tsv` for the Blender comparison.
+
+```sh
+python3 -B Unreal/Tools/test_landmarks.py
+python3 -B Unreal/Tools/check_hands.py
+python3 -B Unreal/Tools/check_rigs.py
+python3 -B Unreal/Tools/check_bindings.py
+python3 -B Unreal/Tools/check_assets.py
+```
+
+[The landmark checks](Tools/landmarks.py) use the approved Meadow rest positions from [#262](https://github.com/stphung/quest-unreal/issues/262). The Vanguard recruits retain their `26814bf` measurements. The import allowance is 0.01 cm for all four. Run `python3 -B Unreal/Tools/check_surface.py --rowan` for the fitted skin, clothing weights and forearm axes. After an anatomy change, remeasure the poses and attachments and check the gear on each body.
 
 Run `python3 -B Unreal/Tools/check_surface.py` for Aspen. It checks the continuous fitting surface in open guard, the shirt and trouser clearances, and how the arms and legs bend. The portrait and animated hands are separate. The game exports the dressed hero and exposed skin. For the standing pose, run `python3 -B Unreal/Tools/check_roster.py` and compare the road and roster offsets with the side view.
 
-Use `python3 -B Unreal/Tools/check_hands.py` for wrist seats, both sets of Tailor pivots and the stowed weapon positions. The check compiles the game's measurements and hook calculation with the wearer at the origin and no chest rotation.
+Aspen wears `SKM_Quinn_Simple` and Rowan wears `SKM_Manny_Simple`. Each fitted head follows its body through Leader Pose. Before saving the head and again in Data Validation, [QuestFigureValidator](Tools/validate_scenery.py) compares the two meshes on `SK_Mannequin`. All 89 reference joints must match by name and parent, with unit local scale, component positions less than 0.05 cm apart and absolute quaternion dot product above 0.999999. A socket with a bone’s name can redirect an attachment. Check both the mesh and its skeleton. After replacing a body, rebuild Motion to refit the head.
 
-A short weapon rests relative to Base at the fitted hip target. A long weapon uses the cloak sling relative to Origin. `STOWED` records the shared targets after scaling for reach and shoulder width. `HIP_EASE` keeps Aspen’s bare and armored clearances separate. Rowan uses the same belt point in both cases. The legs start at the imported thigh sockets, so the import check covers both hips. Tailor supplies both shoulders, knees and ankles. The hand study compares each wrist seat to the hand closed on its own grip radius within 0.1 cm.
+[HeroMotion](Source/Quest/HeroMotion.cpp) reads the Simple mesh in Unreal component space, in centimeters. [Meadow](Source/Quest/Meadow.cpp) applies route scale once, 1.194 for Aspen or 1.245 for Rowan. The sword and rear side is right (`_r`), the guard and lead side left (`_l`). The hidden Meadow rig supplies clothing measurements.
 
-Use `python3 -B Unreal/Tools/test_landmarks.py` to exercise failures without editing assets. Run the rig audit and import comparison above to check the generators and the loaded skeletons as well.
+| Meadow fitting reference | Visible joints | Final attachment or measurement |
+| --- | --- | --- |
+| Head and the legacy Helmet socket | `head` | The helmet and crest attach directly to the mannequin bone. The modeled skull pivot must land within 0.1 cm after IK. Final helmet scale is 0.86 for Aspen and 1 for Rowan. |
+| Chest, SwordArm and GuardArm | `spine_05`, `clavicle_*`, `upperarm_*` | Chest rotation carries the breastplate and sling. ArmHarness seats each shoulder shell with its own clearance. |
+| Forearm and GuardForearm, ForearmTwistR and L | `lowerarm_*`, `hand_*` | Measure the wrist at the hand bone. Compare the fitted wrist seat with the closed hand at its own grip radius within 0.1 cm. |
+| Grip and GuardGrip | `hand_*`, `middle_01_*`, `index_01_*`, `pinky_01_*` | The palm frame points Y from wrist to middle knuckle and Z from pinky toward index. The grip center is 7.2 cm along Y and 2.55 cm along X on the right, −2.55 on the left. Check the held handle after IK. |
+| Pelvis, RearThigh and LeadThigh | `pelvis`, `thigh_*` | Pelvis carries the leg shell. Each thigh starts at its own hip in the authored stance. |
+| Rear and Lead Calf, Foot and Toe | `calf_*`, `foot_*`, `ball_*` | Shin and boot pivot at knee and ankle. Measure the rotated boot heel and toe from the ankle, 13 cm down and −10 or +33 cm forward multiplied by the sole factor (Aspen 0.575, Rowan 0.79). |
+| HipTarget and BackHook | `pelvis`, `spine_05` | Short weapons use the belt relative to Base. Long weapons use the chest-rotated cloak sling relative to Origin. The greatsword takes its lateral position and height from SwordArm. |
+
+[check_hands.py](Tools/check_hands.py) compiles Tailor’s pivots and the hook calculation with the wearer at the origin and no chest rotation. `STOWED` records the targets after reach and shoulder scaling. `HIP_EASE` adds (−2, 5, 1) cm for Aspen or (−3.8, 0.1, 4) cm in armor. Rowan uses the same belt point in both cases.
 
 All marks use centimeters in lateral, forward, up order. Sword side is negative lateral. The two hierarchies keep their own stances.
 
@@ -564,7 +584,7 @@ All marks use centimeters in lateral, forward, up order. Sword side is negative 
 | Hips | RearThigh and LeadThigh under Pelvis | LegNear and LegFar under Body |
 | Knees and feet | Rear and Lead Calf, then Foot | LegNear and LegFar Shin, then Foot |
 
-Hero generators start with forward, lateral, up. The company starts in measurement order and writes Blender coordinates as `(-forward, lateral, up)`. FBX reverses Blender Y. From Unreal reference positions `(x, y, z)`, use `(-y, x, z)` for heroes and `(-y, -x, z)` for recruits. ArmHarness uses Head to orient the hero. Bestiary uses the recruit's Forward bone and faces it down the negative Y axis. The comparisons use the rest pose before world placement.
+Hero generators start with forward, lateral, up. The company starts in measurement order and writes Blender coordinates as `(-forward, lateral, up)`. FBX reverses Blender Y. From Unreal reference positions `(x, y, z)`, use `(-y, x, z)` for Meadow and `(-y, -x, z)` for recruits. Keep the Simple mesh comparison in native Unreal axes. ArmHarness uses Head to orient the hero. Bestiary uses the recruit's Forward bone and faces it down the negative Y axis. The comparisons use the rest pose before world placement.
 
 ### Check the Deep
 

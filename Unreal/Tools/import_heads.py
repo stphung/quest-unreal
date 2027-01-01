@@ -181,10 +181,6 @@ def collar(dest, body, mesh):
         save(mi)
 
 
-def bones(mesh):
-    return {str(b.name): str(b.parent_name) for b in S.list_bones(mesh)}
-
-
 def install(hero, body, key, studio):
     dest = f"/Game/{hero}/Heads"
     suit = asset(base + f"/Meshes/SKM_{body}_Simple")
@@ -218,15 +214,10 @@ def install(hero, body, key, studio):
 
     for level in (1, 2):
         assert S.import_lod(m, level, str(src / f"{key}_LOD{level}.fbx")) == level
-    assert m.skeleton == suit.skeleton == skeleton and len(bones(m)) == 89 and bones(m) == bones(suit)
-    # Check the actual imported bind, including any FBX precision repair by the importer.
-    rest = {str(b.name): b.component_transform for b in S.list_bones(suit)}
-    for bone in S.list_bones(m):
-        a, b = bone.component_transform, rest[str(bone.name)]
-        offset = a.translation - b.translation
-        assert offset.x**2 + offset.y**2 + offset.z**2 < .05**2, bone.name
-        r, q = a.rotation, b.rotation
-        assert abs(r.x*q.x + r.y*q.y + r.z*q.z + r.w*q.w) > .999999, bone.name
+    # Stop before save, then require the same rule on the installed asset.
+    errors = list(validate_scenery.head_errors(m, body))
+    if errors:
+        raise ValueError(f"{hero} " + " ".join(errors))
     lods = list(S.list_lo_ds(m))
     assert len(lods) == 3 and lods[0].num_triangles > lods[1].num_triangles > lods[2].num_triangles
     for lod in lods:

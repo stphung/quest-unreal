@@ -23,20 +23,24 @@ SURFACES["M_Whitecaps"] = "QuestEffectValidator"
 def expected():
     """Each package that the art build installs and the validators that must have checked it."""
     import build_art
+    import landmarks
     outputs = [path for group in build_art.figures.GROUPS for name in build_art.figures.names(build_art.TOOLS, group)
                for path in build_art.packages(name)]
     outputs += [*build_art.MOTION, *(Path("Content") / (name + ".uasset") for name in build_art.SURFACES)]
     result = {}
     for path in outputs:
         name = path.relative_to("Content").with_suffix("")
+        package = "/Game/" + name.as_posix()
         rule = RULES.get(name.parts[0])
+        if package in landmarks.HEADS:
+            rule = "QuestFigureValidator"
         # Quest surface parents and textures live at /Game. Template subfolders
         # use the same T_ naming convention but have their own material graphs.
         if len(name.parts) == 1:
             rule = next((r for start, r in SURFACES.items() if name.name.startswith(start)), None)
         if name.name.endswith("_Skeleton"):
             rule = None
-        result["/Game/" + name.as_posix()] = {REFERENCES, rule} - {None}
+        result[package] = {REFERENCES, rule} - {None}
     return result
 
 
