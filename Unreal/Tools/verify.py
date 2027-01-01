@@ -99,7 +99,8 @@ EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "SharedSteel"), ("En
                 ("Scenes", "Sequencer"), ("Scenes", "Preview"), ("Scenes", "Owners"),
                 ("Scenes", "Road"), ("Scenes", "Deep"), ("HUD", "MainQuest"),
                 ("Audio", "FieldEvents"), ("Audio", "Interface"), ("Audio", "Score"), ("Audio", "Mix"),
-                ("Audio", "SliderCue"), ("Graphics", "Recommendation"), ("Graphics", "Sample"), ("Assets", "Streaming"))
+                ("Audio", "SliderCue"), ("Graphics", "Recommendation"), ("Graphics", "Sample"), ("Assets", "Streaming"),
+                ("Motion", "Clearance"))
 
 # The only list of checks. To add one, add an entry here.
 CHECKS = (
@@ -251,7 +252,8 @@ CHECKS = (
           "The survey reads the finishes back. Soulforge, Loom, dungeons, tombs and Haven keep metal, masonry and textiles distinct. "
           "Deep relief stays on its wall when switching halls. Flurries preserve later scenery draws. "
           "Each scene plays from its sequence and has its set in the editor. "
-          "Gameplay requests release obsolete assets and keep audio out of story scenes.",
+          "Gameplay requests release obsolete assets and keep audio out of story scenes. "
+          "Swept surface checks catch brief crossings and a damaged skin weight on each head.",
           "Read the test that failed in fabric-pattern.log.",
           needs=("unreal", "art"), after=("compile",),
           expect=r"\A" + "".join(

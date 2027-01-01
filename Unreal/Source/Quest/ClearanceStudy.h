@@ -53,7 +53,7 @@ struct Motion
 
     // Work in the other box's frame. Clip from both ends and round outwards
     // on the original sample grid. Never restart the grid at first contact.
-    bool Window(const Motion &Other, int Count, int &Low, int &High) const
+    bool Window(const Motion &Other, int Count, int &Low, int &High, double &Probe) const
     {
         const FVector Start = From - Other.From, End = To - Other.To;
         const FVector Half = Extent + Other.Extent + FVector(UE_KINDA_SMALL_NUMBER);
@@ -63,8 +63,14 @@ struct Motion
         if (!FMath::LineExtentBoxIntersection(Box, Start, End, FVector::ZeroVector, Hit, Normal, Enter) ||
             !FMath::LineExtentBoxIntersection(Box, End, Start, FVector::ZeroVector, Hit, Normal, Leave))
             return false;
+        const double Exit = 1. - double(Leave);
         Low = FMath::Max(1, FMath::FloorToInt(double(Enter) * Count));
-        High = FMath::Min(Count, FMath::CeilToInt((1. - double(Leave)) * Count));
+        High = FMath::Min(Count, FMath::CeilToInt(Exit * Count));
+        // Thin surfaces can meet and part entirely within a single grid
+        // step. Also test the centre of that short overlap, even on slow
+        // frames. The box is only a bound, so still require a piercing.
+        if (Exit > Enter && (Exit - Enter) * Count < 1.)
+            Probe = (Enter + Exit) * .5;
         return Low <= High;
     }
 };
@@ -73,7 +79,7 @@ struct Finding
 {
     double First = 2., Worst = 0., Depth = 0.;
     FVector At = FVector::ZeroVector;
-    int Steps = 1;
+    int Steps = 1, PeakSteps = 0;
 
     void Edges(const Triangle &Edge, const Triangle &Face, double Time)
     {
@@ -113,18 +119,25 @@ struct Finding
         const int Count = FMath::Max(APath.Steps, BPath.Steps);
         Steps = FMath::Max(Steps, Count);
         int Low = 1, High = Count;
-        if (Count > 3 && !APath.Window(BPath, Count, Low, High))
+        double Probe = 0.;
+        if ((Count > 1 || APath.From != APath.To || BPath.From != BPath.To) &&
+            !APath.Window(BPath, Count, Low, High, Probe))
             return;
-        for (int I = Low; I <= High; ++I)
-        {
-            const double T = double(I) / Count;
+        const auto Sample = [&](double T) {
             const Triangle A = A0.To(A1, T), B = B0.To(B1, T);
             if (A.Box().Intersect(B.Box()))
             {
+                const double Before = Depth;
                 Edges(A, B, T);
                 Edges(B, A, T);
+                if (Depth > Before)
+                    PeakSteps = Count;
             }
-        }
+        };
+        for (int I = Low; I <= High; ++I)
+            Sample(double(I) / Count);
+        if (Probe > 0.)
+            Sample(Probe);
     }
 };
 
@@ -255,9 +268,7 @@ inline Finding Compare(const Surface &A0, const Surface &A1, const Surface &B0, 
     return Result;
 }
 
-// A moving corner crosses and immediately reverses between clear endpoints.
-// The near miss still overlaps the other triangle's box. Coplanar contact and
-// an endpoint just touching the sheet must not read as a piercing.
+// Calibrate the same broad and narrow phases as the equipped mesh checks.
 inline bool Trial()
 {
     // Full swept bounds overlap in both cases. Opposite motions actually
@@ -265,8 +276,9 @@ inline bool Trial()
     const auto Box = [](double X) { return FBox(FVector(X, 0., 0.) - FVector(.25), FVector(X, 0., 0.) + FVector(.25)); };
     const Motion Moving(Box(-5.), Box(5.), 10.), Returning(Box(5.), Box(-5.), 10.), Ahead(Box(-4.), Box(6.), 10.);
     int Low, High;
-    if (!Moving.Window(Returning, 40, Low, High) || Low > 19 || High < 21 || Low < 17 || High > 23 ||
-        Moving.Window(Ahead, 40, Low, High))
+    double Probe = 0.;
+    if (!Moving.Window(Returning, 40, Low, High, Probe) || Low > 19 || High < 21 || Low < 17 || High > 23 ||
+        Moving.Window(Ahead, 40, Low, High, Probe))
         return false;
     const auto Corner = [](double X, double Y) {
         Surface S;
@@ -279,6 +291,27 @@ inline bool Trial()
     const Surface Left = Corner(-5., -1.), Right = Corner(5., -1.);
     const Finding Forward = Compare(Left, Right, Sheet, Sheet);
     const Finding Reverse = Compare(Sheet, Sheet, Right, Left);
+    // A 0.06 cm fold passes through the sheet between consecutive samples
+    // on the 0.25 cm grid. Reverse twice, including a single-step interval.
+    // Moving 0.01 cm outside the diagonal keeps the boxes overlapping.
+    const auto Fold = [](double Z, double X) {
+        Surface S;
+        S.Add({X, -1., Z + .03}, {X + .1, -1., Z - .03}, {X, -.9, Z - .03});
+        return S;
+    };
+    const double Stops[] = {-1.125, 2.875, -.125, .125};
+    for (int I = 1; I < 4; ++I)
+    {
+        const double A = Stops[I - 1], B = Stops[I];
+        const Surface Start = Fold(A, -1.), Finish = Fold(B, -1.);
+        const Finding Pierce = Compare(Start, Finish, Sheet, Sheet);
+        if (Compare(Start, Start, Sheet, Sheet).Depth || Compare(Finish, Finish, Sheet, Sheet).Depth ||
+            Compare(Fold(A, 1.01), Fold(B, 1.01), Sheet, Sheet).Depth ||
+            Pierce.PeakSteps != FMath::CeilToInt(FMath::Abs(B - A) / Step) ||
+            !FMath::IsNearlyEqual(Pierce.Depth, .03, .0001) ||
+            !FMath::IsNearlyEqual(Pierce.Worst, A / (A - B), .0001))
+            return false;
+    }
     return Forward.First > 0. && Forward.First < 1. && Forward.Depth > .99 &&
            Reverse.First > 0. && Reverse.First < 1. && Reverse.Depth > .99 &&
            !Compare(Left, Left, Sheet, Sheet).Depth && !Compare(Right, Right, Sheet, Sheet).Depth &&
@@ -312,7 +345,7 @@ struct Study
             }
             else
             {
-                UE_LOG(LogTemp, Display, TEXT("Quest clearance controls passed, visible heads, corner step %.3f cm, contact %.3f cm"), Step, Contact);
+                UE_LOG(LogTemp, Display, TEXT("Quest clearance controls passed, visible heads, window probe, corner step %.3f cm, contact %.3f cm"), Step, Contact);
             }
         }
         // The exercise freezes the world clock, advancing only the hands.
@@ -358,8 +391,9 @@ struct Study
                 return;
             const bool Sweep = Continuous && A0.Faces.Num() == A1.Faces.Num() && B0.Faces.Num() == B1.Faces.Num();
             const Finding Hit = Compare(Sweep ? A0 : A1, A1, Sweep ? B0 : B1, B1);
-            UE_LOG(LogTemp, Display, TEXT("Quest fit pair %d %s %d %d %.6f %.6f %.5f %.3f %.3f %.3f"),
-                   Number, Pair, int(Sweep), Hit.Steps, Hit.First, Hit.Worst, Hit.Depth, Hit.At.X, Hit.At.Y, Hit.At.Z);
+            UE_LOG(LogTemp, Display, TEXT("Quest fit pair %d %s %d %d %.6f %.6f %.5f %.3f %.3f %.3f %d"),
+                   Number, Pair, int(Sweep), Hit.Steps, Hit.First, Hit.Worst, Hit.Depth, Hit.At.X, Hit.At.Y, Hit.At.Z,
+                   Hit.PeakSteps);
         };
         Check(TEXT("hair-cape"), Last.Hair, Now.Hair, Last.Cape, Now.Cape);
         Check(TEXT("hair-weapon"), Last.Hair, Now.Hair, Last.Weapon, Now.Weapon);
