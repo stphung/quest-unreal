@@ -86,7 +86,7 @@ def check_writes(log, shots):
         raise SystemExit(f"Expected {len(expected)} PNG writes, got {len(saved)}")
 
 
-def run(label, shots, port, settings, capture, *, queue_writes=False, preset=None, hero=False, trace=False):
+def run(label, shots, port, settings, capture, *, queue_writes=False, preset=None, hero=False, trace=False, look=None):
     if (hero and capture) or (trace and not hero):
         raise ValueError("Hero timing and Insights require a separate pass without screenshots")
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
@@ -100,6 +100,8 @@ def run(label, shots, port, settings, capture, *, queue_writes=False, preset=Non
            f"-QuestTake={path.stem}", f"-ModelContextProtocolPort={port}"]
     if preset:
         cmd.append(f"-QuestQuality={preset}")
+    if look:
+        cmd.append(f"-QuestLook={look}")
     if settings:
         cmd.append("-ExecCmds=" + ",".join(settings))
     if not capture:

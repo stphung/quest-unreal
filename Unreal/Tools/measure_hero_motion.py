@@ -3,16 +3,22 @@
   python3 -B Unreal/Tools/measure_hero_motion.py Before --native
   python3 -B Unreal/Tools/measure_hero_motion.py After --native --against Before
   python3 -B Unreal/Tools/measure_hero_motion.py After --logs --against Before
+  python3 -B Unreal/Tools/measure_hero_motion.py CloseBefore --native --close
+  python3 -B Unreal/Tools/contract.py prepare-replay Unreal/Saved/DeepCost.json
+  python3 -B Unreal/Tools/measure_hero_motion.py DeepBefore --native --deep Unreal/Saved/DeepCost.json
 
 Use a fresh label and an idle machine. Each preset runs in three separate
 editor processes. --trace adds a separate Insights pass outside the comparison.
-Results and traces are private under Unreal/Saved/Playtests. The field fight
-does not measure the Deep, close-ups, cooked performance or individual passes.
+Results and traces are private under Unreal/Saved/Playtests. Run each view
+separately. Keep the same private replay file across builds. The Deep uses
+the populated panel with the same fight running behind it. Its counters
+measure total scene work, including any hidden work that remains active.
 """
 import argparse
 from hashlib import sha256
 import json
 import math
+from pathlib import Path
 import re
 from statistics import median
 import subprocess
@@ -25,6 +31,7 @@ import host
 REPEATS = 3
 FRAMES = 150
 TARGET = 1000 / 60
+LOOK = "0,260,6,40,-30"
 
 
 def outfits():
@@ -37,6 +44,23 @@ def outfits():
         shots[hero + "Light"] = light
         shots[hero + "Heavy"] = heavy
     return shots
+
+
+def populated_panel(frames):
+    """Use a recorded, unobscured Deep with a full squad list and four missions."""
+    for frame in frames.values():
+        panel = frame.get("panel") or {}
+        view = panel.get("deep") or {}
+        world = view.get("world") or {}
+        if (view.get("mode") == "Active" and "modal" in view and not view["modal"]
+                and len(world.get("mercs", [])) >= 12 and len(world.get("missions", [])) == 4
+                and len(world.get("layers", [])) >= 29):
+            return panel
+    raise ValueError("The replay has no populated Deep with 12 mercenaries, four missions and 29 layers")
+
+
+def with_panel(shots, panel):
+    return {key: dict(shot, panel=panel) for key, shot in shots.items()}
 
 
 def revision():
@@ -103,13 +127,21 @@ def measured(text, shots, preset):
     return costs
 
 
-def record(label, native, trace):
+def record(label, native, trace, *, close=False, deep=None):
+    if close and deep is not None:
+        raise ValueError("Measure the Deep and close camera separately")
     shots = outfits()
+    if deep is not None:
+        shots = with_panel(shots, deep)
     source = (frame_check.ROOT / "Source/Quest/Rehearsal.cpp").read_text(encoding="utf-8")
     method = source.split("void AMeadowHUD::MeasureFrameTimes()", 1)[1].split("\n}", 1)[0]
     inputs = dict(shots=list(shots), resolution=[1600, 900], warmup=45, frames=FRAMES,
                   fixture=sha256(json.dumps(shots, sort_keys=True).encode()).hexdigest(),
                   timing=sha256(method.encode()).hexdigest())
+    if close:
+        inputs["look"] = LOOK
+    if deep is not None:
+        inputs["panel"] = "Deep"
     result = dict(revision=revision(), inputs=inputs, runs={})
     for preset in (("Smooth", "Native") if native else ("Smooth",)):
         controls = ["t.MaxFPS 0", "r.VSync 0"]
@@ -120,7 +152,8 @@ def record(label, native, trace):
         for repeat in range(REPEATS + int(trace)):
             traced = repeat == REPEATS
             key = f"Cost_{label}_{preset}_" + ("Insights" if traced else str(repeat + 1))
-            text = frame_check.run(key, shots, host.free_port(), controls, False, preset=preset, hero=True, trace=traced)
+            text = frame_check.run(key, shots, host.free_port(), controls, False, preset=preset, hero=True,
+                                   trace=traced, look=inputs.get("look"))
             data = measured(text, shots, preset)
             info = machine(text)
             if inputs.setdefault("machine", info) != info:
@@ -182,10 +215,13 @@ if __name__ == "__main__":
     parser.add_argument("label")
     parser.add_argument("--against", help="compare with an existing baseline label")
     parser.add_argument("--native", action="store_true", help="also run at Native quality")
+    view = parser.add_mutually_exclusive_group()
+    view.add_argument("--close", action="store_true", help="use the close armor camera")
+    view.add_argument("--deep", type=Path, help="load a populated panel from a private contract replay")
     parser.add_argument("--trace", action="store_true", help="add a separate Unreal Insights run")
     parser.add_argument("--logs", action="store_true", help="read existing reports without running Unreal")
     args = parser.parse_args()
-    if args.against == args.label or (args.logs and (args.trace or args.native)):
+    if args.against == args.label or (args.logs and (args.trace or args.native or args.close or args.deep)):
         parser.error("Use distinct labels. --logs reads existing presets without recapturing")
     path = path_for(args.label)
     baseline = json.loads(path_for(args.against).read_text()) if args.against else None
@@ -194,7 +230,8 @@ if __name__ == "__main__":
     else:
         if path.exists():
             parser.error(f"{path} exists. Use a fresh label or --logs")
-        measurements = record(args.label, args.native, args.trace)
+        panel = populated_panel(json.loads(args.deep.read_bytes())) if args.deep else None
+        measurements = record(args.label, args.native, args.trace, close=args.close, deep=panel)
         path.write_text(json.dumps(measurements, indent=2))
         print(path)
     failures = report(measurements, baseline)

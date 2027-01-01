@@ -429,7 +429,25 @@ Run `python3 -B Unreal/Tools/check_strikes.py --contact --figure female` and rep
 
 Use `python3 -B Unreal/Tools/check_travel_support.py` after recording Trail and the death departures. Repeat with `--study` and with `--study --light` to compare the fixed outfit and helmet swap on the same lane. Use `python3 -B Unreal/Tools/check_clearance.py Pond Return --figure female --suit Lancer` for the spear transfer. Review the named take from behind and in profile with [the camera options](Tools/check_clearance.py). The sampled intersections help locate a crossing. Verify the result in motion.
 
-Run `python3 -B Unreal/Tools/check_handoffs.py` to follow the equipped hero through theater holds, Escape and replay. Supply scene names to check a subset. Use [measure_hero_motion.py](Tools/measure_hero_motion.py) for separate warmed field timings before and after a change. Keep each run label unique and collect any Insights trace separately from timing. On Metal, an entire capture can have no RHI draw counts. The report marks those counts unavailable and keeps the measured CPU, GPU, memory and frame costs. Compare only runs with matching draw counter availability.
+Run `python3 -B Unreal/Tools/check_handoffs.py` to follow the equipped hero through theater holds, Escape and replay. Supply scene names to check a subset.
+
+### Measure motion in the field, in close-up and in the Deep
+
+Use [measure_hero_motion.py](Tools/measure_hero_motion.py) for warmed timings before and after a change. Collect any Insights trace separately.
+
+For #114 keep the resolution, driver, preset, opponent and equipment fixed. Use fresh labels for each set of runs. The default measures the field. Use `--close` for the armor camera. For a populated Deep, prepare a private panel once and reuse that file on both revisions.
+
+```bash
+python3 -B Unreal/Tools/contract.py prepare-replay Unreal/Saved/Playtests/CostPanel.json
+python3 -B Unreal/Tools/measure_hero_motion.py BeforeNear --native --close
+python3 -B Unreal/Tools/measure_hero_motion.py BeforeDeep --native --deep Unreal/Saved/Playtests/CostPanel.json
+python3 -B Unreal/Tools/measure_hero_motion.py AfterNear --native --close --against BeforeNear
+python3 -B Unreal/Tools/measure_hero_motion.py AfterDeep --native --deep Unreal/Saved/Playtests/CostPanel.json --against BeforeDeep
+```
+
+The Deep case has 12 or more mercenaries, four missions and at least 29 layers. It measures a populated panel with the same field cleave running behind it. Interpret it as a combined workload. Use separate captures for inspection. The timing passes reject screenshot readback and mismatched inputs.
+
+On Metal, an entire capture can have no RHI draw counts. The report marks those counts unavailable and keeps the measured CPU, GPU, memory and frame costs. Compare only runs with matching draw counter availability.
 
 ### Check Aspen’s travelling coat
 

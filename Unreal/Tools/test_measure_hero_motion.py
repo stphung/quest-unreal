@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
 
@@ -35,6 +36,33 @@ def study(times=(10, 11, 12)):
 
 
 class MotionCost(unittest.TestCase):
+    def test_populated_deep_uses_one_live_panel_without_replacing_the_load(self):
+        frames = {"empty": {"panel": None}}
+        for key, mode, missions, modal in (("small", "Active", 1, False), ("report", "Active", 5, True),
+                                           ("build", "Layers", 6, False), ("full", "Active", 4, False)):
+            world = dict(mercs=list(range(12)), missions=list(range(missions)), layers=list(range(29)))
+            frames[key] = dict(panel=dict(deep=dict(mode=mode, world=world, modal=modal)))
+        with self.assertRaises(ValueError):
+            cost.populated_panel({"bad": frames["empty"], "small": frames["small"], "report": frames["report"]})
+        with mock.patch.object(cost.frame_check, "ROOT", Path(cost.gear_review.__file__).resolve().parents[1]):
+            shots = cost.outfits()
+        control = deepcopy(shots)
+        panel = cost.populated_panel(frames)
+        self.assertEqual(panel, frames["full"]["panel"])
+        costs = cost.with_panel(shots, panel)
+        self.assertEqual(shots, control)
+        self.assertEqual(list(costs), list(shots))
+        for name, sample in costs.items():
+            self.assertEqual(sample, dict(shots[name], panel=panel))
+
+    def test_camera_and_panel_are_part_of_the_comparison(self):
+        base = study()
+        for params in (dict(look="0,260,6,40,-30"), dict(fixture="Deep")):
+            changed = deepcopy(base)
+            changed["inputs"].update(params)
+            with self.assertRaises(ValueError):
+                cost.report(changed, base)
+
     def test_light_and_heavy_share_the_weapon_opponent_and_staging(self):
         with mock.patch.object(cost.frame_check, "ROOT", Path(cost.gear_review.__file__).resolve().parents[1]):
             shots = cost.outfits()
@@ -112,8 +140,21 @@ class MotionCost(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "screenshots"):
             cost.frame_check.run("test", {}, 0, [], True, preset="Smooth", hero=True)
 
+    def test_close_camera_reaches_the_engine_for_timing_and_separate_stills(self):
+        with TemporaryDirectory() as folder, \
+                mock.patch.multiple(cost.frame_check, DATA=Path(folder), RESULTS=Path(folder)), \
+                mock.patch("subprocess.run", side_effect=InterruptedError) as launch:
+            for still in (False, True):
+                with self.assertRaises(InterruptedError):
+                    cost.frame_check.run("Near", {SHOT: {}}, 1, [], still, preset="Smooth",
+                                         hero=not still, look=cost.LOOK)
+                cmd = launch.call_args.args[0]
+                self.assertIn("-QuestQuality=Smooth", cmd)
+                self.assertIn("-QuestLook=0,260,6,40,-30", cmd)
+                self.assertEqual("-QuestTiming" in cmd, not still)
+                self.assertEqual("-QuestHeroCost" in cmd, not still)
+
     def test_trace_pass_is_separate_from_the_three_timed_runs(self):
-        from tempfile import TemporaryDirectory
         with TemporaryDirectory() as folder, mock.patch.object(cost.frame_check, "ROOT", Path(folder)), \
                 mock.patch.object(cost.frame_check, "RESULTS", Path(folder)), mock.patch.object(cost, "revision", return_value="v1"), \
                 mock.patch.object(cost, "outfits", return_value={SHOT: {}}), mock.patch.object(cost.frame_check, "run") as run:
@@ -132,3 +173,20 @@ class MotionCost(unittest.TestCase):
                 self.assertEqual(call.kwargs["preset"], "Smooth")
                 self.assertEqual(call.args[3], ["t.MaxFPS 0", "r.VSync 0"])
             self.assertEqual([call.kwargs["trace"] for call in run.call_args_list], [False, False, False, True])
+            run.reset_mock()
+            with redirect_stdout(StringIO()):
+                close = cost.record("Near", False, False, close=True)
+            self.assertNotIn("look", data["inputs"])
+            self.assertEqual(close["inputs"]["look"], "0,260,6,40,-30")
+            self.assertEqual([call.kwargs["look"] for call in run.call_args_list], [close["inputs"]["look"]] * 3)
+            run.reset_mock()
+            panel = {"deep": {"mode": "Active"}}
+            with redirect_stdout(StringIO()):
+                deep = cost.record("Deep", False, False, deep=panel)
+            self.assertEqual(deep["inputs"]["panel"], "Deep")
+            self.assertNotEqual(deep["inputs"]["fixture"], data["inputs"]["fixture"])
+            for call in run.call_args_list:
+                self.assertIsNone(call.kwargs["look"])
+                self.assertEqual(call.args[1], {SHOT: {"panel": panel}})
+            with self.assertRaises(ValueError):
+                cost.record("Mixed", False, False, close=True, deep={"deep": {}})
