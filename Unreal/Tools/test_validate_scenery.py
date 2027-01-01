@@ -885,6 +885,15 @@ class ReportTest(unittest.TestCase):
             if covered and not name.endswith('_Skeleton'):
                 self.assertEqual(len(rules), 2, name)
 
+    def test_validation_can_read_the_editor_registry_without_competing_to_replace_it(self):
+        import build_art
+        with tempfile.TemporaryDirectory() as folder, patch.object(build_art, 'editor') as editor:
+            check_assets.check(Path(folder))
+        args = editor.call_args.args
+        self.assertIn('-NoAssetRegistryCacheWrite', args)
+        self.assertNotIn('-NoAssetRegistryCacheRead', args)
+        self.assertNotIn('-NoAssetRegistryCache', args)
+
     def test_a_stale_report_or_a_failed_editor_cannot_pass(self):
         import build_art
         with tempfile.TemporaryDirectory() as folder:

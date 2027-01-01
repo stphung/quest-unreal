@@ -68,8 +68,10 @@ def check(project):
     failure = None
     try:
         batch = build_art.validation_batch(build_art.host.capacity(), 1)
+        # The concurrent editor test can refresh the shared registry. Two
+        # writers would race to rename the same CachedAssetRegistry .bin.tmp.
         build_art.editor(project, log, "-run=pythonscript", "-script=" + Path(__file__).resolve().as_posix(),
-                         f"-QuestAuditBatch={batch}")
+                         "-NoAssetRegistryCacheWrite", f"-QuestAuditBatch={batch}")
     except RuntimeError as error:
         failure = str(error)
     entries = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else None
