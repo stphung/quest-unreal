@@ -71,6 +71,7 @@ class UQuestGameplayAssets : public UWorldSubsystem
     bool Prime();
     virtual void Deinitialize() override;
     QuestAssets::TRequest<UObject> Shared;
+    QuestAssets::TRequest<class ULevelSequence> Guides;
 };
 
 namespace QuestAssets

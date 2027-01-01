@@ -799,7 +799,7 @@ void AMeadowHUD::Pose()
     // Quest has named the last guardian of the zone. It comes while the hero rests.
     if (Name.IsEmpty() && GateGuard.Coming)
         Name = GateGuard.Name;
-    USkeletalMesh *Beast = OpponentMesh;
+    USkeletalMesh *Beast = BeastRig->GetSkeletalMeshAsset();
     int32 Encounter = LastEncounter;
     Run.Frame->TryGetNumberField(TEXT("encounter"), Encounter);
     const bool Changing = Name != Model || LastEncounter != Encounter;
@@ -810,7 +810,8 @@ void AMeadowHUD::Pose()
         EncounterRequest.Reset();
     // Only the current target can retire the previous rig. Reading a mesh
     // never pauses Quest or delays the rest of this frame.
-    if (Changing && EncounterRequest.State() != QuestAssets::EState::Pending)
+    const bool AwaitingEnemy = EncounterRequest.State() == QuestAssets::EState::Pending;
+    if (Changing && !AwaitingEnemy)
     {
         if (!Roster && !Model.IsEmpty() && (!Reviewing || AnimatedReview))
         {
@@ -821,7 +822,8 @@ void AMeadowHUD::Pose()
         Model = Name;
         Shape = NextShape;
         Beast = EncounterRequest.Get();
-        OpponentMesh = Beast;
+        if (!Beast)
+            Bestiary::ReleaseRig(BeastRig);
         if (!Model.IsEmpty())
         {
             double Front = Shape.Front;
@@ -2230,7 +2232,10 @@ void AMeadowHUD::Pose()
         Line.Apply(LinePart, Surface);
     }
 
-    UpdateEnemyBar();
+    // The incoming snapshot already has the next enemy's health. Keep the
+    // previous bar and rig together until the same frame can replace both.
+    if (!AwaitingEnemy)
+        UpdateEnemyBar();
     Spell->SetVisibility(false);
     SpellEffects(Beast != nullptr);
     EnemyShade->SetVisibility(Beast != nullptr);
@@ -2367,7 +2372,7 @@ void AMeadowHUD::Review()
             // This warm-up only loads the mesh. Latch the height after the
             // fixture below has chosen its bind, even for a repeated stroke.
             GreatAim = {};
-            UE_LOG(LogTemp, Display, TEXT("Study %s > %s"), *Model, *GetNameSafe(OpponentMesh));
+            UE_LOG(LogTemp, Display, TEXT("Study %s > %s"), *Model, *GetNameSafe(BeastRig->GetSkinnedAsset()));
         }
         ++ReviewFrame;
         const double Time = FMath::Max(0, F) / 30.;
@@ -2408,7 +2413,7 @@ void AMeadowHUD::Review()
             double Height = 0;
             if (Run.Frame->TryGetNumberField(TEXT("studyHeight"), Height))
                 GuardZ = Height;
-            else if (F == -Warm && OpponentMesh)
+            else if (F == -Warm && BeastRig->GetSkinnedAsset())
             {
                 // Consecutive fits reuse the same Beetle. Its natural height
                 // must not inherit the tall opponent of the previous test.

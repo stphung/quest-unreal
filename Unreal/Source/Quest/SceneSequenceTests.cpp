@@ -4,6 +4,7 @@
 #include "Arrivals.h"
 #include "Beats.h"
 #include "DeepReel.h"
+#include "GameplayAssetTests.h"
 #include "Camera/CameraComponent.h"
 #include "Editor.h"
 #include "Engine/GameInstance.h"
@@ -200,7 +201,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestDeepReelTest, "Quest.Scenes.Deep", EAutom
 
 bool FQuestDeepReelTest::RunTest(const FString &)
 {
-    auto *World = GEditor->GetEditorWorldContext().World();
+    FTestWorldWrapper Game;
+    if (!QuestAssets::PrimeTestWorld(Game, *this))
+        return false;
+    auto *World = Game.GetTestWorld();
     const FVector Shaft(1000., 2000., 300.);
     Descent::FReel Reel;
     for (const auto &[Kind, Length] : {TPair<EScene, double>{EScene::Core, Beats::Rested}, {EScene::Origin, Beats::Finale}, {EScene::Gate, 13.5}, {EScene::Rank, Beats::Settled}})
@@ -231,6 +235,22 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestRoadReelTest, "Quest.Scenes.Road", EAutom
 
 bool FQuestRoadReelTest::RunTest(const FString &)
 {
+    // A warm editor must not hide a blocking load in an unprimed game world.
+    FTestWorldWrapper Game;
+    if (!Game.CreateTestWorld(EWorldType::Game))
+    {
+        Game.ForwardErrorMessages(this);
+        return false;
+    }
+    Cinema::Guide Road(Arrival::WrittenWatch());
+    AddExpectedMessagePlain(Arrival::WatchReel, ELogVerbosity::Error);
+    TestFalse(TEXT("An unprimed arrival uses its written timing without loading"),
+              Road.Open(Game.GetTestWorld(), Arrival::WatchReel, FVector::ZeroVector));
+    TestEqual(TEXT("Fallback preserves the clock"), Road.Story(1.), 1.);
+    if (!TestTrue(TEXT("Prime the game world"), Game.GetTestWorld()->GetSubsystem<UQuestGameplayAssets>()->Prime()))
+        return false;
+    TestTrue(TEXT("A primed arrival has its camera"), Road.Open(Game.GetTestWorld(), Arrival::WatchReel, FVector::ZeroVector));
+
     auto *World = GEditor->GetEditorWorldContext().World();
     auto Prove = [&](const TCHAR *Path, const Cinema::Script &Written, double Last, bool Opens) {
         const FString Name = Path;

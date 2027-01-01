@@ -305,7 +305,7 @@ void AMeadowHUD::StormScene()
             if (LeviathanRig)
             {
                 LeviathanRig->SetVisibility(false);
-                LeviathanRig->SetSkinnedAssetAndUpdate(nullptr);
+                Bestiary::ReleaseRig(LeviathanRig);
             }
             SampleGale(Reef, nullptr);
             for (auto &Part : GaleParts)
@@ -378,10 +378,14 @@ void AMeadowHUD::StormScene()
     }
     if (auto *Fish = StormRequest.Get(); Fish != LeviathanRig->GetSkinnedAsset())
     {
-        LeviathanRig->SetSkinnedAssetAndUpdate(Fish);
         if (Fish)
+        {
+            LeviathanRig->SetSkinnedAssetAndUpdate(Fish);
             for (int32 Slot = 0; Slot < LeviathanRig->GetNumMaterials(); ++Slot)
                 LeviathanRig->SetMaterial(Slot, GaleHide);
+        }
+        else
+            Bestiary::ReleaseRig(LeviathanRig);
     }
     if (HuntStage != Chapter)
     {

@@ -433,10 +433,14 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     {
         // The previous picture can differ from the live Quest frame during a transition.
         const auto Here = HUD.OnLocation ? HUD.LastScene : HUD.FromScene;
+        const auto Retained = [](const USkeletalMeshComponent *Rig) {
+            return Rig->GetSkinnedAsset() || Rig->GetAnimInstance() || Rig->GetNumOverrideMaterials();
+        };
         TArray<FString> Lines = {
             FString::Printf(TEXT("%d %d %d"), Here.X, Here.Y, Here.Z),
             GetNameSafe(HUD.HeroRig->GetSkinnedAsset()),
-            HUD.BeastRig->IsVisible() || HUD.FallenRig->IsVisible() ? TEXT("enemy") : TEXT("clear"),
+            HUD.BeastRig->IsVisible() || HUD.FallenRig->IsVisible() ? TEXT("enemy") :
+            Retained(HUD.BeastRig) || Retained(HUD.FallenRig) ? TEXT("retained") : TEXT("clear"),
             HUD.OnLocation ? HUD.Destination : HUD.Departed};
         if (HUD.HeroRig->GetSkinnedAsset())
         {

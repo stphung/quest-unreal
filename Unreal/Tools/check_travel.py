@@ -285,6 +285,7 @@ def check_messages(name, lines, samples, states):
 def check_opponents(name, lines, samples):
     """A rapid kill must not give the dying creature its successor's health."""
     bars = {}
+    pending = {int(line.split("Quest pending opponent ")[-1]) for line in lines if "Quest pending opponent " in line}
     for line in lines:
         if "Quest bar " not in line:
             continue
@@ -294,16 +295,18 @@ def check_opponents(name, lines, samples):
         shown, actor = parts[8].split("|")
         assert 0 <= opacity <= 1 and shown, (name, i, "invalid health bar")
         prev = bars.get(i - 1)
-        if down:
+        if i in pending and i > 0:
+            assert prev and (shown, cap, encounter, down, actor, hp) == prev, (name, i, "bar changed before the new mesh arrived")
+        elif down:
             assert samples[i].survivor and hp == 0 and cap > 0 and opacity > 0, (name, i, "invalid defeat")
             assert prev and (shown, cap) == prev[:2], (name, i, "switched bar before collapse")
         else:
             assert (shown, hp, cap) == (actor, life, maximum), (name, i, "wrong opponent health")
         if prev and prev[4] and prev[2] != encounter and samples[i].travel >= 1:
             assert down, (name, i, "immediate refill on a killing blow")
-        bars[i] = shown, cap, encounter, down, actor
+        bars[i] = shown, cap, encounter, down, actor, hp
     if name in ("Handoff", "SwiftPond", "SwiftReels", "FieldSwitch", "SameName"):
-        holds = [i for i, (_, _, _, down, _) in bars.items() if down]
+        holds = [i for i, bar in bars.items() if bar[3]]
         assert holds, (name, "missing final reactions, refresh this trace")
         if name.startswith("Swift"):
             assert any(bars[i][4] for i in holds), (name, "no overlapping arrivals")

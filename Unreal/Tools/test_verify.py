@@ -177,8 +177,8 @@ class ResultTests(Scratch):
         start = f"LogAutomationController: Display: Test Started. {target}\n"
         done = f"LogAutomationController: Display: Test Completed. Result={{Success}} {target}"
         error = "LogMacTextInputMethodSystem: Error: Activating a context failed when its window couldn't be found.\n"
-        scenes = "".join((start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
-                         for name in ("Sequencer", "Preview", "Owners"))
+        scenes = [(start + done).replace("Environment.Fabrics", f"Scenes.{name}").replace("Fabrics", name)
+                  for name in ("Sequencer", "Preview", "Owners", "Road", "Deep")]
         surfaces = [(start + done).replace("Fabrics", name)
                     for name in ("SharedSteel", "Survey", "Soulforge", "StoneRelief", "FlurryStream", "ReachStream", "LoomSurfaces",
                                  "DungeonSurfaces", "TombSurfaces",
@@ -189,8 +189,8 @@ class ResultTests(Scratch):
         audio = [(start + done).replace("Environment.Fabrics", f"Audio.{name}").replace("Fabrics", name)
                  for name in ("FieldEvents", "Interface", "Score", "Mix", "SliderCue")]
         streaming = (start + done).replace("Environment.Fabrics", "Assets.Streaming").replace("Fabrics", "Streaming")
-        required = surfaces + audio + [streaming]
-        others = "".join(required) + scenes + hud
+        required = surfaces + audio + scenes + [streaming]
+        others = "".join(required) + hud
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
             (others + start + done, 0, "PASS"),

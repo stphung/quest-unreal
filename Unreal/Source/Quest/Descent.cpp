@@ -672,11 +672,7 @@ void AMeadowHUD::DeepScene()
                 Hall.Set.Clear();
             for (auto &Part : DeepParts)
                 if (auto *Rig = Cast<USkeletalMeshComponent>(Part))
-                {
-                    Rig->SetAnimInstanceClass(nullptr);
-                    Rig->SetSkinnedAssetAndUpdate(nullptr);
-                    Rig->EmptyOverrideMaterials();
-                }
+                    Bestiary::ReleaseRig(Rig);
         }
         if (DeepStage)
         {

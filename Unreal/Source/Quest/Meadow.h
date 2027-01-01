@@ -492,7 +492,6 @@ class AMeadowHUD : public AHUD
     void TravelPose();
     Bestiary::Form Shape;
     double BeastPhase = 0;
-    UPROPERTY() TObjectPtr<class USkeletalMesh> OpponentMesh;
     double EnemyMark = 162, EnemyFront = 100, GuardZ = 98;
     void Footfalls(double Walk, const FQuat &Hips, const Rowan::Weight &Action,
                    const class UHeroMotion *Playback);
