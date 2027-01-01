@@ -298,6 +298,8 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
     if (Pause)
         PauseBoard(Keys.Commands);
     GameMenu.CheckAfterDrawing();
+    QuestPreferences::FollowPlay(!Pause && !GameMenu.IsOpen() && !Film && !Sheet && !Reviewing && !Studying &&
+                                 !Shore.Quiet && Run.Frame && !Run.Object(TEXT("panel")));
     Keys.Listening = GameMenu.IsListening();
 }
 
@@ -389,8 +391,11 @@ void AMeadowHUD::DrawMenu()
     if (Counts && GAverageFPS >= .5f)
     {
         const bool Detail = QuestPreferences::Value(QuestPreferences::Option::Counter) == 2;
-        const double Width = Detail ? 324 : 64;
+        const int Generated = Detail ? QuestPreferences::GeneratedFPS() : 0;
+        const double Width = Generated ? 488 : Detail ? 324 : 64;
         FString Stats = FString::Printf(TEXT("%d fps"), FMath::RoundToInt32(GAverageFPS));
+        if (Generated)
+            Stats = FString::Printf(TEXT("%d rendered/s   ·   %d generated/s"), FMath::RoundToInt32(GAverageFPS), Generated);
         if (Detail)
             Stats += FString::Printf(TEXT("   ·   %.1f ms   ·   World %d%%"), GAverageMS, QuestPreferences::LiveScale());
         B.Box(2, 2, Width, 23, A(Coal, .72));

@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #include "Async/Async.h"
 #include "Engine/Engine.h"
+#include "FrameGeneration.h"
 #include "GlobalShader.h"
 #include "IMetalDynamicRHI.h"
 #include "Interfaces/IPluginManager.h"
@@ -159,8 +160,11 @@ class FUpscaler final : public ITemporalUpscaler
         FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Quest MetalFX inputs"), Shader, Prepare,
                                      FComputeShaderUtils::GetGroupCount(Content, 8));
 
+        const Frames::FCamera Camera{In.TemporalJitterPixels,
+            float(FMath::RadiansToDegrees(2. * FMath::Atan(1. / View.ViewMatrices.GetViewToClip().M[1][1]))),
+            float(View.Family->Time.GetDeltaRealTimeSeconds()), float(View.NearClippingDistance), Reset};
         Graph.AddPass(RDG_EVENT_NAME("Quest MetalFX upscale"), Pass, ERDGPassFlags::Compute | ERDGPassFlags::NeverParallel,
-            [Pass, History, Content, Reset, First, Jitter = In.TemporalJitterPixels, Exposure = In.PreExposure](FRHICommandListImmediate &List) {
+            [Pass, History, Content, Reset, First, Camera, Exposure = In.PreExposure](FRHICommandListImmediate &List) {
                 // Submit the inputs first. Encode onto Unreal's direct queue before it
                 // submits later passes. Wait for submission only, never GPU completion.
                 List.ImmediateFlush(EImmediateFlushType::FlushRHIThread);
@@ -180,11 +184,13 @@ class FUpscaler final : public ITemporalUpscaler
                         S.inputContentHeight = Content.Y;
                         S.reset = Reset;
                         S.depthReversed = YES;
-                        S.jitterOffsetX = Jitter.X;
-                        S.jitterOffsetY = Jitter.Y;
+                        S.jitterOffsetX = Camera.Jitter.X;
+                        S.jitterOffsetY = Camera.Jitter.Y;
                         S.motionVectorScaleX = S.motionVectorScaleY = 1.f;
                         S.preExposure = Exposure;
                         [S encodeToCommandBuffer:Buffer];
+                        if (Content == History->OutputSize)
+                            Frames::CaptureInputs(Buffer, Depth, Motion, Camera);
                         if (First)
                             [Buffer addCompletedHandler:^(id<MTLCommandBuffer> Completed) {
                                 if (Completed.status == MTLCommandBufferStatusCompleted)
@@ -309,6 +315,10 @@ class FExtension final : public FSceneViewExtensionBase
     TSharedPtr<FSpatialSession> Spatial;
   public:
     explicit FExtension(const FAutoRegister &Auto) : FSceneViewExtensionBase(Auto) {}
+    void PostRenderViewFamily_RenderThread(FRDGBuilder &Graph, FSceneViewFamily &Family) override
+    {
+        Frames::CaptureWorld(Graph, Family);
+    }
     void BeginRenderViewFamily(FSceneViewFamily &Family) override
     {
         if (!Family.bIsMainViewFamily)
@@ -320,7 +330,8 @@ class FExtension final : public FSceneViewExtensionBase
             Session.Reset();
         if (Family.Views.Num() != 1 || Family.GetTemporalUpscalerInterface() ||
             Family.GetPrimarySpatialUpscalerInterface() || Family.Views[0]->bIsSceneCapture)
-            return;
+            return Frames::Update(false);
+        Frames::Update(Mode == 1 && Available.GetValueOnGameThread());
         if (Mode == 2 && SpatialAvailable.GetValueOnGameThread())
         {
             if (!Spatial)
@@ -348,6 +359,8 @@ class FQuestMetalFXModule : public IModuleInterface
         const bool Temporal = Device && [MTLFXTemporalScalerDescriptor supportsDevice:Device] &&
             [MTLFXTemporalScalerDescriptor supportedInputContentMinScaleForDevice:Device] <= 1.f &&
             [MTLFXTemporalScalerDescriptor supportedInputContentMaxScaleForDevice:Device] >= 2.f;
+        if (Temporal)
+            QuestMetal::Frames::Start(Device);
         if (Temporal || Spatial)
         {
             Extension = FSceneViewExtensions::NewExtension<QuestMetal::FExtension>();
@@ -364,6 +377,7 @@ class FQuestMetalFXModule : public IModuleInterface
     void ShutdownModule() override
     {
         FCoreDelegates::GetOnPostEngineInit().RemoveAll(this);
+        QuestMetal::Frames::Stop();
         Extension.Reset();
     }
 };

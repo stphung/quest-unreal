@@ -110,6 +110,12 @@ def check(game, settings):
     preview(game, first, step("WindowSize", -1))
     kept = settle(game, "key Enter")
     assert kept["window"] != first["window"], kept
+    # A laptop can fit 1440 × 810 as its largest window. In that case it is
+    # also the menu default, so resetting to it would never start a trial.
+    if kept["window"][1:] == (1440, 810):
+        preview(game, kept, step("WindowSize", -1))
+        kept = settle(game, "key Enter")
+        assert kept["window"] == (WINDOWED, 1280, 800), kept
     game.send([step("FrameLimit", -1), step("VSync", 1)])
     now = settle(game)
     assert now["frames"] == (30, 30, 30) and now["sync"] == (1, 1, 1), now
@@ -257,6 +263,8 @@ def check_metal(game, settings):
     # Exercise the player compatibility hold at launch as well as after restoring.
     player = ["-ExecCmds=Quest.PlayerRays 1"]
     targets = choices()
+    assert "Menu:Choose:FrameGeneration:1" not in targets
+    assert display(game)["generation"] == (0, 0, 0)  # Offscreen has no display completions.
     for method, label in ((5, "Quest MetalFX"), (6, "Quest MetalFX spatial")):
         target = f"Menu:Choose:AntiAliasing:{method}"
         if target not in targets:
