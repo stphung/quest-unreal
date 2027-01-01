@@ -367,9 +367,14 @@ void AMeadowHUD::DrawInterface(bool &Unavailable)
     if (auto Overlay = Run.Object(TEXT("panel")))
     {
         const TSharedPtr<FJsonObject> *Board = nullptr;
+        auto Particles = [this](Trials::Emitter Kind, int32 Cue, float Age)
+        {
+            return SampleBoard(Kind, Cue, Age);
+        };
         if (Overlay->TryGetObjectField(TEXT("board"), Board))
         {
             Trials::Board StageBoard(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001);
+            StageBoard.Particles = Particles;
             if (StageBoard.Paint()) return;
         }
         else
@@ -379,11 +384,7 @@ void AMeadowHUD::DrawInterface(bool &Unavailable)
                 {
                     Trials::Board Window(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001, Page);
                     Window.Sight = DeepSight();
-                    if (FCString::Strcmp(Page, TEXT("forge")) == 0)
-                        Window.Particles = [this](Trials::Emitter Kind, int32 Cue, float Age)
-                        {
-                            return SampleBoard(Kind, Cue, Age);
-                        };
+                    Window.Particles = Particles;
                     if (Window.Paint()) return;
                 }
             Challenge = {};

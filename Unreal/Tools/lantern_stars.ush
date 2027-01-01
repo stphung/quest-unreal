@@ -1,0 +1,14 @@
+// Travel in lens radii, synchronized with the eased ring on each flip.
+int slot = ExecIndex();
+float2 phase = frac(float(slot) / 9. + float2(.5, .25));
+float2 wave = 1.57079632679 - abs(phase - .5) * 6.28318530718;
+float2 square = wave * wave;
+#include "board_sine.ush"
+float spark = 1. - User.BoardAge;
+float2 at = wave * (1.4 - spark * .37);
+float radius = spark * .185;
+Candidates.SetArrayElem(false, slot, float4(at, radius, 1.));
+Tail = float3(at, 0.);
+Stretch = float3(radius, radius, radius);
+Rotation = float4(0., 0., 0., 1.);
+Dye = slot;

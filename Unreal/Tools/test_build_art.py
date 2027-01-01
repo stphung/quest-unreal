@@ -1177,6 +1177,7 @@ class SourceTests(unittest.TestCase):
             ("forge_sparks.ush", {"Materials"}),
             ("forge_motes.ush", {"Materials"}),
             ("forge_stars.ush", {"Materials"}),
+            ("lantern_stars.ush", {"Materials"}),
             ("embers.ush", {"Materials"}),
             ("cinder.ush", {"Materials"}),
             ("plumes.ush", {"Materials"}),

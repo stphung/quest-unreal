@@ -48,14 +48,7 @@ void SunLens(Board &B, P Q, double R, bool Lit, bool Touched, double Spark)
         B.Gem(Q + P(.27, -.28) * R, R * .075, R * .121, Dye(0x374a59));
     }
     if (Spark > 0.)
-    {
         B.Ring(Q, R * (1.69 - .85 * Spark), A(Edge, Spark * .76), R * .09 * Spark, 48);
-        for (int I = 0; I < 9; ++I)
-        {
-            const double U = I * Tau / 9;
-            B.Star(Q + Ray(U) * R * (1.4 - Spark * .37), R * Spark * .185, Lit ? Sun : Sea);
-        }
-    }
 }
 } // namespace
 void Board::Lights()
@@ -130,6 +123,10 @@ void Board::Lights()
             Gem(Corner, Step * .075, Step * .075, Night);
         }
     const P Aim = Cell(Cursor.X, Cursor.Y);
+    const double Radius = Step * .346;
+    // One move flips up to five lenses together. Share their Niagara sample
+    // for this paint while allowing previous moves to finish independently.
+    TMap<float, TArray<FVector4>> Bursts;
     for (int I = 0; I < Count; ++I)
         for (int J = 0; J < Count; ++J)
         {
@@ -150,7 +147,16 @@ void Board::Lights()
                 Stroke(Mid - F * Step * .115, Mid + F * Step * .115, Moon, Step * .047);
                 Gem(Mid, Step * .052, Step * .052, Ivory);
             }
-            SunLens(*this, Q, Step * .346, On, Touch, Spark);
+            SunLens(*this, Q, Radius, On, Touch, Spark);
+            if (Spark > 0. && Particles)
+            {
+                const float Age = float(1. - Spark);
+                auto &Marks = Bursts.FindOrAdd(Age);
+                if (Marks.IsEmpty())
+                    Marks = Particles(Emitter::LanternStars, 0, Age);
+                for (const auto &Mark : Marks)
+                    Star(Q + P(Mark.X, Mark.Y) * Radius, Mark.Z * Radius, On ? Sun : Sea);
+            }
         }
     if (Playing)
         Focus(Aim, Step * .989, Step * .989, Ivory);
