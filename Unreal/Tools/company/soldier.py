@@ -17,6 +17,7 @@ import re
 
 import numpy as np
 
+from fabrics import Finish
 from .anatomy import FAR, NEAR, SIDE, Stance, profile, round_limb
 from .drape import Coat, hung
 from .figure import Figure, Stuff, fbm, pigment
@@ -26,20 +27,27 @@ from .physique.hands import Hand
 from .wearer import FORE, HEAD, MANE, NECK, Reposed
 from .forge import (R, arr, axes, ball, blend, border, box, cmax, egg, length, nearest, norm, outline, plate, ramp, rim, rod, sheet, smax, smin)
 
-HIDE = Stuff(0x6b4331, 0x4a3038, rough=.72, mottle=.18, scale=.09, deep=0x190f18)
-GRIP = Stuff(0x4a3530, 0x342636, rough=.8, mottle=.2, scale=.12, deep=0x120b14)
+
+def hide(finish):
+    """One dye on smooth panels and tightly wound strips."""
+    return Stuff(0x6b4331, 0x4a3038, finish=finish, mottle=.18, scale=.09, deep=0x190f18)
+
+
+HIDE = hide(Finish('Leather'))
+WRAP = hide(Finish('Rawhide', scale=.72, wear=.65))
+GRIP = Stuff(0x4a3530, 0x342636, finish=Finish('Rawhide', wear=.25), mottle=.2, scale=.12, deep=0x120b14)
 VOID = Stuff(0x141320, 0x1b1828, rough=.95, deep=0x08070e)
 # What a grade puts on every edge: worn iron, dark copper, blue steel, and gold that is lit. Nobody
 # wears gold before they are an Elite.
-TRIMS = {'Common': Stuff(0x66625f, 0x857c74, rough=.68, metal=.45, sky=.7, mottle=.26, deep=0x17151c),
-         'Uncommon': Stuff(0x9a4c2b, 0xc06b3e, rough=.42, metal=.55, sky=.8, mottle=.2, scale=.08, deep=0x2c1016),
-         'Rare': Stuff(0x9cc6f0, 0xdcedfa, rough=.30, metal=.68, sky=1., mottle=.12, deep=0x1c2f58),
-         'Elite': Stuff(0xf7b430, 0xffe08a, rough=.26, metal=.70, sky=.9, glow=.09, mottle=.10, deep=0x6a3210)}
+TRIMS = {'Common': Stuff(0x66625f, 0x857c74, finish=Finish('Iron'), sky=.7, mottle=.26, deep=0x17151c),
+         'Uncommon': Stuff(0x9a4c2b, 0xc06b3e, finish=Finish('Bronze', wear=.25), sky=.8, mottle=.2, scale=.08, deep=0x2c1016),
+         'Rare': Stuff(0x9cc6f0, 0xdcedfa, finish=Finish('Steel', wear=.25), sky=1., mottle=.12, deep=0x1c2f58),
+         'Elite': Stuff(0xf7b430, 0xffe08a, finish=Finish('Gold'), sky=.9, glow=.09, mottle=.10, deep=0x6a3210)}
 # And what its larger plates are made of.
-PLATES = {'Common': Stuff(0x5b5a5d, 0x706259, rough=.70, metal=.42, sky=.8, mottle=.28, scale=.06, deep=0x15131b),
-          'Uncommon': Stuff(0x6f6466, 0x8a5e48, rough=.52, metal=.50, sky=.9, mottle=.22, scale=.05, deep=0x1b1219),
-          'Rare': Stuff(0x7fa3d4, 0xb4cdec, rough=.34, metal=.55, sky=1., mottle=.14, scale=.05, deep=0x17264c),
-          'Elite': Stuff(0xb9c4dc, 0xe6eaf4, rough=.28, metal=.52, sky=1., mottle=.12, scale=.05, deep=0x272448)}
+PLATES = {'Common': Stuff(0x5b5a5d, 0x706259, finish=Finish('Iron'), sky=.8, mottle=.28, scale=.06, deep=0x15131b),
+          'Uncommon': Stuff(0x6f6466, 0x8a5e48, finish=Finish('Bronze'), sky=.9, mottle=.22, scale=.05, deep=0x1b1219),
+          'Rare': Stuff(0x7fa3d4, 0xb4cdec, finish=Finish('WornSteel'), sky=1., mottle=.14, scale=.05, deep=0x17264c),
+          'Elite': Stuff(0xb9c4dc, 0xe6eaf4, finish=Finish('Steel'), sky=1., mottle=.12, scale=.05, deep=0x272448)}
 # How strongly the stones of a class burn, how clear they are, and how rich and bright its cloth is.
 BURN = {'Common': .08, 'Uncommon': .40, 'Rare': .80, 'Elite': 1.6}
 CLEAR = {'Common': .38, 'Uncommon': .80, 'Rare': 1., 'Elite': 1.1}
@@ -56,10 +64,11 @@ class Person(Figure):
         # The zone of each part or of its points, and for a picture in Blender the colors of hair and cloth.
         self.zones, self.preview = {}, None
         self.garments = {}
+        self.trim = self.complexion = None
 
     def mesh(self, fast=False, without=()):
         mesh = super().mesh(fast, without)
-        dress_mesh(mesh.data, self.worn, self.garments)
+        dress_mesh(mesh.data, self)
         layer = mesh.data.color_attributes['Dye'].data
         c = np.empty(len(layer) * 4, R)
         layer.foreach_get('color', c)
@@ -151,7 +160,7 @@ def pieces(n, faces):
 class Soldier:
     """One class on one hero. A class sets these and overrides wear()."""
     CLOTH, UNDER = Stuff(0x7a5a4a), Stuff(0x4a3a3a)  # Sleeves and collar, trousers.
-    GEM = Stuff(0xffa726, 0xffd15c, rough=.25, glow=.75, mottle=.1)
+    GEM = Stuff(0xffa726, 0xffd15c, finish=Finish('Crystal'), glow=.75, mottle=.1)
     EYES = 0xc88a3a
     FOOT = (-43.5, 22.5, 0)  # Where the tool in the near hand meets the ground.
     MOVES = {}  # Joints of the arms that rest somewhere else than in Stance.
@@ -210,7 +219,7 @@ class Soldier:
         self.skin, self.eyes = skin or self.skin, eyes or self.EYES
         cloth = pigment(cloth or 0xbcbcbc)
         self.m.preview = None if bare else (pigment(hair or 0xa8502c), np.clip((cloth @ LUMA) * (1 - rich) + cloth * rich, 0, 1))
-        vars(self.flesh).update(vars(Stuff(self.skin, rough=.61, mottle=.04, scale=.10, deep=0x4a1d1a)))
+        vars(self.flesh).update(vars(Stuff(self.skin, finish=Finish('Skin'), mottle=.04, scale=.10, deep=0x4a1d1a)))
         self.mark, self.stubble = mark, 0. if beard or self.woman else .42
         self.without = self.lacks(grade) + tuple(without) + (() if beard else ('beard',))
 
@@ -470,7 +479,9 @@ class Soldier:
         first = len(self.m.parts)
         self.body.shirt(stuff or self.CLOTH)
         for i in range(first, len(self.m.parts)):
-            name, v, *_ = self.m.parts[i]
+            name, v, faces, _, bind, tint = self.m.parts[i]
+            if name == 'breast':  # Rowan's exposed neckline shares the hands' complexion.
+                self.m.parts[i] = (name, v, faces, self.flesh, bind, tint)
             q = self.s.chest(v)
             self.keep(((np.abs(q[:, 0]) > 9) | (q[:, 2] > 148)) & (q[:, 2] > 119), i, 'bare ' + name)
             self.press(i, self.form, .4, lambda q: ramp(1.5, -.5, self.armhole(q)) * ramp(154, 150, q[:, 2]))
@@ -1053,6 +1064,7 @@ class Soldier:
             rim_ = (x > .62) | (y > .86)
             col = col * (.72 + .55 * y - .22 * (x < .1))[:, None]
             return np.where(rim_[:, None], self.trim.base * .7 + self.trim.odd * .3, col), dict(rough=np.where(rim_, self.trim.rough, stuff.rough), metal=np.where(rim_, self.trim.metal, stuff.metal), glow=np.where(rim_, self.trim.glow, 0.))
+        self.m.trim = self.trim
         self.m.fixed[name] = 1e9
         v = np.vstack(v).astype(R)
         self.m.add(v, outward(v, faces, 2 * nu * nv), stuff, self.over_shoulders(), tint or paint, name)
@@ -1214,14 +1226,17 @@ class Soldier:
         self.sight = {side: np.median(at[at[:, 0] * side > 0], 0) for side in SIDE}  # Where the eyes are.
         dye, part = hero.dye[ids], hero.part[ids]
         hair = (hero.hair[ids] > 0) | np.isclose(rough, .74) | np.isin(part, (MANE, FORE))
-        skinned = np.isclose(rough, .62) | np.isclose(rough, .64) | np.isclose(rough, .49)
+        skinned = hero.skin[ids]
         own = pigment(0xd99a72), pigment(0xa8502c)
         if self.woman:
             own = np.median(dye[skinned], 0), np.median(dye[hair], 0)
 
         def tint(own_, name):
             def paint(q, n, col, m):
-                got, self.m.zones[name] = painted(own_[m['at']])
+                at = own_[m['at']]
+                if name == 'person':
+                    self.m.complexion = skinned[at] & ~hair[at]
+                got, self.m.zones[name] = painted(at)
                 return got
             return paint
 
@@ -1412,14 +1427,6 @@ def marked(kind, q, eyes):
     if kind == 'soot':
         return .62 * ramp(.0, .32, fbm(q * .33, 5)) * ramp(ez + 6, ez + 1, z), 0.
     raise ValueError(kind)
-
-
-def mail(q, n, col, m):
-    a = np.arctan2(q[:, 0], q[:, 1]) * 15
-    row = q[:, 2] / 1.05
-    odd = np.floor(row) % 2
-    link = np.abs(np.sin((a / 1.25 + odd * .5) * np.pi)) * np.abs(np.sin(row * np.pi))
-    return col * (.62 + .75 * link)[:, None]
 
 
 def stitched(z0, w, thread=0xc7a06a):

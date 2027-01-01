@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Cloak.h"
+#include "Gloves.h"
 #include "Harness.h"
 #include "Smithy.h"
 #include "Tunic.h"
@@ -57,6 +58,31 @@ bool FQuestSteelTest::RunTest(const FString &Parameters)
     Mesh Anvil(true);
     Temper::Anvil(Anvil);
     Check(TEXT("Anvil"), Anvil, true);
+
+    // Every facet sits in a recessed metal seat. Neither a dark stone nor
+    // a change in its light should change the finish on the return.
+    for (float Light : {0.f, .38f, 1.28f})
+    {
+        const Finish Gem(Grain::Crystal, Light > .5f ? 0x459cc9 : 0xb47cd7, .21f, 0, Light);
+        Mesh Mount;
+        Bench::Jewel(Mount, V::ZeroVector, 4., 6., Gem, Finish(Grain::Bronze, 0xad7037));
+        auto *Part = NewObject<UProceduralMeshComponent>();
+        Mount.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(TEXT("Jewel has a section"), Section))
+            return false;
+        int Facets = 0, Bad = 0;
+        for (uint32 Index : Section->ProcIndexBuffer)
+        {
+            const auto &P = Section->ProcVertexBuffer[Index];
+            const bool Crystal = P.Color.A == uint8(Grain::Crystal);
+            Facets += Crystal;
+            Bad += Crystal ? P.UV0.Y != 0 || P.UV1.X != Light
+                           : P.Color.A != uint8(Grain::Bronze) || P.UV0.Y != Profile(Grain::Bronze).Metal || P.UV1.X != 0;
+        }
+        TestEqual(TEXT("Each of twelve sectors keeps its three facets"), Facets, 12 * 3 * 3);
+        TestEqual(TEXT("Metal socket and crystal keep separate finishes and light"), Bad, 0);
+    }
     return true;
 }
 
@@ -178,6 +204,34 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         TestTrue(TEXT("Metal and stone retain their own response"),
                  P.UV0.Equals(FVector2D(Expected.Roughness, Expected.Metal)));
     }
+    // Inspect the complete boots, including the hidden underside and
+    // the shared edge between the tread and the first row of plating.
+    for (const TCHAR *Name : {TEXT("Boots"), TEXT("Greaves"), TEXT("Shoes"), TEXT("Sabatons"), TEXT("Sleipnir")})
+    {
+        Outfit Kit;
+        Kit.Boots = {Name, FCString::Strcmp(Name, TEXT("Sleipnir")) == 0 ? TEXT("God") : TEXT("Epic")};
+        Traveler Shod(Kit);
+        for (Mesh *Boot : {&Shod.LeadBoot, &Shod.RearBoot})
+        {
+            Boot->Apply(Part, nullptr);
+            const auto *Section = Part->GetProcMeshSection(0);
+            if (!TestNotNull(Name, Section))
+                return false;
+            int Wrong = 0;
+            for (const auto &P : Section->ProcVertexBuffer)
+            {
+                Wrong += P.Color.A == uint8(Grain::Linen);
+                if (P.Color.A == uint8(Grain::Rawhide))
+                {
+                    Wrong += P.UV0.Y != 0 || P.UV1.Y != -Profile(Grain::Rawhide).RepeatCm;
+                }
+            }
+            // BootLast starts with the bottom edge of the tread.
+            TestTrue(FString::Printf(TEXT("%s has nonmetal hide underfoot"), Name),
+                     !Section->ProcVertexBuffer.IsEmpty() && Section->ProcVertexBuffer[0].Color.A == uint8(Grain::Rawhide) && Wrong == 0);
+        }
+    }
+
     // The cloth solver indexes the main panel followed by one or two tails.
     // Even the gold-coloured embroidery has to stay on those same vertices.
     // The two front corners added by the fitted coat must keep their own

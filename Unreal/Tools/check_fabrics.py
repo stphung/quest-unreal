@@ -37,7 +37,8 @@ def read(path):
     mesh = child(child(root, b'Objects'), b'Geometry')
     uv = [values(layer, b'UV').reshape(-1, 2)[values(layer, b'UVIndex')]
           for layer in mesh.elems if layer.id == b'LayerElementUV']
-    dye = values(child(mesh, b'LayerElementColor'), b'Colors').reshape(-1, 4)
+    palette = child(mesh, b'LayerElementColor')
+    dye = values(palette, b'Colors').reshape(-1, 4)[values(palette, b'ColorIndex')]
     return (*uv, dye)
 
 
@@ -48,7 +49,8 @@ def samples(folder):
     studio.clean()
     person = Person('Apron')
     person.garments = uniform(Saboteur.FABRICS, Saboteur.OWN, Saboteur.DYED_PAINT)
-    for name, stuff, shift in (('apron', SOOT, 0), ('coat', SOOT, 14), ('clasp', Stuff(0xb2724a, metal=.7), 28)):
+    for name, stuff, shift in (('apron', SOOT, 0), ('coat', SOOT, 14),
+                               ('clasp', Stuff(0xb2724a, finish=Finish('Bronze')), 28), ('paint', Stuff(0xb2724a), 42)):
         person.add(POINTS + (shift, 0, 0), [(0, 1, 3, 2)], stuff, 'Root', name=name)
     person.zones['coat'] = DYED
     mesh = person.mesh(fast=True)
@@ -60,6 +62,96 @@ def samples(folder):
 
 
 class FabricExport(unittest.TestCase):
+    def test_company_uses_the_grade_metals_and_both_hides(self):
+        from company.soldier import HIDE, GRIP, PLATES, TRIMS, WRAP
+        from company.vanguard import MAIL
+        from company.saboteur import IRON
+        from company.medic import TAN
+        from company.scout import JERKIN
+
+        for grade, rim, plate in [('Common', 'Iron', 'Iron'), ('Uncommon', 'Bronze', 'Bronze'),
+                                  ('Rare', 'Steel', 'WornSteel'), ('Elite', 'Gold', 'Steel')]:
+            for stuff, expected in [(TRIMS[grade], rim), (PLATES[grade], plate), (MAIL, 'Mail'),
+                                    (IRON, 'Iron'), (HIDE, 'Leather'), (GRIP, 'Rawhide'),
+                                    (TAN, 'Leather'), (JERKIN, 'Leather')]:
+                self.assertIsInstance(stuff.finish, Finish, (grade, expected))
+                self.assertEqual(stuff.finish.name, expected)
+                self.assertEqual(stuff.metal, FINISH[expected][3])
+                self.assertAlmostEqual(stuff.rough, stuff.finish.roughness)
+
+        np.testing.assert_array_equal(HIDE.base, WRAP.base)
+        np.testing.assert_array_equal(HIDE.odd, WRAP.odd)
+        self.assertGreater(WRAP.rough, HIDE.rough)
+        studio.clean()
+        person = Person('Company')
+        for i, stuff in enumerate((HIDE, WRAP, MAIL, TRIMS['Rare'], PLATES['Rare'], TRIMS['Elite'])):
+            person.add(POINTS + (i * 16, 0, 0), [(0, 1, 3, 2)], stuff, 'Root', name=f'part{i}')
+        with TemporaryDirectory() as work:
+            mesh = person.mesh(fast=True)
+            person.export(Path(work), mesh, person.rig(mesh, bpy.context.scene.collection))
+            surface, light, _, local, _ = read(Path(work) / 'Company.fbx')
+        roles = ['Leather', 'Rawhide', 'Mail', 'Steel', 'WornSteel', 'Gold']
+        np.testing.assert_array_equal(1 - local[:, 1], np.repeat([FINISH[r][0] for r in roles], 4))
+        np.testing.assert_allclose(1 - surface[:, 1], np.repeat([FINISH[r][3] for r in roles], 4), atol=1.e-6)
+        self.assertTrue((light[:, 1] > 1.).all())
+
+    def test_company_rejects_unnamed_metal(self):
+        studio.clean()
+        person = Person('Missing')
+        person.add(POINTS, [(0, 1, 3, 2)], Stuff(0xb08a4a, metal=.7), 'Root', name='buckle')
+        with self.assertRaisesRegex(ValueError, 'unnamed metal'):
+            person.mesh(fast=True)
+
+    def test_complexions_share_skin_without_repainting_hair_or_eyes(self):
+        samples = []
+        for dye in (0x7a5038, 0xe2bda2):
+            studio.clean()
+            person = Person('Portrait')
+            # Thinning can leave a polygon between skin and hair. Only the
+            # intact patch is skin. Keep the lash and eye specular channels.
+            points = np.array([(x, 0., z) for x in range(4) for z in range(2)], np.float32)
+            person.complexion = np.array([True] * 4 + [False] * 4)
+            person.add(points, [(0, 2, 3, 1), (2, 4, 5, 3), (4, 6, 7, 5)],
+                       Stuff(dye, rough=.62), 'Root', name='person')
+            person.add(POINTS + (15, 0, 0), [(0, 1, 3, 2)], Stuff(0x667788, rough=.26), 'Root', name='eyes')
+            with TemporaryDirectory() as work:
+                mesh = person.mesh(fast=True)
+                person.export(Path(work), mesh, person.rig(mesh, bpy.context.scene.collection))
+                surface, light, _, local, color = read(Path(work) / 'Portrait.fbx')
+            np.testing.assert_array_equal(1 - local[:4, 1], FINISH['Skin'][0])
+            np.testing.assert_array_equal(light[:4, 1] - 1, FINISH['Skin'][1])
+            self.assertTrue((light[4:, 1] < 1).all())
+            np.testing.assert_allclose(1 - surface[:, 1], 0.)
+            samples.append((surface, color))
+        np.testing.assert_array_equal(samples[0][0], samples[1][0])
+        self.assertFalse(np.allclose(samples[0][1][:4, :3], samples[1][1][:4, :3]))
+
+    def test_scout_binding_is_metal_only_on_complete_rim_faces(self):
+        from company.scout import Scout, GREEN
+        from company.soldier import TRIMS
+
+        studio.clean()
+        person = Person('Border')
+        person.garments = Scout.FABRICS
+        person.trim = TRIMS['Elite']
+        # Two quads share the row of vertices along a metal binding.
+        points = np.array([(x, 0., z) for x in range(3) for z in range(2)], np.float32)
+        def inlay(q, n, col, m):
+            rim = q[:, 0] >= 1
+            return col, dict(metal=rim * person.trim.metal, glow=rim * person.trim.glow,
+                             rough=np.where(rim, person.trim.rough, GREEN.rough))
+        person.add(points, [(0, 2, 3, 1), (2, 4, 5, 3)], GREEN, 'Root', inlay, 'golden leaves')
+        with TemporaryDirectory() as work:
+            mesh = person.mesh(fast=True)
+            person.export(Path(work), mesh, person.rig(mesh, bpy.context.scene.collection))
+            surface, light, _, local, _ = read(Path(work) / 'Border.fbx')
+        for i, role in enumerate(('MilledWool', 'Gold')):
+            face = slice(i * 4, i * 4 + 4)
+            self.assertTrue((light[face, 1] > 1.).all())
+            np.testing.assert_array_equal(1 - local[face, 1], FINISH[role][0])
+            np.testing.assert_allclose(1 - surface[face, 1], FINISH[role][3], atol=1.e-6)
+            np.testing.assert_allclose(light[face, 0], person.trim.glow if i else 0.)
+
     def test_all_packed_roles_and_directions(self):
         studio.clean()
         person, plates = Person('MercCatalogue'), Model('DeepCatalogue')
@@ -152,7 +244,7 @@ class FabricExport(unittest.TestCase):
             with patch.dict(FINISH, Canvas=(role, old + 6, rough - .15, 0)):
                 after = samples(Path(work))
         for (surface, light, rest, local, dye), (changed, lit, points, uv, color) in zip(before, after):
-            named = light[:, 1] > 1
+            named = (light[:, 1] > 1) & ((1 - local[:, 1]) % 64 == role)
             np.testing.assert_allclose(changed[named, 0], surface[named, 0] - .15, atol=1e-6)
             np.testing.assert_allclose(lit[:, 1] - 1, (light[:, 1] - 1) * np.where(named, (old + 6) / old, 1.))
             np.testing.assert_array_equal(lit[:, 0], light[:, 0])
@@ -164,7 +256,9 @@ class FabricExport(unittest.TestCase):
         np.testing.assert_allclose(light[:4, 1], 1 + .82 * old)
         np.testing.assert_array_equal(1 - local[:4, 1], role + 128)
         np.testing.assert_allclose(light[4:8, 1], 1 + old)
-        self.assertTrue((light[8:, 1] < 1).all())
+        np.testing.assert_array_equal(1 - local[8:12, 1], FINISH['Bronze'][0])
+        self.assertTrue((light[8:12, 1] > 1).all())
+        self.assertTrue((light[12:, 1] < 1).all())
         self.assertTrue(np.isclose(dye[:, 3], DYED).any())
         self.assertTrue(np.isclose(dye[:, 3], 1).any())
         np.testing.assert_array_equal(1 - stage[:, 1], role)
@@ -226,6 +320,42 @@ class FabricExport(unittest.TestCase):
         knots.unweave(scarf, kind='dune')
         self.assertTrue({'WashedLinen', 'Braid', 'Cord'}.issubset(scarf.roles))
         self.assertEqual(Scout.FABRICS['scarf'].name, 'WashedLinen')
+
+    def test_crawler_palette_cannot_repaint_its_shell_as_bone(self):
+        from bestiary import rift
+        from bestiary.skin import Skin
+
+        for kind in ('crystal', 'rim'):
+            crawler = Skin(kind)
+            rift.horror(crawler, kind)
+            self.assertTrue({'Chitin', 'Bone', 'Rune'}.issubset(crawler.roles))
+            # Reusing ivory on the whole body used to silently select Bone.
+            palette = rift.RIFTS[kind]
+            with patch.dict(rift.RIFTS, {kind: (palette[3], *palette[1:])}):
+                with self.assertRaisesRegex(ValueError, 'Chitin.*Bone|Bone.*Chitin'):
+                    rift.horror(Skin(kind), kind)
+
+    def test_shared_dye_keeps_bone_and_shell_dark_beside_a_rune(self):
+        from bestiary.skin import Coat, Skin, V
+
+        def samples(folder, glow):
+            studio.clean()
+            strip = Skin('Carving')
+            # Same tint on the shell, tooth and engraving. A light can fade
+            # within its own face, even where two roles share the same point.
+            for x, (role, emission) in enumerate((('Chitin', 0.), ('Rune', glow), ('Rune', glow / 2), ('Bone', 0.))):
+                for z in (0, 12):
+                    strip.vertex(V((x * 12, 0, z)), Coat(role, (0xd6b386, .7, 0., emission)), 'Root')
+            strip.faces.extend([(0, 2, 3, 1), (2, 4, 5, 3), (6, 7, 5, 4)])
+            strip.export(folder, 0)
+            return read(folder / 'Carving.fbx')
+
+        with TemporaryDirectory() as work:
+            for glow in (0., .35, 1.2):
+                _, light, _, _, dye = samples(Path(work), glow)
+                np.testing.assert_allclose(dye[:, 3] * 255, np.repeat([FINISH[role][0] for role in
+                                                                      ('Chitin', 'Rune', 'Bone')], 4), atol=1.e-5)
+                np.testing.assert_allclose(light[:, 0], [0.] * 4 + [glow, glow / 2, glow / 2, glow] + [0.] * 4)
 
     def test_a_ribbon_turns_the_weave_without_changing_the_metal_next_to_it(self):
         from bestiary.skin import Skin, V, GOLD

@@ -300,7 +300,13 @@ def horror(m,kind):
     wing=style in ('wing','wingjaw')
     hook=style in ('hooks','glass')
     m.substrate = 'Chitin' if hook else 'Skin'
-    m.materials.update({ivory:'Bone', light:'Rune', veil:'Velvet' if style == 'masks' else m.substrate})
+    # A dye can repeat on a shell. It cannot also stand for a tooth or
+    # a luminous eye in this palette. Use an explicit Coat on such a part.
+    for dye, role in ((skin, m.substrate), (under, m.substrate), (ivory, 'Bone'),
+                      (light, 'Rune'), (veil, 'Velvet' if style == 'masks' else m.substrate)):
+        other = m.materials.setdefault(dye, role)
+        if other != role:
+            raise ValueError(f'{m.name} uses one dye for {other} and {role}')
     whip=style in ('iris','filament','tear','whip','masks','petals')
     body=V((29,0,70 if hook else 91))
     ribs=V((-12,0,123 if wing or whip else 96 if wide else 82))

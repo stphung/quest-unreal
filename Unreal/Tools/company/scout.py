@@ -8,22 +8,22 @@ longbow, and at last the antlers.
 """
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 from .weaves import cut
 
 from .anatomy import FAR, NEAR
 from .figure import Stuff
-from .soldier import HIDE, Soldier
+from .soldier import HIDE, WRAP, Soldier
 from .forge import R, arr, axes, cmax, cord, length, norm, ramp, rod, smin
 
 GREEN = Stuff(0x378c55, 0x266c55, rough=.92, mottle=.14, scale=.05, deep=0x0c1d22)
 MOSS = Stuff(0x4c6b43, 0x33513f, rough=.93, mottle=.14, scale=.05, deep=0x101b1a)
 SHIRT = Stuff(0xc9b58b, 0xa3956f, rough=.93, mottle=.12, scale=.05, deep=0x2c2420)
-JERKIN = Stuff(0x6d4630, 0x4d3430, rough=.70, mottle=.2, scale=.08, deep=0x190f16)
+JERKIN = Stuff(0x6d4630, 0x4d3430, finish=Finish('Leather'), mottle=.2, scale=.08, deep=0x190f16)
 EARTH = Stuff(0x625747, 0x48443a, rough=.93, mottle=.14, scale=.05, deep=0x14121a)
-YEW = Stuff(0x8a5a34, 0x5d3a2a, rough=.55, mottle=.25, scale=.12, deep=0x1c0f12)
-TAWNY = Stuff(0xd6b27a, 0xa87c4c, rough=.85, mottle=.12, scale=.2, deep=0x3a2418)
-JADE = Stuff(0x58a06a, 0x2f7a5a, rough=.85, mottle=.12, scale=.2, deep=0x10282a)
+YEW = Stuff(0x8a5a34, 0x5d3a2a, finish=Finish('Wood'), mottle=.25, scale=.12, deep=0x1c0f12)
+TAWNY = Stuff(0xd6b27a, 0xa87c4c, finish=Finish('Feather'), mottle=.12, scale=.2, deep=0x3a2418)
+JADE = Stuff(0x58a06a, 0x2f7a5a, finish=Finish('Feather'), mottle=.12, scale=.2, deep=0x10282a)
 BARB = Stuff(0x4f9a5c, 0x3a8458, rough=.85, mottle=.1, deep=0x17402c)
 # Rows of feathers across a cloak.
 PLUMAGE = [((u, v), (u, v + .12), 6.2) for k, v in enumerate((.26, .37, .48, .59, .70, .81)) for u in np.arange(.13 + .06 * (k % 2), .90, .12)]
@@ -31,11 +31,11 @@ PLUMAGE = [((u, v), (u, v + .12), 6.2) for k, v in enumerate((.26, .37, .48, .59
 
 class Scout(Soldier):
     CLOTH, UNDER = SHIRT, EARTH
-    GEM = Stuff(0x46c93c, 0xb4f070, rough=.2, glow=.42, mottle=.08, deep=0x0c3a18)
+    GEM = Stuff(0x46c93c, 0xb4f070, finish=Finish('Crystal'), glow=.42, mottle=.08, deep=0x0c3a18)
     EYES = 0x6f9a4a
     FABRICS = {
         **cut(Fabric('WashedLinen'), 'shirt', 'sleeve', 'scarf'),
-        **cut(Fabric('MilledWool'), 'skirt'),
+        **cut(Fabric('MilledWool'), 'skirt', 'leaves', 'golden leaves'),
         **cut(Fabric('Cord', .8), 'vest lace'),
         **cut(Fabric('Cord'), 'rope', 'short bowstring', 'hunting bowstring', 'longbowstring', 'great bowstring'),
     }
@@ -172,7 +172,7 @@ class Scout(Soldier):
             a = np.arctan2(q[:, 0], q[:, 1]) / (2 * np.pi)
             turn = ((q[:, 2] / 1.6 + a) % 1.) - .5
             return cmax(np.sqrt((q[:, 0] * .72) ** 2 + (q[:, 1] - .3 - .1 * np.abs(q[:, 2])) ** 2) - 1.78 - .2 * np.cos(turn * np.pi), np.abs(q[:, 2]) - 5.8, .2)
-        self.cast(wrap, o, (5, 5, 8), .22, HIDE, 'Tool', name='bow grip')
+        self.cast(wrap, o, (5, 5, 8), .22, WRAP, 'Tool', name='bow grip')
 
     def stave(self, name, o, M, down, high, deep, stout, wood, flick=1., great=False):
         half = [(0, 0), (12, 1.6), (34, .6), (56, -5.5), (74, -13.5), (84, -16.5), (92, -16.5 + 2.5 * flick), (97, -16.5 + 7. * flick)]

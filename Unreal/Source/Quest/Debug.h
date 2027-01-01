@@ -41,7 +41,7 @@ class FQuestDebug
     bool Busy = false, RecordingMix = false, WaitingForScene = false;
     double Until = 0.;
     // Write which finish each face carries, on the screen or in every imported model.
-    static void Survey(const AMeadowHUD &HUD, const FString &File, bool Whole);
+    static void Survey(const AMeadowHUD &HUD, const FString &File, const FString &Verb);
     // Returns what was wrong with the order, or nothing.
     FString Obey(const FString &Order, UQuestViewport &Keys, const AMeadowHUD &HUD);
 };

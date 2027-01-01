@@ -8,31 +8,32 @@ and at last the halo.
 """
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 from .weaves import cut
 
 from .anatomy import FAR, NEAR, SIDE, profile
 from .figure import Stuff
 from .helm import Helm
-from .soldier import HIDE, Soldier, weave
+from .soldier import HIDE, WRAP, Soldier, weave
 from .forge import R, arr, axes, border, box, brick, cmax, cord, egg, length, plate, ramp, rod, smax, smin
 
 IVORY = Stuff(0xe4d9b8, 0xc9b98f, rough=.90, mottle=.10, scale=.045, deep=0x3b2a2c)
 LINEN = Stuff(0xcbbd96, 0xa9a184, rough=.92, mottle=.12, scale=.05, deep=0x2e2628)
 SAGE = Stuff(0x4d7a5d, 0x3b6058, rough=.92, mottle=.13, scale=.05, deep=0x10211f)
-TAN = Stuff(0x9a6a42, 0x74503a, rough=.70, mottle=.18, scale=.09, deep=0x24140f)
-ASH = Stuff(0xb89a6a, 0x8a6a48, rough=.6, mottle=.2, scale=.12, deep=0x2c1a14)
-ENAMEL = Stuff(0xf1ead6, 0xd9cdb0, rough=.34, mottle=.06, scale=.05, deep=0x4a3a3c)
+CORK = Stuff(0x6b4331, 0x4a3038, finish=Finish('Bark'), mottle=.18, scale=.09, deep=0x190f18)
+TAN = Stuff(0x9a6a42, 0x74503a, finish=Finish('Leather'), mottle=.18, scale=.09, deep=0x24140f)
+ASH = Stuff(0xb89a6a, 0x8a6a48, finish=Finish('Wood'), mottle=.2, scale=.12, deep=0x2c1a14)
+ENAMEL = Stuff(0xf1ead6, 0xd9cdb0, finish=Finish('Crystal'), mottle=.06, scale=.05, deep=0x4a3a3c)
 CROSS = Stuff(0x3f9a63, 0x2f8455, rough=.88, mottle=.08, deep=0x0f3322)
 
 
 class Medic(Helm, Soldier):
     CLOTH, UNDER = LINEN, SAGE
-    GEM = Stuff(0x34c47c, 0x86f0b4, rough=.20, glow=.38, mottle=.05, deep=0x0d3f2c)
+    GEM = Stuff(0x34c47c, 0x86f0b4, finish=Finish('Crystal'), glow=.38, mottle=.05, deep=0x0d3f2c)
     EYES = 0x4fb878
     FOOT = (-45, 28, 0)
     FABRICS = {
-        **cut(Fabric('WashedLinen'), 'coat', 'tail', 'sleeve', 'tabard', 'headcloth', 'lining', 'mantle',
+        **cut(Fabric('WashedLinen'), 'boot cuff', 'coat', 'tail', 'sleeve', 'tabard', 'headcloth', 'lining', 'mantle',
               'collar', 'high collar', 'gorget', 'stole', 'long stole'),
     }
     OWN = {'mantle': 1, 'lining': 1, 'stole': 1, 'long stole': 1, 'bare shirt': 1, 'bare collar': 1, 'bare sleeve': 1, 'sleeve': 1, 'trousers': .8, 'great cloak': 1}
@@ -87,7 +88,7 @@ class Medic(Helm, Soldier):
             t = .60 + .13 * k
             x, z = 15 - 29 * t, 150 - 36 * t
             at, f = self.rest(x, z, 4.4), axes(lean.frame @ arr(.32, 0, 1), (0, 1, 0))
-            glass = Stuff(dye, rough=.16, glow=.22, mottle=.1, deep=0x101820)
+            glass = Stuff(dye, finish=Finish('Crystal'), glow=.22, mottle=.1, deep=0x101820)
 
             def bottle(P, at=at, f=f):
                 q = (P - at) @ f
@@ -99,7 +100,7 @@ class Medic(Helm, Soldier):
                 r, h = length(q[:, :2]), q[:, 2]
                 return np.minimum(cmax(r - 1.05, np.abs(h - 4.2) - .6, .2), cmax(r - 1.85, np.abs(h + .4) - .6, .2))
             self.cast(bottle, at, (5, 5, 6), .2, glass, 'Chest', name=f'bottle{k}')
-            self.cast(cap, at, (5, 5, 6), .2, HIDE, 'Chest', name=f'cork{k}')
+            self.cast(cap, at, (5, 5, 6), .2, CORK, 'Chest', name=f'cork{k}')
 
     def gorget(self):
         """A high collar that folds open in front. She always wears it. His plain shirt has its own."""
@@ -293,7 +294,7 @@ class Medic(Helm, Soldier):
             q = local(P)
             t = ((q[:, 2] / 1.7 + np.arctan2(q[:, 0], q[:, 1]) / (2 * np.pi)) % 1.) - .5
             return cmax(length(q[:, :2]) - 1.62 - .16 * np.cos(t * np.pi), np.abs(q[:, 2]) - 8, .2)
-        self.cast(wrap, o, (5, 5, 11), .22, HIDE, 'Tool', name='pole grip')
+        self.cast(wrap, o, (5, 5, 11), .22, WRAP, 'Tool', name='pole grip')
 
         def head(name, line, radii, stuff, more=None, socket=True):
             def shape(P):

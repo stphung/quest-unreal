@@ -8,31 +8,31 @@ silver and a collar, and at last a crown of splinters that nothing holds up.
 """
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 from .weaves import cut
 
 from .anatomy import FAR, NEAR, SIDE
 from .figure import Stuff
-from .soldier import HIDE, Soldier, runes
+from .soldier import HIDE, WRAP, Soldier, runes
 from .forge import R, arr, axes, box, cmax, cord, length, norm, ramp, rod, smin
 
 VIOLET = Stuff(0x6d49ac, 0x4b3b96, rough=.90, mottle=.13, scale=.045, deep=0x170f36)
 NIGHT = Stuff(0x37306e, 0x2a3a72, rough=.92, mottle=.13, scale=.05, deep=0x0c0b22)
 LILAC = Stuff(0x8668bf, 0x6459b0, rough=.90, mottle=.12, scale=.05, deep=0x1d1440)
 SILK = Stuff(0x6fd0dc, 0x4ea4cc, rough=.6, metal=.1, mottle=.08, deep=0x123048)
-ASH = Stuff(0x5b4a52, 0x3f3648, rough=.62, mottle=.22, scale=.12, deep=0x120c18)
-STAR = Stuff(0x8fdcee, 0xd4f4fa, rough=.4, glow=.5, mottle=.05, deep=0x1a3a55)
+ASH = Stuff(0x5b4a52, 0x3f3648, finish=Finish('Wood'), mottle=.22, scale=.12, deep=0x120c18)
+STAR = Stuff(0x8fdcee, 0xd4f4fa, finish=Finish('Rune'), glow=.5, mottle=.05, deep=0x1a3a55)
 RIBS = [((.5 + k / 14, .18), (.5 + k / 14, .90), .6) for k in (-5, -3, -1, 1, 3, 5)]  # Lines of light on a collar.
 PAGES = Stuff(0xd8c79c, 0xb79e74, rough=.95, mottle=.14, scale=.1, deep=0x33241c)
 
 
 class Arcanist(Soldier):
     CLOTH, UNDER = NIGHT, NIGHT
-    GEM = Stuff(0x2fb9d6, 0x7fe9f6, rough=.18, glow=.38, mottle=.05, deep=0x0d3a55)
+    GEM = Stuff(0x2fb9d6, 0x7fe9f6, finish=Finish('Crystal'), glow=.38, mottle=.05, deep=0x0d3a55)
     EYES = 0x4fc4dc
     FOOT = (-45, 29, 0)
     FABRICS = {
-        **cut(Fabric('MilledWool'), 'tunic', 'robe', 'gown', 'under', 'peplum', 'bell'),
+        **cut(Fabric('MilledWool'), 'belt', 'tunic', 'robe', 'gown', 'under', 'peplum', 'bell'),
         **cut(Fabric('Satin'), 'ribbon', 'collar', 'high collar'),
         **cut(Fabric('Braid'), 'under hem', 'gown hem', 'peplum hem', 'tabard hem'),
     }
@@ -211,7 +211,7 @@ class Arcanist(Soldier):
             q = local(P)
             turn_ = ((q[:, 2] / 1.7 + np.arctan2(q[:, 0], q[:, 1]) / (2 * np.pi)) % 1.) - .5
             return cmax(length(q[:, :2]) - 1.75 - .16 * np.cos(turn_ * np.pi), np.abs(q[:, 2]) - 8, .2)
-        self.cast(wrap, o, (5, 5, 11), .22, HIDE, 'Tool', name='staff grip')
+        self.cast(wrap, o, (5, 5, 11), .22, WRAP, 'Tool', name='staff grip')
 
         def rings(P):
             q = local(P)
