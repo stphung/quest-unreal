@@ -1097,6 +1097,12 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-31T22:22:38-08:00",
+      "Ship lights reflect in Moonlit Bay",
+      "Smaller ripples on sheltered fishing waters make the reflections easier to see. Rushing Creek and Whispering Falls keep their stronger ripples. The fishing camera respects the reflection settings you choose (#219).",
+      "visuals"
+    ],
+    [
       "2026-12-31T20:44:22-08:00",
       "Heavy impacts kick up the right soil",
       "Replaying a strike on cold ground clears the hot embers from the previous hit. Earth clods and the red seams on Spindle Hollow roots now use the shared soil and bark finishes. The fishing checks cover the colour of the falling water and foam as well as fireflies (#219).",
@@ -2257,7 +2263,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-31T20:44:22-08:00",
+  "updated": "2026-12-31T22:22:38-08:00",
   "videos": [
     [
       "Quest-Departure-07",
