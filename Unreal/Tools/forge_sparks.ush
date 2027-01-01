@@ -17,7 +17,13 @@ int d = c * 196314165 + 907633515;
 float4 draw = float4((int4(a,b,c,d) >> 9) & 8388607) / 8388608.;
 float fade = saturate(1. - age / lerp(.22, 1.03, draw.x));
 float angle = lerp(.05, 1.57, draw.y);
-float2 velocity = lerp(129., 612., draw.z) * float2((slot & 1) != 0 ? cos(angle) : -cos(angle), -sin(angle));
+// Niagara's CPU sincos drifts on ARM. Both angles are in [0, pi/2], so
+// the sine series through x^11 leaves less than 6e-8 truncation error.
+float2 x = float2(1.57079632679 - angle, angle);
+float2 xx = x * x;
+float2 direction = x * (1. - xx * (1./6. - xx * (1./120. - xx * (1./5040.
+                   - xx * (1./362880. - xx / 39916800.)))));
+float2 velocity = lerp(129., 612., draw.z) * direction * float2((slot & 1) != 0 ? 1. : -1., -1.);
 float2 origin = float2(lerp(-52., 52., draw.w), -11.);
 float t = max(0., age - .043);
 float2 start = origin + velocity * t + float2(0., 649. * t * t);

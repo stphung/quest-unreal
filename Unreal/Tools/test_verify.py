@@ -236,7 +236,8 @@ class ResultTests(Scratch):
                   script("dependent", "", after=("short",)))
         started = []
 
-        def run(check, earlier):
+        def run(check, earlier, start_after):
+            self.assertIsNone(start_after)
             started.append(check.name)
             self.assertEqual([task.result().name for task in earlier], list(check.after))
             return verify.Result(check.name, verify.PASS, "")
@@ -265,7 +266,7 @@ class ResultTests(Scratch):
         self.assertEqual(status, 0)
         self.assertEqual(results, {c.name: ("PASS", c.name) for c in checks})
 
-    def test_only_blender_and_one_rust_build_can_share(self):
+    def test_blender_can_share_with_only_one_rust_build(self):
         engine = [c for c in REGISTRY if c.heavy and c.tier == "engine"]
         self.assertEqual(verify.BLENDER_ONLY, {c.name for c in engine if c.needs == ("blender",)})
         self.assertEqual(verify.RUST_ONLY, {c.name for c in engine if c.needs == ("rust", "questcore")})
@@ -275,6 +276,44 @@ class ResultTests(Scratch):
                 self.assertTrue(verify.can_start("surface"))
                 for other in ("deep-library", "release", "compile", "smoke", "assets"):
                     self.assertFalse(verify.can_start(other), other)
+
+    def test_headless_editors_share_only_with_room_for_both(self):
+        with patch.dict(os.environ, QUEST_HEADLESS_GAMES="2"), patch.object(host, "capacity") as capacity:
+            for first, other in (("assets", "fabric-pattern"), ("fabric-pattern", "assets")):
+                with verify.turn(script(first, "", heavy=True)):
+                    capacity.return_value = host.Capacity(8, 24, 11)
+                    self.assertTrue(verify.can_start(other))
+                    for check in REGISTRY:
+                        if check.heavy and check.name not in verify.HEADLESS_EDITORS:
+                            self.assertFalse(verify.can_start(check.name), check.name)
+                    for limit in ("1", "invalid"):
+                        with patch.dict(os.environ, QUEST_HEADLESS_GAMES=limit):
+                            self.assertFalse(verify.can_start(other))
+                    for machine in (host.Capacity(7, 24, 12), host.Capacity(12, 24, 10)):
+                        capacity.return_value = machine
+                        self.assertFalse(verify.can_start(other))
+
+    def test_headless_checks_meet_after_smoke_and_report_independently(self):
+        checks = [script("compile", "", heavy=True), script("smoke", "", heavy=True, after=("compile",)),
+                  script("assets", "", heavy=True, after=("compile", "smoke")),
+                  script("fabric-pattern", "", heavy=True, after=("compile",))]
+        meeting = threading.Barrier(2, timeout=5)
+
+        def check_result(check, log):
+            log.write_text(check.name)
+            if check.name in verify.HEADLESS_EDITORS and failure != "smoke":
+                meeting.wait()
+            return (["failed"] if check.name == failure else []), check.name, ()
+
+        with patch.dict(os.environ, QUEST_HEADLESS_GAMES="2"), \
+                patch.object(host, "capacity", return_value=host.Capacity(12, 24, 12)), \
+                patch.object(verify, "execute", check_result):
+            for failure in ("assets", "smoke"):
+                status, _, results = self.results(*checks)
+                self.assertEqual(status, 1)
+                self.assertEqual(results["assets"][0], "FAIL" if failure == "assets" else "SKIP")
+                self.assertEqual(results["fabric-pattern"], ("PASS", "fabric-pattern"))
+        self.assertNotIn("smoke", {c.name for c in verify.only(["fabric-pattern"])})
 
     def test_blender_checks_respect_limits_and_exclude_other_heavy_checks(self):
         with patch.dict(os.environ, QUEST_BLENDER_JOBS="2"), \

@@ -2286,8 +2286,12 @@ bool AMeadowHUD::PrepareImpacts()
             FMath::Abs(Later[3].X - .478265) > .001 || First != Again || First != Reopened ||
             ForgeSparks->IsActive())
         {
-            UE_LOG(LogTemp, Error, TEXT("Forge spark mismatch at strike, fade, second strike or expiry (%d, %d, %d, %d)"),
-                   Live(First), Live(Later), Live(Second), Live(Clear));
+            UE_LOG(LogTemp, Error, TEXT("Forge spark mismatch at strike, fade, second strike or expiry (%d, %d, %d, %d). ")
+                   TEXT("Strike %s, later %s, fade %f, repeated %d, reopened %d, active %d"),
+                   Live(First), Live(Later), Live(Second), Live(Clear),
+                   First.IsValidIndex(0) ? *First[0].ToString() : TEXT("missing"),
+                   Later.IsValidIndex(2) ? *Later[2].ToString() : TEXT("missing"),
+                   Later.IsValidIndex(3) ? Later[3].X : -1., First == Again, First == Reopened, ForgeSparks->IsActive());
             return false;
         }
     }

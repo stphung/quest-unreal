@@ -497,19 +497,27 @@ slots = threading.Semaphore(4)
 BLENDER_ONLY = {"deep-normals", "fabrics", "surface", "rowan-surface"}
 # Each of these only compiles Rust. One at a time fills the processors that Blender leaves.
 RUST_ONLY = {"release", "ascent", "deep-library"}
+# One NullRHI editor opens the sets in Sequencer. The other is a read-only
+# validation commandlet. Both use the finished art and have separate homes.
+HEADLESS_EDITORS = {"assets", "fabric-pattern"}
 
 
 def can_start(name):
-    """Blender checks and one Rust build can share the computer, up to the limit on Blender workers."""
+    """Only overlap known independent checks within the host's worker budget."""
     if not active_heavy:
         return True
     together = active_heavy | {name}
-    if not together <= BLENDER_ONLY | RUST_ONLY or len(together & RUST_ONLY) > 1:
-        return False
     try:
+        if together == HEADLESS_EDITORS:
+            machine = host.capacity()
+            # Allow 6 GiB for Sequencer and 5 GiB for validation.
+            return (machine.available >= 11 and machine.cpus >= 8
+                    and machine.limit("QUEST_HEADLESS_GAMES", 2) == 2)
+        if not together <= BLENDER_ONLY | RUST_ONLY or len(together & RUST_ONLY) > 1:
+            return False
         return build_figures.jobs(host.capacity()) > len(active_heavy)
     except ValueError:
-        # An invalid build override cannot authorize a second Blender process.
+        # An invalid override cannot authorize another process.
         return False
 
 
@@ -688,7 +696,7 @@ def execute_in(memory, check, log):
     return problems, found.group() if found else "", (*faults[:10], *lines[-25:])
 
 
-def run(check, earlier):
+def run(check, earlier, start_after=None):
     LOGS.mkdir(parents=True, exist_ok=True)
     log = LOGS / f"{check.name}.log"
     # An old log must never be read as the result of this run.
@@ -697,6 +705,8 @@ def run(check, earlier):
     blocked = [future.result().name for future in earlier if future.result().status != PASS]
     if blocked:
         return Result(check.name, SKIP, f"{' and '.join(blocked)} did not pass")
+    if start_after is not None:
+        start_after.result()
     with turn(check), slots:
         # Reserve the slot before probing tools. Otherwise a rustc version
         # probe can put the entire bridge suite behind the short checks.
@@ -749,7 +759,11 @@ def verify(label, checks, strict=False, as_json=False):
     with ThreadPoolExecutor(len(checks)) as pool:
         try:
             for check in schedule(checks):
-                futures[check.name] = pool.submit(run, check, [futures[n] for n in check.after])
+                # Let both NullRHI checks become ready together. Smoke prepares
+                # art for assets, but a failed smoke must not skip editor tests.
+                align = check.name == "fabric-pattern" and "assets" in futures
+                start_after = futures.get("smoke") if align else None
+                futures[check.name] = pool.submit(run, check, [futures[n] for n in check.after], start_after)
             for check in checks:
                 result = finished(futures[check.name])
                 results.append(result)
