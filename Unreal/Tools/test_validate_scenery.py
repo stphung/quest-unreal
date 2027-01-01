@@ -729,6 +729,13 @@ class MotionTest(RuleTest):
         clip.markers.pop()
         self.check_asset(clip, 'alternating L/R')
 
+    def test_foot_markers_need_distinct_increasing_times_inside_the_loop(self):
+        for time in (float('nan'), -.1, 0., .8, 1.6):
+            with self.subTest(time=time):
+                clip = self.clip('HeroWalk', frames=45, seconds=1.5)
+                clip.markers[2].time = time
+                self.check_asset(clip, 'alternating L/R')
+
     def test_idle_and_all_shared_actions_play_full_poses(self):
         self.check_asset(self.clip('HeroIdle', 300, 10))
         for frames, seconds in ((300, 9), (45, 1.5), (227, float('nan'))):

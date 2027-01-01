@@ -9,7 +9,8 @@ def _xyz(values):
             and all(type(x) in (float, int) and math.isfinite(x) for x in values))
 
 
-def _check(path, tracks, record):
+def check(path, tracks, record):
+    """Validate the generation record against the exact track data being exported or staged."""
     if path.suffix != ".json" or path.name.endswith(".prompt.json"):
         raise ValueError(f"Expected a motion .json file, got {path}")
     if not isinstance(record, dict) or record.get("track") != path.name:
@@ -59,7 +60,7 @@ def validate(path):
     """Read a saved pair and return its checked generation record."""
     path = Path(path)
     record = json.loads(path.with_suffix(".prompt.json").read_bytes())
-    _check(path, json.loads(path.read_bytes()), record)
+    check(path, json.loads(path.read_bytes()), record)
     return record
 
 
@@ -67,7 +68,7 @@ def save(path, tracks, generation):
     """Export one variation to a fresh path using the settings captured at generation time."""
     path = Path(path)
     record = {"track": path.name, **generation}
-    _check(path, tracks, record)
+    check(path, tracks, record)
     # Keep individual keys editable and diffs local to the changed frames.
     bones = []
     for bone, samples in tracks.items():

@@ -159,7 +159,7 @@ for index, tracks in enumerate(variations):
     kimodo_take.save(path, tracks, dict(settings, variation_index=index))
 ```
 
-The exporter refuses to overwrite either file. `study_motion.py --cut` verifies the pair before creating a project. The project tests check all shared records.
+The exporter refuses to overwrite either file. The art build checks each pair before using the cache. `study_motion.py --cut` checks a private pair before creating a project. Each take needs 70 keys at 30 Hz in Unreal axes on `soma_neutral`. When the record includes the action, contact frame, stance or guard source, these must agree with the bake. Keep historical generation settings and guard hashes intact when editing tracks. Only the track data goes into the staging project.
 
 - Preserve the exact prompt, including whitespace. Set `prompt` to `""` only when the run intentionally used constraints alone. If a historical prompt is unknown, report that gap and keep the take private.
 - Record the generator, model, skeleton, seed, preset, steps, post-processing, frame count, frame rate, batch size, zero-based variation index and any pose or trajectory constraints. Keep the original record alongside any hand edits and describe those edits separately.

@@ -455,11 +455,13 @@ def clip_errors(clip):
     timed = math.isfinite(seconds) and abs(seconds - frames / 30) <= .001
     # Quinn and the relaxed sample cover two and four complete strides.
     if action == 'Walk':
-        sides = [str(m.marker_name).upper() for m in markers
-                 if str(m.marker_name).upper() in ('L', 'R')]
+        feet = [m for m in markers if str(m.marker_name).upper() in ('L', 'R')]
+        sides = ''.join(str(m.marker_name).upper() for m in feet)
         strides = {length: 2, 123: 4}.get(frames)
-        if not strides or not timed or ''.join(sides) not in ('LR' * strides, 'RL' * strides):
-            fixes.append('needs alternating L/R markers for every stride at 30 Hz')
+        if (not strides or not timed or sides not in ('LR' * strides, 'RL' * strides)
+                or not all(0 <= m.time <= seconds for m in feet)
+                or not all(a.time < b.time for a, b in zip(feet, feet[1:]))):
+            fixes.append('needs alternating L/R markers at distinct increasing times for every stride at 30 Hz')
         if frames == 123:
             curves = library.get_animation_curve_names(clip, ue.RawCurveTrackTypes.RCT_FLOAT)
             missing = absent(('contact_l', 'contact_r', 'movedata_speed', 'enable_warping', 'phase'), curves)

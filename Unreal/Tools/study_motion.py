@@ -10,7 +10,6 @@ import check_hero_motion
 import check_strikes
 import check_travel
 import host
-import kimodo_take
 
 
 def walk(project):
@@ -31,11 +30,9 @@ def main():
     args = parser.parse_args()
     if args.cut:
         try:
-            record = kimodo_take.validate(args.cut)
+            build_motion.read_take(args.cut, "Cut")
         except (OSError, ValueError) as error:
             parser.error(str(error))
-        if (record["skeleton"], record["frames"], record["fps"]) != ("soma_neutral", 70, 30):
-            parser.error("--cut requires soma_neutral with 70 keys at 30 Hz")
     root = build_art.ROOT
     studies = root / "Saved/MotionStudies"
     studies.mkdir(parents=True, exist_ok=True)
