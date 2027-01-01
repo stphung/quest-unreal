@@ -269,13 +269,57 @@ class ResultTests(Scratch):
     def test_blender_can_share_with_only_one_rust_build(self):
         engine = [c for c in REGISTRY if c.heavy and c.tier == "engine"]
         self.assertEqual(verify.BLENDER_ONLY, {c.name for c in engine if c.needs == ("blender",)})
-        self.assertEqual(verify.RUST_ONLY, {c.name for c in engine if c.needs == ("rust", "questcore")})
+        self.assertEqual(verify.RUST_ONLY, {c.name for c in engine if c.needs in
+                                           (("rust", "questcore"), ("rust", "questcore", "links"))})
         with patch.dict(os.environ, QUEST_BLENDER_JOBS="4"), \
                 patch.object(host, "capacity", return_value=host.Capacity(12, 24, 12)):
             with verify.turn(script("ascent", "", heavy=True)):
                 self.assertTrue(verify.can_start("surface"))
-                for other in ("deep-library", "release", "compile", "smoke", "assets"):
+                for other in ("deep-library", "release", "replay-frames", "compile", "smoke", "assets"):
                     self.assertFalse(verify.can_start(other), other)
+
+    def test_replay_prepares_beside_blender_but_draws_alone(self):
+        checks = [script("replay-frames", "", heavy=True), script("surface", "", heavy=True),
+                  script("replay", "", heavy=True, after=("replay-frames",))]
+        meeting = threading.Barrier(2, timeout=5)
+
+        def observe(check, log):
+            log.write_text(check.name)
+            if check.name == "replay":
+                self.assertEqual(verify.active_heavy, {"replay"})
+            else:
+                meeting.wait()
+            return [], check.name, ()
+
+        with patch.dict(os.environ, QUEST_BLENDER_JOBS="2"), \
+                patch.object(host, "capacity", return_value=host.Capacity(8, 12, 8)), \
+                patch.object(verify, "execute", observe):
+            self.assertEqual(self.results(*checks)[0], 0)
+
+    def test_replay_needs_a_fresh_private_take_even_after_failure(self):
+        record = """import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+print(path)
+with path.open("x") as stream:
+    stream.write("current")
+"""
+        draw = script("replay", "import pathlib, sys; print(pathlib.Path(sys.argv[1]).read_text())",
+                      after=("replay-frames",), expect="current")
+        stale = self.root / "shots.json"
+        stale.write_text("stale")
+        seen = set()
+        with patch.dict(os.environ, QUEST_REPLAY_FRAMES=str(stale)):
+            for failure in (False, True):
+                producer = script("replay-frames", record + ("raise SystemExit(1)" if failure else ""))
+                status, _, results = self.results(producer, draw)
+                self.assertEqual(status, int(failure))
+                self.assertEqual(results["replay"][0], "SKIP" if failure else "PASS")
+                path = Path((verify.LOGS / "replay-frames.log").read_text().strip())
+                self.assertTrue(path.is_absolute())
+                self.assertFalse(path.parent.exists())
+                self.assertNotIn(path, seen)
+                seen.add(path)
+        self.assertEqual(stale.read_text(), "stale")
 
     def test_headless_editors_share_only_with_room_for_both(self):
         with patch.dict(os.environ, QUEST_HEADLESS_GAMES="2"), patch.object(host, "capacity") as capacity:
@@ -340,6 +384,16 @@ class ResultTests(Scratch):
         status, _, results = self.results(script("slow", code, timeout=2))
         self.assertEqual((status, results["slow"]), (1, ("FAIL", "no result after 2 s")))
         self.assertTrue(gone(int((verify.LOGS / "slow.log").read_text())))
+
+    def test_interrupt_during_worker_registration_cannot_launch_a_child(self):
+        pool = Mock()
+        pool.submit.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            verify.submit(pool, script("one", ""), [], None)
+        # The executor already queued this callback when registration was interrupted.
+        with patch.object(verify, "run") as run:
+            pool.submit.call_args.args[0]()
+            run.assert_not_called()
 
     def test_interrupt_starts_nothing_else(self):
         self.addCleanup(verify.interrupted.clear)
@@ -525,6 +579,13 @@ class ReplayTests(SupervisedCheck):
     start = "Starting Quest replay with 339 shots"
     drawn = "Unreal drew 339 frames without a presentation error"
 
+    def test_preparing_the_take_spends_part_of_the_setup_limit(self):
+        prepared = Mock(result=Mock(return_value=verify.Result("replay-frames", verify.PASS, "", 70)))
+        check = replace(self.checks[0], needs=())
+        with patch.object(verify, "execute", return_value=(["stop"], "", ())) as execute:
+            verify.run(check, [prepared])
+        self.assertEqual(execute.call_args.args[0].timeout, 1130)
+
     def test_slow_replay_gets_the_whole_frame_budget(self):
         for setup, duration in ((10, 1252), (1199, 2695 + 119)):
             result = self.simulate([(setup, self.start), (setup + duration, self.drawn)], setup + duration)
@@ -624,6 +685,8 @@ class RegistryTests(unittest.TestCase):
     def test_core_includes_fast_and_a_selection_includes_what_it_reads(self):
         self.assertLess({c.name for c in verify.tier("fast")}, {c.name for c in verify.tier("core")})
         self.assertEqual([c.name for c in verify.only(["session"])], ["library", "session"])
+        self.assertEqual({c.name for c in verify.only(["replay"])},
+                         {"replay-frames", "compile", "release", "replay"})
 
     def test_sessions_load_the_output_of_their_prerequisite_without_rebuilding(self):
         for name, build, profile in (("session", "library", "debug"), ("session-release", "release", "release")):

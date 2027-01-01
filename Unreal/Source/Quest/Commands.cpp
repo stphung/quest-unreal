@@ -403,14 +403,6 @@ void AMeadowHUD::ReviewControls()
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
     if (!Keys)
         return;
-    // Report what the last still offered, so that a check can measure it.
-    static FString Shown;
-    if (!Shown.IsEmpty())
-        for (const auto &Target : Keys->Screen.Targets())
-            UE_LOG(LogTemp, Display, TEXT("QuestTarget %s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s"), *Shown, Target.Area.Min.X,
-                   Target.Area.Min.Y, Target.Area.Max.X, Target.Area.Max.Y, *Target.Press.Replace(TEXT("\n"), TEXT(" + ")), *Target.Other);
-    Shown.Reset();
-    Run.Frame->TryGetStringField(TEXT("reviewName"), Shown);
     bool Pad = false;
     FString Name;
     const List *Place = nullptr;

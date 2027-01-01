@@ -470,8 +470,8 @@ def residency():
     print("Deep to road and Deep to flight passed with ray tracing enabled")
 
 
-def replay():
-    """The check above reads the C++. This runs it, so that a read it can't see is logged by Unreal."""
+def replay_shots():
+    """Learn fresh bridge frames and add every UI and transition case for Unreal."""
     shots = {f"Shape{i:03}": frame for i, frame in enumerate(recorded_frames())}
     # Meadow.cpp opens a page of the journal for these names. A pending
     # unlock or reward takes precedence and would hide every sheet.
@@ -483,17 +483,30 @@ def replay():
     road = next(frame for frame in shots.values() if not frame["panel"] and not frame.get("dungeon"))
     shots.update({f"Menu{page}": dict(road, reviewMenu=page) for page in MENUS})
     shots.update(seal(shots.values()))
-    # A still reports its targets once the next one starts.
+    # Check the return to the road, including the final capture's controls.
     shots["Last"] = road
-    shots = {name: dict(frame, reviewName=name) for name, frame in shots.items()}
+    return {name: dict(frame, reviewName=name) for name, frame in shots.items()}
+
+
+def prepare_replay(path):
+    """Only verify.py splits replay across two workers. The file belongs to one run."""
+    shots = replay_shots()
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(shots, stream)
+    print(f"Prepared {len(shots)} replay shots")
+
+
+def replay(path=None):
+    """Run the C++ so that a read the static check can't see is logged by Unreal."""
+    shots = replay_shots() if path is None else json.loads(path.read_text(encoding="utf-8"))
     # These captures check menu targets and frame data at the gameplay preset.
     smooth = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
     print(f"Starting Quest replay with {len(shots)} shots", flush=True)
-    log = frame_check.run("Contract", shots, host.free_port(), smooth, capture=True)
+    log = frame_check.run("Contract", shots, host.free_port(), smooth, capture=True, queue_writes=True)
     print(f"Unreal drew {len(shots)} frames without a presentation error")
     if not any(row.press == "JourneyNote:0" for row in targets.read(log).get("SheetPath", [])):
         raise SystemExit("The Journey replay did not expose its main quest")
-    targets.check(log, [name for name in shots if name != "Last"])
+    targets.check(log, list(shots))
 
 
 def unread():
@@ -508,5 +521,15 @@ def unread():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = {f.__name__: f for f in (check, accept, replay, residency, unread)}
-    parser.add_argument("command", choices=commands)
-    commands[parser.parse_args().command]()
+    stages = {"prepare-replay": prepare_replay, "draw-replay": replay}
+    parser.add_argument("command", choices=[*commands, *stages])
+    parser.add_argument("shots", type=Path, nargs="?", help="private file for verify.py's two replay stages")
+    args = parser.parse_args()
+    if args.command in stages:
+        if not args.shots:
+            parser.error(f"{args.command} needs a shots file")
+        stages[args.command](args.shots)
+    elif args.shots:
+        parser.error(f"{args.command} takes no shots file")
+    else:
+        commands[args.command]()

@@ -1,5 +1,9 @@
 #include "Score.h"
 #include "Async/ParallelFor.h"
+#if WITH_EDITOR
+#include "Misc/App.h"
+#include "RHIGlobals.h"
+#endif
 
 namespace Cinema
 {
@@ -402,6 +406,16 @@ void Score::Press(TArray<int16> &Out, int First, int Last, double Gain) const
 
 void Score::Finish(TArray<int16> &Out, double Drive)
 {
+#if WITH_EDITOR
+    // Silent Sequencer previews consume the set and cues but have no playback
+    // or export destination. The game still mixes every scene, even offscreen.
+    if (GIsEditor && GUsingNullRHI && !IsRunningCommandlet() && !FApp::CanEverRenderAudio())
+    {
+        Parts.Reset();
+        Out.Reset();
+        return;
+    }
+#endif
     TArray<Bus> Mixes;
     Mixes.SetNum(Hands);
     ParallelFor(Hands, [&](int Hand) {

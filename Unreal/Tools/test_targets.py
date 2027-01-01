@@ -24,10 +24,28 @@ class TargetsTest(unittest.TestCase):
         self.assertEqual("", self.wrong(Target(0, 0, 60, 60, "A"), Target(58, 0, 100, 60, "B")))
 
     def test_an_interface_without_targets_fails(self):
-        log = line("One", 0, 0, 60, 60)
+        log = line("One", 0, 0, 60, 60) + "\nQuestTargetCount One\t1"
         targets.check(log, ["One"])
         with self.assertRaisesRegex(SystemExit, "Only 1 of 2"):
-            targets.check(log, ["One", "Two"])
+            targets.check(log + "\nQuestTargetCount Two\t0", ["One", "Two"])
+
+    def test_every_capture_has_one_complete_report_including_empty_and_last(self):
+        names = ["Sheet", "Board", "Deep", "Road", "Empty", "Last"]
+        rows = []
+        for name in names:
+            if name != "Empty":
+                rows.append(line(name, 0, 0, 60, 60))
+            rows.append(f"QuestTargetCount {name}\t{int(name != 'Empty')}")
+        log = "\n".join(rows)
+        targets.check(log, names)
+        with self.assertRaisesRegex(SystemExit, "Only 3 of 4"):
+            targets.check("\n".join(rows[2:]), names[1:])
+        for bad in (log.replace("QuestTargetCount Empty\t0", ""),
+                    "\n".join(rows[:-2]), log + "\n" + rows[-1],
+                    log.replace("QuestTarget Board", "QuestTarget Deep"),
+                    log.replace("QuestTargetCount Board\t1", "QuestTargetCount Board\t2")):
+            with self.subTest(log=bad), self.assertRaisesRegex(SystemExit, "target report"):
+                targets.check(bad, names)
 
 
 if __name__ == "__main__":

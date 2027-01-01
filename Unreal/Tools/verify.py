@@ -48,6 +48,7 @@ ENGINE_INPUTS = ("Unreal/Source", "Unreal/Config", "Unreal/Quest.uproject", "Unr
 # What must pass here before a push that changes any of those. make smoke runs both.
 SMOKE = ("compile", "smoke")
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
+REPLAY_SETUP = 1200
 
 
 @dataclass(frozen=True)
@@ -178,6 +179,12 @@ CHECKS = (
           "The built library saves, resumes and imports a roster through its C interface.",
           "Run python3 -B Unreal/Tools/check_session.py and read the failed assertion.",
           after=("library",), expect=r"return to local heroes passed"),
+    # Learn the frames beside Blender. Only replay itself draws and needs the host alone.
+    Check("replay-frames", "engine", tool("contract.py", "prepare-replay"),
+          "The bridge tests produce fresh frames and every extra case for this replay.",
+          "Read the failed bridge test or missing frame in replay-frames.log.",
+          needs=("rust", "questcore", "links"), expect=r"Prepared [1-9]\d* replay shots",
+          heavy=True, timeout=REPLAY_SETUP),
     Check("release", "engine", cargo("build", "--release"),
           "The library players load builds.", "Fix the first compiler error.",
           needs=("rust", "questcore"), heavy=True),
@@ -218,11 +225,11 @@ CHECKS = (
           "Check the MotionCut and MotionThrust logs in Saved/ArtReview.",
           needs=("rust", "unreal", "art"), after=("smoke", "release"),
           expect=r"Verified both hero graphs and moving targets", editor=True, heavy=True, timeout=900),
-    Check("replay", "engine", tool("contract.py", "replay"),
+    Check("replay", "engine", tool("contract.py", "draw-replay"),
           "Unreal draws a real frame of every shape and state that the bridge tests render.",
           "Read the log it names. A LogJson warning names a field that C++ expected.",
-          needs=("rust", "unreal", "art", "links"), after=("compile", "release"),
-          expect=r"Unreal drew \d+ frames", heavy=True, timeout=1200),
+          needs=("unreal", "art"), after=("compile", "release", "replay-frames"),
+          expect=r"Unreal drew [1-9]\d* frames", heavy=True, timeout=REPLAY_SETUP),
     Check("departures", "engine", tool("check_travel.py", "--departures"),
           "Boss losses turn away from the survivor. Only a kill shows victory.",
           "Run python3 -B Unreal/Tools/check_travel.py --departures and inspect the route traces.",
@@ -238,7 +245,8 @@ CHECKS = (
            "-NoLoadStartupPackages",
            # Automation's own Quit propagates the test status. An unqualified
            # forced exit from -TestExit always returns 1 on Unix.
-           "-ExecCmds=Automation RunTests " + "+".join(f"Quest.{group}.{name}" for group, name in EDITOR_TESTS) + ";Quit"),
+           # Local discovery needs no five-second wait for remote workers.
+           "-ExecCmds=Automation Now;RunTests " + "+".join(f"Quest.{group}.{name}" for group, name in EDITOR_TESTS) + ";Quit"),
           "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh. "
           "The survey reads the finishes back. Soulforge, Loom, dungeons, tombs and Haven keep metal, masonry and textiles distinct. "
           "Deep relief stays on its wall when switching halls. Flurries preserve later scenery draws. "
@@ -495,8 +503,8 @@ slots = threading.Semaphore(4)
 
 # Each of these opens one Blender and writes only to its own temporary folders. None times anything or opens Unreal.
 BLENDER_ONLY = {"deep-normals", "fabrics", "surface", "rowan-surface"}
-# Each of these only compiles Rust. One at a time fills the processors that Blender leaves.
-RUST_ONLY = {"release", "ascent", "deep-library"}
+# A single Cargo build or test run can use the processors that Blender leaves.
+RUST_ONLY = {"release", "ascent", "deep-library", "replay-frames"}
 # One NullRHI editor opens the sets in Sequencer. The other is a read-only
 # validation commandlet. Both use the finished art and have separate homes.
 HEADLESS_EDITORS = {"assets", "fabric-pattern"}
@@ -702,11 +710,16 @@ def run(check, earlier, start_after=None):
     # An old log must never be read as the result of this run.
     if log.exists():
         log.unlink()
-    blocked = [future.result().name for future in earlier if future.result().status != PASS]
+    prerequisites = [future.result() for future in earlier]
+    blocked = [result.name for result in prerequisites if result.status != PASS]
     if blocked:
         return Result(check.name, SKIP, f"{' and '.join(blocked)} did not pass")
     if start_after is not None:
         start_after.result()
+    if check.name == "replay":
+        # Keep the original setup deadline across both stages, excluding queue time.
+        spent = sum(r.seconds for r in prerequisites if r.name == "replay-frames")
+        check = replace(check, timeout=max(0, check.timeout - spent))
     with turn(check), slots:
         # Reserve the slot before probing tools. Otherwise a rustc version
         # probe can put the entire bridge suite behind the short checks.
@@ -750,20 +763,44 @@ def schedule(checks):
         yield check
 
 
+def submit(pool, check, earlier, start_after):
+    # A new worker can run before submit finishes registering its thread.
+    # If Ctrl-C interrupts registration, shutdown cannot join that worker.
+    # Keep it from launching a child until the pool owns it.
+    gate = threading.Lock()
+    registered = False
+
+    def start():
+        with gate:
+            if not registered:
+                return
+        return run(check, earlier, start_after)
+
+    with gate:
+        future = pool.submit(start)
+        registered = True
+        return future
+
+
 def verify(label, checks, strict=False, as_json=False):
     """Run independent checks together, report them all in list order, and return the exit status."""
     start = time.monotonic()
     inputs = disk_inputs() if any(c.tier == "engine" for c in checks) else None
     results, futures = [], {}
     # A thread each, so that one waiting for another's output can't hold it up.
-    with ThreadPoolExecutor(len(checks)) as pool:
+    # No persistent filename or environment override can substitute an old take.
+    # Shut down all workers before removing it, including after Ctrl-C.
+    replay_files = TemporaryDirectory(prefix="quest-replay-") if any(c.name == "replay-frames" for c in checks) else nullcontext()
+    with replay_files as folder, ThreadPoolExecutor(len(checks)) as pool:
         try:
             for check in schedule(checks):
+                if folder and check.name in ("replay-frames", "replay"):
+                    check = replace(check, command=(*check.command, str(Path(folder) / "shots.json")))
                 # Let both NullRHI checks become ready together. Smoke prepares
                 # art for assets, but a failed smoke must not skip editor tests.
                 align = check.name == "fabric-pattern" and "assets" in futures
                 start_after = futures.get("smoke") if align else None
-                futures[check.name] = pool.submit(run, check, [futures[n] for n in check.after], start_after)
+                futures[check.name] = submit(pool, check, [futures[n] for n in check.after], start_after)
             for check in checks:
                 result = finished(futures[check.name])
                 results.append(result)

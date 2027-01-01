@@ -10,6 +10,7 @@ WIDTH, HEIGHT = 1600, 900
 SMALLEST = 24  # The least that WCAG 2.2 asks for, on the 1600 × 900 canvas.
 SLACK = 4      # Neighbors may share a border.
 MARK = "QuestTarget "
+COUNT = "QuestTargetCount "
 
 
 class Target(NamedTuple):
@@ -56,12 +57,21 @@ def problems(name, targets):
 
 
 def check(log, stills):
-    """Fail on a bad target, or when almost no still offered one."""
+    """Each capture must report once, including a screen with no controls."""
     found = read(log)
+    reports = [line.split(COUNT, 1)[1].strip() for line in log.splitlines() if COUNT in line]
+    expected = [f"{name}\t{len(found.get(name, []))}" for name in stills]
+    if reports != expected or set(found).difference(stills):
+        for actual, wanted in zip(reports, expected):
+            if actual != wanted:
+                raise SystemExit(f"Wrong target report: expected {wanted!r}, saw {actual!r}")
+        raise SystemExit(f"Missing or extra target report: {len(reports)} reports for {len(stills)} captures")
     wrong = [line for name in stills for line in problems(name, found.get(name, []))]
-    offered = sum(bool(found.get(name)) for name in stills)
-    if offered < len(stills) * .8:
-        wrong.append(f"Only {offered} of {len(stills)} stills offered anything to press")
+    # Last repeats the road. Validate it, but don't let it pad the coverage of the original screens.
+    original = [name for name in stills if name != "Last"]
+    offered = sum(bool(found.get(name)) for name in original)
+    if offered < len(original) * .8:
+        wrong.append(f"Only {offered} of {len(original)} stills offered anything to press")
     if wrong:
         raise SystemExit("\n".join(wrong[:40]))
-    print(f"{sum(map(len, found.values()))} mouse targets in {offered} stills are clear and within reach")
+    print(f"{sum(map(len, found.values()))} mouse targets in {len(found)} stills are clear and within reach")

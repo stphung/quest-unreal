@@ -111,6 +111,14 @@ def scene_names(source):
     return names
 
 
+def check_scene(name, lines):
+    assert f"Quest scene {name} set up" in lines, f"{name} was not up when its moment was"
+    # The offscreen game still makes the full score (or first streaming
+    # block) even though the silent editor preview only needs the set.
+    samples = re.search(rf"Quest scene {re.escape(name)} made in [\d.]+ s with (\d+) audio samples", lines)
+    assert samples and int(samples[1]) > 0 and int(samples[1]) % 2 == 0, f"{name} has no complete stereo audio"
+
+
 def main():
     names = scene_names(ROOT / "Source/Quest")
     assert names, "No file has a Cinema::Billing"
@@ -122,10 +130,13 @@ def main():
         log = Path(game.running()["folder"]) / "game.log"
         for name in names:
             # Two moments with nothing between them, so that the second finds the first still being made.
+            start = log.stat().st_size
             game.send([f"film {name} 1"])
             game.send([f"film {name} 2"], timeout=300)
             game.send(["wait 0.5"], timeout=300)
-            assert f"Quest scene {name} set up" in log.read_text(errors="replace"), f"{name} was not up when its moment was"
+            with log.open("rb") as stream:
+                stream.seek(start)
+                check_scene(name, stream.read().decode(errors="replace"))
             if name in CONTACTS:
                 hold_contact(game, name)
             game.send(["key Escape", "wait-scene"])

@@ -161,6 +161,15 @@ class LearnTest(unittest.TestCase):
 
 
 class ReplayTest(unittest.TestCase):
+    def test_replay_requires_completed_writes_even_for_the_last_frame(self):
+        check = contract.frame_check.check_writes
+        names = ["Sheet", "SheetGear", "Last"]
+        rows = [f"LogTemp: Display: Quest saved still Melee-{n}.png" for n in names]
+        check("\n".join(rows), names)
+        for bad in (rows[1:], rows[:-1], rows[::-1], rows + rows[-1:]):
+            with self.assertRaises(SystemExit):
+                check("\n".join(bad), names)
+
     def page(self, count, **changes):
         layers = [{"layer": i + 1, "cleared": True} for i in range(count)]
         deep = dict(mode="Layers", modal=None, selected=count - 1, world={"layers": layers}) | changes
@@ -179,6 +188,27 @@ class ReplayTest(unittest.TestCase):
     def test_says_when_there_is_nothing_to_break(self):
         with self.assertRaisesRegex(SystemExit, "lowest layer"):
             contract.seal([{"panel": None}, self.page(30)])
+
+    def test_split_replay_draws_the_same_ordered_shots_as_standalone(self):
+        frames = [{"panel": None, "journal": {"objective": "road"}}, self.page(2)]
+        log = "QuestTarget SheetPath\t0\t0\t40\t40\tJourneyNote:0\t"
+        with TemporaryDirectory() as folder, mock.patch.object(contract, "recorded_frames", return_value=frames) as learn, \
+                mock.patch.object(contract.host, "free_port", return_value=12345), \
+                mock.patch.object(contract.frame_check, "run", return_value=log) as draw, \
+                mock.patch.object(contract.targets, "check") as targets:
+            path = Path(folder) / "shots.json"
+            contract.prepare_replay(path)
+            draw.assert_not_called()
+            contract.replay(path)
+            learn.assert_called_once()
+            contract.replay()
+            self.assertEqual(learn.call_count, 2)
+            expected = draw.call_args_list[1].args[1]
+            self.assertTrue(all(call.kwargs["queue_writes"] for call in draw.call_args_list))
+            self.assertEqual(list(draw.call_args_list[0].args[1].items()), list(expected.items()))
+            self.assertEqual(targets.call_args_list, [mock.call(log, list(expected))] * 2)
+            with self.assertRaises(FileExistsError):
+                contract.prepare_replay(path)
 
 
 class BridgeTest(unittest.TestCase):

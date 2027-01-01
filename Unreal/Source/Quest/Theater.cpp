@@ -124,7 +124,8 @@ void AMeadowHUD::OpenFilm(const FString &Name, bool Encore, bool Dark)
     FilmDraft = Async(EAsyncExecution::ThreadPool, [Work = Film, Name]() {
         const double Start = FPlatformTime::Seconds();
         Work->Draft();
-        UE_LOG(LogTemp, Display, TEXT("Quest scene %s made in %.2f s"), *Name, FPlatformTime::Seconds() - Start);
+        UE_LOG(LogTemp, Display, TEXT("Quest scene %s made in %.2f s with %d audio samples"), *Name,
+               FPlatformTime::Seconds() - Start, Work->Sound.Num());
     });
 }
 
