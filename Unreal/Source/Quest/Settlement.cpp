@@ -597,6 +597,35 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
     const auto Roof = Inspect(TEXT("Bedroom thatch"), Thatch);
     TestTrue(TEXT("Thatch keeps its fibrous finish"), Roof.Contains(Grain::Bark) && !Roof.Contains(Grain::Stone));
 
+    auto HasProfile = [](const FProcMeshVertex &P, Grain Kind) {
+        const auto Expected = Meadow::Profile(Kind);
+        return P.Color.A == uint8(Kind) && FMath::Abs(P.UV0.X - Expected.Roughness) < .001 &&
+               FMath::Abs(P.UV0.Y - Expected.Metal) < .001 && FMath::Abs(P.UV1.Y * 7.5 + Expected.RepeatCm) < .001;
+    };
+    auto CheckRoof = [&](const FString &Name, const auto &Room, Grain Kind, int32 VertexCount, auto OnRoof) {
+        auto Read = [&](Grain Expected) {
+            TArray<FColor> Dyes;
+            const auto *Section = Part->GetProcMeshSection(0);
+            if (!TestNotNull(Name, Section))
+                return Dyes;
+            int32 Wrong = 0;
+            for (const auto &P : Section->ProcVertexBuffer)
+                if (OnRoof(P.Position))
+                {
+                    Dyes.Emplace(P.Color.R, P.Color.G, P.Color.B);
+                    Wrong += !HasProfile(P, Expected);
+                }
+            TestEqual(Name + TEXT(" roof vertices"), Dyes.Num(), VertexCount);
+            TestEqual(Name + TEXT(" incorrect roof profiles"), Wrong, 0);
+            return Dyes;
+        };
+        const auto VillageDyes = Read(Kind);
+        Mesh Discovery(false);
+        Structure(Discovery, Room);
+        Discovery.Apply(Part, nullptr);
+        TestTrue(Name + TEXT(" keeps the discovery dye"), VillageDyes == Read(Grain::Linen));
+    };
+
     const TCHAR *Names[] = {TEXT("Hearthstone"), TEXT("Armory"), TEXT("TrainingYard"), TEXT("TrophyHall"),
                             TEXT("Watchtower"), TEXT("AlchemyLab"), TEXT("WarRoom"), TEXT("Bedroom"),
                             TEXT("Garden"), TEXT("Library"), TEXT("FishingDock"), TEXT("Workshop"),
@@ -649,6 +678,62 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
                 else
                     TestTrue(Name + TEXT(" still plan"), Found.Contains(Grain::Water) &&
                              (!Part->GetProcMeshSection(1) || Part->GetProcMeshSection(1)->ProcIndexBuffer.IsEmpty()));
+            }
+            // These dyes are also used on banners. Identify the actual roof
+            // geometry and keep the discovery version on its original finish.
+            if (RoomId == TEXT("Armory") && Tier > 1)
+            {
+                const Cone Cap{Side(V(17., -28., 51.6)), 15., 27., .11};
+                CheckRoof(Name, Room, Grain::Stone, 29 * 9, [&](V Position) {
+                    const V Q = Position - Cap.F.O;
+                    const double T = Q.Z / Cap.Tall;
+                    return T >= -.0001 && T <= 1.0001 && FMath::Abs(8. * T - FMath::RoundToInt(8. * T)) < .0001 &&
+                           FMath::Abs(Q.Size2D() + .4 - Cap.Reach(T)) < .0001;
+                });
+            }
+            if (RoomId == TEXT("Vault"))
+                CheckRoof(Name, Room, Grain::Bronze, 33 * 9, [](V Position) {
+                    const V Q = (Position - V(14., 0., 55.6)) / V(17., 21., 15.);
+                    return Q.Z >= -.0001 && FMath::Abs(Q.SizeSquared() - 1.) < .0001;
+                });
+            if (RoomId == TEXT("TrainingYard"))
+            {
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section))
+                    return false;
+                const int32 Targets = Tier > 1 ? 3 : 2;
+                int32 Corners = 0, Red = 0, White = 0, Wrong = 0;
+                for (uint32 I : Section->ProcIndexBuffer)
+                {
+                    const auto &P = Section->ProcVertexBuffer[I];
+                    if (P.Color.A != uint8(Grain::Feather))
+                        continue;
+                    ++Corners;
+                    Wrong += !HasProfile(P, Grain::Feather);
+                    FColor RGB = P.Color;
+                    RGB.A = 255;
+                    Red += RGB == Hue::Crimson.Color.ToFColor(false);
+                    White += RGB == Hue::Cream.Color.ToFColor(false);
+                }
+                // One red arrow and two white, with three vanes per shaft.
+                const int32 PerDye = Targets * 3 * 2 * 3;
+                TestEqual(Name + TEXT(" arrow vane corners"), Corners, 3 * PerDye);
+                TestEqual(Name + TEXT(" incorrect fletching"), Wrong, 0);
+                if (Tier > 0)
+                {
+                    TestEqual(Name + TEXT(" red vanes"), Red, PerDye);
+                    TestEqual(Name + TEXT(" white vanes"), White, 2 * PerDye);
+                }
+                Mesh Discovery(false);
+                Structure(Discovery, Room);
+                Discovery.Apply(Part, nullptr);
+                const auto *Held = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Held))
+                    return false;
+                TestFalse(Name + TEXT(" discovery keeps its original vanes"),
+                          Held->ProcVertexBuffer.ContainsByPredicate([](const auto &P) {
+                              return P.Color.A == uint8(Grain::Feather);
+                          }));
             }
             if (Found.Contains(Grain::WashedLinen))
                 TestTrue(Name + TEXT(" bound flag edges"), Found.Contains(Grain::Braid));
