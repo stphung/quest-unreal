@@ -20,8 +20,13 @@ class StartupTests(unittest.TestCase):
         self.import_until = 0
         self.process = mock.Mock(pid=123, poll=mock.Mock(return_value=None))
         self.launch = mock.Mock(return_value=self.process)
+        # Both polling and directory notifications wait on the simulated clock.
+        self.watch = mock.MagicMock()
+        self.watch.return_value.__enter__.return_value = self.advance
         for patch in (mock.patch.object(playtest, "ROOT", self.root),
                       mock.patch.object(playtest.host, "alive", return_value=True),
+                      mock.patch.object(playtest.host, "end"),
+                      mock.patch.object(playtest.host, "watch_writes", self.watch),
                       mock.patch.object(playtest.subprocess, "Popen", self.launch),
                       mock.patch.object(playtest.time, "monotonic", lambda: self.now),
                       mock.patch.object(playtest.time, "sleep", self.advance)):
@@ -70,7 +75,19 @@ class StartupTests(unittest.TestCase):
         project = str(self.root / "Quest.uproject")
         with mock.patch.dict(os.environ, QUEST_CHECK_PROJECT=project):
             self.game.start(False, [])
+        self.watch.assert_called_once_with(self.folder)
+        self.assertTrue((self.folder / "0.out").exists())
         self.assertEqual(self.launch.call_args.kwargs["env"]["QUEST_CHECK_PROJECT"], project)
+
+    def test_a_verified_checkout_still_times_out_without_an_answer(self):
+        self.editor = 300
+        self.answer = None
+        with mock.patch.dict(os.environ, QUEST_CHECK_PROJECT=str(self.root / "Quest.uproject")):
+            with self.assertRaisesRegex(SystemExit, "first response.*1800 s.*game.log"):
+                self.game.start(False, [])
+        self.watch.assert_called_once_with(self.folder)
+        self.assertEqual(self.now, self.editor + 1800)
+        self.process.wait.assert_called_once_with(timeout=30)
 
     def test_warm_launch_keeps_ordinary_deadline(self):
         self.editor = 300

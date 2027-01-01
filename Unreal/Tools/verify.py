@@ -49,6 +49,9 @@ ENGINE_INPUTS = ("Unreal/Source", "Unreal/Plugins", "Unreal/Config", "Unreal/Que
 SMOKE = ("compile", "smoke")
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
 REPLAY_SETUP = 1200
+# The editor can load a fresh world between numeric takes. Keep the
+# individual launches on hosts where we haven't compared their traces.
+REHEARSE = ("--batch",) if host.MAC else ()
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,10 @@ class Check:
     timeout: int = 900
     preparation_limit: int = 0
     saves: bool = False    # It writes so many saves that its home belongs in memory.
+    partner: str = ""      # Another game, the full viewport schedule or asset validation.
+    start_after: tuple = ()  # For scheduling only. A failed test here does not block us.
+    prepare_during_smoke: bool = False  # Reserve CPU time for the editor while learning frames.
+    shared_zen: bool = False  # The verifier is a confirmed sponsor of Unreal's local cache.
 
 
 def tool(script, *args):
@@ -100,7 +107,7 @@ EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "SharedSteel"), ("En
                 ("Scenes", "Road"), ("Scenes", "Deep"), ("HUD", "MainQuest"),
                 ("Audio", "FieldEvents"), ("Audio", "Interface"), ("Audio", "Score"), ("Audio", "Mix"),
                 ("Audio", "SliderCue"), ("Graphics", "Recommendation"), ("Graphics", "Sample"),
-                ("Graphics", "Output"), ("Assets", "Streaming"))
+                ("Graphics", "Output"), ("Assets", "Streaming"), ("Motion", "Clearance"))
 
 # The only list of checks. To add one, add an entry here.
 CHECKS = (
@@ -180,7 +187,7 @@ CHECKS = (
           "The built library saves, resumes and imports a roster through its C interface.",
           "Run python3 -B Unreal/Tools/check_session.py and read the failed assertion.",
           after=("library",), expect=r"return to local heroes passed"),
-    # Learn the frames beside Blender. Only replay itself draws and needs the host alone.
+    # Learn the frames beside independent work. Replay waits for the complete take.
     Check("replay-frames", "engine", tool("contract.py", "prepare-replay"),
           "The bridge tests produce fresh frames and every extra case for this replay.",
           "Read the failed bridge test or missing frame in replay-frames.log.",
@@ -221,7 +228,7 @@ CHECKS = (
           "Repair the asset it names, or read Unreal/Saved/AssetReport.log. BUILD.md explains the rules.",
           needs=("unreal", "blender", "art"), after=("compile", "smoke"),
           expect=r"Unreal validated [1-9]\d* assets", heavy=True),
-    Check("hero-motion", "engine", tool("check_hero_motion.py"),
+    Check("hero-motion", "engine", tool("check_hero_motion.py", *REHEARSE),
           "Both heroes hold the greatsword and meet a moving target with the attack montage.",
           "Check the MotionCut and MotionThrust logs in Saved/ArtReview.",
           needs=("rust", "unreal", "art"), after=("smoke", "release"),
@@ -231,7 +238,7 @@ CHECKS = (
           "Read the log it names. A LogJson warning names a field that C++ expected.",
           needs=("unreal", "art"), after=("compile", "release", "replay-frames"),
           expect=r"Unreal drew [1-9]\d* frames", heavy=True, timeout=REPLAY_SETUP),
-    Check("departures", "engine", tool("check_travel.py", "--departures"),
+    Check("departures", "engine", tool("check_travel.py", "--departures", *REHEARSE),
           "Boss losses turn away from the survivor. Only a kill shows victory.",
           "Run python3 -B Unreal/Tools/check_travel.py --departures and inspect the route traces.",
           needs=("rust", "unreal", "questcore", "art"), after=("compile", "smoke"),
@@ -252,7 +259,8 @@ CHECKS = (
           "The survey reads the finishes back. Soulforge, Loom, dungeons, tombs and Haven keep metal, masonry and textiles distinct. "
           "Deep relief stays on its wall when switching halls. Flurries preserve later scenery draws. "
           "Each scene plays from its sequence and has its set in the editor. "
-          "Gameplay requests release obsolete assets and keep audio out of story scenes.",
+          "Gameplay requests release obsolete assets and keep audio out of story scenes. "
+          "Swept surface checks catch brief crossings and a damaged skin weight on each head.",
           "Read the test that failed in fabric-pattern.log.",
           needs=("unreal", "art"), after=("compile",),
           expect=r"\A" + "".join(
@@ -276,7 +284,7 @@ CHECKS = (
           "Rowan's fitting skin is continuous and the dressed forearms turn about the wrist axes.",
           "Check the rig and roll weights in company/physique/rowan_form.py against ArmHarness.cpp.",
           needs=("blender",), expect=r"Rowan's skin is closed over [1-9]\d* triangles", heavy=True, timeout=900),
-    Check("arms", "engine", tool("check_arms.py"),
+    Check("arms", "engine", tool("check_arms.py", *REHEARSE),
           "The drawn armor stays on the arms of both heroes through their whole range, in every wardrobe.",
           "Read the measure and the second it names. Inspect that pose with check_arms.py --still FRAME at 30 fps.",
           needs=("rust", "unreal", "questcore", "art"), after=("compile", "release", "smoke"),
@@ -499,7 +507,6 @@ running = set()
 interrupted = threading.Event()
 heavy = threading.Condition()
 active_heavy = set()
-slots = threading.Semaphore(4)
 
 
 # Each of these opens one Blender and writes only to its own temporary folders. None times anything or opens Unreal.
@@ -509,14 +516,109 @@ RUST_ONLY = {"release", "ascent", "deep-library", "replay-frames"}
 # One NullRHI editor opens the sets in Sequencer. The other is a read-only
 # validation commandlet. Both use the finished art and have separate homes.
 HEADLESS_EDITORS = {"assets", "fabric-pattern"}
+# A viewport can share with the following checks, one at a time. Each
+# viewport has a separate hero, settings, drive and screenshot names.
+VIEWPORT_GROUPS = (("hero-motion", "controller", "departures"), ("scenes", "window"), ("roster", "quit", "arms"))
+# Two queues share the viewport work on a large Mac. The quit/restart
+# test fits beside the end of the roster's idle measurements. Both
+# controller and scenes need the completed replay. Hero motion and
+# replay use the same project directory, so never run them together.
+GAME_QUEUES = {
+    "with-replay": (("replay", "quit", "scenes"), ("window", "roster", "controller", "hero-motion")),
+    "after-replay": (("scenes", "roster", "controller"), ("window", "hero-motion", "quit")),
+}
+HEADLESS_GAMES = {"arms", "departures"}
+VALIDATION_TAIL = HEADLESS_EDITORS | {"arms"}
+REPLACEMENTS = {(group[0], name) for group in VIEWPORT_GROUPS for name in group[2:]}
+# Both fitting studies build their own meshes. The bridge writes frames to
+# a private take. None of these checks reads the installed Unreal assets.
+FITTINGS = {"surface", "rowan-surface"}
+BACKGROUND = FITTINGS | {"replay-frames"}
 
 
-def can_start(name):
+def large_host(machine):
+    return host.MAC and machine.cpus >= 12 and machine.total >= 24
+
+
+def worker_limit(checks):
+    # While both suites run, leave four places for the short checks.
+    # Unreal and Blender have their own limits on top of the usual four.
+    if (host.MAC and {"tools", "tests"} <= {c.name for c in checks}
+            and not any(c.tier == "engine" for c in checks)):
+        machine = host.capacity()
+        if large_host(machine) and machine.available >= 12:
+            return 6
+    return 4
+
+
+def setup_room(machine, count):
+    try:
+        return (large_host(machine) and machine.available >= 12 and os.environ.get("QUEST_ENGINE_WORKERS") != "1"
+                and build_figures.jobs(machine) >= count)
+    except ValueError:
+        return False
+
+
+def replay_workers():
+    return os.environ.get("QUEST_REPLAY_WORKERS", os.environ.get("QUEST_ENGINE_WORKERS", "1"))
+
+
+def game_groups(names):
+    """Select only measured combinations, before starting any games."""
+    limit = os.environ.get("QUEST_ENGINE_WORKERS")
+    groups = [g for g in VIEWPORT_GROUPS if set(g[:2]) <= names]
+    if not groups or limit == "1" or (limit is None and not host.MAC):
+        return []
+    machine = host.capacity()
+    if machine.cpus < 8 or machine.available < 12 or (limit is None and not large_host(machine)):
+        return []
+    if not large_host(machine) or "QUEST_HEADLESS_GAMES" in os.environ:
+        return [g[:2] for g in groups]
+    return [tuple(n for n in group if n in names) for group in groups]
+
+
+def can_start(name, partner=""):
     """Only overlap known independent checks within the host's worker budget."""
     if not active_heavy:
         return True
     together = active_heavy | {name}
     try:
+        if name in HEADLESS_GAMES and partner == "assets":
+            # After both validators start, one private game can rehearse the
+            # departures. It records its own routes independently of replay.
+            if not HEADLESS_EDITORS <= active_heavy <= HEADLESS_EDITORS | BACKGROUND | HEADLESS_GAMES:
+                return False
+            machine = host.capacity()
+            if name == "departures":
+                return setup_room(machine, len(together))
+            # The arm game takes a fitting's place after frame preparation.
+            if "replay-frames" in together or FITTINGS <= together:
+                return False
+            return large_host(machine) and machine.available >= 9 and build_figures.jobs(machine) >= len(together)
+        if name == "window" and partner == "with-replay" and active_heavy <= VALIDATION_TAIL:
+            machine = host.capacity()
+            return large_host(machine) and machine.available >= 10 and build_figures.jobs(machine) >= len(together)
+        if partner in GAME_QUEUES:
+            queues = GAME_QUEUES[partner]
+            if (len(active_heavy) != 1 or not all(together.intersection(queue) for queue in queues)
+                    or together == {"replay", "hero-motion"}):
+                return False
+            machine = host.capacity()
+            return machine.cpus >= 8 and machine.available >= (12 if any(name == q[0] for q in queues) else 9)
+        if partner and active_heavy == {partner}:
+            machine = host.capacity()
+            return machine.cpus >= 8 and machine.available >= (9 if (partner, name) in REPLACEMENTS else 12)
+        other = together - BACKGROUND
+        # A fitting or frame preparation can reach the queue after the
+        # private departure game has already joined both validators.
+        if name in BACKGROUND and other == HEADLESS_EDITORS | {"departures"}:
+            return setup_room(host.capacity(), len(together))
+        if together & BACKGROUND and other and (
+                other <= HEADLESS_EDITORS or other == {"smoke"}
+                or (other == {"compile"} and "replay-frames" not in together)):
+            machine = host.capacity()
+            return setup_room(machine, len(together)) and (
+                other != HEADLESS_EDITORS or machine.limit("QUEST_HEADLESS_GAMES", 2) == 2)
         if together == HEADLESS_EDITORS:
             machine = host.capacity()
             # Allow 6 GiB for Sequencer and 5 GiB for validation.
@@ -533,13 +635,22 @@ def can_start(name):
 @contextmanager
 def turn(check):
     if not check.heavy:
-        yield
+        yield check
         return
     with heavy:
-        heavy.wait_for(lambda: can_start(check.name))
+        while not can_start(check.name, check.partner):
+            # Memory can recover after a game exits without another check
+            # finishing to notify us. Recheck only an otherwise eligible pair.
+            heavy.wait(1 if check.partner and len(active_heavy) == 1 else None)
+        if check.name in HEADLESS_GAMES and check.partner and not active_heavy:
+            # It has the host to itself. Keep its ordinary worker budget.
+            check = replace(check, partner="")
         active_heavy.add(check.name)
+        if check.name in HEADLESS_EDITORS and HEADLESS_EDITORS <= active_heavy:
+            # Departures may already be waiting for both validators to start.
+            heavy.notify_all()
     try:
-        yield
+        yield check
     finally:
         with heavy:
             active_heavy.remove(check.name)
@@ -647,7 +758,13 @@ def execute_in(memory, check, log):
         if check.command[0] == "cargo":
             env["CARGO_BUILD_BUILD_DIR"] = str(REPO / BRIDGE_TARGET)
             env.update(host.rust_cache(env, REPO))
+        if check.prepare_during_smoke:
+            env.setdefault("RUST_TEST_THREADS", "4")
+        if "compiler" in check.needs:
+            env.update(host.clang_cache())
         if "art" in check.needs:
+            if check.shared_zen:
+                env["QUEST_CHECK_ZEN"] = str(REPO / "Unreal/Quest.uproject")
             # A throwaway HOME would copy the entire installed art library just
             # to delete it at the end of each check. Share only the recipe cache.
             env["QUEST_ART_CACHE"] = str(art_cache.HOME.absolute())
@@ -657,6 +774,14 @@ def execute_in(memory, check, log):
                     env[key] = "0"
             if "QUEST_HEADLESS_GAMES" in os.environ:
                 env["QUEST_HEADLESS_GAMES"] = os.environ["QUEST_HEADLESS_GAMES"]
+            if check.name == "replay":
+                env["QUEST_REPLAY_WORKERS"] = replay_workers()
+            elif check.partner and check.name != "hero-motion":
+                env["QUEST_CHECK_USER_DIR"] = str(home.resolve())
+                if check.name in HEADLESS_GAMES:
+                    env["QUEST_HEADLESS_GAMES"] = "1"
+                else:
+                    env.update(TMPDIR=str(home), TMP=str(home), TEMP=str(home))
         if memory or scratch == LOGS:
             env["TMPDIR"] = str(home)
         editor_build = host.editor_build(REPO / "Unreal", env, enabled=check.name == "compile")
@@ -706,7 +831,7 @@ def execute_in(memory, check, log):
     return problems, found.group() if found else "", (*faults[:10], *lines[-25:])
 
 
-def run(check, earlier, start_after=None):
+def run(check, earlier, start_after=(), slots=None):
     LOGS.mkdir(parents=True, exist_ok=True)
     log = LOGS / f"{check.name}.log"
     # An old log must never be read as the result of this run.
@@ -716,13 +841,17 @@ def run(check, earlier, start_after=None):
     blocked = [result.name for result in prerequisites if result.status != PASS]
     if blocked:
         return Result(check.name, SKIP, f"{' and '.join(blocked)} did not pass")
-    if start_after is not None:
-        start_after.result()
+    # Scheduling waits affect only the order. Only prerequisites can skip a check.
+    for other in start_after:
+        other.result()
     if check.name == "replay":
         # Keep the original setup deadline across both stages, excluding queue time.
         spent = sum(r.seconds for r in prerequisites if r.name == "replay-frames")
         check = replace(check, timeout=max(0, check.timeout - spent))
-    with turn(check), slots:
+    # The capped bridge suite and a single departure game have their own
+    # places beside the four workers. turn checks the host budget for all six.
+    extra = check.prepare_during_smoke or (check.name == "departures" and check.partner == "assets")
+    with turn(check) as scheduled, nullcontext() if extra or slots is None else slots:
         # Reserve the slot before probing tools. Otherwise a rustc version
         # probe can put the entire bridge suite behind the short checks.
         missing = [name for name in check.needs if not find(name)]
@@ -732,7 +861,7 @@ def run(check, earlier, start_after=None):
             return Result(check.name, SKIP, "interrupted")
         start = time.monotonic()
         try:
-            problems, detail, tail = execute(check, log)
+            problems, detail, tail = execute(scheduled, log)
         except OSError as error:
             problems, tail = [str(error)], ()
         seconds = round(time.monotonic() - start, 1)
@@ -755,17 +884,111 @@ def finished(future):
 def schedule(checks):
     """Submit long suites before the short checks and competing Cargo builds."""
     first = {"tests", "tools"}
-    together = first.issubset(c.name for c in checks)
-    # Only move roots, so every prerequisite still precedes its dependents.
-    for check in sorted(checks, key=lambda c: c.name not in first or bool(c.after)):
+    by_check = {c.name: c for c in checks}
+    names = by_check.keys()
+    # Submit the paired games after their prerequisites. In each group the
+    # first two wait for the same inputs. The rest can take turns in the
+    # second game's place once it exits. These waits never skip a test.
+    partners = {}
+    for first_game, second, *rest in game_groups(names):
+        partners[first_game] = (second, by_check[second].after)
+        partners[second] = (first_game, by_check[first_game].after)
+        for other in rest:
+            partners[other] = (first_game, (second,))
+    together = first <= names
+    prepare = {"compile", "release", "smoke", "replay-frames"} <= names and setup_room(host.capacity(), 5)
+    if prepare:
+        # Let the editor and release library unblock smoke before replay
+        # preparation takes the Cargo lock. The other two builds are roots.
+        first.update({"release", "compile", "ascent", "deep-library"})
+        if HEADLESS_EDITORS <= names and "QUEST_HEADLESS_GAMES" not in os.environ:
+            if "departures" in names and "departures" not in partners:
+                partners["departures"] = ("assets", ())
+            if "arms" in names and "arms" not in partners:
+                partners["arms"] = ("assets", ("replay-frames",))
+    priority = {name: i + 2 for i, name in enumerate(partners)}
+
+    def order(check):
+        if check.name in first and not check.after:
+            return 0
+        return priority.get(check.name, 1)
+
+    for check in sorted(checks, key=order):
+        if check.name in partners:
+            partner, waits = partners[check.name]
+            check = replace(check, partner=partner, start_after=waits)
+        elif prepare and check.name == "replay-frames":
+            check = replace(check, prepare_during_smoke=True, start_after=("compile", "release"))
+        elif check.name == "fabric-pattern" and "assets" in names:
+            check = replace(check, start_after=("smoke",))
         if together and check.name == "tests" and "RUST_TEST_THREADS" not in os.environ:
             # Leave CPU time for Python and the C++ studies alongside libtest.
             threads = max(1, host.logical_cpus() // 2)
             check = replace(check, command=(*check.command, "--", f"--test-threads={threads}"))
+        elif host.MAC and not together and check.name == "tools" and check.command == tool("run_tests.py"):
+            # Without libtest there are at most three other busy checks.
+            cpus = host.logical_cpus()
+            if cpus >= 12:
+                check = replace(check, command=(*check.command, "--jobs", str(min(16, cpus - 3))))
         yield check
 
 
-def submit(pool, check, earlier, start_after):
+def queued_games(games, plan):
+    # Wait for the previous game to finish, even if it failed.
+    # Only the dependencies in after can skip another check.
+    for queue in GAME_QUEUES[plan]:
+        previous = ()
+        for name in queue:
+            if name in games:  # window may already be running beside validation.
+                yield replace(games[name], partner=plan, start_after=previous)
+            previous = (name,)
+
+
+def schedule_run(checks, futures):
+    """Wait for setup to release memory before committing to viewport pairs."""
+    names = {c.name for c in checks}
+    games = {name for queue in GAME_QUEUES["with-replay"] for name in queue}
+    if not games <= names or not setup_room(host.capacity(), 5):
+        yield from schedule(checks)
+        return
+
+    first = [c for c in checks if c.name not in games]
+    remaining = {c.name: c for c in checks if c.name in games}
+    single = replay_workers() == "1"
+    yield from schedule(first)
+    busy = {c.name for c in first if c.heavy}
+    for name in busy - VALIDATION_TAIL:
+        finished(futures[name])
+
+    # Once all three private NullRHI jobs are running there are no more
+    # requests for setup slots. Check current memory for one viewport taking
+    # a fitting's place. Only simultaneous game starts need the larger reserve.
+    ahead = False
+    with heavy:
+        while single and active_heavy == VALIDATION_TAIL:
+            if can_start("window", "with-replay"):
+                ahead = True
+                break
+            # Blender's memory can return a few seconds after it exits.
+            # A job finishing wakes us sooner and ends the early-start window.
+            heavy.wait(1)
+    if ahead:
+        yield replace(remaining.pop("window"), partner="with-replay")
+    for name in busy & VALIDATION_TAIL:
+        finished(futures[name])
+
+    if ahead or (single and host.capacity().available >= 15):
+        yield from queued_games(remaining, "with-replay")
+        return
+    yield remaining.pop("replay")
+    finished(futures["replay"])
+    if host.capacity().available >= 12:
+        yield from queued_games(remaining, "after-replay")
+    else:
+        yield from schedule(list(remaining.values()))
+
+
+def submit(pool, check, earlier, start_after, slots):
     # A new worker can run before submit finishes registering its thread.
     # If Ctrl-C interrupts registration, shutdown cannot join that worker.
     # Keep it from launching a child until the pool owns it.
@@ -776,7 +999,7 @@ def submit(pool, check, earlier, start_after):
         with gate:
             if not registered:
                 return
-        return run(check, earlier, start_after)
+        return run(check, earlier, start_after, slots)
 
     with gate:
         future = pool.submit(start)
@@ -786,23 +1009,37 @@ def submit(pool, check, earlier, start_after):
 
 def verify(label, checks, strict=False, as_json=False):
     """Run independent checks together, report them all in list order, and return the exit status."""
+    if any(c.tier == "engine" for c in checks) and os.environ.get("QUEST_ENGINE_WORKERS", "1") not in ("1", "2"):
+        raise SystemExit("QUEST_ENGINE_WORKERS must be 1 or 2")
     start = time.monotonic()
     inputs = disk_inputs() if any(c.tier == "engine" for c in checks) else None
     results, futures = [], {}
+    slots = threading.Semaphore(worker_limit(checks))
     # A thread each, so that one waiting for another's output can't hold it up.
     # No persistent filename or environment override can substitute an old take.
     # Shut down all workers before removing it, including after Ctrl-C.
-    replay_files = TemporaryDirectory(prefix="quest-replay-") if any(c.name == "replay-frames" for c in checks) else nullcontext()
+    replay_files = nullcontext()
+    if any(c.name == "replay-frames" for c in checks):
+        # Keep render workers under the supervisor's take directory so an
+        # interrupted game cannot leave hundreds of private screenshots behind.
+        LOGS.mkdir(parents=True, exist_ok=True)
+        replay_files = TemporaryDirectory(prefix="quest-replay-", dir=LOGS)
     with replay_files as folder, ThreadPoolExecutor(len(checks)) as pool:
         try:
-            for check in schedule(checks):
+            shared_zen = None
+            for check in schedule_run(checks, futures):
+                if folder and check.partner in GAME_QUEUES:
+                    # Start once, after setup, for the two queues of repeated
+                    # game launches. Smoke and both validators keep normal startup.
+                    if shared_zen is None:
+                        shared_zen = ("smoke" in futures and futures["smoke"].result().status == PASS
+                                      and host.sponsor_zen(REPO / "Unreal", LOGS / "ZenLaunch.log",
+                                                           child_environment(Path(folder))))
+                    check = replace(check, shared_zen=shared_zen)
                 if folder and check.name in ("replay-frames", "replay"):
                     check = replace(check, command=(*check.command, str(Path(folder) / "shots.json")))
-                # Let both NullRHI checks become ready together. Smoke prepares
-                # art for assets, but a failed smoke must not skip editor tests.
-                align = check.name == "fabric-pattern" and "assets" in futures
-                start_after = futures.get("smoke") if align else None
-                futures[check.name] = submit(pool, check, [futures[n] for n in check.after], start_after)
+                futures[check.name] = submit(pool, check, [futures[n] for n in check.after],
+                                             [futures[n] for n in check.start_after if n in futures], slots)
             for check in checks:
                 result = finished(futures[check.name])
                 results.append(result)

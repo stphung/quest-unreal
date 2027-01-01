@@ -301,6 +301,10 @@ void AMeadowHUD::BeginPlay()
         Forms = FParse::Param(FCommandLine::Get(), TEXT("QuestForms"));
         // Use the player's F2 view without suppressing the scene fade.
         HiddenUI = FParse::Param(FCommandLine::Get(), TEXT("QuestClean"));
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(), TEXT("QuestReviewBatch")) && !StartAudit(TakeName))
+            return;
+#endif
         Sequence = FPaths::MakeValidFileName(TakeName);
         FString Json;
         auto Path = FPaths::ProjectSavedDir() / TEXT("ArtReview") /
@@ -2424,7 +2428,7 @@ void AMeadowHUD::Review()
         const int Index = ReviewFrame / Block, F = ReviewFrame % Block - Warm;
         if (Index >= Shots.Num())
         {
-            FPlatformMisc::RequestExit(false);
+            FinishAudit();
             return;
         }
         ++ReviewFrame;
@@ -2448,12 +2452,18 @@ void AMeadowHUD::Review()
             FParse::Value(FCommandLine::Get(), TEXT("QuestStroke="), Index);
             return FMath::Clamp(Index, 0, 3);
         }();
-        Gesture = {static_cast<Rowan::Stroke>(SecondCut ? 1 : Chosen), Rowan::Guard::Ready, false, true};
+        int Move = SecondCut ? 1 : Chosen;
+#if WITH_EDITOR
+        // The four motion passes use the ordinary stroke order and timing.
+        if (AuditIndex != INDEX_NONE)
+            Move = AuditIndex;
+#endif
+        Gesture = {static_cast<Rowan::Stroke>(Move), Rowan::Guard::Ready, false, true};
         const int Warm = Contacts ? 4 : 12, Count = Contacts ? 7 : Quartet ? 168 : 90, Block = Warm + Count;
         const int Index = ReviewFrame / Block;
         if (Index >= Shots.Num())
         {
-            FPlatformMisc::RequestExit(false);
+            FinishAudit();
             return;
         }
         const int F = ReviewFrame % Block - Warm;
@@ -2500,7 +2510,7 @@ void AMeadowHUD::Review()
             HitTime = F >= Start ? FMath::Max(0., ContactTime + (F - Start - 12) / 30.) : 100.;
             HurtTime = 100.;
         }
-        // Only the numeric audit aligns a sample exactly with contact.
+        // Align the audit and its matching films exactly with contact.
         if (GestureAudit)
         {
             // The fixture can exercise additional reach heights without
@@ -2571,11 +2581,10 @@ void AMeadowHUD::Review()
         {
             if (F >= 0)
                 TraceStrike(Shots[Index], F);
-            // Only an explicit off-hand film needs the same 30 Hz frames
-            // that the numeric contact audit just measured.
-            static const bool RecordHands = FParse::Param(FCommandLine::Get(), TEXT("QuestClip")) &&
-                                            FParse::Param(FCommandLine::Get(), TEXT("QuestOffHandAudit"));
-            if (!RecordHands)
+            // Explicit hand and clearance films use the numeric audit's
+            // exact 30 Hz samples, including the chosen guard height.
+            static const bool RecordStudy = FParse::Param(FCommandLine::Get(), TEXT("QuestClip"));
+            if (!RecordStudy)
                 return;
         }
 #endif
@@ -2609,7 +2618,7 @@ void AMeadowHUD::Review()
             PerFrame ? Frame : FMath::FloorToInt((Frame * 1000.) / (Rate * Run.Number(TEXT("tickMs"))));
         if (Tick >= Shots.Num())
         {
-            FPlatformMisc::RequestExit(false);
+            FinishAudit();
             return;
         }
 #if !UE_BUILD_SHIPPING

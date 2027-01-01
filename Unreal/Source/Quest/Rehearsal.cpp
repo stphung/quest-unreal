@@ -1,6 +1,9 @@
 #include "DeepPlay.h"
 #include "Meadow.h"
 #include "Preferences.h"
+#if WITH_EDITOR
+#include "Kismet/GameplayStatics.h"
+#endif
 #if !UE_BUILD_SHIPPING
 #include "GripStudy.h"
 #include "HeroMotion.h"
@@ -2175,3 +2178,46 @@ void AMeadowHUD::Probe()
     Next();
 }
 #endif
+
+#if WITH_EDITOR
+// Only numeric rehearsals share a process. Reload the map so each pass
+// gets a fresh world, HUD, pose and playback clock.
+bool AMeadowHUD::StartAudit(FString &TakeName)
+{
+    TArray<FString> Names;
+    TakeName.ParseIntoArray(Names, TEXT("+"), false);
+    AuditIndex = FCString::Atoi(GetWorld()->URL.GetOption(TEXT("QuestReviewIndex="), TEXT("0")));
+    const bool ArmStudy = FParse::Param(FCommandLine::Get(), TEXT("QuestArms"));
+    const bool Strokes = Studying && Forms && !ArmStudy && FParse::Param(FCommandLine::Get(), TEXT("QuestStrikeAudit")) &&
+                         FParse::Param(FCommandLine::Get(), TEXT("QuestMotionAudit"));
+    const bool Fittings = Studying && ArmStudy && FParse::Param(FCommandLine::Get(), TEXT("QuestArmAudit"));
+    const bool Routes = AnimatedReview && !Studying && FParse::Param(FCommandLine::Get(), TEXT("QuestRouteAudit"));
+    if (!Names.IsValidIndex(AuditIndex) || Names[AuditIndex].IsEmpty() || (!Fittings && !Strokes && !Routes) ||
+        (Strokes && Names.Num() != 4) || FParse::Param(FCommandLine::Get(), TEXT("QuestClip")))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Invalid Quest review batch"));
+        FPlatformMisc::RequestExitWithStatus(false, 1);
+        return false;
+    }
+    TakeName = Names[AuditIndex];
+    MoreAudits = AuditIndex + 1 < Names.Num();
+    UE_LOG(LogTemp, Display, TEXT("Quest audit start %d %s"), AuditIndex, *TakeName);
+    return true;
+}
+#endif
+
+void AMeadowHUD::FinishAudit()
+{
+#if WITH_EDITOR
+    if (AuditIndex != INDEX_NONE)
+        UE_LOG(LogTemp, Display, TEXT("Quest audit end %d %s"), AuditIndex, *Sequence);
+    if (MoreAudits)
+    {
+        SetActorTickEnabled(false);
+        UGameplayStatics::OpenLevel(this, GetWorld()->GetOutermost()->GetFName(), true,
+                                    FString::Printf(TEXT("QuestReviewIndex=%d"), AuditIndex + 1));
+        return;
+    }
+#endif
+    FPlatformMisc::RequestExit(false);
+}

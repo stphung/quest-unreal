@@ -56,7 +56,7 @@ def problems(name, targets):
                 yield f"{name}: {above.press} covers part of {target.press}"
 
 
-def check(log, stills):
+def reports(log, stills):
     """Each capture must report once, including a screen with no controls."""
     found = read(log)
     reports = [line.split(COUNT, 1)[1].strip() for line in log.splitlines() if COUNT in line]
@@ -66,6 +66,11 @@ def check(log, stills):
             if actual != wanted:
                 raise SystemExit(f"Wrong target report: expected {wanted!r}, saw {actual!r}")
         raise SystemExit(f"Missing or extra target report: {len(reports)} reports for {len(stills)} captures")
+    return found
+
+
+def check(log, stills):
+    found = reports(log, stills)
     wrong = [line for name in stills for line in problems(name, found.get(name, []))]
     # Last repeats the road. Validate it, but don't let it pad the coverage of the original screens.
     original = [name for name in stills if name != "Last"]

@@ -1,6 +1,7 @@
 """The editor audit must reject a pose dump, missed cue or floating rear palm."""
 from contextlib import redirect_stdout
 from io import StringIO
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,6 +12,16 @@ from check_hero_motion import check, check_rivals
 
 
 class MotionLog(unittest.TestCase):
+    def test_loading_outfits_keeps_only_the_supervisor_markers_for_the_rehearsal(self):
+        marker = str(check_hero_motion.ROOT / "Quest.uproject")
+        with mock.patch.dict(os.environ, QUEST_CHECK_PROJECT=marker, QUEST_CHECK_ZEN=marker, QUEST_PERSONAL_SAVE="1",
+                             QUEST_CHECK_USER_DIR="another game"), \
+                mock.patch.object(check_hero_motion.bridge, "load") as load, mock.patch.object(check_hero_motion, "cases"):
+            load.return_value.quest_step.return_value = b"{}"
+            check_hero_motion.outfits()
+            self.assertEqual({k: v for k, v in os.environ.items() if k.startswith("QUEST_")},
+                             {"QUEST_CHECK_PROJECT": marker, "QUEST_CHECK_ZEN": marker})
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -67,7 +78,7 @@ class MotionLog(unittest.TestCase):
 class Rehearsal(unittest.TestCase):
     def test_every_tick_is_a_thirtieth_of_a_second_without_waiting_for_the_clock(self):
         with TemporaryDirectory() as folder, mock.patch.object(check_hero_motion, "check"), \
-                mock.patch.object(check_hero_motion.subprocess, "run") as run:
+                mock.patch("subprocess.run") as run:
             check_hero_motion.rehearse(Path(folder), {})
         self.assertEqual(4, run.call_count)
         for move, call in enumerate(run.call_args_list):

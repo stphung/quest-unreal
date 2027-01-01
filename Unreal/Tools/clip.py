@@ -57,11 +57,12 @@ def export(name, args):
         stem += "-UnlitBlade"
     if args.high:
         stem += "-High"
-    output = CLIPS / f"{stem}.mp4"
+    clips = ROOT / "Saved/Clips" if name.startswith("Clearance_") else CLIPS
+    output = clips / f"{stem}.mp4"
     number = 1
     while output.exists() or output.is_symlink():
         number += 1
-        output = CLIPS / f"{stem}-{number}.mp4"
+        output = clips / f"{stem}-{number}.mp4"
     if args.trim * 2 >= frames:
         raise SystemExit("Trim exceeds clip length")
     length = frames - 2 * args.trim
@@ -81,8 +82,11 @@ def export(name, args):
                "-QuestClip", f"-QuestTake={work.name}", f"-ModelContextProtocolPort={args.port}"]
         if args.study:
             cmd.append("-QuestStudy")
-            if args.study in ("hero", "solo", "offhand"):
+            if args.study in ("hero", "solo", "offhand", "clearance"):
                 cmd.append("-QuestForms")
+            if args.study == "clearance":
+                import check_clearance
+                cmd.extend(check_clearance.replay_flags(name, data))
             if args.study == "offhand":
                 import check_offhand
                 cmd.extend(("-QuestStrikeAudit", "-QuestMotionAudit", "-QuestOffHandAudit",
@@ -136,7 +140,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recordings", nargs="+")
     parser.add_argument("--frames", action="store_true", help="one sample per frame for 30 fps challenge recordings")
-    parser.add_argument("--study", choices=("hero", "enemies", "solo", "offhand"), help="compare 3-second rig rehearsals")
+    parser.add_argument("--study", choices=("hero", "enemies", "solo", "offhand", "clearance"),
+                        help="compare 3-second rig rehearsals or replay a check_clearance.py strike")
     parser.add_argument("--high", action="store_true", help="check the blade from above during a solo study")
     parser.add_argument("--quartet", action="store_true", help="show the four consecutive fitted blows at 30 fps")
     parser.add_argument("--no-trails", action="store_true", help="hide blade glints and trails for motion review")
@@ -150,10 +155,10 @@ if __name__ == "__main__":
                         help="16:9 output height in pixels (default 900)")
     parser.add_argument("--port", type=int, default=host.free_port())
     args = parser.parse_args()
-    if args.study == "offhand":
+    if args.study in ("offhand", "clearance"):
         CLIPS = ROOT / "Saved/Clips"
         if args.trim:
-            parser.error("Keep all frames for the off-hand study")
+            parser.error(f"Keep all frames for the {args.study} study")
     if args.study and (args.clean or args.frames):
         parser.error("Rig studies have fixed timing and captions")
     if args.high and args.study != "solo":

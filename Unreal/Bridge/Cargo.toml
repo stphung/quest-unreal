@@ -41,3 +41,10 @@ serde.opt-level = 2
 serde_core.opt-level = 2
 serde_json.opt-level = 2
 zmij.opt-level = 2
+
+# The bridge tests and replay preparation repeatedly run the same pinned
+# Quest rules. Optimize those once and keep every debug check in the tests.
+[profile.test.package.quest_presentation]
+opt-level = 2
+debug-assertions = true
+overflow-checks = true

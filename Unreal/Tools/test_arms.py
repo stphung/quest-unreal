@@ -1,8 +1,10 @@
 """Exercise the fitting log without an editor or a save."""
 from contextlib import redirect_stdout
 from io import StringIO
+import os
 from pathlib import Path
 import re
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -22,7 +24,47 @@ class ArmLog(unittest.TestCase):
     def read(self, lines, figure="test"):
         (self.logs / f"Arms-{figure}.log").write_text("\n".join(lines))
         with patch.object(arms, "LOGS", self.logs):
-            return arms.measure(figure, None, True)
+            return arms.measure(figure)
+
+    def test_validation_gets_a_private_copy_of_the_take_and_never_writes_the_registry(self):
+        take = self.logs / "Arms_male.json"
+        take.write_text('{"new": true}')
+        home = self.logs / "worker"
+        with patch.multiple(arms, TAKES=self.logs, LOGS=self.logs), patch.object(arms.host, "free_port", return_value=54321), \
+                patch.object(arms.subprocess, "run") as run, \
+                patch.dict(os.environ, QUEST_CHECK_USER_DIR=str(home), QUEST_CHECK_PROJECT=str(arms.ROOT / "Quest.uproject")):
+            arms.exercise(["male"], {"male": {"new": True}})
+            cmd = run.call_args.args[0]
+            self.assertIn("-UserDir=" + home.as_posix(), cmd)
+            self.assertIn("-NoAssetRegistryCacheWrite", cmd)
+            self.assertEqual("-DisablePython" in cmd, arms.host.MAC)
+            self.assertEqual((home / "Saved/ArtReview" / take.name).read_bytes(), take.read_bytes())
+            self.assertNotIn("QUEST_CHECK_USER_DIR", run.call_args.kwargs["env"])
+            arms.unreal(take.stem, self.logs / "still.log", "-QuestClip")
+            self.assertNotIn("-Multiprocess", run.call_args.args[0])
+            self.assertNotIn("-DisablePython", run.call_args.args[0])
+            os.environ["QUEST_CHECK_PROJECT"] = "another project"
+            arms.exercise(["male"], {"male": {"new": True}})
+            self.assertNotIn("-Multiprocess", run.call_args.args[0])
+            self.assertNotIn("-DisablePython", run.call_args.args[0])
+            del os.environ["QUEST_CHECK_USER_DIR"]
+            os.environ["QUEST_CHECK_PROJECT"] = str(arms.ROOT / "Quest.uproject")
+            arms.exercise(["male"], {"male": {"new": True}})
+            self.assertEqual("-DisablePython" in run.call_args.args[0], arms.host.MAC)
+            self.assertNotIn("-Multiprocess", run.call_args.args[0])
+
+    def test_only_share_a_process_when_the_heroes_would_have_to_take_turns(self):
+        with patch.multiple(arms, TAKES=self.logs, LOGS=self.logs), patch.object(arms, "outfits", return_value={}), \
+                patch.object(arms, "measure", return_value=({}, [])) as measured, \
+                patch.object(arms, "judge", return_value=[]), redirect_stdout(StringIO()):
+            for options, count, groups in ((["--batch"], 1, [arms.FIGURES]), (["--batch"], 2, [("male",), ("female",)]),
+                                           ([], 1, [("male",), ("female",)]), (["--logs"], 1, [])):
+                measured.reset_mock()
+                with patch.object(arms.host, "headless_games", return_value=count), \
+                        patch.object(sys, "argv", ["check_arms.py", *options]), patch.object(arms, "exercise") as game:
+                    arms.main()
+                self.assertCountEqual([tuple(c.args[0]) for c in game.call_args_list], groups)
+                self.assertEqual([c.args[0] for c in measured.call_args_list], list(arms.FIGURES))
 
     def test_aspen_front_panels(self):
         coats = [f"Quest coat {suit} 26.168 25.857 29.812 30.583 7.834 30.1 29.1 32.9"
