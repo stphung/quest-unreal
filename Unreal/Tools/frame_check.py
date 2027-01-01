@@ -86,13 +86,8 @@ def check_writes(log, shots):
         raise SystemExit(f"Expected {len(expected)} PNG writes, got {len(saved)}")
 
 
-def run(label, shots, port, settings, capture, *, queue_writes=False, preset=None, hero=False, trace=False, look=None):
-    if (hero and capture) or (trace and not hero):
-        raise ValueError("Hero timing and Insights require a separate pass without screenshots")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    DATA.mkdir(parents=True, exist_ok=True)
-    path = DATA / f"Timing{label}.json"
+def command(path, shots, port, settings, capture, *, queue_writes=False, preset=None, look=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(shots))
     cmd = [EDITOR, ROOT / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
            "-NoSplash", "-NoSound", "-NoP4", "-windowed", "-ResX=1600", "-ResY=900",
@@ -108,6 +103,18 @@ def run(label, shots, port, settings, capture, *, queue_writes=False, preset=Non
         cmd.append("-QuestTiming")
     elif queue_writes:
         cmd.append("-QuestWriteStills")
+    return cmd
+
+
+def run(label, shots, port, settings, capture, *, queue_writes=False, preset=None, hero=False, trace=False, look=None):
+    if (hero and capture) or (trace and not hero):
+        raise ValueError("Hero timing and Insights require a separate pass without screenshots")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    cmd = command(DATA / f"Timing{label}.json", shots, port, settings, capture,
+                  queue_writes=queue_writes, preset=preset, look=look)
+    if capture and (queue_writes or os.environ.get("QUEST_CHECK_PROJECT") == str(ROOT / "Quest.uproject")):
+        cmd += host.game_worker(ROOT)
     if hero:
         cmd.extend(["-QuestHeroCost", "-QuestMotion"])
     if trace:

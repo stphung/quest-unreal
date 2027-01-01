@@ -16,6 +16,7 @@ from pathlib import Path
 import subprocess
 
 import host
+import review_batch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,8 +99,7 @@ def trace(name, figure, read_book=False):
     return LOGS / f"{'Book' if read_book else 'Walk'}-{name}-{figure}.log"
 
 
-def run(name, port, figure, read_book=False, *, project=ROOT):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
+def prepare(name, figure, read_book, project):
     log = project / "Saved/Playtests" / trace(name, figure, read_book).name
     log.parent.mkdir(parents=True, exist_ok=True)
     folder = project / "Saved/ArtReview"
@@ -108,19 +108,34 @@ def run(name, port, figure, read_book=False, *, project=ROOT):
     # The same walk with the book open can run beside it, so each has its own copy.
     take = f"{'Book' if read_book else 'Walk'}_{name}_{figure}"
     states = json.loads((TAKES / f"{name}.json").read_text())
-    (folder / f"{take}.json").write_text(json.dumps({k: dict(v, figure=figure) for k, v in states.items()}))
-    cmd = [host.EDITOR, project / "Quest.uproject", "-game", "-nullrhi", "-unattended",
-           "-NoSplash", "-NoSound", "-NoP4", "-QuestReview", "-QuestMotion",
-           f"-QuestTake={take}", "-QuestRouteAudit", "-stdout", "-FullStdOutLogOutput",
-           "-ExecCmds=t.MaxFPS 0", f"-ModelContextProtocolPort={port}"]
+    recording = folder / f"{take}.json"
+    recording.write_text(json.dumps({k: dict(v, figure=figure) for k, v in states.items()}))
+    return recording, log
+
+
+ROUTE = ["-nullrhi", "-QuestMotion", "-QuestRouteAudit", "-ExecCmds=t.MaxFPS 0"]
+
+
+def run(name, port, figure, read_book=False, *, project=ROOT):
+    record = prepare(name, figure, read_book, project)
+    flags = ROUTE.copy()
     if name == "BossEnrage":
-        cmd.append("-QuestLateReview")
+        flags.append("-QuestLateReview")
     if read_book:
-        cmd.append("-QuestReadBook")
-    with log.open("w") as stream:
-        subprocess.run(cmd, cwd=project, stdout=stream, stderr=subprocess.STDOUT,
-                       timeout=360, check=True, env=env)
-    return log
+        flags.append("-QuestReadBook")
+    review_batch.run(project, [record], flags, port, 360)
+    return record[1]
+
+
+def departures(figure, port, verbose):
+    # MeadowDeath streams in a new opponent during the first few frames.
+    # Start it in a fresh process. The two-week clock needs a separate launch.
+    ordinary = ["MeadowDeath", *(n for n in DEPARTURES if n not in ("MeadowDeath", "BossEnrage"))]
+    records = [prepare(name, figure, False, ROOT) for name in ordinary]
+    review_batch.run(ROOT, records, ROUTE, port or host.free_port(), 360)
+    run("BossEnrage", port or host.free_port(), figure)
+    for name in DEPARTURES:
+        check(name, trace(name, figure), verbose)
 
 
 def check_pail(name, lines, samples, states):
@@ -475,7 +490,7 @@ def check(name, log, verbose=False):
           f"{max(planted, default=(0,))[0]:.2f} cm max heel slip", flush=True)
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("takes", nargs="*")
     parser.add_argument("--departures", action="store_true", help="record and replay boss and dungeon exits")
@@ -485,7 +500,10 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, help="for Unreal's tool server. Walks run one at a time with it")
     parser.add_argument("--logs", action="store_true", help="use existing Unreal route traces")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--batch", action="store_true", help="reload the map between ordinary departures")
     args = parser.parse_args()
+    if args.batch and (not args.departures or args.book or args.logs):
+        parser.error("--batch requires --departures without --book or --logs")
     if args.departures:
         if args.takes or args.fishing:
             parser.error("use --departures by itself")
@@ -501,6 +519,9 @@ if __name__ == "__main__":
     for key in keys:
         if not key.isidentifier() or not (TAKES / f"{key}.json").is_file():
             parser.error(f"Missing recording {key}")
+
+    if args.batch:
+        return departures(args.figure, args.port, args.verbose)
 
     def walk(key, read_book=False):
         if args.logs:
@@ -523,3 +544,7 @@ if __name__ == "__main__":
             for waiting in walks.values():
                 waiting.cancel()
             raise
+
+
+if __name__ == "__main__":
+    main()

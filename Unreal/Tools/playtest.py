@@ -49,7 +49,7 @@ The heroes live in Unreal/Saved/Playtests/<account>, never among personal ones.
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -129,6 +129,7 @@ class Game:
     def __init__(self, account):
         self.account = account
         self.process = None  # Only if this program started the game
+        self.supervised = False
         self.home = ROOT / "Saved/Playtests" / account
         self.note = self.home / "running.json"
         self.openings = 0
@@ -145,7 +146,7 @@ class Game:
         except (OSError, ValueError, KeyError):
             return None
 
-    def start(self, window, options, settings=None, *, audio=False):
+    def start(self, window, options, settings=None, *, audio=False, first_orders=None):
         """Open the game. A settings file that outlives the run also decides the window."""
         if self.running():
             raise SystemExit("The game is already running. Use stop first")
@@ -159,22 +160,39 @@ class Game:
         if not window:
             command += ["-RenderOffscreen", "-unattended", "-NonRealtimeAudio" if audio else "-nosound"]
         env = {k: v for k, v in os.environ.items() if k == "QUEST_ART_CACHE" or not k.startswith("QUEST_")}
-        if os.environ.get("QUEST_CHECK_PROJECT") == str(ROOT / "Quest.uproject"):
+        self.supervised = os.environ.get("QUEST_CHECK_PROJECT") == str(ROOT / "Quest.uproject")
+        if self.supervised:
             env["QUEST_CHECK_PROJECT"] = os.environ["QUEST_CHECK_PROJECT"]
+            directory = os.environ.get("QUEST_CHECK_USER_DIR")
+            command += host.game_worker(ROOT, Path(directory) if directory else None, save_settings=True)
         with (folder / "game.log").open("w") as log:
-            # On a Mac the launcher becomes the editor. On Windows it waits for it.
+            # In verify.py's process group a timeout or Ctrl-C also stops the
+            # editor. Standalone games must survive the playtest command.
             game = self.process = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
-                                                   stdout=log, stderr=subprocess.STDOUT, **host.APART)
-        self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))), encoding="utf-8")
-        wait_for_editor(game, folder / "game.log")
+                                                   stdout=log, stderr=subprocess.STDOUT, **({} if self.supervised else host.APART))
         try:
-            self.send(["wait 1"], timeout=1800, game=game)
+            self.note.write_text(json.dumps(dict(pid=game.pid, folder=str(folder))), encoding="utf-8")
+            wait_for_editor(game, folder / "game.log")
+            self.first_response(game, folder, first_orders)
+        except BaseException:
+            # Checks normally stop their game in a finally block entered
+            # after start returns. A failed startup never reaches that block.
+            if self.supervised and game.poll() is None:
+                self.end()
+                game.wait(timeout=30)
+            raise
+        print(f"Playing as {self.account}. Log at {folder}/game.log")
+
+    def first_response(self, game, folder, first_orders):
+        try:
+            # The driver processes the first batch only once a live debug
+            # frame exists. A read with its own settling time can go first.
+            self.send(first_orders or ["wait 1"], timeout=1800, game=game)
         except SystemExit as error:
             detail = str(error)
             if not detail.endswith(f"Read {folder}/game.log"):
                 detail += f". Read {folder}/game.log"
             raise SystemExit(f"Playtest first response failed: {detail}") from None
-        print(f"Playing as {self.account}. Log at {folder}/game.log")
 
     def send(self, orders, timeout=120, game=None):
         """Hand over a list of orders and wait until the game has done all of them."""
@@ -195,18 +213,27 @@ class Game:
         self.batch = index + 1
         answer, start = folder / f"{index}.out", time.monotonic()
         end = start + timeout
-        while True:
-            ready = answer.exists()
-            if not ready and ((game and game.poll() is not None) or not self.running()):
-                raise SystemExit(f"The game stopped. Read {folder}/game.log")
-            now = time.monotonic()
-            remaining = end - now
-            if remaining <= 0:
-                raise SystemExit(f"No answer after {timeout} s. Read {folder}/game.log")
-            if ready:
-                break
-            # A key or a frame query often finishes on the next frame.
-            time.sleep(min(.01 if now - start < .1 else .05, remaining))
+        # A reply may already exist. A change to a different file in this
+        # folder can wake us too, so always recheck the expected batch.
+        with host.watch_writes(folder) if self.supervised else nullcontext() as changed:
+            while True:
+                ready = answer.exists()
+                if not ready and ((game and game.poll() is not None) or not self.running()):
+                    raise SystemExit(f"The game stopped. Read {folder}/game.log")
+                now = time.monotonic()
+                remaining = end - now
+                if remaining <= 0:
+                    raise SystemExit(f"No answer after {timeout} s. Read {folder}/game.log")
+                if ready:
+                    break
+                if changed:
+                    try:
+                        changed(min(.05, remaining))
+                    except OSError:
+                        changed = None
+                    continue
+                # A key or a frame query often finishes on the next frame.
+                time.sleep(min(.01 if now - start < .1 else .05, remaining))
         try:
             fault = written(answer, end).decode().strip()
         except PermissionError as error:
@@ -287,6 +314,20 @@ class Game:
                 value = ", ".join(value)
             print(f"{name}: {json.dumps(value) if isinstance(value, (dict, list)) else value}")
 
+    def end(self, now=True):
+        """End only this game, including when simulating a crash inside verify.py."""
+        if not self.supervised:
+            if seen := self.running():
+                host.end(seen["pid"], now=now)
+        elif host.WINDOWS:
+            host.end(self.process.pid, now=now)
+        else:
+            # The launcher became the editor and shares the check's process group.
+            if now:
+                self.process.kill()
+            else:
+                self.process.terminate()
+
     def stop(self):
         seen = self.running()
         if not seen:
@@ -301,7 +342,7 @@ class Game:
                 break
             time.sleep(.1)
         else:
-            host.end(seen["pid"], now=False)
+            self.end(now=False)
         self.note.unlink()
         print("Stopped")
 

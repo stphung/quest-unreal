@@ -10,7 +10,6 @@ import re
 from tempfile import TemporaryDirectory
 import time
 
-import host
 from playtest import Game, ROOT, disposable, written
 
 
@@ -87,7 +86,7 @@ def check_player(settings):
         assert "FilmVolume=95" in settings.read_text(encoding="utf-8"), "The volume did not change during the scene"
         # The game goes away in the middle of the scene.
         assert owed() == "Haven", "The scene was not noted before it was seen"
-        host.end(game.running()["pid"])
+        game.end()
         while game.running():
             time.sleep(.1)
         game.start(False, [], settings)

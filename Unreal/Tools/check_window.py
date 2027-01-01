@@ -37,17 +37,24 @@ Version=5
 """
 
 
-def display(game):
+def display(game, settings=None):
     path = game.home / "display.txt"
-    game.send(["wait 0.3", f"display {path}"])
+    path.unlink(missing_ok=True)
+    orders = ["wait 0.3", f"display {path}"]
+    if settings is None:
+        game.send(orders)
+    else:
+        # Each window or graphics restart needs a settled snapshot before input.
+        game.start(False, [], settings, first_orders=orders)
     rows = (line.split() for line in written(path).decode().splitlines())
     return {name: tuple(map(int, values)) for name, *values in rows}
 
 
-def settle(game, *orders):
+def settle(game, *orders, settings=None):
     """Follow the orders. Return the window once the game, Unreal and the menu agree on it."""
-    game.send(list(orders))
-    now = display(game)
+    if settings is None:
+        game.send(list(orders))
+    now = display(game, settings)
     mode, *size = now["window"]
     assert now["trial"] == (0,), now
     assert now["window"] == now["current"] == now["confirmed"], now
@@ -89,8 +96,7 @@ def close(game):
 
 def check(game, settings):
     def start():
-        game.start(False, [], settings)
-        now = settle(game)
+        now = settle(game, settings=settings)
         open_display(game)
         return now
 
@@ -118,7 +124,7 @@ def check(game, settings):
 
     # Restore defaults previews the first size and saves two other choices during the trial.
     preview(game, kept, "key R")
-    host.end(game.running()["pid"])
+    game.end()
     game.process.wait(30)  # A Mac takes a moment to end it, and it counts as running until then.
     now = start()
     assert now["window"] == kept["window"], f"A game that died in a trial opened {now['window']}, not {kept['window']}"
@@ -150,8 +156,7 @@ def check(game, settings):
 
 def check_earlier(game, settings):
     settings.write_text(EARLIER, encoding="utf-8")
-    game.start(False, [], settings)
-    now = settle(game)
+    now = settle(game, settings=settings)
     assert now["window"] == (WINDOWED, 1440, 810), now
     assert now["screen"][0] == 76, now
     assert now["hdr"] == (0, 0, 0), now  # Offscreen rendering has no physical output.
@@ -170,11 +175,10 @@ def check_earlier(game, settings):
     for entry in ("Quality=0", "ColorVision=2", "FilterStrength=7", "MenuContrast=1", "CombatNumbers=2",
                   "ResolutionScale=76", "Sharpening=73", "Lighting=0", "DepthOfField=0"):
         assert entry in earlier, (entry, earlier)
-    game.start(False, [], settings)
     # Low was selected above. Its scale changes, but the window, frame
     # limits, sync and monitor must survive the restart unchanged.
     expected = dict(now, screen=(67, now["screen"][1]), preset=(0, 0))
-    restarted = settle(game)
+    restarted = settle(game, settings=settings)
     assert restarted == expected, (restarted, expected)
     open_display(game)
     game.send(["press Menu:Tab:1", "key Left", "wait 0.3"])
@@ -188,7 +192,9 @@ def check_earlier(game, settings):
     assert "Quality=3" in settings.read_text(encoding="utf-8").splitlines()
     game.send(["key Escape"])
     assert display(game)["screen"][0] == 76
-    game.send(["press Menu:Row:2", "press Menu:Choose:Quality:5", "key Enter"])
+    # The driver acknowledges Enter before the menu handles it and saves.
+    # One more order moves the acknowledgement to the following frame.
+    game.send(["press Menu:Row:2", "press Menu:Choose:Quality:5", "key Enter", "wait 0"])
     assert "Quality=5" in settings.read_text(encoding="utf-8").splitlines()
     game.send(["press Menu:Row:2", "key Left"])
     assert display(game)["preset"] == (4, 1)
@@ -220,8 +226,7 @@ def check_earlier(game, settings):
     before = display(game)
     assert before["frames"][1:] == (-1, -1) and before["frames"][0] == (before["screen"][1] or 60), before
     close(game)
-    game.start(False, [], settings)
-    after = display(game)
+    after = display(game, settings)
     assert after["frames"][1:] == (-1, -1) and after["frames"][0] == (after["screen"][1] or 60), after
     assert after["dynamic"] == before["dynamic"], (after, before)
     if supported:
@@ -278,17 +283,18 @@ def check_metal(game, settings):
     print("MetalFX rendered, fell back to TSR without the plugin and returned after restart")
 
 
-deck = ROOT / "Saved/Playtests"
-deck.mkdir(parents=True, exist_ok=True)
-with TemporaryDirectory(prefix="Window-", dir=deck) as account:
-    game = Game(Path(account).name)
-    try:
-        check(game, Path(account) / "Settings.ini")
-        close(game)
-        check_earlier(game, Path(account) / "Earlier.ini")
-        if host.MAC:
-            check_metal(game, Path(account) / "Earlier.ini")
-    finally:
-        if game.running():
+if __name__ == "__main__":
+    deck = ROOT / "Saved/Playtests"
+    deck.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="Window-", dir=deck) as account:
+        game = Game(Path(account).name)
+        try:
+            check(game, Path(account) / "Settings.ini")
             close(game)
-print("Only accepted windows survived cancel, timeout, crash, exit, F11 and restart")
+            check_earlier(game, Path(account) / "Earlier.ini")
+            if host.MAC:
+                check_metal(game, Path(account) / "Earlier.ini")
+        finally:
+            if game.running():
+                close(game)
+    print("Only accepted windows survived cancel, timeout, crash, exit, F11 and restart")
