@@ -570,7 +570,10 @@ def devices(game):
 
 def main():
     game = Game("Pad" + uuid4().hex[:12])
-    game.start(False, ["-ExecCmds=" + (ROOT / "Config/Smooth.txt").read_text().strip()])
+    # The offscreen window can count as unfocused and throttle every input and
+    # query to 30 Hz. Use the foreground cap and keep the real clock for holds.
+    smooth = (ROOT / "Config/Smooth.txt").read_text().strip()
+    game.start(False, [f"-ExecCmds={smooth},t.MaxFPS 60"])
     try:
         game.send(["tune r.SetRes 1280x800w", "wait 0.5"])
         heroes(game)

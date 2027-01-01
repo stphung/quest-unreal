@@ -7,6 +7,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Fonts/SlateFontInfo.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -161,6 +162,23 @@ void AMeadowHUD::DrawHUD()
         return;
     }
     auto *Keys = Cast<UQuestViewport>(GetWorld()->GetGameViewport());
+#if !UE_BUILD_SHIPPING
+    // FPainting publishes this draw's targets on destruction. Read them then,
+    // before streaming the next still can replace them with another screen.
+    ON_SCOPE_EXIT
+    {
+        FString Shot;
+        if (Reviewing && Keys && FScreenshotRequest::IsScreenshotRequested() && Run.Frame &&
+            Run.Frame->TryGetStringField(TEXT("reviewName"), Shot))
+        {
+            const auto &Targets = Keys->Screen.Targets();
+            for (const auto &Target : Targets)
+                UE_LOG(LogTemp, Display, TEXT("QuestTarget %s\t%.0f\t%.0f\t%.0f\t%.0f\t%s\t%s"), *Shot, Target.Area.Min.X,
+                       Target.Area.Min.Y, Target.Area.Max.X, Target.Area.Max.Y, *Target.Press.Replace(TEXT("\n"), TEXT(" + ")), *Target.Other);
+            UE_LOG(LogTemp, Display, TEXT("QuestTargetCount %s\t%d"), *Shot, Targets.Num());
+        }
+    };
+#endif
     QuestControls::FPainting Painting(Keys ? &Keys->Screen : nullptr, FVector2D(Canvas->SizeX, Canvas->SizeY));
     // Let the physical exit and arrival dissolve through shadow. Keep
     // the HUD and any interactive menu readable throughout the fade. A

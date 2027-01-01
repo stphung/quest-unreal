@@ -68,7 +68,18 @@ def frame_timeout(shot_count):
     return 1000 + 5 * shot_count
 
 
-def run(label, shots, port, settings, capture):
+def check_writes(log, shots):
+    """Require one successful PNG write per capture, in order, including the final write."""
+    saved = re.findall(r"Quest saved still (.+)", log)
+    expected = [f"Melee-{name}.png" for name in shots]
+    if saved != expected:
+        for actual, wanted in zip(saved, expected):
+            if actual != wanted:
+                raise SystemExit(f"Expected {wanted}, got {actual}")
+        raise SystemExit(f"Expected {len(expected)} PNG writes, got {len(saved)}")
+
+
+def run(label, shots, port, settings, capture, *, queue_writes=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     RESULTS.mkdir(parents=True, exist_ok=True)
     DATA.mkdir(parents=True, exist_ok=True)
@@ -82,6 +93,8 @@ def run(label, shots, port, settings, capture):
         cmd.append("-ExecCmds=" + ",".join(settings))
     if not capture:
         cmd.append("-QuestTiming")
+    elif queue_writes:
+        cmd.append("-QuestWriteStills")
     tag = "Preview" if capture else "Measure"
     log = RESULTS / f"{tag}-{label}.log"
     with log.open("w") as stream:
@@ -91,6 +104,9 @@ def run(label, shots, port, settings, capture):
     if has_presentation_error(lines):
         raise SystemExit(f"Review Unreal errors in {log}")
     if capture:
+        if queue_writes:
+            check_writes(lines, shots)
+            return lines
         for name in shots:
             if f'Melee-{name}' not in lines:
                 raise SystemExit(f"Missing capture for {name} in {log}")

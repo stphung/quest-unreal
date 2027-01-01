@@ -32,6 +32,8 @@
 #include "NiagaraComponent.h"
 #if WITH_EDITOR
 #include "DesktopPlatformModule.h"
+#include "ImageWriteQueue.h"
+#include "ImageWriteTask.h"
 #include "GameFramework/PlayerInput.h"
 #include "IDesktopPlatform.h"
 #include "QuestShore.h"
@@ -329,6 +331,10 @@ void AMeadowHUD::BeginPlay()
             return;
         }
         Run.Frame = Take->GetObjectField(Shots[0]);
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(), TEXT("QuestWriteStills")))
+            CaptureHandle = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &AMeadowHUD::SaveStill);
+#endif
         Ready = true;
     }
     else if (!Reviewing)
@@ -2303,6 +2309,37 @@ void AMeadowHUD::Pose()
 #endif
 }
 
+#if WITH_EDITOR
+void AMeadowHUD::FinishStill()
+{
+    if (StillPath.IsEmpty())
+        return;
+    if (WritingStill.IsValid() && WritingStill.Get())
+    {
+        UE_LOG(LogTemp, Display, TEXT("Quest saved still %s"), *FPaths::GetCleanFilename(StillPath));
+    }
+    else
+    {
+        UE_LOG(LogTemp, Error, TEXT("Failed to save Quest still %s"), *StillPath);
+    }
+    StillPath.Reset();
+}
+
+void AMeadowHUD::SaveStill(int32 Width, int32 Height, const TArray<FColor> &Pixels)
+{
+    // The viewport owns Pixels until this callback returns. Keep at most one
+    // copy encoding while the next still builds its temporal history.
+    FinishStill();
+    StillPath = FScreenshotRequest::GetFilename();
+    auto Task = MakeUnique<FImageWriteTask>();
+    Task->Filename = StillPath;
+    Task->Format = EImageFormat::PNG;
+    Task->PixelData = MakeUnique<TImagePixelData<FColor>>(FIntPoint(Width, Height), TArray64<FColor>(Pixels));
+    auto &Queue = FModuleManager::LoadModuleChecked<IImageWriteQueueModule>("ImageWriteQueue").GetWriteQueue();
+    WritingStill = Queue.Enqueue(MoveTemp(Task));
+}
+#endif
+
 // Automated screenshots use only real ticks. Hold the pose to let TAA converge.
 void AMeadowHUD::Review()
 {
@@ -2544,6 +2581,9 @@ void AMeadowHUD::Review()
         const int Index = ReviewFrame / Hold;
         if (Index >= Shots.Num())
         {
+#if WITH_EDITOR
+            FinishStill();
+#endif
             FPlatformMisc::RequestExit(false);
             return;
         }
@@ -3039,6 +3079,11 @@ void AMeadowHUD::Tick(float Dt)
 
 void AMeadowHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+#if WITH_EDITOR
+    if (CaptureHandle.IsValid())
+        UGameViewportClient::OnScreenshotCaptured().Remove(CaptureHandle);
+    FinishStill();
+#endif
 #if !UE_BUILD_SHIPPING
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCloak")))
         Cape.Report();

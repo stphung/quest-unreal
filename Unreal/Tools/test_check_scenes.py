@@ -7,6 +7,15 @@ import check_scenes
 
 
 class SceneDiscoveryTests(unittest.TestCase):
+    def test_setup_and_stereo_samples_belong_to_the_same_scene(self):
+        setup = "Quest scene Haven set up in 42 ms"
+        made = "Quest scene Haven made in 0.25 s with 96000 audio samples"
+        check_scenes.check_scene("Haven", made + "\n" + setup)
+        for bad in (setup, made, made.replace("Haven", "FirstPrestige") + setup,
+                    made.replace("96000", "0") + setup, made.replace("96000", "13") + setup):
+            with self.assertRaises(AssertionError):
+                check_scenes.check_scene("Haven", bad)
+
     def test_all_theater_moments_and_the_walk_study(self):
         root = check_scenes.ROOT
         moments = (root / "Bridge/src/moments.rs").read_text(encoding="utf-8")

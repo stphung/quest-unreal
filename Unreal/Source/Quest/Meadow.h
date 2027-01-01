@@ -302,6 +302,13 @@ class AMeadowHUD : public AHUD
     TSharedPtr<FJsonObject> Take;
     TArray<FString> Shots;
     int32 ReviewFrame = 0;
+#if WITH_EDITOR
+    FDelegateHandle CaptureHandle;
+    TFuture<bool> WritingStill;
+    FString StillPath;
+    void FinishStill();
+    void SaveStill(int32 Width, int32 Height, const TArray<FColor> &Pixels);
+#endif
     UPROPERTY() TObjectPtr<AActor> Stage;
     UPROPERTY() TObjectPtr<class ACameraActor> RoadCamera;
     float FocusGoal = 0, FocusFrom = 0, FocusAmount = 0;

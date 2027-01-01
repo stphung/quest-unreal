@@ -1,7 +1,25 @@
-"""Cover both ways a Vault Warden board can start."""
+"""Controller replay uses the normal game clock and handles either Vault Warden opening."""
+import configparser
 import unittest
+from unittest.mock import patch
 
 import check_controller
+
+
+class ReplayTests(unittest.TestCase):
+    def test_offscreen_replay_keeps_smooth_and_the_foreground_clock(self):
+        with patch.object(check_controller.Game, "start", side_effect=InterruptedError) as start:
+            with self.assertRaises(InterruptedError):
+                check_controller.main()
+        window, options = start.call_args.args
+        self.assertFalse(window)
+        self.assertNotIn("-UseFixedTimeStep", options)
+        config = check_controller.ROOT / "Config"
+        settings = configparser.ConfigParser()
+        settings.read(config / "DefaultGameUserSettings.ini", encoding="utf-8")
+        rate = settings.getint("/Script/Quest.QuestUserSettings", "FrameRateLimit")
+        smooth = (config / "Smooth.txt").read_text().strip()
+        self.assertIn(f"-ExecCmds={smooth},t.MaxFPS {rate}", options)
 
 
 class VaultOpeningTests(unittest.TestCase):
