@@ -35,10 +35,10 @@ inline V BendPoint(V Root, V Joint, V Tip, double T)
 // faces open, with a continuous bark grain over the bend.
 void Limb(Mesh &M, V Root, V Joint, V Tip, double Thick, double Thin, Finish Wood);
 
-// Detail is chosen once for the closest view in a shot. Skyline is for
-// distant, front-facing ridges only. Forked keeps the Stand arrangement
-// but divides each bough into smaller sprays for close views.
-enum class FirDetail { Skyline, Stand, Specimen, Forked };
+// Skyline and Alpine are front-facing ridges. Alpine has seven tiers
+// to Skyline's four, independent of the needle finish. Forked divides
+// each Stand bough into smaller sprays for close views.
+enum class FirDetail { Skyline, Stand, Specimen, Forked, Alpine };
 void FirTree(Mesh &M, V Foot, V Rise, Finish Needles, double Seed, FirDetail Detail,
              double Spread = .255, bool Snow = false, bool Wind = true);
 

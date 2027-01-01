@@ -19,9 +19,10 @@ bool FQuestWoodlandTest::RunTest(const FString &Parameters)
         M.Apply(Part, nullptr);
         return Part->GetProcMeshSection(0);
     };
-    for (FirDetail Detail : {FirDetail::Skyline, FirDetail::Stand, FirDetail::Specimen, FirDetail::Forked})
+    for (FirDetail Detail : {FirDetail::Skyline, FirDetail::Stand, FirDetail::Specimen, FirDetail::Forked, FirDetail::Alpine})
     {
-        const int Limit = Detail == FirDetail::Skyline ? 90 : Detail == FirDetail::Stand ? 550 : 1400;
+        const int Limit = Detail == FirDetail::Skyline ? 90 : Detail == FirDetail::Alpine ? 138
+                        : Detail == FirDetail::Stand ? 550 : 1400;
         int Most = 0;
         for (int Seed = 0; Seed < 16; ++Seed)
         {

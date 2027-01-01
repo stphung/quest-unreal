@@ -357,8 +357,6 @@ void AMeadowHUD::DrawMenu()
     DrawDebug();
 #endif
     auto *Screen = FScreen::Painting();
-    if (FishingWater)
-        FishingWater->SetVisibility(!QuestPreferences::ReducedMotion());
     const bool Trial = QuestPreferences::TrialLeft() > 0.;
     const bool Counts = QuestPreferences::Value(QuestPreferences::Option::Counter) || GameMenu.ShowsSettings();
     if (!GameMenu.IsOpen() && !Trial && !Counts)

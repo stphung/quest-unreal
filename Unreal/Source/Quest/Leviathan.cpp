@@ -273,6 +273,20 @@ void Squall(Mesh &Air, Mesh &Fog, double Bolt, int Cycle, int Stage)
         Fog.Glow(Target + Near * 39 + Up * 208, East * 390, Up * 361, Finish(0x609fea, .9, 0, .74 * Bolt));
     }
 }
+
+void Tether(Mesh &Line, V End, V Tug, double Stretch, double Fade)
+{
+    const Finish String = Moon.Woven(Grain::Cord);
+    V Last = End;
+    for (int I = 1; I <= 36; I++)
+    {
+        const double U = I / 36.;
+        const double Slack = 13. + 36 * (1. - Stretch) + 32 * Fade;
+        const V Next = FMath::Lerp(End, Tug, U) - Up * Slack * sin(U * TAU * .5);
+        Line.Stem(Last, Next, 1.21, 1.21, String, 4);
+        Last = Next;
+    }
+}
 } // namespace Gale
 
 bool Gale::PrepareShot(int Chapter, QuestAssets::TRequest<USkeletalMesh> &Creature)
@@ -345,8 +359,7 @@ void AMeadowHUD::StormScene()
         // The scene of the landing shares these surfaces and the skiff. See OpenSea.h.
         const auto Coat = [this](const TCHAR *Path) { return UMaterialInstanceDynamic::Create(QuestAssets::Startup<UMaterialInterface>(GetWorld(), Path), this); };
         Mesh Boat(false), Light(false);
-        Cinema::Skiff::Build(Boat, Boat);
-        Cinema::Skiff::Bilge(Boat, -1.4, -.6, 1.3, 0.);
+        Cinema::Skiff::BuildEncounter(Boat);
         const V Facing = Heading.UnrotateVector(-Pitch.Vector()), Beside = (Up ^ Facing).GetSafeNormal(), Over = (Facing ^ Beside).GetSafeNormal();
         for (const auto &[Size, Bright] : {TPair<double, float>(48., .6f), TPair<double, float>(150., .2f)})
             Light.Glow(Cinema::Skiff::Lantern + Facing * 14., Beside * Size, Over * Size, Finish(0xff8a2c, .81, 0, Bright));
@@ -549,15 +562,7 @@ void AMeadowHUD::StormScene()
             Line.Stem(Rod, Rod + (End - Rod) * .39, 6, 4, Brass);
             Line.Stem(End - Up * 8, End + Up * 3, 2.4, 1.7, Gold);
             const V Tug = FMath::Lerp(End + V(127, 191, -258), Hook, Miss ? 1 - Ease(Fade, .33, .71) : 1.);
-            V Last = End;
-            for (int I = 1; I <= 36; I++)
-            {
-                const double U = I / 36.;
-                const double Slack = 13. + 36 * (1. - Stretch) + 32 * Fade;
-                const V Next = FMath::Lerp(End, Tug, U) - Up * Slack * sin(U * TAU * .5);
-                Line.Stem(Last, Next, 1.21, 1.21, Moon, 4);
-                Last = Next;
-            }
+            Tether(Line, End, Tug, Stretch, Fade);
             if (!Miss || Fade <= .32)
                 Line.Oval(Hook, {4, 6, 5}, Amber);
         }
@@ -566,3 +571,121 @@ void AMeadowHUD::StormScene()
     Lights.Apply(GaleParts[Halo], Haze);
     Line.Apply(GaleParts[Thread], Surface);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestGaleSurfaces, "Quest.Environment.GaleSurfaces",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestGaleSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    // The landing sends hull, flame and bilge to three independent meshes.
+    // Use the encounter's wave phase on both sides of this comparison.
+    Mesh Hull(false), Lit(false), Wash(false), Encounter(false);
+    Cinema::Skiff::Build(Hull, Lit);
+    Cinema::Skiff::Bilge(Wash, -1.4, -.6, 1.3, 0.);
+    Cinema::Skiff::BuildEncounter(Encounter);
+    const auto SectionFor = [](Mesh &Source) {
+        auto *Part = NewObject<UProceduralMeshComponent>();
+        Source.Apply(Part, nullptr);
+        return Part->GetProcMeshSection(0);
+    };
+    const auto *Deck = SectionFor(Hull), *Flame = SectionFor(Lit), *Pool = SectionFor(Wash);
+    auto *After = NewObject<UProceduralMeshComponent>();
+    Encounter.Apply(After, nullptr);
+    const auto *B = After->GetProcMeshSection(0);
+    if (!TestNotNull(TEXT("Landing hull"), Deck) || !TestNotNull(TEXT("Landing flame"), Flame) ||
+        !TestNotNull(TEXT("Landing bilge"), Pool) || !TestNotNull(TEXT("Encounter skiff"), B))
+        return false;
+    const int32 Dry = Deck->ProcIndexBuffer.Num() + Flame->ProcIndexBuffer.Num();
+    if (!TestEqual(TEXT("Landing flame corners"), Flame->ProcIndexBuffer.Num(), 3 * (80 + 48)) ||
+        !TestEqual(TEXT("Landing bilge corners"), Pool->ProcIndexBuffer.Num(), 3 * 2 * 53 * 14) ||
+        !TestEqual(TEXT("Skiff corners"), B->ProcIndexBuffer.Num(), Dry + Pool->ProcIndexBuffer.Num()))
+        return false;
+    int32 Board = 0, Spark = 0;
+    int32 Changes = 0, Wrong = 0, Wax = 0, Cork = 0, Bilge = 0, Pail = 0, Fire = 0;
+    for (int32 I = 0; I < B->ProcIndexBuffer.Num(); ++I)
+    {
+        const auto &E = B->ProcVertexBuffer[B->ProcIndexBuffer[I]];
+        // The encounter folds the two flame cores in before the cargo and
+        // appends the wash. Keep an independent cursor in each landing part.
+        const bool Wet = I >= Dry, Burning = E.UV1.X >= 7.;
+        const auto *Part = Wet ? Pool : Burning ? Flame : Deck;
+        const int32 Corner = Wet ? I - Dry : Burning ? Spark++ : Board++;
+        if (!Part->ProcIndexBuffer.IsValidIndex(Corner))
+        {
+            AddError(TEXT("Skiff flame or cargo moved to the wrong component"));
+            return false;
+        }
+        const auto &L = Part->ProcVertexBuffer[Part->ProcIndexBuffer[Corner]];
+        Changes += L.Position != E.Position || L.Normal != E.Normal || L.Color.R != E.Color.R ||
+                   L.Color.G != E.Color.G || L.Color.B != E.Color.B || L.UV1.X != E.UV1.X ||
+                   L.UV2 != E.UV2 || L.UV3.X != E.UV3.X;
+        const Grain Old = Grain(L.Color.A), Now = Grain(E.Color.A);
+        if (Wet)
+        {
+            ++Bilge;
+            Wrong += Old != Grain::Painted || L.UV1.Y < 0. || Now != Grain::Water || E.UV0.Y != 0. ||
+                     E.UV1.Y != -Profile(Grain::Water).RepeatCm || E.UV0.X < Profile(Grain::Water).Roughness;
+        }
+        else if (Burning)
+        {
+            ++Fire;
+            Wrong += Old != Grain::Painted || Now != Old || L.UV1.Y < 0. || E.UV0.Y != 0. ||
+                     L.UV0 != E.UV0 || L.UV1 != E.UV1 || L.UV3 != E.UV3;
+        }
+        else if (Old == Now)
+            Changes += Old == Grain::Painted || L.UV0 != E.UV0 || L.UV1 != E.UV1 || L.UV3 != E.UV3;
+        else
+        {
+            Wrong += E.UV0.Y != 0. || E.UV1.Y >= 0.;
+            if (Old == Grain::Painted && Now == Grain::Bone)
+            {
+                ++Wax;
+                Wrong += L.UV1.Y < 0. || L.UV0 != E.UV0 || E.UV1.Y != -Profile(Grain::Bone).RepeatCm;
+            }
+            else if (Old == Grain::Painted && Now == Grain::Bark)
+            {
+                ++Cork;
+                Wrong += L.UV1.Y < 0. || L.UV0 != E.UV0 || E.UV1.Y != -.125 * Profile(Grain::Bark).RepeatCm;
+            }
+            else if (Old == Grain::Wood && Now == Grain::Water)
+            {
+                ++Pail;
+                Wrong += E.Position.Z != Cinema::Skiff::Floor + 19. ||
+                         E.UV1.Y != -Profile(Grain::Water).RepeatCm || E.UV0.X != Profile(Grain::Water).Roughness;
+            }
+            else
+                ++Wrong;
+        }
+    }
+    TestEqual(TEXT("Skiff shape, dyes, light and unaffected finishes"), Changes, 0);
+    TestEqual(TEXT("Skiff assignment errors"), Wrong, 0);
+    TestEqual(TEXT("Candle wax corners"), Wax, 3 * 4 * 12);
+    TestEqual(TEXT("Seven cork floats"), Cork, 3 * 7 * 9 * 8);
+    TestEqual(TEXT("Water between planks"), Bilge, 3 * 2 * 53 * 14);
+    TestEqual(TEXT("Water up to the bucket wall"), Pail, 3 * 20);
+    TestEqual(TEXT("Only the two flame cores remain painted"), Fire, 3 * (80 + 48));
+
+    for (double Fade : {0., 1.})
+    {
+        Mesh Line(false);
+        Gale::Tether(Line, V(30., 60., 190.), V(147., 251., -68.), 1. - Fade, Fade);
+        Line.Apply(After, nullptr);
+        const auto *Section = After->GetProcMeshSection(0);
+        if (!TestNotNull(TEXT("Leviathan line"), Section))
+            return false;
+        TestEqual(TEXT("All 36 line segments"), Section->ProcIndexBuffer.Num(), 3 * 36 * 4 * 4);
+        int32 Bad = 0;
+        FColor Tint = Gale::Moon.Color.ToFColor(false);
+        Tint.A = uint8(Grain::Cord);
+        for (const auto &P : Section->ProcVertexBuffer)
+            Bad += P.Color != Tint || P.UV0.Y != 0. || P.UV1.X != Gale::Moon.Glow ||
+                   P.UV1.Y != -Profile(Grain::Cord).RepeatCm;
+        TestEqual(TEXT("Nonmetallic cord keeps its luminous dye"), Bad, 0);
+    }
+    return true;
+}
+#endif

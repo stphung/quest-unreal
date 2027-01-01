@@ -48,7 +48,7 @@ void Lakeside(Meadow::Mesh &M)
             continue;
         const double H = Trees.FRandRange(61., 122.);
         const V Foot(1290., Y, 89. + 60. * sin(.0021 * Y + 2.));
-        FirTree(M, Foot, V(0., H * .06 * sin(Y), H), Meadow::Finish(0x2d405c, .96, 0., .2), I,
+        FirTree(M, Foot, V(0., H * .06 * sin(Y), H), Meadow::Finish(Meadow::Grain::Needles, 0x2d405c, .96, 0., .2), I,
                 FirDetail::Skyline, .26, false, false);
     }
     constexpr double Stands[][2] = {{-1100, 140}, {-905, 150}, {-868, 118}, {-830, 168}, {-300, 96}, {-262, 128},
@@ -57,7 +57,7 @@ void Lakeside(Meadow::Mesh &M)
     {
         const double Y = Tree[0], H = Tree[1];
         const V Foot(1157., Y, -21. + 14. * cos(.0029 * Y + .6));
-        FirTree(M, Foot, V(0., H * .09 * sin(Y), H), Meadow::Finish(0x192e40, .94, 0., .14), Y,
+        FirTree(M, Foot, V(0., H * .09 * sin(Y), H), Meadow::Finish(Meadow::Grain::Needles, 0x192e40, .94, 0., .14), Y,
                 FirDetail::Specimen, .216, false, false);
     }
 }
@@ -3225,3 +3225,56 @@ bool AMeadowHUD::RecallDeepScene(bool Gateway)
         DeepErrands->Evening = true;
     return true;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestLakesideTest, "Quest.Environment.Lakeside",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestLakesideTest::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    Mesh Forest(false);
+    Descent::Lakeside(Forest);
+    Forest.Apply(Part, nullptr);
+    const auto *Section = Part->GetProcMeshSection(0);
+    if (!TestNotNull(TEXT("Camp pines"), Section))
+        return false;
+
+    // Both banks use one static M_Meadow section. The far silhouettes have
+    // no trunk, while each foreground tree has a six-sided tapering spine.
+    const auto &Vertices = Section->ProcVertexBuffer;
+    const auto &Faces = Section->ProcIndexBuffer;
+    int32 Far = 0, Bark = 0, Needles = 0, Invalid = 0, Mixed = 0;
+    for (const auto &Point : Vertices)
+    {
+        const Grain Kind = Grain(Point.Color.A);
+        Invalid += (Kind != Grain::Bark && Kind != Grain::Needles) ||
+                   Point.UV1.Y != -Profile(Kind).RepeatCm || Point.UV0.Y != 0. ||
+                   !(Point.UV0.X > .6 && Point.UV0.X <= 1.) || !(Point.UV1.X > 0. && Point.UV1.X < .3) ||
+                   Point.UV3.Y != 1. || !Point.Normal.IsNormalized() ||
+                   !V(Point.UV2.X, Point.UV2.Y, Point.UV3.X).Equals(Point.Position, .0001);
+    }
+    for (int32 I = 0; I < Faces.Num(); I += 3)
+    {
+        const auto &Point = Vertices[Faces[I]];
+        const Grain Kind = Grain(Point.Color.A);
+        Mixed += Point.Color.A != Vertices[Faces[I + 1]].Color.A || Point.Color.A != Vertices[Faces[I + 2]].Color.A;
+        if (Point.Position.X > 1220.)
+            Far += Kind == Grain::Needles;
+        else if (Kind == Grain::Bark)
+            ++Bark;
+        else if (Kind == Grain::Needles)
+            ++Needles;
+    }
+    TestEqual(TEXT("Static dielectric finishes and projection"), Invalid, 0);
+    TestEqual(TEXT("One finish per triangle"), Mixed, 0);
+    TestEqual(TEXT("Camp silhouette budget"), Faces.Num() / 3, 21042);
+    TestEqual(TEXT("Short skyline crowns"), Far, 6900);
+    TestEqual(TEXT("Eleven bark spines"), Bark, 462);
+    TestEqual(TEXT("Near sprays and tips"), Needles, 13680);
+    return true;
+}
+#endif

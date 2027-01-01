@@ -387,7 +387,7 @@ void Boards(Mesh &M)
     }
 }
 
-void Light(Mesh &M, Mesh &Glow)
+void Light(Mesh &M, Mesh &Glow, Finish Wax)
 {
     // A crook on the bow with an iron lantern on three links.
     const double X = Lantern.X + 26., Y = Lantern.Y + 2.;
@@ -416,12 +416,12 @@ void Light(Mesh &M, Mesh &Glow)
     }
     for (double Z : {-4., 3.})
         Hoop(M, L + Up * Z, Up, Ahead, 8.9, .5, Tau, Made::Iron, 24, 5);
-    M.Stem(L - Up * 11., L - Up * 5., 3.2, 3., Made::Tallow, 12);
+    M.Stem(L - Up * 11., L - Up * 5., 3.2, 3., Wax, 12);
     Glow.Oval(L - Up * .4, V(3.1, 3.1, 7.6), Finish(0xffb347, .8, 0., 7.), 10, true);
     Glow.Oval(L - Up * 2., V(1.6, 1.6, 4.), Finish(0xfff0b0, .8, 0., 11.), 8, true);
 }
 
-void Cargo(Mesh &M)
+void Cargo(Mesh &M, Finish Cork, Finish Pool)
 {
     // A coil of heavy rope, laid turn on turn.
     const V Coil(-196., 46., Floor);
@@ -458,8 +458,16 @@ void Cargo(Mesh &M)
     Hoop(M, In(30.4, 0., 22.), Turn.RotateVector(Ahead), Turn.RotateVector(Across), 3.6, .9, Tau, Made::Iron, 14, 6);
     // A bailing bucket on its rope.
     const V Pail(-172., -58., Floor);
-    Hearth::Lathe(M, Pail, Up, {{12.4, 0., Made::Oak}, {13.3, 4., Made::Worn.Shade(.8f)}, {13.9, 4.2, Made::Iron}, {14.3, 7., Made::Iron}, {13.8, 7.2, Made::Worn.Shade(.8f)}, {15.4, 22., Made::Worn.Shade(.86f)}, {16., 22.2, Made::Iron}, {16.3, 25., Made::Iron},
-                                {15.8, 25.2, Made::Worn}, {16.4, 31., Made::Worn}, {14.6, 31., Made::Worn}, {13.4, 19., Made::Oak.Shade(.6f)}, {0., 19., Finish(0x1c2a28, .05)}}, 20, .16);
+    const Finish Lip = Made::Oak.Shade(.6f);
+    Hearth::Lathe(M, Pail, Up,
+                  {{12.4, 0., Made::Oak}, {13.3, 4., Made::Worn.Shade(.8f)}, {13.9, 4.2, Made::Iron},
+                   {14.3, 7., Made::Iron}, {13.8, 7.2, Made::Worn.Shade(.8f)}, {15.4, 22., Made::Worn.Shade(.86f)},
+                   {16., 22.2, Made::Iron}, {16.3, 25., Made::Iron}, {15.8, 25.2, Made::Worn},
+                   {16.4, 31., Made::Worn}, {14.6, 31., Made::Worn}, {13.4, 19., Lip}}, 20, .16);
+    // The last ring closes on one point. Give the water its own rim or
+    // both outer corners vote for the wood on every triangle of the cap.
+    const Finish Edge = Pool.Kind == Meadow::Grain::Water ? Lip.As(Meadow::Grain::Water) : Lip;
+    Hearth::Lathe(M, Pail, Up, {{13.4, 19., Edge}, {0., 19., Pool}}, 20, .16);
     Cord(M, [&](double T) { const double A = T * UE_DOUBLE_PI; return Pail + V(6. * sin(A), -16.5 * cos(A), 29. + 13. * sin(A)); }, 24, 1., Made::Hemp);
     // A net dries over the rail with its floats of cork.
     const auto Net = [&](double U, double W) {
@@ -483,7 +491,7 @@ void Cargo(Mesh &M)
     for (double W : {0., 1.})
         Cord(M, [&](double T) { return Net(T, W); }, 30, .9, Made::Hemp, W);
     for (int I = 0; I < 7; ++I)
-        M.Oval(Net((I + .5) / 7., 0.) - Up * 1.5, V(4.2, 3.6, 3.6), Made::Cork.Shade(float(.8 + .3 * Lot(I, 5.))), 9, true);
+        M.Oval(Net((I + .5) / 7., 0.) - Up * 1.5, V(4.2, 3.6, 3.6), Cork.Shade(float(.8 + .3 * Lot(I, 5.))), 9, true);
     // A boat hook under the other rail.
     const V Butt(-250., -Breadth(-250., 74.) + 9., 74.), Head(70., -Breadth(70., 72.) + 9., 72.);
     M.Stem(Butt, Head, 2., 1.8, Made::Worn.Shade(.85f), 10);
@@ -514,7 +522,9 @@ double Inside(V Local)
     return FMath::Min(Beam(Local.X) * .9 - FMath::Abs(Local.Y), Long - 4. - FMath::Abs(Local.X));
 }
 
-void Build(Mesh &M, Mesh &Glow)
+namespace
+{
+void Hull(Mesh &M)
 {
     for (int Side : {-1, 1})
     {
@@ -528,11 +538,9 @@ void Build(Mesh &M, Mesh &Glow)
     Bench(M, ForeSeat, 26., 8.);
     // The ordinary rod sits in a bronze cup on the forward thwart.
     Hearth::Lathe(M, RodRest, Up, {{9., 0., Made::Bronze}, {9., 2., Made::Bronze}, {7., 3., Made::Iron}, {7., 9., Made::Iron}, {7.4, 10., Made::Bronze}, {5.8, 10., Made::Bronze}, {5.8, 2., Made::Tarred}, {0., 2., Made::Tarred}}, 18);
-    Light(M, Glow);
-    Cargo(M);
 }
 
-void Bilge(Mesh &M, double Level, double Tilt, double Heel, double Clock)
+void Wash(Mesh &M, double Level, double Tilt, double Heel, double Clock, Finish Surface)
 {
     constexpr int Columns = 54, Rows = 15;
     const auto Wave = [&](double X, double Y) {
@@ -546,8 +554,37 @@ void Bilge(Mesh &M, double Level, double Tilt, double Heel, double Clock)
         const V N(-(Wave(X + 1., Y) - Wave(X - 1., Y)) * .5 - Tilt * .01, -(Wave(X, Y + 1.) - Wave(X, Y - 1.)) * .5 - Heel * .01, 1.);
         // Froth gathers where it runs up the planks.
         const double Froth = FMath::SmoothStep(.86, 1., FMath::Abs(Y) / Half) * FMath::SmoothStep(.4, .7, Noise(X * .09 + Clock * .4, Y * .1));
-        return {V(X, Y, Z), N.GetSafeNormal(), Mixed(Finish(0x16231f, .05), Finish(0xaab4ae, .6), .55 * Froth)};
+        return {V(X, Y, Z), N.GetSafeNormal(), Mixed(Surface, Finish(0xaab4ae, .6), .55 * Froth)};
     });
+}
+} // namespace
+
+void Build(Mesh &M, Mesh &Glow)
+{
+    Hull(M);
+    Light(M, Glow, Made::Tallow);
+    Cargo(M, Made::Cork, Finish(0x1c2a28, .05));
+}
+
+void Bilge(Mesh &M, double Level, double Tilt, double Heel, double Clock)
+{
+    Wash(M, Level, Tilt, Heel, Clock, Finish(0x16231f, .05));
+}
+
+void BuildEncounter(Mesh &Boat)
+{
+    // The landing uses the original finishes above. Here the small wax
+    // candle uses the same fine ivory grain as the candles in the tombs.
+    Hull(Boat);
+    auto Wax = Made::Tallow.As(Meadow::Grain::Bone);
+    Wax.Roughness = Made::Tallow.Roughness;
+    Light(Boat, Boat, Wax);
+    // The cork floats are only eight centimetres long.
+    auto Cork = Made::Cork.As(Meadow::Grain::Bark);
+    Cork.RepeatScale = .125f;
+    Cork.Roughness = Made::Cork.Roughness;
+    Cargo(Boat, Cork, Finish(0x1c2a28, .05).As(Meadow::Grain::Water));
+    Wash(Boat, -1.4, -.6, 1.3, 0., Finish(0x16231f, .05).As(Meadow::Grain::Water));
 }
 } // namespace Skiff
 } // namespace Cinema

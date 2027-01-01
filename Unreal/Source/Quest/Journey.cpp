@@ -332,17 +332,11 @@ void AMeadowHUD::TravelPose()
     const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
     if (Here.Z == 1)
     {
+        const bool Reduced = QuestPreferences::ReducedMotion();
         if (auto *Pond = Cast<UMaterialInstanceDynamic>(GroundPart->GetMaterial(1)))
-            Pond->SetScalarParameterValue(TEXT("BreezeSeconds"), QuestPreferences::ReducedMotion() ? 0.f : Clock);
+            Pond->SetScalarParameterValue(TEXT("BreezeSeconds"), Reduced ? 0.f : Clock);
         const int64 Sample = FMath::FloorToInt64(Clock * 30. + .0001);
-        SampleShore(Sample, QuestPreferences::ReducedMotion());
-        if (Sample != ShoreFrame)
-        {
-            ShoreFrame = Sample;
-            Meadow::Mesh Water(false);
-            Meadow::Country::FishingSurface(Water, OnLocation ? Destination : Departed, Sample / 30.);
-            Water.Apply(FishingWater, Surface);
-        }
+        SampleShore(OnLocation ? Destination : Departed, Sample, Reduced);
     }
     if (Here.Z == 2 && OnLocation && !WaitingRoom)
         DressChamber(LastRoom, Change, !Reviewing || AnimatedReview);

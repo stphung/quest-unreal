@@ -441,7 +441,7 @@ struct Realm : Scene
                 const double Pocket = .8 + .23 * sin(.019 * Y) + .21 * sin(.011 * Y + 1.7);
                 if (Pocket > .57)
                     Terra::FirTree(Vista, B, V(-.017, .081 * sin(Y), 1.) * H * Pocket, Foliage, Y,
-                                   Terra::FirDetail::Skyline, .33);
+                                   Terra::FirDetail::Alpine, .33);
             }
         }
         if (Tundra)
