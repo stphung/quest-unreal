@@ -835,6 +835,33 @@ art.build()
 
 
 class SourceTests(unittest.TestCase):
+    def test_only_exact_inputs_and_intact_model_analysis_skip_the_python_scan(self):
+        planner = art.model_inputs
+        with TemporaryDirectory() as folder, patch.object(planner, "analyze", wraps=planner.analyze) as scan:
+            memo = Path(folder) / "analysis.json"
+
+            def plan(value="original", names=("One",), path=memo):
+                with planner.reuse_analysis(path):
+                    return planner.model_keys("Example", names, art.TOOLS, {"source": value})
+
+            expected = plan()
+            self.assertEqual(plan(), expected)
+            self.assertEqual(scan.call_count, 1)
+            data = json.loads(memo.read_text())
+            data["Example"]["models"]["One"] = "incorrect"
+            memo.write_text(json.dumps(data))
+            self.assertEqual(plan(), expected)
+            self.assertEqual(scan.call_count, 2)
+            memo.write_text("unfinished")
+            self.assertEqual(plan(), expected)
+            self.assertNotEqual(plan("other"), expected)
+            self.assertEqual(set(plan("other", ("Two",))), {"Two"})
+            self.assertEqual(scan.call_count, 5)
+            old = memo.read_bytes()
+            self.assertEqual(plan(path=None), expected)
+            self.assertEqual(memo.read_bytes(), old)
+            self.assertEqual(scan.call_count, 6)
+
     def test_process_limits_respect_memory_cpu_and_independent_overrides(self):
         capacity = art.host.Capacity
         with patch.dict(os.environ):

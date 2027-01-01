@@ -289,9 +289,9 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
             if (Frame == 0)
             {
                 auto &Marks = A.Marks.AddDefaulted_GetRef();
-                const int32 Size = Points.Num() + (Wrist ? Wrist->ProcVertexBuffer.Num() : 0);
-                for (int32 K = 0, Count = Size == 0 ? 0 : P ? 160 : 500; K < Count; ++K)
-                    Marks.Add(int32(int64(Size - 1) * K / (Count - 1)));
+                const int32 VertexCount = Points.Num() + (Wrist ? Wrist->ProcVertexBuffer.Num() : 0);
+                for (int32 K = 0, Count = VertexCount == 0 ? 0 : P ? 160 : 500; K < Count; ++K)
+                    Marks.Add(int32(int64(VertexCount - 1) * K / (Count - 1)));
             }
             for (int32 K : A.Marks[P])
             {

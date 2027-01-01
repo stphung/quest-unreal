@@ -34,6 +34,32 @@ def scripts():
 
 
 class HostTests(unittest.TestCase):
+    @unittest.skipIf(host.WINDOWS, "The Mac editor uses Unix object files")
+    def test_quick_saves_expire_only_the_affected_mac_objects(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            objects = root / "Intermediate/Build" / host.PLATFORM / os.uname().machine / "UnrealEditor/Development/Quest"
+            objects.mkdir(parents=True)
+            source = root / "Source/Quest"
+            source.mkdir(parents=True)
+            # A precise difference independent of scheduler delays or filesystem creation times.
+            now = time.time_ns() + 10_000_000_000
+            for name, delta in (("Recent", 250_000_000), ("Old", -1_000_000_000), ("Native", 2_000_000_000)):
+                unit = source / (name + ".cpp")
+                obj = objects / (name + ".cpp.o")
+                unit.write_text("source")
+                obj.write_bytes(b"compiled")
+                os.utime(unit, ns=(now, now + delta))
+                os.utime(obj, ns=(now, now))
+            (source / "Linked.cpp").write_text("source")
+            (objects / "Linked.cpp.o").symlink_to(objects / "Old.cpp.o")
+            host.refresh_mac_objects(root)
+            self.assertFalse((objects / "Recent.cpp.o").exists())
+            self.assertTrue((objects / "Linked.cpp.o").is_symlink())
+            self.assertTrue((objects / "Old.cpp.o").is_file())
+            self.assertTrue((objects / "Native.cpp.o").is_file())
+            self.assertEqual((source / "Recent.cpp").stat().st_mtime_ns, now + 250_000_000)
+
     def test_rust_cache_keeps_targets_local_and_respects_overrides(self):
         with TemporaryDirectory() as temp, mock.patch.object(host, "WINDOWS", False), \
                 mock.patch.object(host, "CACHES", Path(temp)), mock.patch.dict(os.environ, QUEST_RUST_CACHE="1"), \
