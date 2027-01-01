@@ -93,6 +93,8 @@ struct FHeroFit
         int32 Side = INDEX_NONE;
     };
     TArray<FCover> Cover;
+    FQuat PriorGrip = FQuat::Identity;
+    float GripDelta = 0.f;
     double Scale = 1.;
 
     void Apply(FCompactPose &Pose, const FHeroIK &Goals, bool Dress) const
@@ -155,7 +157,15 @@ struct FHeroFit
                     const FVector Shaft = Goal.GetRotation().GetUpVector();
                     const FVector Reach = (Goal.GetLocation() - Upper.GetLocation()).GetSafeNormal();
                     const FVector Approach = Rear ? Reach + FVector(.75, .5, .05) : -FVector::ForwardVector;
-                    Goal.SetRotation(FRotationMatrix::MakeFromZY(Shaft, Approach).ToQuat());
+                    FQuat Socket = FRotationMatrix::MakeFromZY(Shaft, Approach).ToQuat();
+                    if (Rear && GripDelta > 0.f)
+                    {
+                        // Follow the shaft immediately. Ease only the twist
+                        // around it as the cut passes the support elbow.
+                        const FQuat Swing = FQuat::FindBetweenNormals(PriorGrip.GetUpVector(), Shaft);
+                        Socket = FMath::QInterpTo(Swing * PriorGrip, Socket, GripDelta, 20.f);
+                    }
+                    Goal.SetRotation(Socket);
                 }
                 const FQuat Palm = Goal.GetRotation();
                 if (Arm)
@@ -176,13 +186,13 @@ struct FHeroFit
                     const FVector Collar = Upper.GetLocation() - Clavicle.GetLocation();
                     const FQuat Aim = FQuat::FindBetweenVectors(Collar, Goal.GetLocation() - Clavicle.GetLocation());
                     // Reserve elbow flexion beside the pommel on a rear grip.
-                    const double Extension = Span * (Rear ? .78 : .95);
+                    const double Extension = Span * (Rear ? .62 : .95);
                     const double Need = FMath::Max(0., ToGoal.Size() - Extension);
                     const double Arc = FMath::Min(Aim.GetAngle(), .55);
                     const FQuat Swing(Aim.GetRotationAxis(), FMath::Min(Arc, Need / FMath::Max(1., Collar.Size())));
                     const FVector ArcTravel = Swing.RotateVector(Collar) - Collar;
                     const FVector Remaining = ToGoal - ArcTravel;
-                    const FVector Glide = (Remaining - Remaining.GetClampedToMaxSize(Extension)).GetClampedToMaxSize(.25 * Span);
+                    const FVector Glide = (Remaining - Remaining.GetClampedToMaxSize(Extension)).GetClampedToMaxSize((Rear ? .4 : .25) * Span);
                     const FVector Reach = ArcTravel + Glide;
                     Clavicle.SetRotation((Swing * Clavicle.GetRotation()).GetNormalized());
                     Clavicle.AddToTranslation(Glide);
@@ -526,6 +536,15 @@ void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, const 
 {
     const auto &Route = Step.Route;
     auto &Graph = GetProxyOnGameThread<FHeroGraph>();
+    // Read the last solved palm on this same visible mesh. Start fresh
+    // after a release, a time discontinuity or a change of weapon.
+    const double Elapsed = Now - LastTime;
+    Graph.Fit.GripDelta = 0.f;
+    if (Graph.Fitting && Graph.Contacts.Guide == EHeroGuide::Rear && Elapsed > 0. && Elapsed < .2)
+    {
+        Graph.Fit.PriorGrip = Palm(false).GetRotation();
+        Graph.Fit.GripDelta = float(Elapsed);
+    }
     Graph.Fitting = false;
     Graph.Fit.Scale = Route.GetScale3D().X;
     Graph.Guard.SetSequence(Step.Idle ? Idle : Guard);
@@ -572,7 +591,6 @@ void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, const 
     else
         StopSlotAnimation(.10f, StrikeSlot);
     auto *Component = GetSkelMeshComponent();
-    const double Elapsed = Now - LastTime;
     LastTime = Now;
     const FVector Delta = Route.GetLocation() - Component->GetComponentLocation();
     const double Reach = Meet * FMath::Clamp(Extension, 0., 45.);

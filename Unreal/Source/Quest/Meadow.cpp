@@ -1889,7 +1889,8 @@ void AMeadowHUD::Pose()
             // A rising cut folds the pommel back across the guard shoulder.
             // Keep the shared hilt ahead of the plate as the arms settle.
             const FVector Butt = Main + Axis * Meadow::GreatswordPommel - Left;
-            const double Clearance = Meadow::GreatswordSpacing + (Palms.Bare ? 2. * Meadow::PommelRise : 0.);
+            const double Clearance = !Palms.Bare ? Meadow::GreatswordSpacing :
+                                     Drive ? -Meadow::GreatswordPommel : Meadow::GreatswordSpacing + 2. * Meadow::PommelRise;
             const double Room = FMath::Square(Clearance) - Butt.X * Butt.X - Butt.Z * Butt.Z;
             if (Room > 0.)
                 Main.Y += FMath::Max(0., FMath::Sqrt(Room) - Butt.Y);

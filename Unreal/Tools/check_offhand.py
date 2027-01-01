@@ -264,13 +264,22 @@ def support(figure, hero, outfits):
         expected[name] = strikes.WARDROBE[suit][0]
     strikes.TAKES.mkdir(parents=True, exist_ok=True)
     strikes.LOGS.mkdir(parents=True, exist_ok=True)
-    take = f"SupportGrip_{figure}"
-    (strikes.TAKES / f"{take}.json").write_text(json.dumps(shots))
     for move, action in enumerate(strikes.STROKES):
-        log = strikes.LOGS / f"{take}_{action}.log"
+        take = f"SupportGrip_{figure}_{action}"
+        cases, weapons = shots.copy(), expected.copy()
+        if move == DRIVE:
+            # The serpent can be at either end of its lunge at impact.
+            # A stationary mantis never exposed the rear cuff collision.
+            for enemy in ("Flower Serpent", "Meadow Serpent"):
+                for phase in ("Wind", "Dive"):
+                    name = "Bare" + enemy.replace(" ", "") + phase
+                    cases[name] = dict(shots["BareLegendary"], enemy=enemy)
+                    weapons[name] = "Greatsword"
+        (strikes.TAKES / f"{take}.json").write_text(json.dumps(cases))
+        log = strikes.LOGS / f"{take}.log"
         strikes.rehearse(take, move, host.free_port(), log, "-QuestMotionAudit", "-QuestOffHandAudit")
         print(hero, action)
-        check(log.read_text(errors="replace"), hero, expected, False, move)
+        check(log.read_text(errors="replace"), hero, weapons, False, move)
 
 
 def main():
