@@ -151,6 +151,7 @@ FRecipe Recipe(const TCHAR *File)
 // The engine's name for each detail.
 namespace Cvar
 {
+const TCHAR *MetalAvailable = TEXT("Quest.MetalFX.Available"), *MetalEnabled = TEXT("Quest.MetalFX");
 const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiAliasingMethod"),
             *Probes = TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),
             *Rays = TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution"),
@@ -181,6 +182,9 @@ double Read(const TCHAR *Variable)
 // the two reflection methods in the opposite order to the menu.
 enum { LowGI = 0, HighGI = 1, CinematicGI = 2, NoGI = 3 };
 enum { NoMirrors = 0, ScreenMirrors = 1, LumenMirrors = 2 };
+// A Quest choice, never passed to r.AntiAliasingMethod. The Metal extension
+// replaces TSR for the game view, leaving Unreal a valid fallback.
+constexpr int MetalFX = 5;
 
 int Measure(FName Name)
 {
@@ -254,7 +258,10 @@ void ApplyGraphics()
         if (Percent < 100)
             Follow(TEXT("Smooth.txt"));
         Put(Cvar::Resolution, Percent);
-        Put(Cvar::Smoothing, Get(Option::Smoothing));
+        const int Method = Get(Option::Smoothing);
+        Put(Cvar::Smoothing, Method == MetalFX ? 4 : Method);
+        if (Method == MetalFX && Supported(Option::Smoothing, Method))
+            Put(Cvar::MetalEnabled, 1);
         const int Light = Get(Option::Lighting);
         Put(Cvar::GI, Light == NoGI ? EDynamicGlobalIlluminationMethod::None : EDynamicGlobalIlluminationMethod::Lumen);
         Put(TEXT("r.Lumen.DiffuseIndirect.Allow"), Light != NoGI);
@@ -432,6 +439,8 @@ const TArray<FOption> &Options()
         L.Add(Pick(Smoothing, Page, TEXT("Anti-aliasing"), 4,
                    {{0, TEXT("Off")}, {1, TEXT("FXAA")}, {2, TEXT("TAA")}, {4, TEXT("TSR")}},
                    TEXT("Reconstructs fine details from recent frames. Try TAA if the game slows down.")));
+        if (Supported(Smoothing, MetalFX))
+            L.Last().Choices.Emplace(MetalFX, TEXT("MetalFX"));
         L.Add(Pick(Target, Page, TEXT("Dynamic target"), 0,
                    {{0, TEXT("Off")}, {30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")}},
                    TEXT("Let Unreal lower world resolution in busy scenes. It cannot speed up work on the CPU.")));
@@ -549,6 +558,7 @@ void Start()
         // A Custom image from an earlier version can fall between the new levels.
         if (Name == Option::Resolution ? To >= 50 && To <= 100 :
             Name == Option::Lamps ? To == 0 || To == 1 :
+            (Name == Option::Smoothing && To == MetalFX) ||
             (Name == Option::Quality && To == Native) || Allowed(Find(Name), To))
             Saved = To;
     }
@@ -696,6 +706,8 @@ FString PresetName(int Choice)
 
 bool Supported(FName Name, int To)
 {
+    if (Name == Option::Smoothing && To == MetalFX)
+        return Read(Cvar::MetalAvailable) != 0.;
     if (Name == Option::Target && To)
         return Scaling().Status != EDynamicResolutionStatus::Unsupported;
     if (Name == Option::Hardware && To)
@@ -749,6 +761,8 @@ int Value(FName Name)
     if (IsDetail(Name))
     {
         const int Current = Value(Option::Quality) == Custom ? S.Values[Name] : Measure(Name);
+        if (Name == Option::Smoothing && Current == MetalFX && !Supported(Name, Current))
+            return 4;
         return Supported(Name, Current) ? Current : Name == Option::Shadows ? 1 : 0;
     }
     const int *Kept = S.Values.Find(Name);
@@ -857,6 +871,8 @@ FString Help(const FOption &O)
         return FString::Printf(TEXT("Caps dynamic resolution at %d%%. Native allows the full window resolution."), Now);
     if (Name == Option::Resolution)
         return FString::Printf(TEXT("Draws the world at %d%% resolution. Text stays sharp. Lower this first if the game slows down."), Now);
+    if (Name == Option::Smoothing && Now == MetalFX)
+        return TEXT("Apple MetalFX combines recent frames to restore detail. Try 83% world resolution for a sharper image or 67% for more speed.");
     if (Name == Option::Smoothing && Now != 4)
         return Now == 0 ? TEXT("Leaves edges untouched. Fine details can look jagged or flicker in motion.") :
                Now == 1 ? TEXT("FXAA smooths edges using the current frame. It is fast but can soften the picture.") :
