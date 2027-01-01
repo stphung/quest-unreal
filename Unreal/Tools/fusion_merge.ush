@@ -1,0 +1,15 @@
+// The destination cell rotates each burst, including simultaneous merges.
+int slot = ExecIndex();
+float t = User.BoardAge;
+float turns = float(slot) / 12. + float(User.BoardCue) * .96 / 6.28318530718;
+float2 phase = frac(turns + float2(.5, .25));
+float2 wave = 1.57079632679 - abs(phase - .5) * 6.28318530718;
+float2 square = wave * wave;
+#include "board_sine.ush"
+float2 at = wave * (45. + t * ((slot & 1) != 0 ? 56. : 74.)) + float2(0., t * t * 28.);
+float radius = (1. - t) * (7. + fmod(float(slot), 3.));
+Candidates.SetArrayElem(false, slot, float4(at, radius, 1.));
+Tail = float3(at, 0.);
+Stretch = float3(radius, radius, radius);
+Rotation = float4(0., 0., 0., 1.);
+Dye = slot;

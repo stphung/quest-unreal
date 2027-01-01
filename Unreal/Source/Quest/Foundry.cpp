@@ -202,6 +202,10 @@ void Board::Tiles()
             const auto &Move = V->AsArray();
             Routes.Add(Index(Move[0]->AsArray()), Index(Move[1]->AsArray()));
         }
+    // A single normalized trail fits every moving path, regardless of length or direction.
+    TArray<FVector4> Trail;
+    if (!Routes.IsEmpty() && Particles)
+        Trail = Particles(Emitter::FusionTrail, 0, float(T));
     const double SpawnAge = (Now - History.SpawnTime) / .37;
     for (int Pass = 0; Pass < 2; ++Pass)
         for (int Row = 0; Row < Rows; ++Row)
@@ -219,7 +223,9 @@ void Board::Tiles()
                     P M = FMath::Lerp(Q, End, T);
                     if (End != Q)
                     {
-                        Stroke(FMath::Lerp(Q, M, .76), M, A(Crystal(Value), .36), Step * .74);
+                        for (const auto &Mark : Trail)
+                            Stroke(FMath::Lerp(Q, End, Mark.X), FMath::Lerp(Q, End, Mark.Y),
+                                   A(Crystal(Value), Mark.W), Step * Mark.Z);
                         Lift = sin(T * UE_DOUBLE_PI) * .026;
                     }
                     Q = M;
@@ -234,8 +240,9 @@ void Board::Tiles()
                 {
                     const double Energy = 1. - Smooth(SpawnAge);
                     Ring(Q, Step * (.34 + .15 * Smooth(SpawnAge)), A(Sea, .9 * Energy), 2.8);
-                    for (int K = 0; K < 4; ++K)
-                        Star(Q + Ray((K + .5) * Tau / 4.) * (.47 * Step), 8 * Energy, Ivory);
+                    if (Particles)
+                        for (const auto &Mark : Particles(Emitter::FusionSpawn, 0, float(SpawnAge)))
+                            Star(Q + P(Mark.X, Mark.Y) * Step, Mark.Z, Ivory);
                 }
             }
     for (int I = 0; I < Rows * Rows; ++I)
@@ -245,11 +252,14 @@ void Board::Tiles()
             if (Age > 1.)
                 continue;
             const P Q = Center(I / Rows, I % Rows);
-            for (int J = 0; J < 12; ++J)
+            if (Particles)
             {
-                const double Theta = J * Tau / 12 + I * .96;
-                Star(Q + Ray(Theta) * (45 + Age * (J % 2 ? 56 : 74)) + P(0, Age * Age * 28.),
-                     (1. - Age) * (7 + J % 3), J % 3 ? Sun : Ivory);
+                const auto Stars = Particles(Emitter::FusionMerge, I, float(Age));
+                for (int J = 0; J < Stars.Num(); ++J)
+                {
+                    const auto &Mark = Stars[J];
+                    Star(Q + P(Mark.X, Mark.Y), Mark.Z, J % 3 ? Sun : Ivory);
+                }
             }
             Ring(Q, 51 + Age * 52, A(Sun, .59 * (1. - Age)), 3. * (1. - Age));
         }

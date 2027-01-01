@@ -2117,6 +2117,9 @@ bool AMeadowHUD::PrepareImpacts()
         {Emitter::TrialMotes, TEXT("/Game/Impacts/NS_TrialMotes.NS_TrialMotes"), 95},
         {Emitter::VictoryStars, TEXT("/Game/Impacts/NS_VictoryStars.NS_VictoryStars"), 29},
         {Emitter::ReceiptStars, TEXT("/Game/Impacts/NS_ReceiptStars.NS_ReceiptStars"), 8},
+        {Emitter::FusionTrail, TEXT("/Game/Impacts/NS_FusionTrail.NS_FusionTrail"), 1},
+        {Emitter::FusionSpawn, TEXT("/Game/Impacts/NS_FusionSpawn.NS_FusionSpawn"), 4},
+        {Emitter::FusionMerge, TEXT("/Game/Impacts/NS_FusionMerge.NS_FusionMerge"), 12},
     };
     static_assert(UE_ARRAY_COUNT(Boards) == int32(Emitter::Count));
     const int32 BoardStart = Paths.Num();
@@ -2372,6 +2375,28 @@ bool AMeadowHUD::PrepareImpacts()
             Gone.ContainsByPredicate([](const FVector4 &Mark) { return Mark.ContainsNaN() || Mark.Z != 0.; }))
         {
             UE_LOG(LogTemp, Error, TEXT("Runic Lights star trajectory, clearance or rewind mismatch"));
+            return false;
+        }
+
+        const auto Trail = SampleBoard(Emitter::FusionTrail, 0, .5f);
+        const auto Spawn = SampleBoard(Emitter::FusionSpawn, 0, .5f);
+        const auto SpawnEnd = SampleBoard(Emitter::FusionSpawn, 0, 1.f);
+        const auto FirstMerge = SampleBoard(Emitter::FusionMerge, 4, .5f);
+        const auto NextMerge = SampleBoard(Emitter::FusionMerge, 8, .5f);
+        const auto MergeEnd = SampleBoard(Emitter::FusionMerge, 8, 1.f);
+        const auto ReplayMerge = SampleBoard(Emitter::FusionMerge, 4, .5f);
+        for (Emitter Kind : {Emitter::FusionTrail, Emitter::FusionSpawn, Emitter::FusionMerge})
+            BoardEffects[int32(Kind)]->DeactivateImmediate();
+        auto VisibleStar = [](const FVector4 &Mark) { return Mark.ContainsNaN() || Mark.Z != 0.; };
+        if (Trail.Num() != 1 || !Trail[0].Equals(FVector4(.38, .5, .74, .36), .0001) ||
+            Spawn.Num() != 4 || !Spawn[2].Equals(FVector4(-.33234, -.33234, 4., 1.), .0001) ||
+            SpawnEnd.Num() != 4 || SpawnEnd.ContainsByPredicate(VisibleStar) ||
+            FirstMerge.Num() != 12 || NextMerge.Num() != 12 || FirstMerge != ReplayMerge ||
+            !FirstMerge[1].Equals(FVector4(-24.94856, -61.60444, 4., 1.), .001) ||
+            !NextMerge[11].Equals(FVector4(46.89266, 62.94710, 4.5, 1.), .001) ||
+            MergeEnd.Num() != 12 || MergeEnd.ContainsByPredicate(VisibleStar))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Shard Fusion trail, spawn, simultaneous merges or rewind mismatch"));
             return false;
         }
 
