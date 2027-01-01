@@ -191,7 +191,9 @@ class ResultTests(Scratch):
         audio = [(start + done).replace("Environment.Fabrics", f"Audio.{name}").replace("Fabrics", name)
                  for name in ("FieldEvents", "Interface", "Score", "Mix", "SliderCue")]
         streaming = (start + done).replace("Environment.Fabrics", "Assets.Streaming").replace("Fabrics", "Streaming")
-        required = surfaces + audio + scenes + [streaming]
+        graphics = [(start + done).replace("Environment.Fabrics", f"Graphics.{name}").replace("Fabrics", name)
+                    for name in ("Recommendation", "Sample")]
+        required = surfaces + audio + graphics + scenes + [streaming]
         others = "".join(required) + hud
         for output, code, expected in (
             (start + done + others, 0, "PASS"),

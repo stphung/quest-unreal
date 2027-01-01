@@ -153,6 +153,7 @@ def check_earlier(game, settings):
     game.start(False, [], settings)
     now = settle(game)
     assert now["window"] == (WINDOWED, 1440, 810), now
+    assert now["screen"][0] == 76, now
     assert now["frames"] == (120, 120, 120) and now["sync"] == (1, 1, 1), now
     # Migrate a pre-preset Custom image and keep it while a named preset is active.
     open_display(game)
@@ -169,7 +170,11 @@ def check_earlier(game, settings):
                   "ResolutionScale=76", "Sharpening=73", "Lighting=0", "DepthOfField=0"):
         assert entry in earlier, (entry, earlier)
     game.start(False, [], settings)
-    assert settle(game) == now
+    # Low was selected above. Its scale changes, but the window, frame
+    # limits, sync and monitor must survive the restart unchanged.
+    expected = dict(now, screen=(67, now["screen"][1]))
+    restarted = settle(game)
+    assert restarted == expected, (restarted, expected)
     open_display(game)
     game.send(["press Menu:Tab:1", "key Left", "wait 0.3"])
     restored = settings.read_text(encoding="utf-8").split("[Quest.Preferences]")[1].split("[")[0].splitlines()
@@ -181,6 +186,33 @@ def check_earlier(game, settings):
         assert entry in replaced, (entry, replaced)
     print("Custom survived migration, cancel and restart until confirmed replacement")
     print("Earlier settings moved to Unreal and every other section stayed")
+
+    # Check the live renderer and the persisted Custom mix, not just the label.
+    game.send(["press Menu:Choose:ResolutionScale:100", "send Menu:Set:Sharpening:45",
+               "press Menu:Choose:ResolutionScale:83", "press Menu:Choose:AntiAliasing:4"])
+    supported = display(game)["dynamic"][0]
+    if supported:
+        game.send(["press Menu:Choose:DynamicTarget:60", "wait 0.5"])
+        active = display(game)
+        assert active["dynamic"] == (1, 60, 1, 83), active
+        assert 50 <= active["screen"][0] <= 83, active
+    game.send(["press Menu:Choose:Quality:0"])
+    assert display(game)["dynamic"][1:3] == (0, 0)
+    game.send(["press Menu:Choose:Quality:3", "press Menu:Tab:0", step("FrameLimit", 1),
+               step("ShowFrameRate", -1)])
+    before = display(game)
+    assert before["frames"][1:] == (-1, -1) and before["frames"][0] == (before["screen"][1] or 60), before
+    close(game)
+    game.start(False, [], settings)
+    after = display(game)
+    assert after["frames"][1:] == (-1, -1) and after["frames"][0] == (after["screen"][1] or 60), after
+    assert after["dynamic"] == before["dynamic"], (after, before)
+    if supported:
+        assert after["dynamic"] == (1, 60, 1, 83)
+    kept = settings.read_text(encoding="utf-8").split("[Quest.Preferences]")[1].split("[")[0].splitlines()
+    for entry in ("Quality=3", "ResolutionScale=83", "Sharpening=45", "ShowFrameRate=2"):
+        assert entry in kept, (entry, kept)
+    print("Independent sharpening, display limit and detailed counter survived restart", after)
 
 
 deck = ROOT / "Saved/Playtests"

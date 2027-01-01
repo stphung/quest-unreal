@@ -1,6 +1,14 @@
 #include "QuestUserSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameEngine.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GenericPlatform/GenericApplication.h"
+#if PLATFORM_MAC
+#include <CoreGraphics/CGDirectDisplay.h>
+#elif PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -132,9 +140,60 @@ void UQuestUserSettings::SaveSettings()
     Super::SaveSettings();
 }
 
+// Unreal maps the game window to the active monitor. Its mode list reports
+// possible rates, not the current one. A missing rate is common offscreen.
+static int CurrentHz()
+{
+    const auto *View = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+    if (!View || !FSlateApplication::IsInitialized())
+        return 0;
+    const auto &Screens = FSlateApplication::Get().GetCachedDisplayMetricsByRef().MonitorInfo;
+    const int Index = View->GetCurrentMonitorIndex();
+    if (!Screens.IsValidIndex(Index) || !Screens[Index].NativeHandle)
+        return 0;
+#if PLATFORM_MAC
+    const auto ID = static_cast<CGDirectDisplayID>(reinterpret_cast<UPTRINT>(Screens[Index].NativeHandle));
+    if (CGDisplayModeRef Mode = CGDisplayCopyDisplayMode(ID))
+    {
+        const int Hz = FMath::RoundToInt(CGDisplayModeGetRefreshRate(Mode));
+        CGDisplayModeRelease(Mode);
+        return Hz;
+    }
+#elif PLATFORM_WINDOWS
+    MONITORINFOEXW Monitor{};
+    Monitor.cbSize = sizeof(Monitor);
+    DEVMODEW Mode{};
+    Mode.dmSize = sizeof(Mode);
+    if (GetMonitorInfoW(static_cast<HMONITOR>(Screens[Index].NativeHandle), &Monitor) &&
+        EnumDisplaySettingsW(Monitor.szDevice, ENUM_CURRENT_SETTINGS, &Mode) && Mode.dmDisplayFrequency > 1)
+        return int(Mode.dmDisplayFrequency);
+#endif
+    return 0;
+}
+
+int UQuestUserSettings::RefreshRate()
+{
+    const double Now = FPlatformTime::Seconds();
+    if (Now >= RefreshAfter)
+    {
+        LastHz = CurrentHz();
+        RefreshAfter = Now + 2.;
+    }
+    return LastHz;
+}
+
+int UQuestUserSettings::ForegroundLimit()
+{
+    if (GetFrameRateLimit() != MatchDisplay)
+        return FMath::RoundToInt(Super::GetEffectiveFrameRateLimit());
+    const int Hz = RefreshRate();
+    return Hz > 0 ? Hz : 60;
+}
+
 float UQuestUserSettings::GetEffectiveFrameRateLimit()
 {
-    const float Limit = Super::GetEffectiveFrameRateLimit();
+    const float Limit = ForegroundLimit();
+    AppliedHz = LastHz;
     Front = FApp::HasFocus();
     if (Front || BackgroundFrameLimit <= 0)
         return Limit;
@@ -143,6 +202,7 @@ float UQuestUserSettings::GetEffectiveFrameRateLimit()
 
 void UQuestUserSettings::FollowFocus()
 {
-    if (BackgroundFrameLimit > 0 && FApp::HasFocus() != Front)
+    const bool Moved = GetFrameRateLimit() == MatchDisplay && AppliedHz != RefreshRate();
+    if (Moved || (BackgroundFrameLimit > 0 && FApp::HasFocus() != Front))
         SetFrameRateLimitCVar(GetEffectiveFrameRateLimit());
 }

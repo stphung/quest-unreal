@@ -5,6 +5,9 @@
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 
+extern ENGINE_API float GAverageFPS;
+extern ENGINE_API float GAverageMS;
+
 using namespace Trials;
 using QuestControls::FScreen;
 
@@ -261,7 +264,10 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
                 QuestPreferences::RestoreWindow();
         }
         else if (Command == TEXT("Menu:Away") || Command == TEXT("Menu:Lost"))
+        {
+            GameMenu.CancelCheck();
             Pause = true;
+        }
 #if QUEST_DEBUG_MENU
         else if (Command.StartsWith(TEXT("Debug:")))
         {
@@ -353,7 +359,6 @@ void AMeadowHUD::DrawMenu()
     auto *Screen = FScreen::Painting();
     if (FishingWater)
         FishingWater->SetVisibility(!QuestPreferences::ReducedMotion());
-    FrameSpan = FMath::Lerp(FrameSpan > 0. ? FrameSpan : FApp::GetDeltaTime(), FApp::GetDeltaTime(), .05);
     const bool Trial = QuestPreferences::TrialLeft() > 0.;
     const bool Counts = QuestPreferences::Value(QuestPreferences::Option::Counter) || GameMenu.ShowsSettings();
     if (!GameMenu.IsOpen() && !Trial && !Counts)
@@ -381,10 +386,15 @@ void AMeadowHUD::DrawMenu()
                        (*Game)->TryGetStringField(TEXT("outcome"), Outcome) && Outcome.IsEmpty();
         GameMenu.Draw(B);
     }
-    if (Counts)
+    if (Counts && GAverageFPS >= .5f)
     {
-        B.Box(2, 2, 64, 23, A(Coal, .72));
-        B.Text(FString::Printf(TEXT("%d fps"), FMath::RoundToInt32(1. / FMath::Max(FrameSpan, .001))), 34, 13, 15, Green, true, true, 60);
+        const bool Detail = QuestPreferences::Value(QuestPreferences::Option::Counter) == 2;
+        const double Width = Detail ? 324 : 64;
+        FString Stats = FString::Printf(TEXT("%d fps"), FMath::RoundToInt32(GAverageFPS));
+        if (Detail)
+            Stats += FString::Printf(TEXT("   ·   %.1f ms   ·   World %d%%"), GAverageMS, QuestPreferences::LiveScale());
+        B.Box(2, 2, Width, 23, A(Coal, .72));
+        B.Text(Stats, 2 + Width * .5, 13, 15, Green, true, true, Width - 4);
     }
     if (Trial)
     {

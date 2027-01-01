@@ -39,7 +39,7 @@ inline const FName Window(TEXT("Window")), Size(TEXT("WindowSize")), Sync(TEXT("
     Frames(TEXT("FrameLimit")), Away(TEXT("BackgroundFrameLimit")), Brightness(TEXT("Brightness")),
     Counter(TEXT("ShowFrameRate"));
 inline const FName CheckSystem(TEXT("CheckSystem")), Quality(TEXT("Quality")),
-    Resolution(TEXT("ResolutionScale")), Smoothing(TEXT("AntiAliasing")),
+    Resolution(TEXT("ResolutionScale")), Target(TEXT("DynamicTarget")), Smoothing(TEXT("AntiAliasing")),
     Lighting(TEXT("Lighting")), Hardware(TEXT("HardwareLumen")), Lamps(TEXT("MegaLights")),
     Shadows(TEXT("Shadows")), Reflections(TEXT("Reflections")),
     Focus(TEXT("DepthOfField")), Sharpness(TEXT("Sharpening"));
@@ -69,7 +69,10 @@ int NextValue(FName Name, int By);
 bool Nudge(FName Name, int By);
 
 // Check without applying anything. A failed check leaves the last recommendation alone.
-int CheckSystem();
+int CheckSystem(double MeasuredFPS = 0., double SlowFrameMS = 0.);
+int RenderTarget();
+int LiveScale();
+FString ScreenSummary();
 int Recommended();
 FString CustomBadge();
 FString PresetName(int Choice);

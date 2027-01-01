@@ -1,5 +1,6 @@
 #include "Preferences.h"
 #include "Engine/Engine.h"
+#include "DynamicResolutionState.h"
 #include "Engine/GameEngine.h"
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
@@ -42,7 +43,7 @@ struct FStore
     // Detail values belong to the remembered mix, even while a named preset is active.
     TMap<FName, int> Values;
     bool HasCustom = false, FirstCheck = false;
-    int Recommendation = Smooth;
+    int Recommendation = Smooth, BudgetFPS = 0;
     TMap<FKey, FKey> Keys; // Only the keys that moved, from the one pressed to its meaning.
     TMap<FString, FString> Applied;
     // A launch can ask for a quality without changing the player's choice.
@@ -162,7 +163,7 @@ const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiA
 
 bool IsDetail(FName Name)
 {
-    return Name == Option::Lamps || Name == Option::Sharpness ||
+    return Name == Option::Lamps ||
            (Find(Name).Page == EPage::Graphics && Name != Option::Quality && Name != Option::CheckSystem);
 }
 
@@ -188,6 +189,8 @@ int Measure(FName Name)
         const double Percent = Read(Cvar::Resolution);
         return Percent > 0. ? FMath::RoundToInt(Percent) : 100;
     }
+    if (Name == Option::Target)
+        return 0; // Named presets always use their fixed resolution.
     if (Name == Option::Smoothing)
         return FMath::RoundToInt(Read(Cvar::Smoothing));
     if (Name == Option::Lighting)
@@ -242,8 +245,6 @@ void ApplyGraphics()
                 return S.Values[Name];
             if (Name == Option::Lamps)
                 return 1;
-            if (Name == Option::Sharpness)
-                return 55;
             if (Name == Option::Reflections && Quality == High)
                 return int(ScreenMirrors);
             return Find(Name).Default;
@@ -279,6 +280,17 @@ void ApplyGraphics()
     const bool Traced = Next.FindRef(Cvar::Hardware).ToBool() || Next.FindRef(Cvar::LampRays).ToBool();
     Next.Add(Cvar::Tracing, Traced ? TEXT("1") : TEXT("0"));
     Next.Add(Cvar::Lens, Value(Option::Focus) ? TEXT("2") : TEXT("0"));
+    // Unreal owns GPU timing, frame history and the screen percentage driver.
+    // Keep the fixed scale available as the fallback and as the upper bound.
+    const int Target = Value(Option::Target);
+    S.BudgetFPS = Target ? RenderTarget() : 0;
+    Next.Add(TEXT("r.DynamicRes.OperationMode"), TEXT("1"));
+    if (Target)
+    {
+        Next.Add(TEXT("r.DynamicRes.FrameTimeBudget"), FString::SanitizeFloat(1000. / S.BudgetFPS));
+        Next.Add(TEXT("r.DynamicRes.MinScreenPercentage"), TEXT("50"));
+        Next.Add(TEXT("r.DynamicRes.MaxScreenPercentage"), FString::FromInt(Value(Option::Resolution)));
+    }
     // Changing a ray or shadow method rebuilds render state. Leave unchanged
     // variables alone when dragging a slider or switching into Custom.
     auto &Manager = IConsoleManager::Get();
@@ -291,6 +303,9 @@ void ApplyGraphics()
             if (auto *Found = Manager.FindConsoleVariable(*Name))
                 Found->Set(*To, ECVF_SetByGameOverride, Owner);
     S.Applied = MoveTemp(Next);
+    auto &Unreal = UQuestUserSettings::Get();
+    Unreal.SetDynamicResolutionEnabled(Target != 0);
+    GEngine->SetDynamicResolutionUserSetting(Unreal.IsDynamicResolutionEnabled());
 }
 
 void Apply(FName Name)
@@ -391,7 +406,8 @@ const TArray<FOption> &Options()
         L.Add(Pick(Size, Page, TEXT("Window size"), Fits ? Pack(1600, 900) : Sizes.Last().Key, Sizes,
                    TEXT("The size of the game window. Full screen always uses the whole display.")));
         L.Add(Pick(Frames, Page, TEXT("Frame rate limit"), 60,
-                   {{30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")}, {0, TEXT("Unlimited")}},
+                   {{30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")},
+                    {UQuestUserSettings::MatchDisplay, TEXT("Match display")}, {0, TEXT("Unlimited")}},
                    TEXT("A lower limit uses less power and keeps the computer cooler and quieter. "
                         "The game plays at the same speed at every setting.")));
         L.Add(Pick(Away, Page, TEXT("Background limit"), 30, {{30, TEXT("30 fps")}, {0, TEXT("Same limit")}},
@@ -400,21 +416,27 @@ const TArray<FOption> &Options()
                    TEXT("Removes torn frames by waiting for the display. This can add a small delay to your input.")));
         L.Add(Slide(Brightness, Page, TEXT("Brightness"), 100, 70, 130,
                     TEXT("Raise this if dark places are hard to make out. Lower it if they look grey.")));
-        L.Add(Pick(Counter, Page, TEXT("Show FPS"), 0, Switch,
-                   TEXT("Shows frames per second in the corner, so you can see what a setting costs.")));
+        L.Add(Pick(Counter, Page, TEXT("Performance"), 0,
+                   {{0, TEXT("Off")}, {1, TEXT("FPS")}, {2, TEXT("Detailed")}},
+                   TEXT("Detailed adds frame time in milliseconds and the approximate world resolution. Lower frame times feel smoother.")));
 
         Page = EPage::Graphics;
         L.Add(Pick(Quality, Page, TEXT("Graphics preset"), Smooth,
                    {{Performance, TEXT("Low")}, {Smooth, TEXT("Medium")}, {High, TEXT("High")}, {Custom, TEXT("Custom")}},
                    TEXT("Choose a preset or adjust any row to start a Custom mix.")));
-        L.Add({Option::CheckSystem, Page, EKind::Action, TEXT("Check my system again"),
-               TEXT("Tests this computer at the current window size. This can take a few seconds. You decide whether to use the result.")});
-        L.Add(Pick(Resolution, Page, TEXT("Image detail"), 100,
-                   {{67, TEXT("Low")}, {83, TEXT("Medium")}, {100, TEXT("High")}},
+        L.Add({Option::CheckSystem, Page, EKind::Action, TEXT("Check my system"),
+               TEXT("In the field, sample 10 seconds of play before the hardware check. Elsewhere, check hardware only. You decide whether to apply it.")});
+        L.Add(Pick(Resolution, Page, TEXT("World resolution"), 100,
+                   {{67, TEXT("67%")}, {83, TEXT("83%")}, {100, TEXT("Native")}},
                    TEXT("Changes the resolution of the world. Menus and text stay sharp.")));
         L.Add(Pick(Smoothing, Page, TEXT("Anti-aliasing"), 4,
                    {{0, TEXT("Off")}, {1, TEXT("FXAA")}, {2, TEXT("TAA")}, {4, TEXT("TSR")}},
                    TEXT("Reconstructs fine details from recent frames. Try TAA if the game slows down.")));
+        L.Add(Pick(Target, Page, TEXT("Dynamic target"), 0,
+                   {{0, TEXT("Off")}, {30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")}},
+                   TEXT("Let Unreal lower world resolution in busy scenes. It cannot speed up work on the CPU.")));
+        L.Add(Slide(Sharpness, Page, TEXT("Sharpening"), 55, 0, 100,
+                    TEXT("Bring out fine detail. Lower this if bright outlines appear around edges.")));
         L.Add(Pick(Lighting, Page, TEXT("Lighting"), CinematicGI,
                    {{NoGI, TEXT("Off")}, {LowGI, TEXT("Low")}, {HighGI, TEXT("Medium")}, {CinematicGI, TEXT("High")}},
                    TEXT("Global illumination adds light that bounces off nearby surfaces. Lower this if busy scenes run slowly.")));
@@ -489,7 +511,6 @@ void Start()
     for (const FOption &O : Options())
         if (O.Kind != EKind::Action && !IsUnreals(O.Name))
             S.Values.Add(O.Name, O.Default);
-    S.Values.Add(Option::Sharpness, 55);
     S.Values.Add(Option::Lamps, 1);
     FString Preset;
     if (FParse::Value(FCommandLine::Get(), TEXT("QuestQuality="), Preset))
@@ -527,7 +548,6 @@ void Start()
             continue;
         // A Custom image from an earlier version can fall between the new levels.
         if (Name == Option::Resolution ? To >= 50 && To <= 100 :
-            Name == Option::Sharpness ? To >= 0 && To <= 100 :
             Name == Option::Lamps ? To == 0 || To == 1 :
             (Name == Option::Quality && To == Native) || Allowed(Find(Name), To))
             Saved = To;
@@ -539,7 +559,7 @@ void Start()
     if (!GConfig->GetBool(Section, TEXT("HasCustom"), S.HasCustom, GGameUserSettingsIni))
     {
         // Older files kept the last edits even after switching away from Custom.
-        S.HasCustom = S.Values[Option::Quality] == Custom || S.Values[Option::Sharpness] != 55 || !S.Values[Option::Lamps];
+        S.HasCustom = S.Values[Option::Quality] == Custom || !S.Values[Option::Lamps];
         for (const FOption &O : Options())
             if (IsDetail(O.Name) && S.Values[O.Name] != O.Default)
                 S.HasCustom = true;
@@ -568,12 +588,63 @@ void Start()
         Save();
 }
 
-int CheckSystem()
+static FIntPoint ViewSize()
+{
+    const auto *Viewport = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+    return Viewport ? Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+}
+
+FString ScreenSummary()
+{
+    const auto Size = ViewSize();
+    const int Hz = UQuestUserSettings::Get().RefreshRate();
+    const FString Rate = Hz ? FString::Printf(TEXT("%d Hz"), Hz) : FString(TEXT("Refresh unknown"));
+    return FString::Printf(TEXT("%s   ·   %d × %d   ·   %s"), *GRHIAdapterName, Size.X, Size.Y, *Rate);
+}
+
+static FDynamicResolutionStateInfos Scaling()
+{
+    FDynamicResolutionStateInfos Info;
+    GEngine->GetDynamicResolutionCurrentStateInfos(Info);
+    return Info;
+}
+
+int LiveScale()
+{
+    const auto Info = Scaling();
+    if (Info.Status == EDynamicResolutionStatus::Enabled || Info.Status == EDynamicResolutionStatus::DebugForceEnabled)
+    {
+        const float Fraction = Info.ResolutionFractionApproximations[GDynamicPrimaryResolutionFraction];
+        if (Fraction > 0)
+            return FMath::RoundToInt(Fraction * 100.f);
+    }
+    return Measure(Option::Resolution);
+}
+
+int RenderTarget()
+{
+    const int Limit = UQuestUserSettings::Get().ForegroundLimit();
+    const int SelectedTarget = Value(Option::Target);
+    const int Goal = SelectedTarget ? SelectedTarget : 60;
+    return Limit > 0 ? FMath::Min(Limit, Goal) : Goal;
+}
+
+static int AdjustForPlay(int Suggested, int Current, int Goal, double FPS, double SlowMS)
+{
+    if (FPS <= 0. || (FPS >= Goal * .93 && SlowMS <= 1500. / Goal))
+        return Suggested;
+    // A slow sample can veto an optimistic synthetic result. A capped one
+    // cannot establish spare capacity, especially for a hand-tuned mix.
+    if (Current == Performance || Current == Smooth || FPS < Goal * .7)
+        return Performance;
+    return Suggested == High ? Smooth : Suggested;
+}
+
+int CheckSystem(double MeasuredFPS, double SlowFrameMS)
 {
     if (GUsingNullRHI || !FApp::CanEverRender())
         return INDEX_NONE;
-    const auto *Viewport = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
-    FIntPoint Size = Viewport ? Viewport->GetSizeXY() : FIntPoint::ZeroValue;
+    FIntPoint Size = ViewSize();
     if (Size.X <= 0 || Size.Y <= 0)
         Size = FIntPoint(GSystemResolution.ResX, GSystemResolution.ResY);
     if (Size.X <= 0 || Size.Y <= 0)
@@ -602,7 +673,8 @@ int CheckSystem()
     const int64 VideoGiB = MemoryStats.DedicatedVideoMemory / (1ll << 30);
     // Judge a Mac by the same rule, though its players go without the rays.
     const bool RoomForHigh = !IsRayTracingAllowed() || VideoGiB >= 10;
-    Store().Recommendation = Tier >= 3 && RoomForHigh ? High : Tier >= 2 ? Smooth : Performance;
+    const int Suggested = Tier >= 3 && RoomForHigh ? High : Tier >= 2 ? Smooth : Performance;
+    Store().Recommendation = AdjustForPlay(Suggested, Value(Option::Quality), RenderTarget(), MeasuredFPS, SlowFrameMS);
     UE_LOG(LogTemp, Display, TEXT("Quest graphics check %dx%d CPU %.1f adjusted GPU %.1f in %.2fs, suggested %s"),
            Size.X, Size.Y, CPU, GPU, FPlatformTime::Seconds() - StartTime, *PresetName(Recommended()));
     Save();
@@ -624,6 +696,8 @@ FString PresetName(int Choice)
 
 bool Supported(FName Name, int To)
 {
+    if (Name == Option::Target && To)
+        return Scaling().Status != EDynamicResolutionStatus::Unsupported;
     if (Name == Option::Hardware && To)
         return IsRayTracingAllowed() && !RaysBlocked(); // Rays that are switched off can come back.
     if (Name == Option::Shadows && To == 2)
@@ -687,6 +761,11 @@ FString Shown(const FOption &O)
     if (O.Kind == EKind::Action)
         return {};
     const int Now = Value(O.Name);
+    if (O.Name == Option::Frames && Now == UQuestUserSettings::MatchDisplay)
+    {
+        const int Hz = UQuestUserSettings::Get().RefreshRate();
+        return Hz ? FString::Printf(TEXT("Display · %d fps"), Hz) : FString(TEXT("Auto · 60 fps"));
+    }
     if (O.Name == Option::Strength)
         return FString::FromInt(Now);
     if (O.Kind == EKind::Level)
@@ -706,20 +785,15 @@ FString Shown(const FOption &O)
 
 bool Offered(FName Name)
 {
-    if (Name == Option::Hardware)
+    if (Name == Option::Hardware || Name == Option::Target)
         return Supported(Name, 1);
     return Name != Option::Size || !Value(Option::Window);
-}
-
-static int Sharpen(int Percent)
-{
-    return Percent == 67 ? 80 : Percent == 83 ? 65 : 55;
 }
 
 int Selected(const FOption &O)
 {
     const int Now = Value(O.Name);
-    if (O.Name == Option::Resolution && (!Allowed(O, Now) || Value(Option::Sharpness) != Sharpen(Now)))
+    if (O.Name == Option::Resolution && !Allowed(O, Now))
         return INDEX_NONE;
     return Now;
 }
@@ -731,7 +805,6 @@ static TMap<FName, int> Mix(FName Edit, int To)
     for (const FOption &O : Options())
         if (IsDetail(O.Name))
             Result.Add(O.Name, O.Name == Edit ? To : Value(O.Name));
-    Result.Add(Option::Sharpness, Edit == Option::Resolution ? Sharpen(To) : Value(Option::Sharpness));
     const bool UpdateLamps = Edit == Option::Hardware || Edit == Option::Lighting;
     Result.Add(Option::Lamps, UpdateLamps ? Result[Option::Hardware] && Result[Option::Lighting] != NoGI :
                                          Value(Option::Lamps));
@@ -768,6 +841,20 @@ FString Help(const FOption &O)
                    TEXT("Hardware ray tracing is unavailable on this device. Lighting can still use software tracing.");
     if (Name == Option::Shadows && !Supported(Name, 2))
         return TEXT("This device supports shadows up to Medium. High needs virtual shadow maps.");
+    if (Name == Option::Frames && Now == UQuestUserSettings::MatchDisplay)
+        return UQuestUserSettings::Get().RefreshRate() ?
+            TEXT("Follows this screen’s refresh rate as you move the window. VSync is a separate choice.") :
+            TEXT("This screen did not report a refresh rate. Using 60 fps until one is available.");
+    if (Name == Option::Target)
+    {
+        if (!Offered(Name))
+            return TEXT("Unreal cannot adjust resolution on this device. Choose a fixed world resolution instead.");
+        if (Now)
+            return FString::Printf(TEXT("Targets %d fps within the frame limit. World resolution can vary from 50%% to %d%%. Text stays sharp."),
+                                   RenderTarget(), Value(Option::Resolution));
+    }
+    if (Name == Option::Resolution && Value(Option::Target))
+        return FString::Printf(TEXT("Caps dynamic resolution at %d%%. Native allows the full window resolution."), Now);
     if (Name == Option::Resolution)
         return FString::Printf(TEXT("Draws the world at %d%% resolution. Text stays sharp. Lower this first if the game slows down."), Now);
     if (Name == Option::Smoothing && Now != 4)
@@ -812,8 +899,6 @@ void Change(FName Name, int To)
     {
         if (Value(Option::Quality) != Custom)
             S.Values.Append(Mix(Name, To));
-        else if (Name == Option::Resolution)
-            S.Values[Option::Sharpness] = Sharpen(To);
         else if (Name == Option::Hardware || Name == Option::Lighting)
             S.Values[Option::Lamps] = Mix(Name, To)[Option::Lamps];
         S.HasCustom = true;
@@ -922,6 +1007,9 @@ void Tick()
     if (Unreal.IsPreviewing() && Unreal.PreviewLeft() <= 0.)
         RestoreWindow();
     Unreal.FollowFocus();
+    if ((S.BudgetFPS && S.BudgetFPS != RenderTarget()) ||
+        (!S.BudgetFPS && S.Values[Option::Target] && Value(Option::Target)))
+        ApplyGraphics();
 }
 
 float Volume(ESound Kind)
@@ -1025,3 +1113,21 @@ bool StandardKeys()
     return Store().Keys.IsEmpty();
 }
 } // namespace QuestPreferences
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestGraphicsAdvice, "Quest.Graphics.Recommendation",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestGraphicsAdvice::RunTest(const FString &Parameters)
+{
+    using namespace QuestPreferences;
+    TestEqual(TEXT("First launch uses hardware only"), AdjustForPlay(High, Smooth, 60, 0, 0), int(High));
+    TestEqual(TEXT("Respects a 30 fps limit"), AdjustForPlay(High, High, 30, 29, 38), int(High));
+    TestEqual(TEXT("Slow frames temper a fast mean"), AdjustForPlay(High, High, 60, 58, 34), int(Smooth));
+    TestEqual(TEXT("Medium is already slow"), AdjustForPlay(High, Smooth, 60, 48, 25), int(Performance));
+    TestEqual(TEXT("Do not raise a conservative result"), AdjustForPlay(Performance, High, 60, 55, 22), int(Performance));
+    TestEqual(TEXT("Very slow Custom"), AdjustForPlay(High, Custom, 60, 33, 33), int(Performance));
+    return true;
+}
+#endif

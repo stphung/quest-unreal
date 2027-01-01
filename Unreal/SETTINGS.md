@@ -1,17 +1,19 @@
 # Settings and controls
 
-What the game menu offers, and why. The research covers platform guidelines, recent games and Unreal’s own documentation, read in December 2026. The code is in [Preferences.cpp](Source/Quest/Preferences.cpp), [QuestUserSettings.cpp](Source/Quest/QuestUserSettings.cpp), [Menu.cpp](Source/Quest/Menu.cpp) and [Controls.cpp](Source/Quest/Controls.cpp).
+What the game menu offers, and why. The research covers platform guidelines, recent games and Unreal’s own documentation, reviewed in January 2027. The code is in [Preferences.cpp](Source/Quest/Preferences.cpp), [QuestUserSettings.cpp](Source/Quest/QuestUserSettings.cpp), [Menu.cpp](Source/Quest/Menu.cpp) and [Controls.cpp](Source/Quest/Controls.cpp).
 
 ## What most games offer, and what Quest does
 
 | Common setting | In Quest | Reason |
 | --- | --- | --- |
 | Window mode and size | Windowed or borderless fullscreen, with the sizes that fit the display | A new window goes back after 15 seconds unless the player keeps it. Alt+Enter and F11 return to the size of the last window. |
-| Frame rate limit | 30, 60, 120 or unlimited. 60 at first | [Minecraft’s energy study](https://learn.microsoft.com/en-us/gaming/sustainability/case-studies/case-studies-minecraft) found that limits save real power. Quest often runs for hours beside other work. |
+| Frame rate limit | 30, 60, 120, Match display or Unlimited. Starts at 60 fps. | Match display follows the active screen’s refresh rate, falling back to 60 fps if unknown. VSync is independent. [Minecraft’s energy study](https://learn.microsoft.com/en-us/gaming/sustainability/case-studies/case-studies-minecraft) found that limits save real power. |
 | Limit in the background | 30 fps at first | The clock and the rewards keep full speed. |
-| VSync, brightness, frame counter | Yes | Standard on PC. |
+| VSync, brightness, performance | Off, FPS or Detailed for the counter. Detailed shows the engine’s smoothed frame time and approximate world resolution. | Standard on PC. |
 | Graphics preset | Low, Medium, High or Custom | One choice covers every area and live scene. Changing a detail starts Custom from the current picture. |
-| Image detail | Low, Medium or High | Combines world resolution and sharpening. Text stays sharp at every level. |
+| World resolution | 67%, 83% or Native | Only the 3D scene changes resolution. Text stays sharp. Native uses the full window resolution when the dynamic target is off. |
+| Dynamic target | Off, 30, 60 or 120 fps | [Unreal dynamic resolution](https://dev.epicgames.com/documentation/unreal-engine/dynamic-resolution-in-unreal-engine) varies the world resolution from 50% up to the selected resolution. The foreground limit caps the target. A busy CPU can still slow the game. |
+| Sharpening | 0–100% | Raise this to emphasize edges, or lower it to avoid bright outlines. Changing resolution leaves this slider alone. |
 | Anti-aliasing | Off, FXAA, TAA or TSR | [Temporal reconstruction](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) can keep fine edges steady in motion. |
 | Lighting | Off, Low, Medium or High | Sets the sampling budget for bounced light (global illumination). Direct lights remain when off. |
 | Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Off, Low and Medium also stop Unreal from preparing rays. **Players on a Mac can't turn it on**: the row says “Disabled due to compatibility issues”, because UE 5.9 leaks memory while it traces rays there ([#427](https://github.com/stphung/quest-unreal/issues/427)). Development builds keep it. Set `Quest.PlayerRays 1` to see what a player on a Mac gets. [#435](https://github.com/stphung/quest-unreal/issues/435) tracks the fix from Epic. Quest manages MegaLights internally. |
@@ -32,22 +34,25 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 
 ## Graphics choices
 
-| Preset | Image detail | Anti-aliasing | Lighting | Ray tracing | Shadows | Reflections |
+| Preset | Resolution and sharpening | Anti-aliasing | Lighting | Ray tracing | Shadows | Reflections |
 | --- | --- | --- | --- | --- | --- | --- |
-| Low | 67% | TAA | Low | Off | Low | Off |
-| Medium | 83% | TAA | Low | Off | Medium | Standard |
-| High | 100% | TSR | High | Auto when supported. Off for players on a Mac | High when supported, otherwise Medium | Standard |
+| Low | 67%, 80% | TAA | Low | Off | Low | Off |
+| Medium | 83%, 65% | TAA | Low | Off | Medium | Standard |
+| High | 100%, 55% | TSR | High | Auto when supported. Off for players on a Mac | High when supported, otherwise Medium | Standard |
 
-First launch saves Medium before running Unreal’s [hardware benchmark](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UGameUserSettings/RunHardwareBenchmark). A failed or interrupted check leaves a usable setting. Quest calls the underlying scalability benchmark directly to avoid changing Unreal’s saved quality groups. It discounts GPU results above 1920 × 1080 in proportion to drawable pixels. The lower of Unreal’s shadow and global illumination tiers selects Low below engine High, Medium at engine High and High at Epic. When hardware rays are available, automatic High also requires at least 10 GiB of dedicated video memory. That conservative cutoff leaves headroom for ray tracing, which the synthetic benchmark does not measure. High remains selectable on smaller cards. This is an estimate for a 60 fps target. Calibrate it with sustained game measurements on each platform. **Check my system again** updates the recommendation on success. **Apply preset** changes the picture. **Cancel** keeps it.
+First launch saves Medium before running Unreal’s [hardware benchmark](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UGameUserSettings/RunHardwareBenchmark). A failed or interrupted check leaves a usable setting. Quest calls the underlying scalability benchmark directly to avoid changing Unreal’s saved quality groups. It discounts GPU results above 1920 × 1080 in proportion to drawable pixels. The lower of Unreal’s shadow and global illumination tiers selects Low below engine High, Medium at engine High and High at Epic. When hardware rays are available, automatic High also requires at least 10 GiB of dedicated video memory. That conservative cutoff leaves headroom for ray tracing, which the synthetic benchmark does not measure. High remains selectable on smaller cards. This is an estimate for a 60 fps target. Calibrate it with sustained game measurements on each platform. **Check my system** runs the hardware check again. From the field it first measures the current scene using [Unreal’s frame timing data](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/IPerformanceDataConsumer). The hero continues playing. Compare the same encounter at the same window size and frame limit. The result describes what happened on screen, including movement, combat and effects present during the sample. A quiet field cannot predict a crowded battle.
 
-Select **Custom** to start with what you see. Your first edit saves one independent mix. Selecting **Custom** again brings back your last edits. Confirm before replacing a different mix from a named preset. Older Performance and Smooth choices become Low and Medium. An existing Native selection keeps its full reflections until you change it. An older custom scale or sharpening between levels shows as Custom until you change Image detail. Presets leave Comfort alone after setup.
+The check allows one second to settle, then collects ten seconds of rendered frames. It reports average FPS and the time within which 95% of frames finished. Lower times mean smoother play. A frame slower than two seconds or a window resize invalidates the sample. Back or loss of focus cancels it. A slow sample can lower the hardware recommendation when average FPS falls below 93% of the target or the 95th percentile exceeds 1.5 frame budgets. These starting thresholds need calibration on more devices. The check uses the chosen dynamic target or 60, bounded by the foreground frame limit. **Apply preset** changes the picture. **Cancel** keeps the current settings. The last successful recommendation is available with **R**.
+
+Select **Custom** to start with what you see. Your first edit saves one independent mix. Selecting **Custom** again brings back your last edits. Confirm before replacing a different mix from a named preset. Older Performance and Smooth choices become Low and Medium. An existing Native selection keeps its full reflections until you change it. An older scale between levels shows as Custom until you change World resolution. Its sharpening value stays independent. Named presets keep a fixed world resolution. Presets leave Comfort alone after setup.
 
 [Diablo IV’s accessibility menu](https://news.blizzard.com/en-us/article/23954932/combatting-demons-with-accessibility-in-diablo-iv) and [Baldur’s Gate 3’s graphics menu](https://www.pcgamesn.com/baldurs-gate-3/best-settings-pc) were useful comparisons.
 
 ## Left out on purpose
 
 - **Field of view, camera shake and mouse sensitivity.** The camera is fixed. Quest uses the system’s pointer speed and draws its own sword at the display scale.
-- **Textures, foliage, view distance and frame generation.** The scenes are small, or the choice would do nothing on this Mac.
+- **Textures, foliage and view distance.** The scenes are small.
+- **Vendor upscalers and frame generation.** [Milestone 25](https://github.com/stphung/quest-unreal/milestone/25) tracks these separately. The built-in counter measures rendered frames.
 - **Subtitles and languages.** The scenes have no speech, and Quest has only English text.
 - **Difficulty and game speed.** Those are Quest’s rules.
 

@@ -1,4 +1,8 @@
 #include "Menu.h"
+#include "ChartCreation.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Misc/App.h"
 #include "Enamel.h"
 #include "GameplayAudio.h"
 #include "Misc/ScopeExit.h"
@@ -64,8 +68,66 @@ void Chevron(Board &B, P Q, double Way, C Ink)
 }
 } // namespace
 
+// Sample the real field with the game clock, enemies and effects running.
+// Unreal's true time includes the player's frame cap and any stalls.
+class FQuestSceneCheck final : public IPerformanceDataConsumer
+{
+  public:
+    double Warmup = 1., Elapsed = 0.;
+    static constexpr double Duration = 10.;
+    FIntPoint Size = FIntPoint::ZeroValue;
+    TArray<float> FrameMS;
+    bool Interrupted = false;
+
+    void StartCharting() override { FrameMS.Reserve(1200); }
+    void StopCharting() override {}
+    void ProcessFrame(const FFrameData &Frame) override
+    {
+        const double Delta = Frame.TrueDeltaSeconds;
+        if (!FMath::IsFinite(Delta) || Delta <= 0. || Delta > 2.)
+        {
+            Interrupted = true;
+            return;
+        }
+        if (Warmup > 0.)
+        {
+            Warmup -= Delta;
+            return;
+        }
+        Elapsed += Delta;
+        FrameMS.Add(float(1000. * Delta));
+    }
+    double SlowFrame()
+    {
+        FrameMS.Sort();
+        return FrameMS[FMath::CeilToInt32(.95 * FrameMS.Num()) - 1];
+    }
+};
+
+FQuestMenu::~FQuestMenu()
+{
+    StopSample();
+}
+
+void FQuestMenu::StopSample()
+{
+    if (Sample && GEngine)
+        GEngine->RemovePerformanceDataConsumer(Sample);
+    Sample.Reset();
+}
+
+void FQuestMenu::CancelCheck()
+{
+    if (Page == EPage::Checking)
+    {
+        StopSample();
+        Page = EPage::Settings;
+    }
+}
+
 void FQuestMenu::Open(EPage First)
 {
+    StopSample();
     Page = First;
     Quit = EQuit::Hidden;
     Item = Row = Key = 0;
@@ -75,12 +137,14 @@ void FQuestMenu::Open(EPage First)
 
 void FQuestMenu::Close()
 {
+    StopSample();
     Page = EPage::Closed;
     Listening = false;
 }
 
 void FQuestMenu::ShowSettings(QuestPreferences::EPage At, int Selected)
 {
+    StopSample();
     Page = EPage::Settings;
     Section = At;
     Row = Selected;
@@ -245,6 +309,11 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
         if (Command.Equals(TEXT("Text:r"), ESearchCase::IgnoreCase))
             ResetKeys();
     }
+    else if (Page == EPage::Checking)
+    {
+        if (Back)
+            CancelCheck();
+    }
     else if (Page == EPage::ConfirmGraphics)
     {
         if (Back || Verb == TEXT("Enter"))
@@ -303,13 +372,10 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
         }
         const FOption &O = *List[Row];
         const int Was = O.Kind == EKind::Action ? 0 : Value(Name);
-        if (Own && Verb == TEXT("Set") && Words.Num() > 3 && O.Kind == EKind::Level)
+        const bool Set = Own && Verb == TEXT("Set") && Words.Num() > 3 && O.Kind == EKind::Level;
+        if (Set || Choose || (O.Kind != EKind::Action && By && !(Go && O.Kind == EKind::Level)))
         {
-            Change(Name, FCString::Atoi(*Words[3]));
-        }
-        else if (Choose || (O.Kind != EKind::Action && By && !(Go && O.Kind == EKind::Level)))
-        {
-            const int To = Choose ? FCString::Atoi(*Words[3]) : NextValue(Name, By);
+            const int To = (Set || Choose) ? FCString::Atoi(*Words[3]) : NextValue(Name, By);
             if (ReplacesCustom(Name, To))
             {
                 PendingOption = Name;
@@ -323,6 +389,13 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
         {
             if (Name == Option::CheckSystem)
             {
+                Measurement.Reset();
+                if (Place == EPlace::Field && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+                {
+                    Sample = MakeShared<FQuestSceneCheck>();
+                    Sample->Size = GEngine->GameViewport->Viewport->GetSizeXY();
+                    GEngine->AddPerformanceDataConsumer(Sample);
+                }
                 CheckReady = false;
                 Page = EPage::Checking;
             }
@@ -396,7 +469,29 @@ void FQuestMenu::CheckAfterDrawing()
     if (Page == EPage::Checking && CheckReady)
     {
         PendingOption = Option::Quality;
-        PendingValue = CheckSystem();
+        double FPS = 0., Slow = 0.;
+        if (Sample)
+        {
+            const auto *View = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+            if (Sample->Interrupted || !View || Sample->Size != View->GetSizeXY() ||
+                (!FApp::IsUnattended() && !FApp::HasFocus()))
+            {
+                StopSample();
+                PendingValue = INDEX_NONE;
+                Page = EPage::ConfirmGraphics;
+                return;
+            }
+            if (Sample->Elapsed < FQuestSceneCheck::Duration)
+                return;
+            FPS = Sample->FrameMS.Num() / Sample->Elapsed;
+            Slow = Sample->SlowFrame();
+            Measurement = FString::Printf(TEXT("Field   ·   %s   ·   %d fps target\n%.1f fps average   ·   95%% of frames took %.1f ms or less"),
+                                          *PresetName(Value(Option::Quality)), RenderTarget(), FPS, Slow);
+            UE_LOG(LogTemp, Display, TEXT("Quest field check %d frames in %.2fs, %.1f fps, p95 %.1f ms"),
+                   Sample->FrameMS.Num(), Sample->Elapsed, FPS, Slow);
+            StopSample();
+        }
+        PendingValue = CheckSystem(FPS, Slow);
         Page = EPage::ConfirmGraphics;
     }
 }
@@ -411,7 +506,14 @@ void FQuestMenu::DrawConfirmation(Board &B)
         Recheck ? TEXT("Apply this preset now? You can return to your saved Custom settings at any time.") :
         TEXT("Changing ") + Find(PendingOption).Label + TEXT(" here starts a new mix from ") +
         PresetName(Value(Option::Quality)) + TEXT(". Cancel and select Custom to edit your saved mix instead.");
-    B.Wrap(Body, Left, 265, 24, Ivory, Width, 34);
+    double Top = 265;
+    if (Recheck)
+    {
+        Top = B.Wrap(ScreenSummary(), Left, Top, 20, Sea, Width, 30) + 14.;
+        if (!Measurement.IsEmpty())
+            Top = B.Wrap(Measurement, Left, Top, 20, Ivory, Width, 30) + 24.;
+    }
+    B.Wrap(Body, Left, Top, 24, Ivory, Width, 34);
     QuestEnamel::Prompts(B, Failed ? TEXT("[Enter]  Use Medium      [Esc]  Cancel") : Recheck ? TEXT("[Enter]  Apply preset      [Esc]  Cancel") :
                          TEXT("[Enter]  Replace Custom      [Esc]  Cancel"), Left, 842, 21, Ivory, false, Width);
 }
@@ -446,7 +548,10 @@ void DrawChoices(Board &B, const FOption &O, double X, double Y, double W, doubl
         B.Text(Label, Mid, Y + H * .5 + Touch.Down, Preset ? 22 : 18, Active ? Night : Available ? Ivory : A(Mute, .6),
                true, Active || Preset, Step - 12);
         if (Active)
-            B.Line(Mid - Step * .23, Y + H - 6, Mid + Step * .23, Y + H - 6, Night, 2.);
+        {
+            const double Underline = Y + H - (H < 36 ? 3 : 6);
+            B.Line(Mid - Step * .23, Underline, Mid + Step * .23, Underline, Night, 2.);
+        }
         if (!Available)
             B.Line(X + 10, Y + H - 6, X + Step - 10, Y + 6, Mute, 2.);
         X += Step;
@@ -535,7 +640,9 @@ void FQuestMenu::DrawSettings(Board &B)
     }
     const auto List = Rows();
     Row = FMath::Clamp(Row, 0, List.Num() - 1);
-    const double Spacing = FMath::Min(62., 510. / List.Num());
+    if (Section == QuestPreferences::EPage::Display)
+        B.Text(ScreenSummary(), 1215, 174, 18, Sea, true, true, Width);
+    const double Spacing = Graphics ? 360. / (List.Num() - 2) : FMath::Min(62., 510. / List.Num());
     const double Height = Spacing - 6.;
     for (int I = 0; I < List.Num(); ++I)
     {
@@ -545,7 +652,7 @@ void FQuestMenu::DrawSettings(Board &B)
             DrawPreset(B, I, Row, O);
             continue;
         }
-        const double Y = Graphics ? 342. + (I - 2) * 60. : 195. + I * Spacing, Mid = Y + Height * .5;
+        const double Y = Graphics ? 342. + (I - 2) * Spacing : 195. + I * Spacing, Mid = Y + Height * .5;
         const bool Here = Row == I, On = Offered(O.Name);
         const C Hue = Here ? Sun : Mute;
         QuestEnamel::Ribbon(B, Left, Y, Width, Height, Hue, Here);
@@ -558,7 +665,10 @@ void FQuestMenu::DrawSettings(Board &B)
         if (Segments)
         {
             if (On)
-                DrawChoices(B, O, 1126, Y + 6, Width + Left - 1134, Height - 12, I, Row);
+            {
+                const double Pad = Graphics ? 3. : 6.;
+                DrawChoices(B, O, 1126, Y + Pad, Width + Left - 1134, Height - 2 * Pad, I, Row);
+            }
             else
                 B.Text(TEXT("Off  ·  ") + Unavailable(O.Name), 1324, Mid, 19, Mute, true, false, 380);
             continue;
@@ -682,9 +792,19 @@ void FQuestMenu::Draw(Board &B)
         DrawSettings(B);
     else if (Page == EPage::Checking)
     {
-        Heading(B, TEXT("SETTINGS     /     GRAPHICS"), TEXT("Checking this system…"));
-        B.Wrap(TEXT("Testing the processor and graphics at this window size. This can take a few seconds."),
-               Left, 265, 24, Ivory, Width, 34);
+        Heading(B, TEXT("SETTINGS     /     GRAPHICS"), Sample ? TEXT("Measuring the field") : TEXT("Checking this system…"));
+        B.Wrap(ScreenSummary(), Left, 265, 20, Sea, Width, 30);
+        if (Sample)
+        {
+            const int LeftSeconds = FMath::CeilToInt(FQuestSceneCheck::Duration - Sample->Elapsed);
+            B.Text(FString::Printf(TEXT("%d seconds left"), FMath::Max(0, LeftSeconds)), Left, 364, 27, Sun);
+            B.Wrap(TEXT("Your hero keeps playing. Keep this window active while Quest measures the current scene, then checks this computer."),
+                   Left, 414, 22, Ivory, Width, 32);
+            QuestEnamel::Prompts(B, TEXT("[Esc]  Cancel"), Left, 842, 21, Ivory, false, Width);
+        }
+        else
+            B.Wrap(TEXT("Testing the processor and graphics at this window size. Check again in the field to include gameplay."),
+                   Left, 338, 24, Ivory, Width, 34);
         CheckReady = true;
     }
     else if (Page == EPage::ConfirmGraphics)
@@ -710,6 +830,31 @@ void FQuestMenu::DrawTrial(Board &B)
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestGraphicsSample, "Quest.Graphics.Sample",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestGraphicsSample::RunTest(const FString &Parameters)
+{
+    FQuestSceneCheck Scene;
+    Scene.StartCharting();
+    IPerformanceDataConsumer::FFrameData Frame;
+    Frame.TrueDeltaSeconds = 1.;
+    Scene.ProcessFrame(Frame);
+    TestTrue(TEXT("Skip warmup"), Scene.FrameMS.IsEmpty());
+    for (int I = 0; I < 100; ++I)
+    {
+        Frame.TrueDeltaSeconds = I % 10 ? .016 : .032;
+        Scene.ProcessFrame(Frame);
+    }
+    TestEqual(TEXT("Use real frame time including idle"), Scene.FrameMS.Num(), 100);
+    TestEqual(TEXT("95th percentile in ms"), Scene.SlowFrame(), 32.);
+    TestTrue(TEXT("Include every stall"), FMath::IsNearlyEqual(Scene.Elapsed, 1.76, .0001));
+    Frame.TrueDeltaSeconds = 3.;
+    Scene.ProcessFrame(Frame);
+    TestTrue(TEXT("Do not grade a suspended game"), Scene.Interrupted);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSliderCueTest, "Quest.Audio.SliderCue",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

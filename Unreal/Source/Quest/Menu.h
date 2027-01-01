@@ -33,6 +33,7 @@ class FQuestMenu
     bool Contest = false; // A challenge would be lost.
 #if QUEST_DEBUG_MENU
     bool Playtesting = false;
+    bool HasMeasurement() const { return Page == EPage::ConfirmGraphics && !Measurement.IsEmpty(); }
     int SettingsRow() const { return Row; }
 #endif
 
@@ -54,7 +55,9 @@ class FQuestMenu
     // Adds what the rest of the game has to do, such as "Leave" or "Quit".
     void Take(const FString &Command, UWorld *World, TArray<FString> &Out);
     bool ConsumeQuit();
+    ~FQuestMenu();
     void CheckAfterDrawing();
+    void CancelCheck();
     void Draw(Trials::Board &B);
     static void DrawTrial(Trials::Board &B);
 
@@ -87,6 +90,10 @@ class FQuestMenu
     int PendingValue = 0;
     double NextSliderTick = 0.;
     bool Monochrome = false, CheckReady = false;
+
+    TSharedPtr<class FQuestSceneCheck> Sample;
+    FString Measurement;
+    void StopSample();
 
     TArray<EItem> Items() const;
     TArray<const QuestPreferences::FOption *> Rows() const;
