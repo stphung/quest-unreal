@@ -1,6 +1,8 @@
 #include "Cinema.h"
 
 #if QUEST_DEBUG_MENU
+#include "HAL/IConsoleManager.h"
+
 // A plain floor to judge how a hero walks. Tools/walk.py films it from every
 // side and measures the joints. No player ever sees it.
 namespace Cinema
@@ -10,15 +12,21 @@ namespace
 constexpr double Tile = 50.;
 // Lanes of their own for level ground, a hill, a stair and a bend.
 constexpr double Hill = 3000., Stair = 6000., Bend = -3000.;
+constexpr double RampLength = 420., Downhill = 620.;
 
 constexpr double Tread = 80., Rise = 19.;
+
+// Replay a wardrobe refresh on the same 30 Hz sample as the reported stop.
+// The override belongs to this debug film alone, never to the player's gear.
+TAutoConsoleVariable<int32> SwapHelmetAt(TEXT("Quest.WalkSwapAt"), 0,
+    TEXT("Change the Walk study headpiece on this 30 Hz sample. Zero keeps the live outfit."));
 
 double Ground(double X, double Lane)
 {
     if (Lane == Hill)
     {
         // Up at eight degrees, along the top and down again.
-        const double Up = FMath::Clamp(X, 0., 420.), Down = FMath::Clamp(X - 620., 0., 420.);
+        const double Up = FMath::Clamp(X, 0., RampLength), Down = FMath::Clamp(X - Downhill, 0., RampLength);
         return .1405 * (Up - Down);
     }
     // Broad steps up to a landing, each as deep as a step is long.
@@ -44,20 +52,41 @@ constexpr double Uphill = 5 * Span, Standing = Uphill + 9.6, Turning = Standing 
 class WalkStudy final : public Film
 {
     Mesh Floor{false};
+    Meadow::Outfit Changed;
+    int SwapAt = 0;
 
   public:
+    void Cast(const Role &Who) override
+    {
+        SwapAt = SwapHelmetAt.GetValueOnGameThread();
+        Changed = Who.Now;
+        // Match the burden of the fixed outfit for both gear comparisons.
+        Changed.Helmet.Model = Who.Now.Helmet.Is(TEXT("Cap")) ? TEXT("Coif") : TEXT("Crown");
+    }
+
     void Draft() override
     {
         Sound.SetNumZeroed(SampleRate * 2);
         auto Lane = [this](double Y, double From, double To, double Wide) {
-            for (double X = From; X < To; X += Tile)
+            for (double X = From; X < To;)
+            {
+                // Split tiles straddling a slope change. Their straight edges
+                // must follow the same ground that supports the boots.
+                const int Column = FMath::FloorToInt((X - From) / Tile);
+                double Next = From + (Column + 1) * Tile;
+                if (Y == Hill)
+                    for (double Edge : {0., RampLength, Downhill, Downhill + RampLength})
+                        if (X < Edge)
+                            Next = FMath::Min(Next, Edge);
                 for (double Across = -Wide; Across < Wide; Across += Tile)
                 {
-                    const bool Dark = (FMath::RoundToInt((X - From) / Tile) + FMath::RoundToInt((Across + Wide) / Tile)) % 2;
-                    const double A = Ground(X, Y), B = Ground(X + Tile, Y);
-                    Floor.Quad(V(X, Y + Across, A), V(X + Tile, Y + Across, B), V(X + Tile, Y + Across + Tile, B),
+                    const bool Dark = (Column + FMath::RoundToInt((Across + Wide) / Tile)) % 2;
+                    const double A = Ground(X, Y), B = Ground(Next, Y);
+                    Floor.Quad(V(X, Y + Across, A), V(Next, Y + Across, B), V(Next, Y + Across + Tile, B),
                                V(X, Y + Across + Tile, A), Finish(Dark ? 0x767b80 : 0x8d9296, .9), V::UpVector);
                 }
+                X = Next;
+            }
         };
         Lane(0., -1500., 2600., 800.);
         Lane(Hill, -1000., 1900., 500.);
@@ -81,6 +110,8 @@ class WalkStudy final : public Film
         T = FMath::Clamp(T, 0., End);
         constexpr double Pace = 132.;
         Actor &Hero = Out.Hero;
+        if (SwapAt > 0 && FMath::RoundToInt(T * 30.) >= SwapAt)
+            Hero.Gear = &Changed;
         Lens &Cam = Out.Camera;
         Hero.Walk = 1.;
         View Now = Views[0];

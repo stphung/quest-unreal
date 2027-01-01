@@ -2,6 +2,9 @@
 #include "Meadow.h"
 #include "Preferences.h"
 #include "Components/PoseableMeshComponent.h"
+#if !UE_BUILD_SHIPPING
+#include "ClearanceStudy.h"
+#endif
 
 namespace Meadow
 {
@@ -357,8 +360,12 @@ void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
         Wearer.Add(Hip, Knee, 13.5f * Girth);
         Wearer.Add(Knee, Heel, 11.5f * Girth);
     }
-    Wearer.Add(Joint(TEXT("SwordArm")), Joint(TEXT("Forearm")), 9.f * Girth);
-    Wearer.Add(Joint(TEXT("Forearm")), Joint(TEXT("Grip")), 8.f * Girth);
+    const auto Elbow = Joint(TEXT("Forearm")), Hand = Joint(TEXT("Grip"));
+    // The spear hand comes around the edge of the cape to the sling.
+    const bool Outside = Strap.Pressure > 0 && Appearance && Appearance->Weapon.Is(TEXT("Spear")) &&
+                         Wearer.Chest.In(Hand).Y < 0.f;
+    Wearer.Add(Joint(TEXT("SwordArm")), Elbow, 9.f * Girth);
+    Wearer.Add(Elbow, Hand, 8.f * Girth, Outside);
     Wearer.Add(Joint(TEXT("GuardArm")), Joint(TEXT("GuardForearm")), 9.f * Girth);
     Wearer.Add(Joint(TEXT("GuardForearm")), Joint(TEXT("GuardGrip")), 8.f * Girth);
     Cloth::Air Wind;
@@ -403,6 +410,14 @@ void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
     static const bool Examined = FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) || FParse::Param(FCommandLine::Get(), TEXT("QuestCloak"));
     if (Examined)
         Cape.Examine(Wearer, (FPlatformTime::Seconds() - Began) * 1000.);
+    static const bool CheckFit = FParse::Param(FCommandLine::Get(), TEXT("QuestClearance"));
+    if (CheckFit && Reviewing && Appearance && ReviewFrame > 0)
+    {
+        static ClearanceStudy::Study Fitting;
+        Fitting.Trace(ReviewFrame, Swaying(), Cape.Threads().Restarts, *Appearance, Strap.Weight, HeroRig, Scarf,
+                      LedHands && LedHands->Armed <= .5 ? nullptr : Sword.Get(), Headgear,
+                      Vambrace, OffHand, Shoulder, GuardShoulder);
+    }
 #endif
 #if QUEST_DEBUG_MENU
     LookClose();

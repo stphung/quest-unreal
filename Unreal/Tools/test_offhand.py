@@ -9,7 +9,7 @@ import check_offhand as audit
 class OffHandTests(unittest.TestCase):
     def setUp(self):
         self.rows = [f"Quest offhand Bare {i} Aspen Starter 3 {i / 30} "
-                     f"{.38 + (i - 23) / 30 if i >= 12 else 100} 0 0 0 1 45 0 45 0 0 0" for i in range(90)]
+                     f"{max(0., .38 + (i - 23) / 30) if i >= 11 else 100} 0 0 0 1 45 0 45 0 0 0" for i in range(90)]
 
     def verify(self, rows, live=False, weapon="Starter", name="Bare"):
         with redirect_stdout(StringIO()):
@@ -23,6 +23,35 @@ class OffHandTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "contact"):
                 self.verify(rows, live=True)
 
+    def test_live_needs_the_thrust_and_its_return_on_the_requested_weapon(self):
+        sword = [line.replace("Starter", "Sword") for line in self.rows]
+        self.verify(sword, live=True, weapon="Sword")
+        for rows in ([line.replace("Sword 3", "Sword 1") for line in sword], sword[21:25], sword[:35],
+                     sword[:37] + sword[38:], sword[:25] + self.rows[25:]):
+            with self.assertRaisesRegex(ValueError, "contact"):
+                self.verify(rows, live=True, weapon="Sword")
+
+    def test_controlled_needs_real_windup_and_recovery_and_checks_late_turns(self):
+        for index in (15, 27, 41):
+            rows = self.rows.copy()
+            parts = rows[index].split()
+            parts[8] = "100"
+            rows[index] = " ".join(parts)
+            with self.assertRaisesRegex(ValueError, "thrust cue"):
+                self.verify(rows)
+        self.rows[59] = self.rows[59].replace("0 0 0 1 45", "0 0 1 0 45")
+        with self.assertRaisesRegex(ValueError, "58.*59"):
+            self.verify(self.rows)
+
+    def test_consecutive_frame_numbers_cannot_hide_skipped_motion(self):
+        rows = []
+        for i, source in enumerate((11, 22, 23, 42, 44)):
+            fields = self.rows[source].split()
+            fields[3], fields[7] = str(i), str(i / 30)
+            rows.append(" ".join(fields))
+        with self.assertRaisesRegex(ValueError, "contact"):
+            self.verify(rows, live=True)
+
     def test_interruption_and_missing_cue(self):
         for name, reset in (("BareCancel", 17), ("BareMiss", 0)):
             rows = [row.replace("Bare", name) for row in self.rows]
@@ -33,6 +62,15 @@ class OffHandTests(unittest.TestCase):
                 fields[6], fields[8] = "-1", "100"
                 rows[i] = " ".join(fields)
             self.verify(rows, name=name)
+
+    def test_diving_target_needs_its_own_measured_position_at_contact(self):
+        rows = "Quest guard mark Bare 23 0 104 80\nQuest guard mark BareDive 23 0 90 81"
+        with redirect_stdout(StringIO()):
+            audit.check_targets(rows, ["Bare"])
+        for wrong in (rows.splitlines()[0], rows + "\n" + rows, rows.replace("90 81", "104 80"),
+                      rows.replace("90 81", "90 nan"), rows.replace("Dive 23", "Dive 22")):
+            with self.assertRaises(ValueError):
+                audit.check_targets(wrong, ["Bare"])
 
     def test_angle_ignores_quaternion_sign_but_detects_adjacent_jump(self):
         self.rows[22] = self.rows[22].replace("0 0 0 1 45", "0 0 0 -1 45")

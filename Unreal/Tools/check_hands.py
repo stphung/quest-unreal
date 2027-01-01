@@ -90,6 +90,8 @@ int main() {
             const FVector Origin{}, Base{};
             const Identity Chest;
             const double Latched = 1.;
+            const bool Spear = OnBack && !Great;
+            const float ShaftLoad = Spear ? 1.f : 0.f;
 """
     for field in ("bool HipArmor ", "Cloth::Sling Strap", "FVector Hook ", "FVector Belt ", "FVector HookPoint"):
         line = fragment("Meadow.cpp", rf"const {field}[^;]+;")

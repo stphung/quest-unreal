@@ -220,6 +220,16 @@ void UHeroMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy *Proxy)
     delete static_cast<FHeroGraph *>(Proxy);
 }
 
+static void SampleMotion(const UAnimSequence *Clip, const FBoneContainer &Required, double Time, FCompactPose &Pose)
+{
+    Pose.SetBoneContainer(&Required);
+    FBlendedCurve Curves;
+    Curves.InitFrom(Required);
+    UE::Anim::FStackAttributeContainer Attributes;
+    FAnimationPoseData Sample(Pose, Curves, Attributes);
+    Clip->GetAnimationPose(Sample, FAnimExtractContext(Time, false));
+}
+
 void UHeroMotion::Bind(bool Aspen)
 {
     const auto &Bones = GetSkelMeshComponent()->GetSkeletalMeshAsset()->GetRefSkeleton();
@@ -250,9 +260,15 @@ void UHeroMotion::Bind(bool Aspen)
         return Sequence;
     };
     Walk = Load(TEXT("Walk"));
+    Idle = Load(TEXT("Idle"));
+    checkf(Idle->IsValidAdditive() && Idle->GetAdditiveAnimType() == AAT_LocalSpaceBase,
+           TEXT("Rebuild the roster idle as a local additive clip"));
     Guard = Load(TEXT("Guard"));
-    Cut = Load(TEXT("Cut"));
-    Thrust = Load(TEXT("Thrust"));
+    Strikes.SetNum(int32(Rowan::Stroke::Drive) + 1);
+    Strikes[int32(Rowan::Stroke::Cleave)] = Load(TEXT("Cut"));
+    Strikes[int32(Rowan::Stroke::Rise)] = Load(TEXT("Rise"));
+    Strikes[int32(Rowan::Stroke::Cross)] = Load(TEXT("Cross"));
+    Strikes[int32(Rowan::Stroke::Drive)] = Load(TEXT("Thrust"));
     // Resolve authored timing once when this figure is bound. The route and the
     // combat clock still own distance, hit time and cancellation.
     auto Cue = [](const UAnimSequence *Clip, FName Name) {
@@ -267,30 +283,48 @@ void UHeroMotion::Bind(bool Aspen)
             ++StridesPerLoop;
     checkf(StridesPerLoop > 0, TEXT("Rebuild walk with source foot markers"));
     LeadPhase = Cue(Walk, TEXT("LeadHeel")) / Walk->GetPlayLength();
-    CutContact = Cue(Cut, TEXT("Contact"));
-    ThrustContact = Cue(Thrust, TEXT("Contact"));
+    Contacts.Reset();
+    Axes.Reset();
 
     // Sample the retargeted grip line at the marker once. The current pose
     // stays free to swing through that line, including after a held hit.
-    FMemMark Scope(FMemStack::Get());
-    const FBoneContainer &Required = GetRequiredBones();
-    FCompactPose Pose;
-    Pose.SetBoneContainer(&Required);
-    FBlendedCurve Curves;
-    Curves.InitFrom(Required);
-    UE::Anim::FStackAttributeContainer Attributes;
-    FAnimationPoseData Sample(Pose, Curves, Attributes);
-    Cut->GetAnimationPose(Sample, FAnimExtractContext(double(CutContact), false));
-    FCSPose<FCompactPose> ComponentPose;
-    ComponentPose.InitPose(MoveTemp(Pose));
-    auto Grip = [&](FName Name) {
-        const auto Index = Required.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.FindBoneIndex(Name)));
-        return ComponentPose.GetComponentSpaceTransform(Index).GetLocation();
-    };
-    AtContact = FVector::VectorPlaneProject(Grip(TEXT("Grip")) - Grip(TEXT("GuardGrip")), FVector::ForwardVector).GetSafeNormal();
+    for (const UAnimSequence *Clip : Strikes)
+    {
+        FMemMark Scope(FMemStack::Get());
+        const FBoneContainer &Required = GetRequiredBones();
+        FCompactPose Pose;
+        const float Time = Contacts.Add_GetRef(Cue(Clip, TEXT("Contact")));
+        SampleMotion(Clip, Required, Time, Pose);
+        FCSPose<FCompactPose> ComponentPose;
+        ComponentPose.InitPose(MoveTemp(Pose));
+        auto Grip = [&](FName Name) {
+            const auto Index = Required.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.FindBoneIndex(Name)));
+            return ComponentPose.GetComponentSpaceTransform(Index).GetLocation();
+        };
+        Axes.Add((Grip(TEXT("Grip")) - Grip(TEXT("GuardGrip"))).GetSafeNormal());
+    }
 }
 
-void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, bool Drive, double Extension, double Meet)
+void UHeroMotion::Settle(UPoseableMeshComponent *Body, double Now) const
+{
+    // A single additive sample over the fitted roster stance. Keep the
+    // boots, gaze and both hands on their targets, including during swaps.
+    FMemMark Scope(FMemStack::Get());
+    const auto &Required = GetRequiredBones();
+    FCompactPose Pose;
+    SampleMotion(Idle, Required, FMath::Fmod(Now, double(Idle->GetPlayLength())), Pose);
+    for (const TCHAR *Bone : {TEXT("Pelvis"), TEXT("Spine"), TEXT("Chest")})
+    {
+        const int32 Index = Body->GetBoneIndex(Bone);
+        const auto Compact = Required.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
+        FTransform &Local = Body->BoneSpaceTransforms[Index];
+        FTransform::BlendFromIdentityAndAccumulate(Local, Pose[Compact], ScalarRegister(.35f));
+        Local.NormalizeRotation();
+    }
+    Body->MarkRefreshTransformDirty();
+}
+
+void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, const Rowan::Phrase &Gesture, double Extension, double Meet)
 {
     const auto &Route = Step.Route;
     auto &Graph = GetProxyOnGameThread<FHeroGraph>();
@@ -306,22 +340,30 @@ void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, bool D
     Graph.Placement.PlantSettings.UnalignmentSpeedThreshold = Graph.Placement.PlantSettings.SpeedThreshold + 140.f;
     Graph.StrideWarp.StrideScale = FMath::Lerp(1.f, Step.Stride / 282.f, Step.Weight);
 
-    UAnimSequence *Next = Swing >= 0 && Swing < 1.067f ? (Drive ? Thrust.Get() : Cut.Get()) : nullptr;
-    if (Next != Playing || (Next && Swing < Previous))
+    // The slot owns the current clip and position, including after an interruption.
+    if (Swing >= 0.f && Swing < 1.067f)
     {
-        if (Attack)
-            Montage_Stop(.10f, Attack);
-        Playing = Next;
-        Attack = Next ? PlaySlotAnimationAsDynamicMontage(Next, StrikeSlot, .07f, .10f, 0.f) : nullptr;
-    }
-    if (Attack)
-    {
-        const float Contact = Drive ? ThrustContact : CutContact;
+        UAnimSequence *Clip = Strikes[int32(Gesture.Move)].Get();
+        const float Contact = Contacts[int32(Gesture.Move)];
+        // A deflected blade returns along the incoming take. Keep the same
+        // foot locks, impact marker and recovery deadline as a clean hit.
+        const float Finish = Gesture.Blocked ? 0.f : Clip->GetPlayLength();
         const float Time = Swing <= Rowan::Contact ? Contact * Swing / Rowan::Contact :
-                           FMath::Lerp(Contact, Next->GetPlayLength(), (Swing - Rowan::Contact) / (1.067f - Rowan::Contact));
-        Montage_SetPosition(Attack, Time);
+                           FMath::Lerp(Contact, Finish, (Swing - Rowan::Contact) / (1.067f - Rowan::Contact));
+        UAnimMontage *Attack = nullptr;
+        const bool Recoiling = Gesture.Blocked && Swing > Rowan::Contact;
+        if (!IsPlayingSlotAnimation(Clip, StrikeSlot, Attack) || (!Recoiling && Time < Montage_GetPosition(Attack)))
+        {
+            // If a hitch skipped the entire windup, the first pose is already the hit.
+            const bool Late = Swing >= Rowan::Contact;
+            StopSlotAnimation(Late ? 0.f : .10f, StrikeSlot);
+            Attack = PlaySlotAnimationAsDynamicMontage(Clip, StrikeSlot, Late ? 0.f : .07f, .10f, 0.f);
+        }
+        if (Attack)
+            Montage_SetPosition(Attack, Time);
     }
-    Previous = Swing;
+    else
+        StopSlotAnimation(.10f, StrikeSlot);
     auto *Component = GetSkelMeshComponent();
     const double Elapsed = Now - LastTime;
     LastTime = Now;

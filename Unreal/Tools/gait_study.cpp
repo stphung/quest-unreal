@@ -252,6 +252,36 @@ void Study(const std::string &Who, const Body &B, const Walk &W, double Rate)
     Judge(Case, "chest turned to one side", std::abs(Usual / Up), 0, 2);
 }
 
+// The equipped Walk study takes about 35 frames per stride at 30 Hz.
+// The two toes therefore leave at different fractions of a frame.
+void LevelStudy(Body B, int Rate)
+{
+    B.Thigh = 55.4, B.Calf = 54.753, B.Load = .98;
+    B.Heel = 8.79, B.Toe = 24.01, B.Ball = .48 * B.Toe;
+    const Walk W{"level study", 20, [=](double T, Moment &M) {
+                     M.Walk = 1;
+                     M.Now.At.Y = 132 * T;
+                     M.Stride = B.Stride();
+                     M.Cycles = 20 + M.Now.At.Y / M.Stride;
+                     M.Rest[0].Y = -34;
+                     M.Ground = [](double, double, double) { return 0.; };
+                 }};
+    double KneeSum[2] = {}, Count[2] = {}, Least = 180;
+    for (const Sample &S : Go(B, W, Rate))
+        for (int F = 0; F < 2; ++F)
+        {
+            const double Share = std::fmod(S.Cycles + (F ? 0. : .5), 1.);
+            if (Share >= B.Stance() && Share < .8)
+                Least = std::min(Least, S.Knee[F]);
+            // Same swing window and limit as gait.py on the rendered rig.
+            if (std::abs(Share - .7) < .04)
+                KneeSum[F] += S.Knee[F], ++Count[F];
+        }
+    const auto Case = W.Name + " at " + std::to_string(Rate);
+    Judge(Case, "knee at toe-off", Least, 3., 78.);
+    Judge(Case, "knee difference in swing", std::abs(KneeSum[0] / Count[0] - KneeSum[1] / Count[1]), 0., 5.);
+}
+
 // Standing: one leg carries, never both alike, and the other one now and then.
 void Waiting(const std::string &Who, const Body &B)
 {
@@ -399,6 +429,9 @@ int main(int Count, char **Words)
         return 0;
     }
     Delays();
+    if (!Old)
+        for (int Rate : {30, 60, 144})
+            LevelStudy(Slender, Rate);
     int Cases = 0;
     const std::pair<const char *, Body> Builds[] = {{"broad", Broad}, {"slender", Slender}, {"laden", Laden}, {"small", Small}};
     for (const auto &Build : Builds)

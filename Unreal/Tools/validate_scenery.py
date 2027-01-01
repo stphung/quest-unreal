@@ -4,10 +4,13 @@ init_unreal.py registers these rules in the editor and in every import project.
 An error means that the game would lose something. A warning asks for a review.
 """
 from collections import defaultdict, deque
+import math
 from pathlib import Path
 import time
 
 import unreal as ue
+
+import landmarks
 
 
 # Physical surfaces. M_DeepCard and the other effects have their own lighting.
@@ -46,12 +49,9 @@ USAGES = {
     '/Game/M_Squall.M_Squall': ('MATUSAGE_SKELETAL_MESH',),
     '/Game/M_Company.M_Company': ('MATUSAGE_SKELETAL_MESH',),
 }
-HEROES = ('/Game/Figures/Aspen.Aspen', '/Game/Figures/Rowan.Rowan')
+HEROES = tuple(f'/Game/Figures/{name}.{name}' for name in sorted(landmarks.HEROES))
 # Bones named by HeroMotion.cpp and Meadow.cpp. Some must hang from one joint.
-HERO_BONES = dict(Root=None, Pelvis=None, Chest=None, Neck=None, Blink=None,
-                  LeadCalf='LeadThigh', LeadFoot='LeadCalf', LeadToe='LeadFoot',
-                  RearCalf='RearThigh', RearFoot='RearCalf', RearToe='RearFoot',
-                  Grip='Forearm', GuardGrip='GuardForearm')
+HERO_BONES = dict(landmarks.HERO_PARENTS, Root=None, Blink='Head')
 # People who act in a scene but never fight. Depths.cpp poses their joints by name.
 PEOPLE = ('/Game/Figures/Captain.Captain',)
 PERSON_BONES = dict(Pelvis=None, Spine='Pelvis', Chest='Spine', Neck='Chest', Head='Neck', Blink='Head',
@@ -61,7 +61,7 @@ PERSON_BONES = dict(Pelvis=None, Spine='Pelvis', Chest='Spine', Neck='Chest', He
 # Forward aims anyone else, and strikes and hits use the other two.
 FIGURE_BONES = dict(Forward=None, Impact=None, Body=None)
 # HeroMotion.cpp matches steps and contacts to these lengths, in frames at 30 Hz.
-CLIPS = dict(Walk=45, Guard=1, Cut=69, Thrust=69)
+CLIPS = dict(Walk=45, Idle=227, Guard=1, Cut=69, Rise=69, Cross=69, Thrust=69)
 QUADRUPEDS = ('FieldBoar', 'GrassHare')
 CHARGE_BONES = ('Root', 'Body', 'Forward', 'Spine', 'Head', 'Impact', 'EarNear', 'EarFar',
                 *(leg + side + joint for leg in ('Front', 'Hind') for side in ('Near', 'Far')
@@ -313,10 +313,53 @@ def system_errors(system):
         yield 'has no enabled emitter. Restore it in BuildImpacts.cpp and rebuild Materials'
 
 
+def hero_errors(body, bones, sockets):
+    # Measure the mesh before ResetPose can hide an import error by rescaling it.
+    marks = landmarks.HEROES[body]
+    observed = {}
+    for name in marks:
+        bone = bones.get(name.casefold())
+        if bone:
+            at = bone.component_transform.translation
+            observed[name] = landmarks.hero_point(at.x, at.y, at.z)
+    try:
+        landmarks.compare(body, 'reference pose', marks, observed)
+    except ValueError as problem:
+        yield f'{problem}. Check Blender units and FBX axes, re-export and reimport'
+    # GetSocketTransform resolves a matching socket ahead of the bone, including mesh overrides.
+    for socket in sockets:
+        if socket.name.casefold() != 'helmet' and socket.name.casefold() in bones:
+            yield (f'{body}/{socket.name} expected a bone, observed a socket on {socket.bone_name}. '
+                   'Rename the socket and reimport')
+    # Mesh overrides take precedence over skeleton sockets. Headgear and the
+    # scene's hand target both need the Head frame, even when hair hides the hat.
+    if 'helmet' in bones:
+        yield f'{body}/Helmet expected a socket, observed a bone with the same name. Rename the bone and reimport'
+    helmets = [socket for socket in sockets if socket.name.casefold() == 'helmet']
+    if len(helmets) != 1:
+        yield f'{body}/Helmet expected one skeleton socket on Head, observed {len(helmets)}. Reimport the hero'
+        return
+    socket = helmets[0]
+    if not socket.is_on_skeleton or socket.bone_name.casefold() != 'head' or not socket.force_always_animated:
+        owner = 'skeleton' if socket.is_on_skeleton else 'mesh'
+        yield (f'{body}/Helmet expected an always animated skeleton socket on Head, observed {owner} on '
+               f'{socket.bone_name} with always animated {socket.force_always_animated}. Reimport the hero')
+    for name, value, axes, expected, tolerance in (
+            ('location in cm', socket.relative_location, 'xyz', (0, 0, 0), landmarks.TOLERANCE),
+            ('rotation in degrees', socket.relative_rotation, ('pitch', 'yaw', 'roll'), (0, 0, 0), .01),
+            ('scale', socket.relative_scale, 'xyz', (1, 1, 1), .001)):
+        observed = tuple(getattr(value, axis) for axis in axes)
+        if not math.dist(observed, expected) <= tolerance:
+            yield f'{body}/Helmet {name} expected {expected}, observed {observed}. Reimport the hero'
+
+
 def bone_errors(mesh, required):
     # Read the mesh, as the game does. Its skeleton asset can keep a bone that the mesh has lost.
-    bones = {str(bone.name).casefold(): bone
-             for bone in ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem).list_bones(mesh)}
+    editor = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
+    bones = {str(bone.name).casefold(): bone for bone in editor.list_bones(mesh)}
+    path = mesh.get_path_name()
+    if path in HEROES:
+        yield from hero_errors(path.rsplit('.', 1)[1], bones, editor.list_sockets(mesh))
     missing = absent(required, bones)
     if missing:
         yield f"is missing the bones {', '.join(missing)}. Restore them in its Blender rig, re-export and reimport"
@@ -394,9 +437,16 @@ def clip_errors(clip):
             missing = absent(('contact_l', 'contact_r', 'movedata_speed', 'enable_warping', 'phase'), curves)
             if missing:
                 fixes.append(f"lost sample curves {', '.join(missing)}")
+    elif action == 'Idle':
+        if frames not in (lengths[action], 300) or abs(seconds - frames / 30) > .001:
+            fixes.append('needs the Manny or relaxed idle at 30 Hz')
+        if (clip.get_editor_property('additive_anim_type') != ue.AdditiveAnimationType.AAT_LOCAL_SPACE_BASE
+                or clip.get_editor_property('ref_pose_type') != ue.AdditiveBasePoseType.ABPT_LOCAL_ANIM_FRAME
+                or clip.get_editor_property('ref_frame_index') != 0):
+            fixes.append('needs local additive movement relative to its own frame zero')
     elif frames != lengths[action] or abs(seconds - lengths[action] / 30) > .001:
         fixes.append(f'lasts {frames} frames and {seconds:.3f} s instead of {lengths[action]} frames at 30 Hz')
-    if action != 'Guard':
+    if action not in ('Guard', 'Idle'):
         cue = 'LeadHeel' if action == 'Walk' else 'Contact'
         times = [m.time for m in library.get_animation_sync_markers(clip) if str(m.marker_name).casefold() == cue.casefold()]
         if len(times) != 1 or not (0 <= times[0] < seconds) or (action != 'Walk' and times[0] == 0):

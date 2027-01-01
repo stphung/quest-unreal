@@ -14,13 +14,12 @@ class MotionSources(unittest.TestCase):
     def test_each_performance_keeps_its_generation_record(self):
         folder = Path(__file__).resolve().parents[1] / "Motion"
         tracks = {p for p in folder.rglob("*.json") if not p.name.endswith(".prompt.json")}
-        self.assertIn(folder.parent / motion.CLEAVE, tracks)
+        self.assertEqual({folder.parent / p for p in motion.SOURCES}, tracks)
         self.assertEqual(set(folder.rglob("*.prompt.json")), {p.with_suffix(".prompt.json") for p in tracks})
         for source in tracks:
             with self.subTest(track=source.name):
                 record = kimodo_take.validate(source)
-                if source == folder.parent / motion.CLEAVE:
-                    self.assertEqual((record["skeleton"], record["frames"], record["fps"]), ("soma_neutral", 70, 30))
+                self.assertEqual((record["skeleton"], record["frames"], record["fps"]), ("soma_neutral", 70, 30))
 
 
 class MotionStudy(unittest.TestCase):
@@ -33,13 +32,17 @@ class MotionStudy(unittest.TestCase):
         self.quinn = self.root / "Templates/TemplateResources/High/Characters/Content/Mannequins"
         self.relaxed = self.sample / "Content/Characters/UEFN_Mannequin"
         for path in (self.quinn / "Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.uasset",
+                     self.quinn / "Anims/Unarmed/MM_Idle.uasset",
+                     self.quinn / "Meshes/SKM_Manny_Simple.uasset",
                      self.relaxed / "Animations/Walk/M_Relaxed_Walk_Loop_F.uasset",
+                     self.relaxed / "Animations/Idle/M_Relaxed_Stand_Idle_Loop.uasset",
                      self.root / "bake_motion.py"):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         self.source = self.root / "Motion/Cleave.json"
         self.source.parent.mkdir()
-        self.source.write_bytes((Path(__file__).resolve().parents[1] / "Motion/Cleave.json").read_bytes())
+        for path in motion.SOURCES:
+            (self.root / path).write_bytes((Path(__file__).resolve().parents[1] / path).read_bytes())
 
     def bake(self, name, **options):
         stage = self.root / name
@@ -89,13 +92,33 @@ class MotionStudy(unittest.TestCase):
         self.assertFalse((game / "Content/Characters/UEFN_Mannequin").exists())
         self.assertEqual((game / "Tools/Cleave.json").read_bytes(), self.source.read_bytes())
         self.assertNotEqual(private.read_bytes(), self.source.read_bytes())
+        for action, (name, frame) in motion.STRIKES.items():
+            for staging in (study, game):
+                self.assertEqual(json.loads((staging / "Tools/strikes.json").read_text())[action], [name, frame])
+                if action != "Cut":
+                    self.assertEqual((staging / "Tools" / name).read_bytes(), (self.source.parent / name).read_bytes())
         self.assertIn("-EnablePlugins=IKRig,Kimodo,AnimGenOffline", plugins)
         self.assertTrue(any(flag.endswith("bRunPipInstallOnStartup=False") for flag in plugins))
 
+    def test_both_roster_clips_are_built_from_the_requested_source(self):
+        for hero in motion.HEROES:
+            self.assertIn(Path("Content/Motion") / (hero + "Idle.uasset"), motion.MOTION)
+        (self.relaxed / "Animations/Idle/M_Relaxed_Stand_Idle_Loop.uasset").unlink()
+        with self.assertRaisesRegex(RuntimeError, "relaxed idle"):
+            self.bake("missing_sample", sample=self.sample)
+        self.bake("ordinary")
+        (self.quinn / "Anims/Unarmed/MM_Idle.uasset").unlink()
+        with self.assertRaisesRegex(RuntimeError, "Manny idle"):
+            self.bake("missing_template")
+
     def test_missing_source_never_falls_back_to_controls(self):
-        self.source.unlink()
-        with self.assertRaisesRegex(FileNotFoundError, "Cleave.json"):
-            self.bake("missing")
+        for path in motion.SOURCES:
+            source = self.root / path
+            data = source.read_bytes()
+            source.unlink()
+            with self.subTest(path=path), self.assertRaisesRegex(FileNotFoundError, path.name):
+                self.bake("missing" + path.stem)
+            source.write_bytes(data)
 
     def test_bad_tracks_fail_before_launching_the_editor(self):
         take = json.loads(self.source.read_bytes())

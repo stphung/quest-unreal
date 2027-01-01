@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TAKES = ROOT / "Saved/ArtReview"
 LOGS = ROOT / "Saved/Playtests"
 EDITOR = host.EDITOR
-MEASUREMENT = re.compile(r"Quest (handle|spear point|hand gap|grip fit|mace gap|edge|support|missed|gesture|offhand) ")
+MEASUREMENT = re.compile(r"Quest (handle|spear point|hand gap|grip fit|mace gap|edge|support|stance|missed|gesture|offhand) ")
 STROKES = ("FirstCut", "ReturnCut", "Crosscut", "Drive")
 # The original take uses a low Beetle. Exercise the same rig at middle
 # height and at the upper end of Bestiary::GuardHeight's clamped range.
@@ -100,6 +100,7 @@ class Pose:
     grip: tuple
     missed: float
     guide_missed: float
+    stance: tuple
 
 
 def contacts(move, fits):
@@ -153,7 +154,7 @@ def record(move, port, reuse, figure, contact=False):
         samples[key] = value
 
     rows, gaps, joints, edges, hands, short, fits = {}, {}, {}, {}, {}, {}, {}
-    tips, grips = {}, {}
+    tips, grips, stance = {}, {}, {}
     for kind, fields, line in measurements(path.read_text(errors="replace").splitlines()):
         if kind == "handle":
             label, main, second = fields
@@ -182,6 +183,11 @@ def record(move, port, reuse, figure, contact=False):
             values = tuple(map(float, data))
             assert len(values) == 12 and all(math.isfinite(v) for v in values), line
             add(edges, (label, int(index)), values)
+        if kind == "stance":
+            label, index, *data = fields
+            values = tuple(map(float, data))
+            assert len(values) == 12 and all(math.isfinite(v) for v in values), line
+            add(stance, (label, int(index)), tuple(values[i:i + 3] for i in range(0, 12, 3)))
         if kind == "support":
             label, index, *data = fields
             values = tuple(map(float, data))
@@ -203,7 +209,9 @@ def record(move, port, reuse, figure, contact=False):
         edge = edges.pop((label, int(index)))
         samples.append(Pose(int(index), *n[:11], tuple(n[11:14]), tuple(n[14:17]), *map(int, n[17:]),
                             support[0], support[1:4], support[4:7],
-                            edge[:3], edge[3:6], edge[6:9], edge[9:12], *short.pop((label, int(index)))))
+                            edge[:3], edge[3:6], edge[6:9], edge[9:12], *short.pop((label, int(index))),
+                            stance.pop((label, int(index)), ())))
+    assert not stance, ("unmatched stance", path)
     assert not joints and not edges and not short, ("missing gesture", path, len(joints), len(edges), len(short))
     expected = {key + suffix for key in WARDROBE for suffix in HEIGHTS}
     assert set(rows) == expected, (path, rows.keys())
@@ -222,6 +230,8 @@ def record(move, port, reuse, figure, contact=False):
     expected_hands = {(key + suffix, i) for key, gear in WARDROBE.items() if gear and gear[0] == "Greatsword"
                       for suffix in HEIGHTS for i in range(90)}
     assert set(hands) == expected_hands, (path, "missing greatsword samples")
+    assert {(name, p.frame) for name, poses in rows.items() for p in poses if p.stance} == expected_hands, (
+        path, "missing or unexpected greatsword leg samples")
     print(f"{STROKES[move]} minimum spacing, glove gap and pommel gap (cm)",
           *(f"{min(values):.2f}" for values in zip(*hands.values())))
     if contact:
@@ -256,6 +266,14 @@ def cutting_angle(before, after, bevel, side, single_edge):
     return abs(error) if single_edge else abs((error + 90) % 180 - 90)
 
 
+def planted_transfer(swing):
+    """Measure each knee against guard, and each planted ankle throughout the action."""
+    start = swing[0].stance
+    knees = min(max(math.dist(p.stance[i], start[i]) for p in swing) for i in (0, 1))
+    slip = max(math.dist(p.stance[i], start[i]) for p in swing for i in (2, 3))
+    return knees, slip
+
+
 def check(takes, verbose):
     def span(seq):
         return max(seq) - min(seq)
@@ -287,6 +305,8 @@ def check(takes, verbose):
                 assert sum(p.spark and not prev.spark for prev, p in zip(poses, poses[1:])) == 1
                 contact = contacts[0]
                 paths[move] = contact
+                if label == "Greatsword" and suffix and abs(contact.contact[2] - HEIGHTS[suffix]) > 3:
+                    problems.append((name, move, "missed the requested guard height", contact.contact[2]))
                 # Check the opening pose through recovery, before the enemy's turn.
                 swing = poses[10:47]
                 planted = poses[contact.frame - 1:contact.frame + 2]
@@ -321,9 +341,20 @@ def check(takes, verbose):
                         swipes.append(window)
                         if window > 20 or stats["reach"] < 55:
                             problems.append((name, move, "folded or flat swipe", window, stats["reach"]))
+                # A planted two-handed stroke transfers weight through both
+                # knees and pelvis. It must not slide a boot to prove a step.
+                motion = ("chest", "shift", "height")
+                if label == "Greatsword":
+                    knees, slip = planted_transfer(swing)
+                    stats.update(knees=knees, slip=slip)
+                    motion += ("knees",)
+                    if slip > .5:
+                        problems.append((name, move, "planted ankle slid", slip))
+                else:
+                    motion += ("hips", "step")
                 if verbose:
                     print(name, move, " ".join(f"{k}={v:.2f}" for k, v in stats.items()))
-                for k in ("chest", "hips", "shift", "height", "step"):
+                for k in motion:
                     if stats[k] < 5:
                         problems.append((name, move, "insufficient whole-body movement", k, stats[k]))
                 if (stats["wrist"] > .15 or stats["support"] > 1.5 or stats["clearance"] < 0

@@ -1,7 +1,9 @@
-"""Measure both starter hands in ordinary play and in matched 30 Hz thrusts.
+"""Measure the free hand and both support grips in play and in matched 30 Hz thrusts.
 
 Run after ./Unreal/play.sh --build. Live sessions keep their evidence under
 Saved/Playtests in separate accounts. Use --live or --controlled for one part.
+Use --live --weapon all for every live weapon, or --live --weapon Sword
+for just the equipped Sword. The default live session keeps the starter.
 """
 import argparse
 from dataclasses import dataclass
@@ -17,6 +19,7 @@ from playtest import Game
 
 HEROES = {"female": "Aspen", "male": "Rowan"}
 DRIVE = strikes.STROKES.index("Drive")
+WEAPONS = ("Starter", "Sword", "Axe", "Mace", "Dagger", "Greatsword", "Spear")
 
 
 @dataclass
@@ -42,8 +45,8 @@ def read(text, hero, expected, live):
         name, frame, body, weapon, stroke, *data = fields
         if body != hero or name not in cases:
             raise ValueError(f"Unexpected off-hand sample in {line}")
-        if live and weapon != "Starter":
-            continue  # Loot may replace the starter midway through the session.
+        if live and weapon != expected[name]:
+            continue  # An equip or loot change can interrupt the sequence.
         values = tuple(map(float, data))
         rotation = values[2:6]
         if (weapon != expected[name] or len(values) != 12 or not all(map(math.isfinite, values))
@@ -65,31 +68,44 @@ def adjacent(a, b):
     return b.frame == a.frame + 1 and 0 < b.clock - a.clock <= .034
 
 
+def live_drive(rows):
+    """Find one uninterrupted Drive, from early windup through the return to guard."""
+    start = contact = None
+    for i, row in enumerate(rows):
+        if (row.stroke != DRIVE or i == 0 or not adjacent(rows[i - 1], row)
+                or not 0 <= row.cue - rows[i - 1].cue <= .1):
+            start = contact = None
+        if row.stroke != DRIVE:
+            continue
+        if start is None and 0 <= row.cue <= .08:
+            start = row.frame
+        if start is not None and row.cue == .38 and .28 < rows[i - 1].cue < .38:
+            contact = row.frame
+        if contact is not None and row.cue >= 1.067 and .9 < rows[i - 1].cue < 1.067:
+            return start, contact, row.frame
+    return None
+
+
 def check(text, hero, expected, live):
     faults = []
     for name, rows in read(text, hero, expected, live).items():
         weapon = expected[name]
-        label = f"{hero} live" if live else f"{hero} {name}"
+        label = f"{hero} live {weapon}" if live else f"{hero} {name}"
         if live:
-            # Require a real swing through recovery, not just a long guard.
-            if not any(adjacent(a, b) and adjacent(b, c) and
-                       a.stroke == b.stroke == c.stroke and a.stroke >= 0 and
-                       0 <= a.cue < .38 and b.cue == .38 and .38 < c.cue < 1.067
-                       for a, b, c in zip(rows, rows[1:], rows[2:])):
-                raise ValueError(f"{label} missing live contact and recovery")
+            drive = live_drive(rows)
+            if drive is None:
+                raise ValueError(f"{label} missing continuous Drive windup, contact and recovery")
         else:
             if ([r.frame for r in rows] != list(range(90)) or
                     any(abs(b.clock - a.clock - 1 / 30) > .00002 for a, b in zip(rows, rows[1:]))):
                 raise ValueError(f"{label} incomplete thrust")
-            if name.endswith(("Cancel", "Miss")):
-                reset = 17 if name.endswith("Cancel") else 0
-                if reset and (rows[16].stroke != DRIVE or not 0 < rows[16].cue < .38):
-                    raise ValueError(f"{label} missing windup before cancellation")
-                if any(r.stroke != -1 or r.cue != 100 for r in rows[reset:]):
-                    raise ValueError(f"{label} unexpected attack")
-            elif rows[23].stroke != DRIVE or rows[23].cue != .38:
-                raise ValueError(f"{label} missed the thrust cue")
-            rows = rows[:47]  # The opponent gets its own turn afterwards.
+            reset = 17 if name.endswith("Cancel") else 0 if name.endswith("Miss") else len(rows)
+            if any(r.stroke != -1 or r.cue != 100 for r in rows[reset:]):
+                raise ValueError(f"{label} unexpected attack")
+            for r in rows[:reset]:
+                cue = 100 if r.frame < 11 else max(0., .38 + (r.frame - 23) / 30)
+                if r.stroke != DRIVE or abs(r.cue - cue) > .00002:
+                    raise ValueError(f"{label} wrong thrust cue at frame {r.frame}")
         for r in rows:
             for hit, part in zip(r.intersections, ("palm", "cuff", "shoulder")):
                 if hit:
@@ -105,7 +121,7 @@ def check(text, hero, expected, live):
         if peak > check_arms.LIMITS["wrist"][0]:
             faults.append(f"{label} palm turned {peak:.1f} degrees at frames {start} to {end}")
         if live:
-            detail = f", initial bend {rows[0].bend:.1f}, {len(angles)} adjacent pairs"
+            detail = f", initial bend {rows[0].bend:.1f}, {len(angles)} adjacent pairs, Drive frames {drive}"
         else:
             window = " / ".join(f"{turn(rows[i], rows[i + 1]):.1f}" for i in (20, 21, 22))
             detail = f", guard bend {rows[10].bend:.1f}, turns 20-21 / 21-22 / 22-23 = {window}"
@@ -114,17 +130,46 @@ def check(text, hero, expected, live):
         raise ValueError("\n".join(faults))
 
 
-def encounter(figure, hero):
+def encounter(figure, hero, weapon):
     game = Game("OffHand" + uuid4().hex[:10])
     try:
         game.start(False, ["-QuestOffHandAudit", "-QuestQuality=Smooth"])
         choose = ["key Right"] if figure == "female" else []
         game.send(["type Nia", *choose, "key Enter", "wait 0.4", "key Enter"])
         game.skip_opening()
-        log = game.send(["wait 9"]) / "game.log"
+        if weapon != "Starter":
+            # The debug menu numbers weapon models from one. Let QuestCore
+            # generate all fight cues and outcomes on the ordinary road.
+            game.send([f"send Debug:Do:gear.slot.0:{WEAPONS.index(weapon)}"])
+            equipped = game.frame()["equipment"][0][2]
+            if equipped != weapon:
+                raise ValueError(f"{hero} expected {weapon}, equipped {equipped}")
+        # The starter typically thrusts second. Other grips can leave
+        # Drive until the fourth attack in Rowan::Sequence::Next.
+        log = game.send(["wait 9" if weapon == "Starter" else "wait 15"]) / "game.log"
     finally:
         game.stop()
-    check(log.read_text(errors="replace"), hero, {hero: "Starter"}, live=True)
+    check(log.read_text(errors="replace"), hero, {hero: weapon}, live=True)
+
+
+def check_targets(text, outfits):
+    """Verify that the opponent actually moved in the paired dive trials."""
+    marks = {}
+    for line in text.splitlines():
+        if "Quest guard mark " not in line:
+            continue
+        name, frame, *point = line.split("Quest guard mark ", 1)[1].split()
+        at = tuple(map(float, point))
+        if name in marks or int(frame) != 23 or len(at) != 3 or not all(map(math.isfinite, at)):
+            raise ValueError(f"Invalid contact target in {line}")
+        marks[name] = at
+    if set(marks) != {suit + suffix for suit in outfits for suffix in ("", "Dive")}:
+        raise ValueError("Missing or unexpected contact targets")
+    for suit in outfits:
+        distance = math.dist(marks[suit], marks[suit + "Dive"])
+        if distance < .01:
+            raise ValueError(f"{suit} dive repeated the stationary target")
+        print(f"{suit} guard at contact {marks[suit]}, diving target moved {distance:.2f} cm")
 
 
 def controlled(figure, hero, outfits):
@@ -139,9 +184,13 @@ def controlled(figure, hero, outfits):
     strikes.LOGS.mkdir(parents=True, exist_ok=True)
     take = f"OffHand_{figure}"
     (strikes.TAKES / f"{take}.json").write_text(json.dumps(shots))
+    review = {name: shots[name] for name in ("Bare", "Lancer", "Legendary")}
+    (strikes.TAKES / f"OffHandReview_{figure}.json").write_text(json.dumps(review))
     log = strikes.LOGS / f"{take}.log"
     strikes.rehearse(take, DRIVE, host.free_port(), log, "-QuestMotionAudit", "-QuestOffHandAudit")
-    check(log.read_text(errors="replace"), hero, expected, live=False)
+    text = log.read_text(errors="replace")
+    check(text, hero, expected, live=False)
+    check_targets(text, outfits)
 
 
 def main():
@@ -149,17 +198,23 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true")
     mode.add_argument("--controlled", action="store_true")
+    parser.add_argument("--weapon", choices=(*WEAPONS, "all"), help="select a live weapon")
+    parser.add_argument("--figure", choices=HEROES, help="check either hero")
     args = parser.parse_args()
+    if args.controlled and args.weapon:
+        parser.error("--weapon is for live encounters")
+    heroes = {args.figure: HEROES[args.figure]} if args.figure else HEROES
     faults = []
     if not args.controlled:
-        for figure, hero in HEROES.items():
-            try:
-                encounter(figure, hero)
-            except ValueError as error:
-                faults.append(str(error))
+        for weapon in (WEAPONS if args.weapon == "all" else (args.weapon or "Starter",)):
+            for figure, hero in heroes.items():
+                try:
+                    encounter(figure, hero, weapon)
+                except ValueError as error:
+                    faults.append(str(error))
     if not args.live:
         outfits = check_arms.outfits()
-        for figure, hero in HEROES.items():
+        for figure, hero in heroes.items():
             try:
                 controlled(figure, hero, outfits[figure])
             except ValueError as error:

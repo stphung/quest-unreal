@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
+#include "RowanMotion.h"
 #include "HeroMotion.generated.h"
 
 struct FHeroStep
@@ -22,25 +23,24 @@ class UHeroMotion : public UAnimInstance
 
   public:
     void Bind(bool Aspen);
-    void Advance(const FHeroStep &Step, double Now, float Swing, bool Drive, double Extension, double Meet);
+    void Advance(const FHeroStep &Step, double Now, float Swing, const Rowan::Phrase &Gesture, double Extension, double Meet);
     void Apply(class UPoseableMeshComponent *Body, const FVector &Origin) const;
+    void Settle(UPoseableMeshComponent *Body, double Now) const;
     FVector Point(FName Bone) const;
     FQuat Turn(FName Bone) const;
-    FVector CutAxis() const { return AtContact; }
+    FVector GripAxis(Rowan::Stroke Move) const { return Axes[int32(Move)]; }
 
   private:
     FAnimInstanceProxy *CreateAnimInstanceProxy() override;
     void DestroyAnimInstanceProxy(FAnimInstanceProxy *Proxy) override;
     UPROPERTY() TObjectPtr<UAnimSequence> Walk;
+    UPROPERTY() TObjectPtr<UAnimSequence> Idle;
     UPROPERTY() TObjectPtr<UAnimSequence> Guard;
-    UPROPERTY() TObjectPtr<UAnimSequence> Cut;
-    UPROPERTY() TObjectPtr<UAnimSequence> Thrust;
-    UPROPERTY() TObjectPtr<UAnimMontage> Attack;
-    UPROPERTY() TObjectPtr<UAnimSequence> Playing;
+    UPROPERTY() TArray<TObjectPtr<UAnimSequence>> Strikes;
     double LastTime = -1.;
-    float Previous = -1;
-    float StridesPerLoop = 1, LeadPhase = 0, CutContact = 0, ThrustContact = 0;
-    FVector AtContact = FVector::RightVector;
+    float StridesPerLoop = 1, LeadPhase = 0;
+    TArray<float> Contacts;
+    TArray<FVector> Axes;
     TArray<FTransform> Rest;
     TArray<int32> Fitted;
 };

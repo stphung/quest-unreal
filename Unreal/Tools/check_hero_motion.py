@@ -33,6 +33,8 @@ def cases(frame):
                 result[label + "Sprout"] = dict(shot, enemy="Field Sprout")
             if not armor:
                 result[label + "Cancel"] = shot
+                result[label + "Block"] = shot
+                result[label + "Skip"] = shot
                 result[label + "Miss"] = shot
                 result[label + "Mantis"] = dict(shot, enemy="Grass Mantis")
                 result[label + "MantisWind"] = dict(shot, enemy="Grass Mantis")
@@ -72,13 +74,28 @@ def check_rivals(text, expected):
             raise ValueError(f"Impact and displayed response disagree in {name}")
 
 
+def reversed_at_contact(positions):
+    """The hasted strike gives way to a fresh windup, then recoils on the hit."""
+    if positions.keys() != set(range(90)):
+        return False
+    return (positions[10] > positions[11]
+            and all(positions[i] < positions[i + 1] for i in range(11, 23))
+            and all(positions[i] > positions[i + 1] for i in range(23, 35)))
+
+
 def check(log, expected):
     frames = {name: {} for name in expected}
+    deflections = {name: {} for name in expected if name.endswith("Block")}
     text = log.read_text(errors="replace")
     if has_presentation_error(text):
         raise ValueError(f"Unreal reported a presentation error in {log}")
     check_rivals(text, expected)
     for line in text.splitlines():
+        if "Quest deflection " in line:
+            name, index, position = line.split("Quest deflection ", 1)[1].split()
+            if name not in deflections or int(index) in deflections[name] or not math.isfinite(float(position)):
+                raise ValueError(f"Invalid deflection trace in {log}")
+            deflections[name][int(index)] = float(position)
         if "Quest motion " not in line:
             continue
         name, index, time, slip, active, hit, y, z, metal, *boots = line.split("Quest motion ", 1)[1].split()
@@ -99,6 +116,12 @@ def check(log, expected):
         peak = max(row[1] for row in rows.values())
         if peak > .5 or min(row[6] for row in rows.values()) < -3:
             raise ValueError(f"{name} lost the grip ({peak} cm) or crossed the ground in {log}")
+        if name.endswith("Block"):
+            if (not reversed_at_contact(deflections[name]) or not rows[10][2] or not rows[24][2]
+                    or math.dist(rows[0][4:6], (y, z)) < 15):
+                raise ValueError(f"{name} failed to deflect the interrupted strike in {log}")
+        if name.endswith("Skip") and any(rows[i][2] or rows[i][3] for i in range(23)):
+            raise ValueError(f"{name} played a windup before the first cue in {log}")
         drift = max(math.dist(row[k:k + 3], rows[0][k:k + 3]) for row in rows.values() for k in (7, 10))
         if drift > .5 or math.dist(rows[0][4:6], rows[80][4:6]) > 1:
             raise ValueError(f"{name} moved a planted ankle ({drift:.2f} cm) or failed to recover in {log}")
@@ -119,7 +142,8 @@ def check(log, expected):
 
 def edges(log, shots):
     """Use the same fitted-edge test as the armory on each moving opponent."""
-    cuts = {name: {} for name in shots if not name.endswith(("Cancel", "Miss"))}
+    # A block reverses the edge. A skip has no incoming sample.
+    cuts = {name: {} for name in shots if not name.endswith(("Cancel", "Miss", "Block", "Skip"))}
     for kind, fields, line in check_strikes.measurements(log.read_text(errors="replace").splitlines()):
         if kind not in ("gesture", "edge"):
             continue
@@ -195,7 +219,7 @@ def rehearse(project, shots):
         json.dump(shots, take)
     path = Path(take.name)
     try:
-        for move, name in ((0, "Cut"), (3, "Thrust")):
+        for move, name in enumerate(("Cut", "Rise", "Cross", "Thrust")):
             log = folder / f"Motion{name}.log"
             with log.open("w") as stream:
                 subprocess.run([host.EDITOR, project / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
@@ -214,9 +238,10 @@ def main():
     shots = outfits()
     check_stowed(shots)
     rehearse(ROOT, shots)
-    for name, angle in edges(ROOT / "Saved/ArtReview/MotionCut.log", shots).items():
-        if angle > check_strikes.MAX_EDGE_DEGREES:
-            raise ValueError(f"{name} cleave missed the cutting plane by {angle:.2f} degrees")
+    for move in ("Cut", "Rise", "Cross"):
+        for name, angle in edges(ROOT / f"Saved/ArtReview/Motion{move}.log", shots).items():
+            if angle > check_strikes.MAX_EDGE_DEGREES:
+                raise ValueError(f"{name} {move} missed the cutting plane by {angle:.2f} degrees")
     print("Verified both hero graphs and moving targets")
 
 

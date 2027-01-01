@@ -150,7 +150,7 @@ class FPreview final : public FGCObject
         Leaves->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
         FHeroStep Step{FTransform(FRotator(0, Out.Hero.Facing().Rotator().Yaw, 0), Out.Hero.Feet), float(Out.Hero.Steps), float(Out.Hero.Walk),
                        float(Actor::StepLength), Meadow::Build(Meadow::Figure::Rowan).Foot, V::ZeroVector, {}};
-        CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Advance(Step, T, -1.f, false, 0., 0.);
+        CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Advance(Step, T, -1.f, {}, 0., 0.);
         // The stand-in has no weapon. Its place is known all the same.
         Scene->Posed([this](FName Name) { return Hero->GetBoneLocation(Name); }, FTransform(Out.Hero.Steel, Out.Hero.Hilt));
         if (Recapture > 0 && --Recapture == 0)

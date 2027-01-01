@@ -166,7 +166,7 @@ bool UQuestGameplayAssets::Prime()
     for (const TCHAR *Hero : {TEXT("Rowan"), TEXT("Aspen")})
     {
         Add(USkeletalMesh::StaticClass(), TEXT("/Game/Figures"), Hero);
-        for (const TCHAR *Action : {TEXT("Guard"), TEXT("Walk"), TEXT("Cut"), TEXT("Thrust")})
+        for (const TCHAR *Action : {TEXT("Guard"), TEXT("Walk"), TEXT("Idle"), TEXT("Cut"), TEXT("Rise"), TEXT("Cross"), TEXT("Thrust")})
             Add(UAnimSequence::StaticClass(), TEXT("/Game/Motion"), *(FString(Hero) + Action));
     }
     for (const TCHAR *Strike : {TEXT("FieldBoarStrike"), TEXT("GrassHareStrike")})

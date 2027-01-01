@@ -621,6 +621,12 @@ class Walker
             return Count > M.End - .75 ? 1 : 0;
         return Fading ? Ease(1 - M.Walk, 0, .8) : 0;
     }
+    void LiftAtStance(const Body &B, Foot &F) const
+    {
+        F.Lift = F.Count + B.Stance();
+        const double Pitch = StancePitch(B, B.Stance(), 0);
+        F.Left = Flatten(B, F, Pitch, Bent(Pitch));
+    }
     void Begin(const Body &B, const Moment &M, double Long)
     {
         Moving = false;
@@ -642,9 +648,7 @@ class Walker
             if (Share > B.Stance())
             {
                 F.Up = true;
-                F.Lift = Count + B.Stance();
-                const double Pitch = StancePitch(B, B.Stance(), 0);
-                F.Left = Flatten(B, F, Pitch, Bent(Pitch));
+                LiftAtStance(B, F);
                 F.Count = Count + 1;
                 F.Way = (Share - B.Stance()) / (1 - B.Stance());
             }
@@ -706,8 +710,16 @@ class Walker
                 First = false;
                 F.Up = true;
                 F.Settling = false;
-                F.Lift = M.Cycles;
-                F.Left = F.Seen;
+                // In a steady level walk the toe leaves between samples. Use
+                // that instant, as at a cut. Freezing the previous ankle for
+                // a frame straightens one knee more than the other at 30 Hz.
+                if (M.Ground && M.Walk == 1 && Slope == 0 && F.Tilt == 0 && Cycles < F.Count + B.Stance() && Share >= B.Stance())
+                    LiftAtStance(B, F);
+                else
+                {
+                    F.Lift = M.Cycles;
+                    F.Left = F.Seen;
+                }
                 F.Count = std::floor(M.Cycles + Offset(S) + 1e-9) + 1 - Offset(S);
                 F.Way = 0;
             }

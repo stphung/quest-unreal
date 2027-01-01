@@ -189,6 +189,14 @@ def driver_keys(source):
             if node.name in operations:
                 continue
             targets = functions.get(node.name)
+            if node.name == "staging_project":
+                # Reference landmarks are read only by Data Validation. Staging them beside the
+                # validator doesn't change the assets. Keep every other staged input in the key.
+                copy = ast.parse("""for name in (*MATERIALS, *IMPORTERS, "validate_scenery.py", "landmarks.py"):
+    shutil.copy2(TOOLS / name, stage / "Tools")""").body[0]
+                for loop in node.body:
+                    if isinstance(loop, ast.For) and ast.dump(loop) == ast.dump(copy):
+                        loop.iter.elts.pop()
         elif isinstance(node, ast.Assign) and len(node.targets) == 1:
             name = getattr(node.targets[0], "id", "")
             if (name in patterns and isinstance(node.value, ast.Tuple)

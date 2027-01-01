@@ -290,7 +290,8 @@ struct Settled
     Vec Shoulder;
     Reached Got;
 };
-inline Settled Settle(const Rest &Of, const Vec &Root, const Vec &Socket, const Order &Do, bool FinishGrip = false)
+inline Settled Settle(const Rest &Of, const Vec &Root, const Vec &Socket, const Order &Do, bool FinishGrip = false,
+                      const Turn *PreviousGrip = nullptr)
 {
     const auto Try = [&](const Vec &At) { return Reach(Of, At, Do.Target, Do.Hand, Do.Fingers, Do.Out, Do.Holds, Do.Loose, Do.Guide); };
     // From a shoulder to the wrist, which is what the arm itself has to span.
@@ -307,7 +308,10 @@ inline Settled Settle(const Rest &Of, const Vec &Root, const Vec &Socket, const 
     if (Do.Burden > 0.)
     {
         const Vec Now = Way(Shoulder);
-        Shoulder = Shoulder + Unit(Now) * (9. * Do.Burden * Ease(Span - 13., Span + 3., Length(Now)));
+        // Keep the guide elbow's normal reach reserve as the shoulder
+        // moves forward. Its cuff has to clear the pommel under load.
+        const double LoadedSpan = Length(Now) + (PreviousGrip ? Of.Reserve : 0.);
+        Shoulder = Shoulder + Unit(Now) * (9. * Do.Burden * Ease(Span - 13., Span + 3., LoadedSpan));
     }
     // A little glide at full extension keeps the fist on the shaft without
     // hyperextending the elbow.
@@ -326,10 +330,18 @@ inline Settled Settle(const Rest &Of, const Vec &Root, const Vec &Socket, const 
     const Vec Axis = Do.Hand({0, 0, 1}), Fingers = Do.Hand(Do.Fingers);
     const auto Error = [&](const Reached &R) {
         const Vec Up = R.Eased(Axis);
+        // As the shaft points along the forearm, opposite turns around it
+        // can seat the rear hand equally well. Keep the same side of the
+        // grip when comparing those elbows. The palm stays on the shaft.
+        const double Roll = PreviousGrip ? (PreviousGrip->Back() * R.Eased * Do.Hand).Angle() : 0.;
+        const double Across = std::max(0., Roll - Pi / 6.);
         // A little clearance at the bend limit covers the final wrist solve.
-        return Between(Axis, Up) + std::max(0., Strain(R.Arm, R.Eased(Fingers), Up, Of.Side) - .995);
+        return .8 * Across + Between(Axis, Up) + std::max(0., Strain(R.Arm, R.Eased(Fingers), Up, Of.Side) - .995);
     };
-    constexpr double Step = .075, Seated = 1.e-8;
+    // The rear elbow can pass either side of the shaft. Cover the full
+    // circle with the same number of candidates, then refine as usual.
+    const double Step = PreviousGrip ? Pi / 16. : .075;
+    constexpr double Seated = 1.e-8;
     double Best = Error(Got);
     for (int I = 1; I <= 16 && Best > Seated; ++I)
         for (double Angle : {Step * I, -Step * I})

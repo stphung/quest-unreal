@@ -281,18 +281,23 @@ void AMeadowHUD::TraceArms(const FString &Shot, int Frame)
         TArray<FVector> Now;
         for (int32 P = 0; P < A.Parts.Num(); ++P)
         {
-            // Bare hands have no gloves, bracers or fists.
-            const auto *Section = const_cast<UProceduralMeshComponent *>(A.Parts[P])->GetProcMeshSection(0);
+            auto *Part = const_cast<UProceduralMeshComponent *>(A.Parts[P]);
+            const auto *Section = Part->GetProcMeshSection(0);
+            const auto *Wrist = P == A.Parts.Num() - 1 ? Part->GetProcMeshSection(1) : nullptr;
             const TArray<FProcMeshVertex> None;
             const auto &Points = Section ? Section->ProcVertexBuffer : None;
             if (Frame == 0)
             {
                 auto &Marks = A.Marks.AddDefaulted_GetRef();
-                for (int32 K = 0, Count = Points.IsEmpty() ? 0 : P ? 160 : 500; K < Count; ++K)
-                    Marks.Add(int32(int64(Points.Num() - 1) * K / (Count - 1)));
+                const int32 Size = Points.Num() + (Wrist ? Wrist->ProcVertexBuffer.Num() : 0);
+                for (int32 K = 0, Count = Size == 0 ? 0 : P ? 160 : 500; K < Count; ++K)
+                    Marks.Add(int32(int64(Size - 1) * K / (Count - 1)));
             }
             for (int32 K : A.Marks[P])
-                Now.Add(Chest.InverseTransformPosition(A.Parts[P]->GetComponentTransform().TransformPosition(Points[K].Position)));
+            {
+                const auto &Point = K < Points.Num() ? Points[K] : Wrist->ProcVertexBuffer[K - Points.Num()];
+                Now.Add(Chest.InverseTransformPosition(Part->GetComponentTransform().TransformPosition(Point.Position)));
+            }
         }
         const FVector Joint = Chest.InverseTransformPosition(Bone(A.Upper).GetLocation());
         const FVector Elbow = Chest.InverseTransformPosition(Bone(A.Lower).GetLocation());

@@ -79,7 +79,9 @@ def check_writes(log, shots):
         raise SystemExit(f"Expected {len(expected)} PNG writes, got {len(saved)}")
 
 
-def run(label, shots, port, settings, capture, *, queue_writes=False):
+def run(label, shots, port, settings, capture, *, queue_writes=False, hero_preset=None, trace=False):
+    if (hero_preset and capture) or (trace and not hero_preset):
+        raise ValueError("Hero timing and Insights require a separate pass without screenshots")
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     RESULTS.mkdir(parents=True, exist_ok=True)
     DATA.mkdir(parents=True, exist_ok=True)
@@ -95,6 +97,10 @@ def run(label, shots, port, settings, capture, *, queue_writes=False):
         cmd.append("-QuestTiming")
     elif queue_writes:
         cmd.append("-QuestWriteStills")
+    if hero_preset:
+        cmd.extend(["-QuestHeroCost", "-QuestMotion", f"-QuestQuality={hero_preset}"])
+    if trace:
+        cmd.extend(["-trace=cpu,frame,bookmark,object,animation,gpu", f"-tracefile={RESULTS / (label + '.utrace')}"])
     tag = "Preview" if capture else "Measure"
     log = RESULTS / f"{tag}-{label}.log"
     with log.open("w") as stream:
@@ -114,6 +120,8 @@ def run(label, shots, port, settings, capture, *, queue_writes=False):
     results = {}
     print(f"{'Scene':32}   fps   median     p95   worst   (ms)    Location", flush=True)
     for name, count, fps, median, p95, worst in TIMING.findall(lines):
+        if name in results:
+            raise SystemExit(f"Repeated timing for {name} in {log}")
         assert int(count) == 150
         place = location(shots[name])
         results[name] = dict(location=place, frames=int(count), fps=float(fps), median=float(median),
@@ -125,6 +133,7 @@ def run(label, shots, port, settings, capture, *, queue_writes=False):
         "resolution": [1600, 900], "overrides": settings,
         "warmup": 45, "measurements": results,
     }, indent=2))
+    return lines
 
 
 if __name__ == "__main__":

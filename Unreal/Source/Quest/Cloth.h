@@ -116,6 +116,7 @@ struct Bone
 {
     Vec A, B;
     float R = 0;
+    bool Outside = false;
 };
 
 // A long weapon rides flat on the outside of the cape. The same
@@ -125,9 +126,9 @@ struct Sling
 {
     Vec Hook;
     Vec Axis = Unit({.46f, -.085f, .89f});
-    float Weight;
-    explicit Sling(float Frame = 1, float Closed = 0, float DrawHeight = 0)
-        : Hook{-16.f * Frame, -29.f - 27.f * Frame, 135.f}, Weight(Closed)
+    float Weight, Pressure;
+    explicit Sling(float Frame = 1, float Closed = 0, float DrawHeight = 0, bool Spear = false, float ShaftLoad = 0)
+        : Hook{-16.f * Frame, -29.f - 27.f * Frame, 135.f}, Weight(Closed), Pressure(std::max(Closed, ShaftLoad))
     {
         // The greatsword pivots at the grip. Seat it at the sword shoulder
         // and measure along the blade so the guard still holds the cape in.
@@ -137,6 +138,9 @@ struct Sling
             Hook.Z = DrawHeight;
             Axis = Unit({.46f, 0.f, -.89f});
         }
+        else if (Spear)
+            // Tip the long shaft away from the locks without moving its grip.
+            Axis = Unit({.46f, -.17f, .89f});
     }
 
     float Inside(Vec P) const
@@ -158,10 +162,10 @@ struct Wearer
     Bone Limbs[Most];
     int Count = 0;
     float Floor = -1e9f; // None, unless somebody sets one.
-    void Add(const Vec &A, const Vec &B, float R)
+    void Add(const Vec &A, const Vec &B, float R, bool Outside = false)
     {
         if (Count < Most)
-            Limbs[Count++] = {A, B, R};
+            Limbs[Count++] = {A, B, R, Outside};
     }
 };
 
@@ -506,7 +510,7 @@ class Fabric
         const int Count = std::min(Last.Count, Now.Count);
         for (int K = 0; K < Count; ++K)
             Limbs[K] = {Chest.In(Mix(Last.Limbs[K].A, Now.Limbs[K].A, T)),
-                        Chest.In(Mix(Last.Limbs[K].B, Now.Limbs[K].B, T)), Now.Limbs[K].R};
+                        Chest.In(Mix(Last.Limbs[K].B, Now.Limbs[K].B, T)), Now.Limbs[K].R, Now.Limbs[K].Outside};
         for (const Panel &P : Panels)
             for (int N = P.First + P.Columns; N < P.First + P.Columns * P.Rows; ++N)
             {
@@ -519,16 +523,16 @@ class Fabric
                 const Vec Free = At;
                 Vec L = Chest.In(At);
                 float Limit = std::min(Torso.At(L.X, L.Z), Cover[N]);
-                for (int K = 0; K < Count; ++K)
-                    Limit = std::min(Limit, Behind(Limbs[K], L));
                 // The weapon bears on the outer face of the cloth. Let
                 // the body take precedence in a tight bend at the hip.
                 float Back = L.Y;
-                if (Now.Strap.Weight > 0)
+                if (Now.Strap.Pressure > 0)
                 {
                     // Leave space outside the broad cape for the scarf and hair.
-                    Back += Now.Strap.Weight * std::max(0.f, Now.Strap.Inside(L) + (P.Columns > 1 ? 7.f : 0.f) - L.Y);
+                    Back += Now.Strap.Pressure * std::max(0.f, Now.Strap.Inside(L) + (P.Columns > 1 ? 7.f : 0.f) - L.Y);
                 }
+                for (int K = 0; K < Count; ++K)
+                    FitLimb(Limbs[K], L, Back, Limit);
                 Back = std::min(Back, Limit - Skin);
                 if (L.Y != Back)
                 {
@@ -557,17 +561,23 @@ class Fabric
             }
     }
 
-    // The limit of Y behind a limb, seen straight from the back.
-    static float Behind(const Bone &Limb, const Vec &P)
+    // Reverse the contact normal when a hand reaches around the outside
+    // of the cape. The same projected capsule still separates both surfaces.
+    static void FitLimb(const Bone &Limb, const Vec &P, float &Back, float &Limit)
     {
         const Vec D = Limb.B - Limb.A;
         const float Along = ((P.X - Limb.A.X) * D.X + (P.Z - Limb.A.Z) * D.Z) / std::max(D.X * D.X + D.Z * D.Z, 1.f);
         const Vec Near = Limb.A + D * std::min(std::max(Along, 0.f), 1.f);
         const float Side = std::sqrt((P.X - Near.X) * (P.X - Near.X) + (P.Z - Near.Z) * (P.Z - Near.Z));
         if (Side > Limb.R * 2.5f)
-            return Relief::Open;
+            return;
         const float Round = std::min(Side, Limb.R * .75f);
-        return Near.Y - std::sqrt(Limb.R * Limb.R - Round * Round) + std::max(0.f, Side - Limb.R * .75f) * 1.4f;
+        const float Depth = std::sqrt(Limb.R * Limb.R - Round * Round);
+        const float Fade = std::max(0.f, Side - Limb.R * .75f) * 1.4f;
+        if (Limb.Outside)
+            Back = std::max(Back, Near.Y + Depth - Fade + Skin);
+        else
+            Limit = std::min(Limit, Near.Y - Depth + Fade);
     }
 };
 } // namespace Cloth

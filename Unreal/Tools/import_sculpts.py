@@ -58,6 +58,15 @@ for source in globals().get("sources", selection()):
             raise RuntimeError(f'Unable to make the coarser models of {source.name}')
         ue.log(f'Quest import coarser {[meshes.get_num_verts(mesh,I) for I in (1,2)]}')
     skeleton=mesh.get_editor_property('skeleton')
+    if source.stem in ('Aspen', 'Rowan'):
+        # Tailor fits every helmet to the standing figure. Keep the imported
+        # Head axes and apply the inverse bind once on the equipped component.
+        previous = [s for s in meshes.list_sockets(mesh) if s.name.casefold() == 'helmet']
+        if previous:
+            if len(previous) != 1 or not previous[0].is_on_skeleton:
+                raise RuntimeError(f'{source.stem}/Helmet has a duplicate or mesh override. Review before reimport')
+            meshes.remove_sockets(mesh, ['Helmet'])
+        meshes.add_socket(mesh, 'Helmet', 'Head', ue.Transform(), True)
     if not (ue.EditorAssetLibrary.save_loaded_asset(mesh,False)
             and ue.EditorAssetLibrary.save_loaded_asset(skeleton,False)):
         raise RuntimeError(f'Unable to save the imported model and skeleton for {source.name}')

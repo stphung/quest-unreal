@@ -1,0 +1,102 @@
+"""Fail closed on missing work, a mismatched preset, or a repeatable slowdown."""
+
+from contextlib import redirect_stdout
+from copy import deepcopy
+from io import StringIO
+from pathlib import Path
+import unittest
+from unittest import mock
+
+import measure_hero_motion as cost
+
+
+SHOT = "AspenLight"
+
+
+def log():
+    return "\n".join([
+        "LogInit: Engine Version: 5.9",
+        "LogInit: Build Configuration: Development",
+        "LogInit: OS: Desktop, CPU: Eight cores, GPU: Test",
+        "Quest timing AspenLight: 150 frames, 100.0 fps, 10.00 ms median, 12.00 ms p95, 15.00 ms worst",
+        "Quest cost AspenLight Aspen RHI 1600 900 83.00 2 0 0 18 14",
+        *(f"Quest work AspenLight {i} 3.25 4.25 8.75 {1000+i} 450" for i in range(150)),
+    ])
+
+
+def study(times=(10, 11, 12)):
+    runs = []
+    for t in times:
+        result = cost.measured(log(), [SHOT], "Smooth")
+        result[SHOT].update(median=t, p95=t + 1, worst=t + 4)
+        runs.append(result)
+    return dict(revision="base", inputs=dict(machine="desktop", shots=[SHOT], Smooth=["t.MaxFPS 0"]),
+                runs={"Smooth": runs})
+
+
+class MotionCost(unittest.TestCase):
+    def test_light_and_heavy_share_the_weapon_opponent_and_staging(self):
+        with mock.patch.object(cost.frame_check, "ROOT", Path(cost.gear_review.__file__).resolve().parents[1]):
+            shots = cost.outfits()
+        self.assertEqual(list(shots), ["AspenLight", "AspenHeavy", "RowanLight", "RowanHeavy"])
+        self.assertEqual({s["figure"] for s in shots.values()}, {"female", "male"})
+        self.assertEqual({s["equipment"][0][2] for s in shots.values()}, {"Greatsword"})
+        self.assertEqual({s["equipment"][1][2] for s in shots.values()}, {"Leather Armor", "Plate Mail"})
+        self.assertEqual(len({s["enemy"] for s in shots.values()}), 1)
+
+    def test_distributions_are_per_scene_and_memory_uses_sampled_peak(self):
+        data = cost.measured(log(), [SHOT], "Smooth")[SHOT]
+        self.assertEqual((data["median"], data["p95"], data["gpu"], data["peakMiB"]), (10, 12, 8.75, 1149))
+        self.assertIn("Eight cores", cost.machine(log())["hardware"])
+        with self.assertRaises(ValueError):
+            cost.measured(log(), [SHOT], "Native")
+
+    def test_invalid_samples_and_mismatched_actual_settings(self):
+        text = log()
+        for a, b in ((" 150 frames", " 149 frames"), (" 149 3.25", " 148 3.25"),
+                     (" 1600 900", " 1280 720"), (" 2 0 0 18", " 2 1 60 18"),
+                     (" 8.75 ", " 0.0 "), (" 3.25 ", " nan "), (" Aspen RHI", " Rowan RHI")):
+            with self.subTest(change=b), self.assertRaises(ValueError):
+                cost.measured(text.replace(a, b), [SHOT], "Smooth")
+        for bad in (text.rsplit("\n", 1)[0], text + "\n" + text.splitlines()[3]):
+            with self.assertRaises(ValueError):
+                cost.measured(bad, [SHOT], "Smooth")
+
+    def test_compare_requires_matched_repeated_runs(self):
+        base = study()
+        hardware = deepcopy(base)
+        hardware["inputs"]["machine"] = "other"
+        renderer = deepcopy(base)
+        renderer["runs"]["Smooth"][2][SHOT]["rhi"] = "other"
+        for bad in (hardware, renderer, study((11, 12))):
+            with redirect_stdout(StringIO()), self.assertRaises(ValueError):
+                cost.report(bad, base)
+
+    def test_compare_reports_only_separated_ranges_and_smooth_budget(self):
+        with redirect_stdout(StringIO()):
+            self.assertFalse(cost.report(study((12, 13, 14)), study()))
+            self.assertEqual(len(cost.report(study((13, 14, 15)), study())), 2)
+            issues = cost.report(study((16, 16, 16)))
+            self.assertEqual(len(issues), 1)
+            self.assertIn("p95 over the 60 fps", issues[0])
+
+    def test_screenshots_are_never_part_of_hero_timing(self):
+        with self.assertRaisesRegex(ValueError, "screenshots"):
+            cost.frame_check.run("test", {}, 0, [], True, hero_preset="Smooth")
+
+    def test_trace_pass_is_separate_from_the_three_timed_runs(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder, mock.patch.object(cost.frame_check, "ROOT", Path(folder)), \
+                mock.patch.object(cost.frame_check, "RESULTS", Path(folder)), mock.patch.object(cost, "revision", return_value="v1"), \
+                mock.patch.object(cost, "outfits", return_value={SHOT: {}}), mock.patch.object(cost.frame_check, "run") as run:
+            root = Path(folder)
+            (root / "Config").mkdir()
+            (root / "Config/Smooth.txt").write_text("r.ScreenPercentage 83")
+            (root / "Source/Quest").mkdir(parents=True)
+            (root / "Source/Quest/Rehearsal.cpp").write_text("void AMeadowHUD::MeasureFrameTimes()\n{\n}")
+            (root / "Cost_Test_Smooth_Insights.utrace").write_bytes(b"trace")
+            run.return_value = log()
+            with redirect_stdout(StringIO()):
+                data = cost.record("Test", False, True)
+            self.assertEqual(len(data["runs"]["Smooth"]), 3)
+            self.assertEqual([call.kwargs["trace"] for call in run.call_args_list], [False, False, False, True])

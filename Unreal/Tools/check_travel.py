@@ -27,6 +27,7 @@ MENUS = ("AnglerBook", *RESETS)
 TRIPS = ("FishingTrip", "SwiftPond", "SwiftReels", "TwoPonds", *MENUS)
 DEPARTURES = ("BossDeath", "BossEnrage", "MeadowDeath", "BossVictory", "DungeonDeath")
 TAG = "Quest route "
+VISOR_GAP = 24.  # Reference pixels at 1600 wide.
 
 
 def fishing_runs():
@@ -404,7 +405,7 @@ def check(name, log, verbose=False):
             # its shift when the prestige panel opens.
             visor = [(float(gap), int(frame)) for frame, gap in
                      (line.split("Quest visor ")[1].split() for line in lines if "Quest visor " in line)]
-            assert visor and min(visor)[0] >= 24., (name, "spear across face", min(visor, default=None))
+            assert visor and min(visor)[0] >= VISOR_GAP, (name, "spear across face", min(visor, default=None))
             print(f"  {min(visor)[0]:.1f} px minimum eye clearance during spear transfer")
         assert all(not s.rod for s in samples[:piers[0]])
         assert any(f.get("catches") for f in states) == (name != "PrestigeSetup")

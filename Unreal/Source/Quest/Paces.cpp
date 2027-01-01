@@ -80,8 +80,6 @@ void AMeadowHUD::Measure(const Meadow::Outfit &Gear)
         }
     }
     WalkBuild.Ball = .48 * WalkBuild.Toe;
-    Walker.Forget();
-    Bore.Reset();
 }
 
 // Where the hero has got to, and which way the whole rig faces.

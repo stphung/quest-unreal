@@ -384,6 +384,13 @@ int Reel::Angle(double T) const
     return Shown > 0 ? Shown : Cuts.Num();
 }
 
+#if QUEST_DEBUG_MENU
+FString Reel::BoundHero() const
+{
+    return GetNameSafe(Hero.Get());
+}
+#endif
+
 void Reel::See(Shot &Out) const
 {
     if (Hero.IsValid() && Light.IsValid() && Host.IsValid())

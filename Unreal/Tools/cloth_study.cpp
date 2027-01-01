@@ -207,9 +207,23 @@ int main(int Count, char **Words)
         Expect(Gap <= 0 && Gap >= -4, "scarf", "distance from collar to ribbon, cm", Gap);
     }
 
+    // Reach around the same ribbon from either side. Both arms must
+    // separate it from the sleeve, without dropping the outside collider.
+    for (bool Outside : {false, true})
+    {
+        Fabric Strip;
+        Strip.Weave(1, 2, {{0, -35, 160}}, 0.f, [](int, int J) { return Vec{0, 0, -20.f * J}; });
+        Wearer Body;
+        Body.Add({0, -35, 125}, {0, -35, 150}, 5.f, Outside);
+        Strip.Settle(Body, {});
+        const float Gap = (Strip.Points.back().Y + 35.f) * (Outside ? 1.f : -1.f);
+        Expect(Gap > 5.f, "sling", "inside or outside forearm separation, cm", Gap);
+    }
+
     // Catch a loose hem, scarf and hair between the hero and a slung
     // weapon. Try both shoulder widths through a complete stride.
     for (const Sling &Strap : {Sling(1.f, 1), Sling(13.6f / 29.f, 1),
+                               Sling(24.f / 29.f, 1, 0, true), Sling(13.6f / 29.f, 1, 0, true),
                                Sling(24.f / 29.f, 1, 194.f), Sling(13.6f / 29.f, 1, 181.5f)})
     {
         Fabric Cape = Cut(true);

@@ -2556,6 +2556,25 @@ FTransform Control(const FReferenceSkeleton &Ref, FName Model, const Form &Shape
     return M.Placement(Position, Action.Size);
 }
 
+FVector GuardPoint(USkeletalMeshComponent *Rig, const Form &Shape, Cue Action, double UntilHit, bool Live)
+{
+    // A serpent lunges more than a blade length during the swing. Chasing
+    // the current head turns the flat into the cut. Use the same neck pose
+    // and placement as its own attack, sampled at the hero's contact time.
+    if (Live && Action.HurtTime + UntilHit >= 0. && Action.HurtTime + UntilHit < .94 &&
+        Rig->GetBoneIndex(TEXT("Coil4")) != INDEX_NONE)
+    {
+        Action.Clock += UntilHit;
+        Action.HurtTime += UntilHit;
+        Action.HitTime = Rowan::Contact;
+        Action.Approach = 0.;
+        Skeleton Sample(Rig);
+        const T World = Control(Sample.Ref, Sample.Model, Shape, Action, Sample.Local, nullptr);
+        return World.GetLocation() + Sample.At(TEXT("Coil4")) * Action.Size;
+    }
+    return Joint(Rig, Rig->GetBoneIndex(TEXT("Head")) != INDEX_NONE ? TEXT("Head") : TEXT("Body")).GetLocation();
+}
+
 static FVector Trace(USkinnedMeshComponent *Rig, const Cue &Action)
 {
     const V Source = Rig->GetBoneLocation(TEXT("Impact"));

@@ -110,7 +110,7 @@ def import_key(generator, importer):
 
 
 def motion_sources():
-    return [TOOLS / "build_motion.py", TOOLS / "bake_motion.py", ROOT / build_motion.CLEAVE,
+    return [TOOLS / "build_motion.py", TOOLS / "bake_motion.py", *(ROOT / path for path in build_motion.SOURCES),
             TOOLS / "import_heads.py", TOOLS / "measure_mannequins.py", TOOLS / "sculpt_heads.py"]
 
 
@@ -321,7 +321,7 @@ def staging_project(stage):
     (stage / "Content/Python").mkdir()
     shutil.copy2(ROOT / "Content/Python/init_unreal.py", stage / "Content/Python")
     (stage / "Tools").mkdir()
-    for name in (*MATERIALS, *IMPORTERS, "validate_scenery.py"):
+    for name in (*MATERIALS, *IMPORTERS, "validate_scenery.py", "landmarks.py"):
         shutil.copy2(TOOLS / name, stage / "Tools")
 
 

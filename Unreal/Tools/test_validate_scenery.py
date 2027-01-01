@@ -194,6 +194,8 @@ def fake_unreal():
         get_scalar_parameter_names=named("scalars"), get_vector_parameter_names=named("vectors"),
         has_material_usage=lambda asset, usage: usage in asset.usages)
     unreal.RawCurveTrackTypes = SimpleNamespace(RCT_FLOAT=0)
+    unreal.AdditiveAnimationType = SimpleNamespace(AAT_LOCAL_SPACE_BASE=1)
+    unreal.AdditiveBasePoseType = SimpleNamespace(ABPT_LOCAL_ANIM_FRAME=4)
     unreal.AnimationLibrary = SimpleNamespace(
         get_animation_curve_names=lambda clip, kind: clip.curves,
         get_num_frames=named("frames"), get_sequence_length=named("seconds"),
@@ -205,7 +207,7 @@ def fake_unreal():
     unreal.EditorValidatorSubsystem, unreal.SkeletalMeshEditorSubsystem = object(), object()
     unreal.log = Mock()
     subsystem = Mock()
-    rigs = SimpleNamespace(list_bones=named("bones"))
+    rigs = SimpleNamespace(list_bones=named("bones"), list_sockets=named("sockets"))
     unreal.get_editor_subsystem = lambda kind: subsystem if kind is unreal.EditorValidatorSubsystem else rigs
     return unreal, subsystem
 
@@ -542,12 +544,78 @@ def bone(name, parent, at=(0, 0, 0), scale=1):
 
 
 class FigureTest(RuleTest):
-    def hero(self, slots=('Clothes', 'Hands_001'), traced=True, **parents):
-        bones = {name: parent or 'Root' for name, parent in self.rules.HERO_BONES.items()}
-        bones.update(LeadThigh='Pelvis', RearThigh='Pelvis', Forearm='Chest', GuardForearm='Chest', **parents)
-        return SkeletalMesh('/Game/Figures/Rowan', support_ray_tracing=traced,
-                            bones=[bone(*pair) for pair in bones.items() if pair[1] != 'gone'],
+    def hero(self, slots=('Clothes', 'Hands_001'), traced=True, body='Rowan', **parents):
+        bones = {**self.rules.HERO_BONES, **parents}
+        marks = self.rules.landmarks.HEROES[body]
+
+        def joint(name, parent):
+            x, y, z = marks.get(name, (0, 0, 0))
+            return bone(name, parent, (y, -x, z))
+
+        helmet = SimpleNamespace(name='Helmet', bone_name='Head', is_on_skeleton=True, force_always_animated=True,
+                                 relative_location=SimpleNamespace(x=0, y=0, z=0),
+                                 relative_rotation=SimpleNamespace(pitch=0, yaw=0, roll=0),
+                                 relative_scale=SimpleNamespace(x=1, y=1, z=1))
+        return SkeletalMesh('/Game/Figures/' + body, support_ray_tracing=traced, sockets=[helmet],
+                            bones=[joint(*pair) for pair in bones.items() if pair[1] != 'gone'],
                             materials=[SimpleNamespace(material_slot_name=name) for name in slots])
+
+    def test_imported_landmarks_follow_the_equipped_mesh(self):
+        for body in self.rules.landmarks.HEROES:
+            hero = self.hero(body=body)
+            self.check_asset(hero)
+            marks = self.rules.landmarks.HEROES[body]
+            self.assertEqual(marks.keys(), self.rules.landmarks.HERO_PARENTS.keys())
+            for item in hero.bones:
+                if item.name in marks:
+                    with self.subTest(body=body, name=item.name):
+                        point = item.component_transform.translation
+                        point.z += .011
+                        self.check_asset(hero, body + '/' + item.name, 'expected', 'observed', 'reimport')
+                        point.z -= .011
+            self.check_asset(hero)
+
+    def test_imported_axes_units_and_tolerance(self):
+        for body in self.rules.landmarks.HEROES:
+            hero = self.hero(body=body)
+            joints = {item.name: item.component_transform.translation for item in hero.bones}
+            joints['Grip'].z += .009
+            self.check_asset(hero)
+            joints['Grip'].y *= -1
+            self.check_asset(hero, body + '/Grip', 'FBX axes')
+            joints['Grip'].y *= -1
+            joints['Head'].z *= 100
+            self.check_asset(hero, body + '/Head', 'Blender units')
+
+    def test_helmet_owner_bone_and_lod(self):
+        for body in self.rules.landmarks.HEROES:
+            for change, reason in ((dict(is_on_skeleton=False), 'mesh on Head'), (dict(bone_name='Neck'), 'on Neck'),
+                                   (dict(force_always_animated=False), 'always animated False')):
+                with self.subTest(body=body, change=change):
+                    hero = self.hero(body=body)
+                    vars(hero.sockets[0]).update(change)
+                    self.check_asset(hero, body + '/Helmet', 'expected', 'observed', reason)
+            hero.sockets.append(SimpleNamespace(name='hElMeT', bone_name='Head'))
+            self.check_asset(hero, body + '/Helmet', 'observed 2')
+            hero.sockets.clear()
+            self.check_asset(hero, body + '/Helmet', 'observed 0')
+            hero.bones.append(bone('Helmet', 'Head'))
+            self.check_asset(hero, body + '/Helmet', 'observed a bone')
+
+    def test_helmet_offset_rotation_and_scale_are_not_applied_twice(self):
+        for body in self.rules.landmarks.HEROES:
+            for field, axis, changed in (('location', 'z', 1), ('rotation', 'yaw', 90),
+                                         ('scale', 'y', 100), ('scale', 'x', float('nan'))):
+                with self.subTest(body=body, field=field, axis=axis):
+                    hero = self.hero(body=body)
+                    setattr(getattr(hero.sockets[0], 'relative_' + field), axis, changed)
+                    self.check_asset(hero, body + '/Helmet', field, 'expected', 'observed')
+
+    def test_socket_cannot_override_a_bone_name(self):
+        for body in self.rules.landmarks.HEROES:
+            hero = self.hero(body=body)
+            hero.sockets.append(SimpleNamespace(name='gRiP', bone_name='Chest'))
+            self.check_asset(hero, body + '/gRiP', 'expected a bone', 'socket on Chest')
 
     def monster(self, *slots, package='/Game/Figures/GrassHare', at=(-100, 0, 0), scale=1, without=None):
         return SkeletalMesh(package, support_ray_tracing=True,
@@ -612,7 +680,8 @@ class MotionTest(RuleTest):
         markers = [SimpleNamespace(marker_name=cue, time=seconds / 2)]
         if name.endswith('Walk'):
             markers += [SimpleNamespace(marker_name=side, time=i * .35) for i, side in enumerate('LR' * (4 if frames == 123 else 2))]
-        return AnimSequence(name, frames=frames, seconds=seconds, rooted=rooted, markers=markers,
+        return AnimSequence(name, frames=frames, seconds=seconds, rooted=rooted, markers=[] if name.endswith('Idle') else markers,
+                            additive_anim_type=1, ref_pose_type=4, ref_frame_index=0,
                             curves=['contact_l', 'contact_r', 'movedata_speed', 'phase', 'enable_warping'],
                             tracks=[bone.lower() for bone in self.rules.HERO_BONES if bone != without],
                             skeleton=SimpleNamespace(get_path_name=lambda: path) if rig else None)
@@ -640,6 +709,16 @@ class MotionTest(RuleTest):
         self.check_asset(clip, 'lost sample curves phase')
         clip.markers.pop()
         self.check_asset(clip, 'alternating L/R')
+
+    def test_idle_is_relative_to_its_first_frame_without_contact_markers(self):
+        for hero in ('Aspen', 'Rowan'):
+            self.check_asset(self.clip(hero + 'Idle', 300, 10, rig=hero))
+        self.check_asset(self.clip('AspenIdle', 300, 9), 'idle at 30 Hz')
+        self.check_asset(self.clip('AspenIdle', 45, 1.5), 'idle at 30 Hz')
+        for field, value in [('additive_anim_type', 0), ('ref_pose_type', 1), ('ref_frame_index', 1)]:
+            clip = self.clip('AspenIdle', 227, 227 / 30)
+            setattr(clip, field, value)
+            self.check_asset(clip, 'local additive movement relative to its own frame zero')
 
     def test_rig_root_and_tracks(self):
         self.check_asset(self.clip(rig='Rowan'), 'Rowan_Skeleton', 'instead of /Game/Figures/Aspen_Skeleton')

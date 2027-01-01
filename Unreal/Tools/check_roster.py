@@ -1,9 +1,26 @@
 #!/usr/bin/env python3
 """Compare the rendered roster and destination with the live session across hero switches."""
 
+import math
+
 import host
 from check_controller import targets
+from check_handoffs import sample
 from playtest import ROOT, disposable, written
+
+
+def idle_motion(poses):
+    """Measure the rendered torso and both soles while the same kit stays equipped."""
+    if any(p.gear != poses[0].gear for p in poses):
+        raise ValueError("Equipment changed during the idle loop")
+
+    def span(bone):
+        return max(math.dist(a.joints[bone], b.joints[bone]) for a in poses for b in poses)
+
+    chest, feet = span("Chest"), max(span("LeadFoot"), span("RearFoot"))
+    if chest < .02 or feet > .25:
+        raise ValueError(f"Idle needs a moving chest and planted boots, saw {chest:.3f} and {feet:.3f} cm")
+    return chest, feet
 
 
 def check(game):
@@ -18,19 +35,27 @@ def check(game):
         if actual[:len(expected)] != list(expected):
             errors.append(f"{label} expected {expected}, saw {actual}")
 
-    def standing(label):
-        # Sample a full breath. A single still can hide a forward lean
-        # when the hero looks up or shifts weight onto the rear foot.
-        paths = [game.home / f"{label}{i}.txt" for i in range(9)]
+    def standing(label, hero="Aspen"):
+        # The longest source loops after 10 seconds. Keep the original
+        # field check separate from the planted roster check.
+        roster = label != "Road"
+        paths = [game.home / f"{label}{i}.txt" for i in range(25 if roster else 9)]
         game.send([order for path in paths for order in ("wait 0.45", f"scene {path}")])
-        samples = []
+        samples, poses = [], []
         for path in paths:
             lines = written(path).decode().splitlines()
-            if lines[1:3] != ["Aspen", "clear"] or not lines[-1].startswith("posture "):
-                errors.append(f"{path.stem} lost Aspen's standing pose, saw {lines}")
+            if lines[1:3] != [hero, "clear"] or not lines[-1].startswith("posture "):
+                errors.append(f"{path.stem} lost {hero}'s standing pose, saw {lines}")
                 return
+            if roster:
+                poses.append(sample(lines, hero, "-", 0))
             neck, head = map(float, lines[-1].split()[1:])
             samples.append((neck, head))
+        if roster:
+            chest, feet = idle_motion(poses)
+            print(f"{label} {hero} chest travel {chest:.3f} cm, boot drift {feet:.3f} cm")
+        if hero != "Aspen":
+            return
         for joint, values, limit in zip(("neck", "head"), zip(*samples), (2.5, 3.)):
             span = f"{label} Aspen's {joint} offset from her hips ranges from {min(values):.2f} to {max(values):.2f} cm"
             print(span)
@@ -82,7 +107,9 @@ def check(game):
         game.send(["key Down", "press JourneyNote:1", "key Escape", "wait 0.6"])
         assert "JourneyNote:" not in targets(game)
 
-    game.send(["type Nia", "key Right", "key Enter"])
+    game.send(["type Nia", "key Right", "wait 0.7"])
+    standing("Create")
+    game.send(["key Enter"])
     play("Nia", new=True)
     # Let the ordinary clock bring an opponent, then hold both saves steady.
     game.send(["wait 1"])
@@ -102,10 +129,13 @@ def check(game):
     dungeon(0, "Small Dungeon", "Aspen")
     journey("Dungeon", "Exploring the Small Dungeon")
     change()
-    game.send(["key N", "type Orin", "key Enter"])
+    game.send(["key N", "type Orin", "wait 0.7"])
+    standing("New", "Rowan")
+    game.send(["key Enter"])
     select("Orin")
     preview = ("1 1 0", "Rowan", "clear")
     picture("Selected", *preview)
+    standing("Selected", "Rowan")
     for key, name in (("key W", "Wiki"), ("send Text:!", "Report")):
         game.send([key])
         assert game.frame()["panel"]["decision"]["mode"] == "BrowserLink"
@@ -143,7 +173,8 @@ def check(game):
     assert not errors, "\n".join(errors)
 
 
-with disposable("Roster-") as game:
-    game.start(False, [])
-    check(game)
-print("Roster, overlays and both dungeon titles passed")
+if __name__ == "__main__":
+    with disposable("Roster-") as game:
+        game.start(False, ["-QuestSceneAudit"])
+        check(game)
+    print("Roster, overlays and both dungeon titles passed")

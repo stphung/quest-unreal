@@ -432,8 +432,15 @@ def comb():
 COMB, FALL = 60, 64
 
 
-def mane(m):
+def mane(m, cape):
     rows = comb()
+    if cape:
+        # The field cloak gathers at the nape. Shape the guide before making
+        # the locks, their shaded lining and normals. Fade into the scalp
+        # above the collar and the free ends below it.
+        for row in rows:
+            for p in row:
+                p.x -= 11.*smooth(205., 184., p.z)*smooth(148., 181., p.z)
     out = []
     for i in range(COMB+1):
         line = []
@@ -494,7 +501,7 @@ def mane(m):
         lay(k, .016, end, 1.15, .28, 23.+2.3*i, start=start, lines=0, outer=8, steps=36, point=.4, neck=0., root=.3, tone=.06, hook=.8*sin(2.*i+.6))
 
 
-def hair(m):
+def hair(m, cape):
     """Long hair, parted above her left eye and loose down her back."""
     # The scalp hides every root. Its edge follows the hairline.
     def sheet(u, v):
@@ -506,7 +513,7 @@ def hair(m):
         return on(d, lift), HONEY.at(.44+.08*strands-.22*smooth(.10, 0., v)-.30*smooth(.88, .99, v))
 
     m.patch(200, 24, sheet, LOCK, loop=True, reverse=True, hair=True)
-    mane(m)
+    mane(m, cape)
     bangs(m)
     sides(m)
     pin(m)
@@ -683,7 +690,7 @@ def build(new_mesh, body=True):
     """The whole hero, or the head, hair and neck that the mercenaries borrow."""
     m = Sculpt('Aspen')
     portrait(m)
-    hair(m)
+    hair(m, cape=body)
     throat(m, shirt=body)
     figure = wear(m, skeleton(), FIGURE) if body else None
     m.create(new_mesh)

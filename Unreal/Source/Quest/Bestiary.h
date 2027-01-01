@@ -69,6 +69,8 @@ struct Cue
 };
 TArray<FVector> Feet(USkeletalMeshComponent *Rig);
 double GuardHeight(USkeletalMeshComponent *Rig, const Form &Shape, double Scale);
+// Aim at the current guard or sample a lunging neck at the hero's impact cue.
+FVector GuardPoint(USkeletalMeshComponent *Rig, const Form &Shape, Cue Action, double UntilHit, bool Live);
 // Final world-space joint on the current mesh, after graph evaluation.
 FTransform Joint(USkeletalMeshComponent *Rig, FName Name);
 // The same for a thing in that hand that is not part of the model. It stands upright at `Grip` while the model rests.

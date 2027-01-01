@@ -5,6 +5,7 @@
   check_arms.py --logs              read the last measurements again
   check_arms.py --still 174         inspect the left elbow with the hand at the brow
   check_arms.py --film FOLDER       film light and heavy armor from four sides, one movie each
+  check_arms.py --still 279 --outfit Bare Lancer Legendary --view front side
 
 The hands hang, reach ahead, overhead and aside, go to the brow and across the chest,
 swing a weapon with its equipped grip. The game's own frame dresses the hero. No save,
@@ -194,16 +195,23 @@ def judge(figure, found):
     return faults
 
 
-def inspect_armor(folder, suits, height, still):
+def views(suits, outfits, angles):
+    if outfits:
+        looks = {name: suits[name] for name in outfits}
+    else:
+        # Preserve the two traditional greatsword previews for shoulder review.
+        looks = {"Light": deepcopy(suits["Common"]), "Heavy": deepcopy(suits["Legendary"])}
+        looks["Light"]["equipment"][0] = suits["Legendary"]["equipment"][0]
+    return {f"{armor}_{view}": dict(shot, armView=VIEWS.index(view))
+            for armor, shot in looks.items() for view in angles}
+
+
+def inspect_armor(folder, suits, height, still, outfits=None, angles=VIEWS):
     """One still or one movie for each hero, armor and side."""
     folder.mkdir(parents=True, exist_ok=True)
     scratch = ROOT / "Saved/Clips"
     scratch.mkdir(parents=True, exist_ok=True)
-    looks = {"Light": deepcopy(suits["Common"]), "Heavy": deepcopy(suits["Legendary"])}
-    # A sword shows both hands on one handle better than a dagger.
-    looks["Light"]["equipment"][0] = suits["Legendary"]["equipment"][0]
-    shots = {f"{armor}_{view}": dict(shot, armView=side)
-             for armor, shot in looks.items() for side, view in enumerate(VIEWS)}
+    shots = views(suits, outfits, angles)
     figure = suits["Common"]["figure"]
     with tempfile.TemporaryDirectory(prefix="Render_", dir=scratch) as temporary:
         work = Path(temporary)
@@ -235,7 +243,11 @@ def main():
     mode.add_argument("--still", type=int, metavar="FRAME", help="hold one pose at 30 fps and save stills in Saved/ArtReview/Arms")
     parser.add_argument("--height", type=int, default=720, choices=(720, 900, 1080))
     parser.add_argument("--figure", choices=FIGURES, action="append", help="one hero only")
+    parser.add_argument("--outfit", choices=WARDROBE, nargs="+", help="use the actual exercise outfits and weapons")
+    parser.add_argument("--view", choices=VIEWS, nargs="+", help="capture only these camera angles")
     args = parser.parse_args()
+    if (args.outfit or args.view) and not args.film and args.still is None:
+        parser.error("--outfit and --view require --still or --film")
     if args.still is not None and not 0 <= args.still < FRAMES:
         parser.error(f"Choose a frame from 0 to {FRAMES - 1}")
     figures = args.figure or FIGURES
@@ -246,7 +258,8 @@ def main():
         if args.film and not shutil.which("ffmpeg"):
             parser.error("Install FFmpeg to make movies")
         for figure in figures:
-            inspect_armor(args.film.resolve() if args.film else TAKES / "Arms", suits[figure], args.height, args.still)
+            inspect_armor(args.film.resolve() if args.film else TAKES / "Arms", suits[figure], args.height,
+                          args.still, args.outfit, args.view or VIEWS)
         return
     faults = []
     # The exercise counts frames and draws nothing, so both heroes can do it at once.

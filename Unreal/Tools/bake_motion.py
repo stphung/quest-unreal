@@ -61,7 +61,7 @@ def rig(mesh, source, soma=False):
     return asset
 
 
-def retarget(mesh, mannequin, source, clip, target):
+def retargeter(mesh, mannequin, source, target):
     asset = TOOLS.create_asset(mannequin.get_name() + mesh.get_name(), "/Game/Work", ue.IKRetargeter, ue.IKRetargetFactory())
     ctrl = ue.IKRetargeterController.get_controller(asset)
     side = ue.RetargetSourceOrTarget
@@ -78,42 +78,23 @@ def retarget(mesh, mannequin, source, clip, target):
     ctrl.set_rotation_offset_for_retarget_pose_bone("Pelvis", (getattr(facing, "inverse", None) or facing.inversed)() * yaw * facing, side.TARGET)
     ctrl.auto_align_bones("ClavicleR ClavicleL SwordArm Forearm GuardArm GuardForearm LeadThigh LeadCalf RearThigh RearCalf".split(),
                           ue.RetargetAutoAlignMethod.CHAIN_TO_CHAIN, side.TARGET)
+    return asset
+
+
+def retarget(mesh, mannequin, asset, clip):
     poses = EVAL.retarget_frames(asset, clip, 0, -1, [], mannequin, mesh)
     if len(poses) != ue.AnimationLibrary.get_num_frames(clip) + 1:
         raise RuntimeError(f"Incomplete retarget of {clip.get_name()} onto {mesh.get_name()}")
     return poses
 
 
-def walk(mesh, mannequin, source, clip, target):
-    poses = retarget(mesh, mannequin, source, clip, target)
+def walk(poses):
     # Remove root travel. The route places the hero and keeps each planted boot on its mark.
     for i, pose in enumerate(poses):
         pose = move(pose, "Root", V())
         pelvis = position(pose, "Pelvis")
         poses[i] = move(pose, "Pelvis", pelvis + V(0, 0, 5.4))
     return poses
-
-
-# The cut comes from the shared SOMA take. The thrust still uses the
-# SOMA-RP 1.2 drive study's controls until its own performance passes review.
-CUT_CONTACT, THRUST_CONTACT = 34, 36
-# Key, hip travel and drop, torso pitch and yaw, hilt centre, elevation and sweep.
-READY = (0, -6, 5, -7, -4, 49, 133, 52, -6)
-THRUST = [
-    (0, READY), (10, READY), (22, (-9, -11, 14, -24, -17, 34, 125, 9, -7)),
-    (31, (21, -14, 11, 8, 2, 70, 144, 3, 0)),
-    (THRUST_CONTACT, (27, -16, 12, 11, 2, 78, 140, 1, 0)),
-    (48, (1, -9, 7, -10, -9, 39, 126, 15, -2)), (60, READY), (69, READY),
-]
-
-
-def thrust_keys():
-    for (first, start), (last, end) in zip(THRUST, THRUST[1:]):
-        for frame in range(first, last):
-            t = (frame - first) / (last - first)
-            t *= t * (3 - 2 * t)
-            yield tuple(a + t * (b - a) for a, b in zip(start, end))
-    yield THRUST[-1][1]
 
 
 def limbs(mesh):
@@ -131,18 +112,10 @@ def limbs(mesh):
     return asset
 
 
-def thrust(mesh, solver, control, feet):
-    travel, drop, pitch, yaw, x, y, z, angle, sweep = control
-    pose = POSE.get_reference_pose(mesh.skeleton)
-    hips = position(pose, "Pelvis")
-    scale = hips.z / 116
-    turn = ue.Rotator(yaw=90 + .45 * yaw, roll=-.35 * pitch).quaternion()
-    pose = move(pose, "Pelvis", hips + V(0, travel, drop) * scale, turn)
-    for bone in ("Spine", "Chest"):
-        pose = move(pose, bone, rotation=ue.Rotator(yaw=.275 * yaw, roll=-.325 * pitch).quaternion())
-    middle = V(x, y, z) * scale
-    a, b = math.radians(angle), math.radians(sweep)
-    half = V(math.sin(b) * math.cos(a), math.cos(b) * math.cos(a), math.sin(a)) * 10.5
+def planted(mesh, solver, pose, feet, half):
+    # FK retargeting scales the two arms independently. Keep both the
+    # retargeted centre and the original two-handed prop direction.
+    middle = (position(pose, "Grip") + position(pose, "GuardGrip")) * .5
     goals = []
     for bone, point in (*feet, ("Grip", middle + half), ("GuardGrip", middle - half)):
         goal = ue.IKRigGoal()
@@ -175,10 +148,7 @@ def sequence(mesh, name, folder, count, tracks):
     return clip
 
 
-def take(path):
-    mesh = ue.load_asset("/Kimodo/Characters/Soma/soma_neutral")
-    if not mesh:
-        raise RuntimeError("Install the bundled Unreal 5.9 Kimodo plugin for its neutral SOMA mesh")
+def take(mesh, path):
     data = json.loads(path.read_text())
     expected = {str(b) for b in POSE.get_bone_names(POSE.get_reference_pose(mesh.skeleton))}
     if set(data) != expected:
@@ -190,13 +160,19 @@ def take(path):
         return transform
 
     tracks = ((bone, [local(row) for row in data[bone]]) for bone in data)
-    return mesh, rig(mesh, True, soma=True), sequence(mesh, "Cleave", "/Game/Work", len(data["root"]), tracks)
+    return sequence(mesh, path.stem, "/Game/Work", len(data["root"]), tracks)
 
 
 def save(mesh, action, poses, marker=None, walk_source=None):
     name = mesh.get_name() + action
     tracks = ((bone, [POSE.get_bone_pose(p, bone, LOCAL) for p in poses]) for bone in POSE.get_bone_names(poses[0]))
     clip = sequence(mesh, name, "/Game/Motion", len(poses), tracks)
+    if action == "Idle":
+        # The source is an unarmed performance. Use its movement relative to
+        # its own opening pose, never the unarmed stance itself.
+        clip.set_editor_property("ref_frame_index", 0)
+        clip.set_editor_property("ref_pose_type", ue.AdditiveBasePoseType.ABPT_LOCAL_ANIM_FRAME)
+        clip.set_editor_property("additive_anim_type", ue.AdditiveAnimationType.AAT_LOCAL_SPACE_BASE)
     if marker:
         cue, seconds = marker
         ue.AnimationLibrary.add_animation_notify_track(clip, "Quest")
@@ -253,28 +229,61 @@ def charge(mesh, hare, frame):
 
 
 folder = Path(__file__).parent
-cleave = take(folder / "Cleave.json")
+neutral = ue.load_asset("/Kimodo/Characters/Soma/soma_neutral")
+if not neutral:
+    raise RuntimeError("Install the bundled Unreal 5.9 Kimodo plugin for its neutral SOMA mesh")
+soma = rig(neutral, True, soma=True)
+strikes = {action: (take(neutral, folder / path), cue)
+           for action, (path, cue) in json.loads((folder / "strikes.json").read_text()).items()}
 if (folder.parent / "Content/Characters/UEFN_Mannequin").is_dir():
     mannequin = ue.load_asset("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin")
     loop = ue.load_asset("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Loop_F")
+    standing = mannequin
+    idle = ue.load_asset("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Relaxed_Stand_Idle_Loop")
     lead = min(m.time for m in ue.AnimationLibrary.get_animation_sync_markers(loop) if str(m.marker_name).upper() == "L")
 else:
     mannequin = ue.load_asset("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple")
     loop = ue.load_asset("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd")
+    standing = ue.load_asset("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple")
+    idle = ue.load_asset("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle")
     # Quinn's fitted lead heel touches down before the template's L marker.
     lead = 16 / 30
 source = rig(mannequin, True)
+idle_source = source if standing == mannequin else rig(standing, True)
+# The SOMA tracks and the fitted component-space targets both face +Y.
+# Read the original grip once per frame, before retargeting to either body.
+grips = {}
+for action, (clip, _) in strikes.items():
+    poses = (POSE.get_anim_pose_at_frame(clip, i, ue.AnimPoseEvaluationOptions())
+             for i in range(ue.AnimationLibrary.get_num_frames(clip) + 1))
+    grips[action] = [(position(pose, "RightHand") - position(pose, "LeftHand")) * .5 for pose in poses]
 for hero in ("Aspen", "Rowan"):
     body = ue.load_asset("/Game/Figures/" + hero)
     target = rig(body, False)
-    save(body, "Walk", walk(body, mannequin, source, loop, target), ("LeadHeel", lead), loop)
-    cut = retarget(body, *cleave, target)
-    save(body, "Guard", [cut[0], cut[0]])
-    save(body, "Cut", cut, ("Contact", CUT_CONTACT / 30))
-    # Keep the guard's planted feet through thrust entry and recovery.
-    feet = [(bone, position(cut[0], bone)) for bone in ("LeadFoot", "RearFoot")]
-    solver = limbs(body)
-    save(body, "Thrust", [thrust(body, solver, key, feet) for key in thrust_keys()], ("Contact", THRUST_CONTACT / 30))
+    route = retargeter(body, mannequin, source, target)
+    save(body, "Walk", walk(retarget(body, mannequin, route, loop)), ("LeadHeel", lead), loop)
+    idle_route = route if standing == mannequin else retargeter(body, standing, idle_source, target)
+    poses = retarget(body, standing, idle_route, idle)
+    # The sample contains a moving root. Keep the actor on its mark and
+    # close the loop exactly, including the last interpolation interval.
+    root = POSE.get_bone_pose(poses[0], "Root", LOCAL)
+    for i, pose in enumerate(poses):
+        poses[i] = POSE.set_bone_pose(pose, root, "Root", LOCAL) or pose
+    poses[-1] = poses[0]
+    save(body, "Idle", poses)
+    solver = retargeter(body, neutral, soma, target)
+    anchors = limbs(body)
+    for action, (clip, cue) in strikes.items():
+        poses = retarget(body, neutral, solver, clip)
+        # All four takes start in the same guard and keep both feet down.
+        feet = [(bone, position(poses[0], bone)) for bone in ("LeadFoot", "RearFoot")]
+        if len(poses) != len(grips[action]):
+            raise ValueError(f"{hero} {action}: {len(poses)} retargeted poses for {len(grips[action])} grip samples")
+        poses = [planted(body, anchors, pose, feet, half)
+                 for pose, half in zip(poses, grips[action])]
+        if action == "Cut":
+            save(body, "Guard", [poses[0], poses[0]])
+        save(body, action, poses, ("Contact", cue / 30))
 for creature in ("FieldBoar", "GrassHare"):
     body = ue.load_asset("/Game/Figures/" + creature)
     save(body, "Strike", [charge(body, creature == "GrassHare", i) for i in range(31)], ("Contact", 12 / 30))

@@ -20,6 +20,13 @@
 #include "Rendering/SkinWeightVertexBuffer.h"
 #include "UnrealClient.h"
 #include "QuestFilm.h"
+#include "DynamicRHI.h"
+#include "HAL/PlatformMemoryHelpers.h"
+#include "RenderTimer.h"
+#include "RHIStats.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 
 // Capture the solved world-space positions without a frame readback.
 // The check consumes the same tick recordings as the visible rehearsals.
@@ -73,12 +80,25 @@ void AMeadowHUD::TraceJourney(int Frame)
     if (Sheet)
         UE_LOG(LogTemp, Display, TEXT("Quest read book %d %d %d"), Frame, SheetPage, Reels.Num());
     const auto Foot = [&](bool Lead) {
-        const auto *Boot = Lead ? LeadBoot.Get() : RearBoot.Get();
+        auto *Boot = Lead ? LeadBoot.Get() : RearBoot.Get();
         const auto Transform = Boot->GetComponentTransform();
         const auto &Limbs = Hero();
         const FVector Ankle = Limbs.Ankle(Lead) * FVector(1, 1, 0);
         const FVector Heel = Transform.TransformPosition(Ankle - FVector(0, 10 * Limbs.Foot, 0));
         const FVector Toe = Transform.TransformPosition(Ankle + FVector(0, 33 * Limbs.Foot, 0));
+        // The route trace retains its original heel XY and lowest endpoint Z.
+        // Keep both ends separate here and check the actual fitted mesh, whose
+        // welt extends past those marks. Omit missing boots so the audit fails.
+        if (const auto *Section = Boot->GetProcMeshSection(0); Appearance && Section && !Section->ProcVertexBuffer.IsEmpty())
+        {
+            double Bottom = TNumericLimits<double>::Max();
+            for (const auto &Vertex : Section->ProcVertexBuffer)
+                Bottom = FMath::Min(Bottom, Transform.TransformPosition(Vertex.Position).Z);
+            UE_LOG(LogTemp, Display, TEXT("Quest footing %d %s %s %s %.3f %.3f %.3f %.3f %.3f"),
+                   Frame, Appearance->Body == Meadow::Figure::Aspen ? TEXT("Aspen") : TEXT("Rowan"),
+                   Appearance->Helmet.Worn() ? *Appearance->Helmet.Model : TEXT("Empty"),
+                   Lead ? TEXT("Lead") : TEXT("Rear"), Heel.Z, Toe.X, Toe.Y, Toe.Z, Bottom);
+        }
         return FVector(Heel.X, Heel.Y, FMath::Min(Heel.Z, Toe.Z));
     };
     const FVector Lead = Foot(true), Rear = Foot(false);
@@ -149,9 +169,10 @@ void AMeadowHUD::TraceJourney(int Frame)
                 if (!Part)
                     return;
                 const auto &World = Part->GetComponentTransform();
-                if (const auto *Section = Part->GetProcMeshSection(0))
-                    for (const auto &Vertex : Section->ProcVertexBuffer)
-                        Nearest = FMath::Min(Nearest, BeltGap(World.TransformPosition(Vertex.Position)));
+                for (int32 S = 0; S < Part->GetNumSections(); ++S)
+                    if (const auto *Section = Part->GetProcMeshSection(S))
+                        for (const auto &Vertex : Section->ProcVertexBuffer)
+                            Nearest = FMath::Min(Nearest, BeltGap(World.TransformPosition(Vertex.Position)));
             };
             MeasurePart(LeftGlove, Palm);
             if (HeroRig->IsMaterialSectionShown(Meadow::BareHands, 0))
@@ -316,6 +337,15 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     {
         if (!Sword->IsVisible() || !LeftGlove->IsVisible() || !LeftGlove->GetNumSections())
             return;
+        // Verify the posed opponent at contact. A Dive label alone does
+        // not show that the off hand followed a different encounter.
+        if (Studying && FMath::Abs(HitTime - ContactTime) < .0001)
+            if (auto *Opponent = StrikeTarget())
+            {
+                const FVector Mark = Bestiary::GuardPoint(Opponent, Shape, LiveCue, 0., false);
+                UE_LOG(LogTemp, Display, TEXT("Quest guard mark %s %d %.3f %.3f %.3f"),
+                       *Name, Frame, Mark.X, Mark.Y, Mark.Z);
+            }
         const FQuat Palm = LeftGlove->GetComponentQuat();
         const FVector Delta = LeftGlove->GetComponentLocation() - Grip;
         const double Bend = FMath::RadiansToDegrees(FMath::Acos(GuardSide.ForearmInHand.GetSafeNormal().Y));
@@ -374,18 +404,19 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         for (auto Glove : {RightGlove, LeftGlove})
         {
             const auto ToSword = Glove->GetComponentTransform().GetRelativeTransform(Pose);
-            if (const auto *Section = Glove->GetProcMeshSection(0))
-                for (const auto &Vertex : Section->ProcVertexBuffer)
-                {
-                    const double Z = ToSword.TransformPosition(FVector(Vertex.Position)).Z;
-                    if (Glove == RightGlove)
-                        Upper = FMath::Min(Upper, Z);
-                    else
+            for (int32 S = 0; S < Glove->GetNumSections(); ++S)
+                if (const auto *Section = Glove->GetProcMeshSection(S))
+                    for (const auto &Vertex : Section->ProcVertexBuffer)
                     {
-                        Lower = FMath::Max(Lower, Z);
-                        End = FMath::Min(End, Z);
+                        const double Z = ToSword.TransformPosition(FVector(Vertex.Position)).Z;
+                        if (Glove == RightGlove)
+                            Upper = FMath::Min(Upper, Z);
+                        else
+                        {
+                            Lower = FMath::Max(Lower, Z);
+                            End = FMath::Min(End, Z);
+                        }
                     }
-                }
         }
         // The audit requires a sample for every frame, so a missing glove fails it.
         if (Upper < DBL_MAX && Lower > -DBL_MAX)
@@ -419,7 +450,18 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         UE_LOG(LogTemp, Display, TEXT("Quest mace gap %s %d %.3f"), *Name, Frame, Gap);
     }
     const FVector Foot = LeadBoot->GetComponentTransform().TransformPosition(Hero().Ankle(true) * FVector(1, 1, 0) - FVector(0, 10 * Hero().Foot, 0));
-    const FVector Center = HeroRig->GetComponentLocation();
+    // A planted montage moves the pelvis inside a stationary component.
+    // Read the joints after the graph and the equipment fit have both run.
+    const FVector Center = HeroRig->GetBoneLocation(TEXT("Pelvis"));
+    if (Long)
+    {
+        const FVector Front = HeroRig->GetBoneLocation(TEXT("LeadCalf"));
+        const FVector Back = HeroRig->GetBoneLocation(TEXT("RearCalf"));
+        const FVector A = HeroRig->GetBoneLocation(TEXT("LeadFoot"));
+        const FVector B = HeroRig->GetBoneLocation(TEXT("RearFoot"));
+        UE_LOG(LogTemp, Display, TEXT("Quest stance %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f"),
+               *Name, Frame, Front.X, Front.Y, Front.Z, Back.X, Back.Y, Back.Z, A.X, A.Y, A.Z, B.X, B.Y, B.Z);
+    }
     const FVector Hit = BladeTrace.Point;
     // The old tip marker can clear the road even when a flange or bevel
     // passes through it. Inspect the fitted vertices during an audit only.
@@ -473,6 +515,9 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         }
         const FVector A = HeroRig->GetBoneLocation(TEXT("LeadFoot"));
         const FVector B = HeroRig->GetBoneLocation(TEXT("RearFoot"));
+        if (Name.EndsWith(TEXT("Block")) && Player)
+            UE_LOG(LogTemp, Display, TEXT("Quest deflection %s %d %.5f"), *Name, Frame,
+                   Player->Montage_GetPosition(Player->GetCurrentActiveMontage()));
         UE_LOG(LogTemp, Display, TEXT("Quest motion %s %d %.5f %.4f %d %d %.2f %.2f %.2f %.3f %.3f %.3f %.3f %.3f %.3f"),
                *Name, Frame, HitTime, Slip, int(Player && Player->GetCurrentActiveMontage()), int(Crossed),
                Grip.Y, Grip.Z, Metal, A.X, A.Y, A.Z, B.X, B.Y, B.Z);
@@ -506,9 +551,24 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
 void AMeadowHUD::MeasureFrameTimes()
 {
     constexpr int Warm = 45, Frames = 150, Block = Warm + Frames;
+    static const bool HeroCost = FParse::Param(FCommandLine::Get(), TEXT("QuestHeroCost"));
+    struct FWork
+    {
+        double Game, Render, GPU, Physical;
+        int32 Draws;
+    };
+    static TArray<FWork, TInlineAllocator<Frames>> Work;
     const int ShotIndex = ReviewFrame / Block;
     const int Phase = ReviewFrame++ % Block;
     const double Start = FPlatformTime::Seconds();
+    if (HeroCost && (Phase > Warm || (Phase == 0 && !Timing.IsEmpty())))
+    {
+        // The latest completed work on each thread can trail the pose.
+        // Compare distributions over a shot, never attribute a GPU cost to one pose.
+        Work.Add(FWork{FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),
+                       FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
+                       PlatformMemoryHelpers::GetFrameMemoryStats().UsedPhysical / (1024. * 1024.), GNumDrawCallsRHI[0]});
+    }
     if (Phase == 0 && !Timing.IsEmpty())
     {
         Timing.Add((Start - ProbeLast) * 1000.);
@@ -521,6 +581,31 @@ void AMeadowHUD::MeasureFrameTimes()
                *Shots[ShotIndex - 1], Timing.Num(), Timing.Num() * 1000. / Total, Timing[Timing.Num() / 2],
                Timing[Timing.Num() * 95 / 100], Timing.Last());
         Timing.Reset();
+        if (HeroCost)
+        {
+            // Write only between shots. The next 45 frames are not measured.
+            int32 Width, Height;
+            PlayerOwner->GetViewportSize(Width, Height);
+            const auto Value = [](const TCHAR *Name) { return IConsoleManager::Get().FindConsoleVariable(Name)->GetFloat(); };
+            int Parts = 0;
+            for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, GuardShoulder, OffHand, Vambrace,
+                              Body, Headgear, Sword, Scarf, LeftGlove, RightGlove})
+                if (Part->IsVisible())
+                    Parts += Part->GetNumSections();
+            const auto &LOD = HeroRig->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
+            const FString &Label = Shots[ShotIndex - 1];
+            UE_LOG(LogTemp, Display, TEXT("Quest cost %s %s %s %d %d %.2f %.0f %.0f %.0f %d %d"),
+                   *Label, Appearance->Body == Meadow::Figure::Aspen ? TEXT("Aspen") : TEXT("Rowan"),
+                   GDynamicRHI->GetName(), Width, Height, Value(TEXT("r.ScreenPercentage")), Value(TEXT("r.AntiAliasingMethod")),
+                   Value(TEXT("r.VSync")), Value(TEXT("t.MaxFPS")), LOD.RenderSections.Num(), Parts);
+            for (int I = 0; I < Work.Num(); ++I)
+            {
+                const auto &Sample = Work[I];
+                UE_LOG(LogTemp, Display, TEXT("Quest work %s %d %.4f %.4f %.4f %.2f %d"),
+                       *Label, I, Sample.Game, Sample.Render, Sample.GPU, Sample.Physical, Sample.Draws);
+            }
+            Work.Reset();
+        }
     }
     if (ShotIndex >= Shots.Num())
     {
@@ -535,11 +620,31 @@ void AMeadowHUD::MeasureFrameTimes()
     if (Phase > Warm)
         Timing.Add((Start - ProbeLast) * 1000.);
     ProbeLast = Start;
-    Clock = ReviewFrame / 45.f;
+    Clock = (HeroCost ? Phase : ReviewFrame) / 45.f;
     SpawnTime = 1.5f;
     HurtTime = Phase > 63 ? (Phase - 63) / 45.f : 100;
     HitTime = Phase > 114 ? (Phase - 114) / 45.f : 100;
+    if (HeroCost)
+        Gesture = {Rowan::Stroke::Cleave, Rowan::Guard::Ready, false, Phase > 114};
     Pose();
+    if (HeroCost)
+    {
+        bool Loading = StreamingReview();
+#if WITH_EDITOR
+        Loading |= GShaderCompilingManager && GShaderCompilingManager->IsCompiling();
+#endif
+        if (Loading)
+        {
+            // Restart the whole warmup and measurement after any new request.
+            ReviewFrame = ShotIndex * Block;
+            Timing.Reset();
+            Work.Reset();
+            return;
+        }
+        if (Phase == 132 && (!BeastRig->IsVisible() || !Appearance->Weapon.Is(TEXT("Greatsword")) ||
+                             !MotionRig->GetAnimInstance() || !MotionRig->GetAnimInstance()->IsAnyMontagePlaying()))
+            UE_LOG(LogTemp, Error, TEXT("Missing active greatsword montage or opponent in %s"), *Shots[ShotIndex]);
+    }
 }
 
 // These runs go through the actual viewport and the same Rust library as

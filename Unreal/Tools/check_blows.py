@@ -25,7 +25,7 @@ PARTS = {
     "blade": ("    const double Blade = FMath::Lerp(", "    if (OnBack && Holster > 0)"),
     "ground": ("    if (HitTime < 1.08 && Holster == 0", "    const double RodAngle ="),
     "sword": ("    const double ReachLow = ", "    if (LedHands)",
-              "    const double GripLoad = ", "    if (NativeGuard && Carrying < 1.)",
+              "    const bool Cross = Gesture.Move", "    if (NativeGuard && Carrying < 1.)",
               "    const double FollowArm = ", "    RightHand->Bend("),
     "guide": ("    // With the fist on the hip, the elbow", "    Free = FMath::Lerp(Free, Origin +"),
 }
