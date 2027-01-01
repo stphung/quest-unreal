@@ -336,6 +336,9 @@ class AMeadowHUD : public AHUD
     FString ForgePhase;
     bool AtForge = false;
     void ForgeScene();
+    UPROPERTY() TObjectPtr<class UNiagaraComponent> ForgeSparks;
+    TArray<FVector4> SampleHammer(int32 Seed, float Age);
+    bool DrewHammerSparks = false;
     UPROPERTY() TObjectPtr<ACameraActor> GaleCamera;
     UPROPERTY() TObjectPtr<class USkeletalMeshComponent> LeviathanRig;
     UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> GaleParts;

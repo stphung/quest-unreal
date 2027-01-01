@@ -2,6 +2,7 @@
 #include "GameplayAudio.h"
 #include "Enamel.h"
 #include "Waypoints.h"
+#include "NiagaraComponent.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
@@ -132,6 +133,12 @@ bool AMeadowHUD::ShowNotice() const
 
 void AMeadowHUD::DrawHUD()
 {
+    DrewHammerSparks = false;
+    ON_SCOPE_EXIT
+    {
+        if (!DrewHammerSparks && ForgeSparks && ForgeSparks->IsActive())
+            ForgeSparks->DeactivateImmediate();
+    };
     if (!Canvas)
         return;
     bool Unavailable = !Stage;
@@ -353,6 +360,8 @@ void AMeadowHUD::DrawInterface(bool &Unavailable)
                 {
                     Trials::Board Window(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001, Page);
                     Window.Sight = DeepSight();
+                    if (FCString::Strcmp(Page, TEXT("forge")) == 0)
+                        Window.HammerSparks = [this](int32 Seed, float Age) { return SampleHammer(Seed, Age); };
                     if (Window.Paint()) return;
                 }
             Challenge = {};
