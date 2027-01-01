@@ -193,7 +193,8 @@ class ResultTests(Scratch):
         streaming = (start + done).replace("Environment.Fabrics", "Assets.Streaming").replace("Fabrics", "Streaming")
         graphics = [(start + done).replace("Environment.Fabrics", f"Graphics.{name}").replace("Fabrics", name)
                     for name in ("Recommendation", "Sample")]
-        required = surfaces + audio + graphics + scenes + [streaming]
+        clearance = (start + done).replace("Environment.Fabrics", "Motion.Clearance").replace("Fabrics", "Clearance")
+        required = surfaces + audio + graphics + scenes + [streaming, clearance]
         others = "".join(required) + hud
         for output, code, expected in (
             (start + done + others, 0, "PASS"),

@@ -427,7 +427,13 @@ Run `python3 -B Unreal/Tools/check_hero_motion.py` to check the retargeted cleav
 
 Run `python3 -B Unreal/Tools/check_strikes.py --contact --figure female` and repeat with `--figure male`. The check follows the knees and pelvis while both ankles are planted. It also tests the fitted glove, cuff and pommel surfaces throughout the swing. A correct grip distance can still leave a glove inside the opposite cuff.
 
-Use `python3 -B Unreal/Tools/check_travel_support.py` after recording Trail and the death departures. Repeat with `--study` and with `--study --light` to compare the fixed outfit and helmet swap on the same lane. Use `python3 -B Unreal/Tools/check_clearance.py Pond Return --figure female --suit Lancer` for the spear transfer. Review the named take from behind and in profile with [the camera options](Tools/check_clearance.py). The sampled intersections help locate a crossing. Verify the result in motion.
+Use `python3 -B Unreal/Tools/check_travel_support.py` after recording Trail and the death departures. Repeat with `--study` and with `--study --light` to compare the fixed outfit and helmet swap on the same lane.
+
+Run `python3 -B Unreal/Tools/check_clearance.py Pond Return Trail --figure female --suit Lancer` for the spear transfer and `python3 -B Unreal/Tools/check_clearance.py FirstCut --suit Legendary --height High` for both heroes' overhead cuts. The checker exits with a failure on a crossing. Keep the named take in `Saved/ArtReview`. Use `--logs` only with its matching log and unchanged take.
+
+Follow the printed Smooth commands for rear or front and profile views. For example, `python3 -B Unreal/Tools/clip.py Clearance_male_Legendary_FirstCutHigh --study clearance --smooth --look 0,260,6,40,-30` replays Rowan's measured strike, height and contact time. Use 90 degrees for a profile. Check adjacent frames around the reported chest-local point and watch at speed. The checker sees enabled sections even when the camera cannot.
+
+The [surface test](Source/Quest/ClearanceStudy.h) samples straight paths between frames at most 0.25 cm apart per corner and probes the middle of shorter box overlaps. It reports the depth of a piercing edge along the face normal, allowing touches up to 0.01 cm. Curved motion and contacts between samples can still escape. `Quest.Motion.Clearance` checks brief crossings, near misses, reversals and a deliberately damaged copy of each head's skin weights in the editor.
 
 Run `python3 -B Unreal/Tools/check_handoffs.py` to follow the equipped hero through theater holds, Escape and replay. Supply scene names to check a subset.
 

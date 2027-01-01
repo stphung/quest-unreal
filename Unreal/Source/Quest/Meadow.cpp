@@ -2500,7 +2500,7 @@ void AMeadowHUD::Review()
             HitTime = F >= Start ? FMath::Max(0., ContactTime + (F - Start - 12) / 30.) : 100.;
             HurtTime = 100.;
         }
-        // Only the numeric audit aligns a sample exactly with contact.
+        // Align the audit and its matching films exactly with contact.
         if (GestureAudit)
         {
             // The fixture can exercise additional reach heights without
@@ -2571,11 +2571,10 @@ void AMeadowHUD::Review()
         {
             if (F >= 0)
                 TraceStrike(Shots[Index], F);
-            // Only an explicit off-hand film needs the same 30 Hz frames
-            // that the numeric contact audit just measured.
-            static const bool RecordHands = FParse::Param(FCommandLine::Get(), TEXT("QuestClip")) &&
-                                            FParse::Param(FCommandLine::Get(), TEXT("QuestOffHandAudit"));
-            if (!RecordHands)
+            // Explicit hand and clearance films use the numeric audit's
+            // exact 30 Hz samples, including the chosen guard height.
+            static const bool RecordStudy = FParse::Param(FCommandLine::Get(), TEXT("QuestClip"));
+            if (!RecordStudy)
                 return;
         }
 #endif
