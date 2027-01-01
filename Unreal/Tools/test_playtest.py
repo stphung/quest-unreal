@@ -135,8 +135,9 @@ class AnswerTests(unittest.TestCase):
 
     def test_survey_names_the_finishes_that_the_meshes_carry(self):
         steel = FINISH["Steel"][0]
-        head = "part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea\tlod\tsection\tslot\tbinding\tmaterial\tdecoder"
-        tail = "469\tmetal\t2\t24\t1\t2\t3\toverride\tAnvilSteel\tM_Meadow"
+        head = ("part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea\tlod\tsection\tslot\tbinding\tmaterial\tdecoder"
+                "\taxis\tmetal_corners\tlit_corners")
+        tail = "469\tmetal\t2\t24\t1\t2\t3\toverride\tAnvilSteel\tM_Meadow\t-\t3\t0"
         states = ["Missing", "Other", "Water", "Mixed", "Invalid", "Unavailable", "Unused", "Empty"]
         rows = "\n".join(f"Anvil\truntime\tM_Meadow\t{finish}\t{tail}" for finish in ("Painted", steel, 63, *states))
         game = playtest.Game("Survey")
