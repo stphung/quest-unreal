@@ -150,8 +150,12 @@ def streamer(m,keys,guide,widths,s,dye,trim,fire,*,steps=5,twist=.31,frayed=Fals
     bright=shade(dye,fire,.32)
     # The shuttle's enamel rails borrow the same shape. The inlays, hot
     # edge and transverse metal strips retain their own material in both.
-    selvage=low
-    if not isinstance(dye, Coat):
+    if isinstance(dye, Coat):
+        # shade() returns a bare colour. Carry the rail's finish through
+        # both tints or the turned edges inherit the spinner's linen.
+        low,bright=(Coat(dye.role,(color,*dye[1:])) for color in (low,bright))
+        selvage=low
+    else:
         kind='WashedLinen' if frayed else weave
         # Run the long floats and both edges along the guide's longest dimension.
         run=[sum(abs(b[i]-a[i]) for a,b in zip(guide,guide[1:])) for i in range(3)]

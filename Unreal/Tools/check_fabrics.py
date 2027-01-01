@@ -280,6 +280,14 @@ class FabricExport(unittest.TestCase):
                 self.assertEqual(strip.roles[2], 'Gold')
                 if enamel:
                     self.assertTrue(TEXTILES.isdisjoint(strip.roles))
+                    # Legacy Linen is also the fallback for an unmarked
+                    # colour. Check the turned underside and highlight
+                    # on both sides of the transverse metal stripe.
+                    for start in range(0, len(strip.roles), 14):
+                        stripe = rim_role if start == 0 else 'Crystal'
+                        self.assertEqual(strip.roles[start:start + 14], [
+                            'Crystal', rim_role, 'Gold', 'Crystal', *([stripe] * 4),
+                            'Crystal', rim_role, 'Rune', rim_role, 'Crystal', 'Crystal'])
                 else:
                     self.assertIn('Satin', strip.roles)
                     self.assertIn('Braid', strip.roles)
