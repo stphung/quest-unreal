@@ -43,6 +43,8 @@ class Hero:
         dye = np.empty(n * 4, R)
         data.color_attributes['Dye'].data.foreach_get('color', dye)
         self.part, self.finish, self.hair = part, np.array([finishes[i] for i in finish], R), hair
+        # Some locks share the skin's roughness. Keep the authored patch IDs.
+        self.skin = np.isin(finish, (module.SKIN, module.LIP, module.SCAR))
         self.dye = dye.reshape(-1, 4)[:, :3]
         self.faces = [tuple(p.vertices) for p in data.polygons]
         # The heroes face +X with their left at +Y. Their sword arm is the near one here.

@@ -200,6 +200,12 @@ void Jewel(Mesh &M, V P, double W, double H, Finish Gem, Finish Rim)
 {
     // Keep the four points of the Stormglass cut. Raised prongs, a shadow
     // under the stone and a small table reflect light independently.
+    // The dark seat is a recessed return of the rim. Keep its alloy
+    // and dark dye, with less polish and no light from the stone.
+    Finish Seat = Rim;
+    Seat.Color = Ink.Shade(.71).Color;
+    Seat.Roughness = .62f;
+    Seat.Glow = 0;
     auto Side = [&](int I, double R, double Depth) {
         const int K = I % 12;
         const double A = K * (UE_DOUBLE_PI / 6.);
@@ -217,7 +223,7 @@ void Jewel(Mesh &M, V P, double W, double H, Finish Gem, Finish Rim)
         Strip(I, .96, -.31, 1., .065, Rim.Shade(.54 * Facet));
         Strip(I, 1., .065, .93, .214, Rim.Shade(1.19 * Facet));
         Strip(I, .93, .214, .828, .26, Rim.Shade(1.46 * Facet));
-        Strip(I, .828, .26, .764, .197, Ink.Shade(.71));
+        Strip(I, .828, .26, .764, .197, Seat);
         const V A = Side(I, .764, .197), B = Side(I + 1, .764, .197);
         const V C = Side(I, .388, .58), D = Side(I + 1, .388, .58);
         M.Tri(A, B, C, Gem.Shade(I % 3 == 2 ? .51 : .98 * Facet), Front);
@@ -380,6 +386,7 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
         const double Bend = Turn * (1. - .58 * Arch);
         return Base + V(-S * Width * Round, FMath::Lerp(Y, Heel * C, Bend) * Round, Z);
     };
+    const Finish Tread = Ink.As(Grain::Rawhide);
     constexpr int Sides = 64, Rows = 36;
     Sole.Patch(Sides + 1, Rows + 1, [&](int I, int J) {
         const double A = I * UE_DOUBLE_PI * 2. / Sides, T = J / double(Rows);
@@ -389,7 +396,7 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
         Finish Upper = Plated ? (cos(A) > .4 ? BlueSteel : Casing.Shade(.58 + .29 * T))
                                : Casing.Shade(Scuff);
         if (J <= 4)
-            Upper = Ink.Shade((J == 0 ? .44 : .76) + .09 * cos(16. * A));
+            Upper = Tread.Shade((J == 0 ? .44 : .76) + .09 * cos(16. * A));
         else if (J <= 7)
             Upper = Plated ? BlueSteel.Shade(.61) : Leather.Shade(.57);
         else if (!Plated && cos(A) > .41)
@@ -399,7 +406,7 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
     for (int I = 0; I < Sides; ++I)
     {
         const double A = I * UE_DOUBLE_PI * 2. / Sides, Next = (I + 1) * UE_DOUBLE_PI * 2. / Sides;
-        Sole.Tri(Last(A, 0.), Last(Next, 0.), Base + Forward * 8., Ink, -Up);
+        Sole.Tri(Last(A, 0.), Last(Next, 0.), Base + Forward * 8., Tread, -Up);
         Sole.Tri(Last(A, 1.), Last(Next, 1.), Base + Up * 20., Casing, Up);
     }
     // Roll the welt out of the leather before turning up over the toe.

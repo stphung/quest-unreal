@@ -105,6 +105,9 @@ def coat_mesh(mesh, color, paint, finish, roles, cuts):
     count = np.diff(start, append=len(vertex))
     first = np.repeat(vertex[start], count)
     dye = rgb[vertex]
+    # Keep gradients within a finish. On a shared edge the neighbouring
+    # face can be an unlit socket or shell even when its dye is identical.
+    glow = np.where(dye[:,3] == rgb[first,3], surf[vertex,2], surf[first,2])
     dye[:,3] = rgb[first,3]
     color.data.foreach_set('color', dye.ravel())
     x, y, z = vectors(mesh.vertices, 'co', 3)[vertex].T
@@ -121,7 +124,7 @@ def coat_mesh(mesh, color, paint, finish, roles, cuts):
             face = axis[first] == direction
             along[face], z[face] = z[face], along[face]
     write_uvs(mesh, Finish=(np.clip(rough[first]+wear[vertex], .14, .97), surf[first,1]),
-              Light=(surf[vertex,2], surf[first,3]), LocalXY=(y, x), LocalZ=(z, np.full_like(z, 1-.31)))
+              Light=(glow, surf[first,3]), LocalXY=(y, x), LocalZ=(z, np.full_like(z, 1-.31)))
 
 
 def write_uvs(mesh, **layers):

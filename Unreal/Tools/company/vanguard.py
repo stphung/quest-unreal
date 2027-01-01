@@ -8,26 +8,26 @@ the winged helm, the cape and the tower shield, and at last the great wings in g
 """
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 from .weaves import cut
 
 from .anatomy import FAR, NEAR, SIDE, Fist, joint, profile, round_limb
 from .figure import Stuff, fbm
 from .helm import Helm
-from .soldier import GRIP, HIDE, Soldier, mail, scars, tone, weave
+from .soldier import GRIP, HIDE, WRAP, Soldier, scars, tone, weave
 from .forge import (R, arr, axes, ball, blend, border, cmax, cord, egg, length, nearest, norm, outline, plate, ramp, rim, rod, smax,
                     smin)
 
-MAIL = Stuff(0x4b4d58, 0x64656e, rough=.52, metal=.55, sky=.5, deep=0x12131f)
+MAIL = Stuff(0x4b4d58, 0x64656e, finish=Finish('Mail'), sky=.5, deep=0x12131f)
 CLOTH = Stuff(0xa52a2b, 0x7c1c30, rough=.93, mottle=.14, scale=.045, deep=0x2c0a1e)
 QUILT = Stuff(0x5b2a33, 0x43223a, rough=.93, mottle=.14, deep=0x1a0c1c)
-WOOD = Stuff(0x6b4630, 0x4a2f2c, rough=.7, mottle=.25, scale=.15, deep=0x1a0f14)
+WOOD = Stuff(0x6b4630, 0x4a2f2c, finish=Finish('Wood'), mottle=.25, scale=.15, deep=0x1a0f14)
 FIELD = Stuff(0xbe2f30, 0x9c2436, rough=.55, mottle=.16, scale=.05, deep=0x3a0f22)
 
 
 class Vanguard(Helm, Soldier):
     CLOTH, UNDER = CLOTH, QUILT
-    GEM = Stuff(0xf0401c, 0xff8a4a, rough=.2, glow=.60, mottle=.08, deep=0x4a0c10)
+    GEM = Stuff(0xf0401c, 0xff8a4a, finish=Finish('Crystal'), glow=.60, mottle=.08, deep=0x4a0c10)
     FABRICS = cut(Fabric('MilledWool', wear=.18), 'jack', 'jack skirt', 'wool')
     # Shield inlays and plumes take personal dye without a textile surface.
     DYED_PAINT = ('plume', 'great plume', 'round shield field', 'heater field', 'tower field')
@@ -77,7 +77,7 @@ class Vanguard(Helm, Soldier):
             d = smin(d, sleeve, 1.5)
             d = smin(d, rod(q, (0, -1.5, 152), (0, -.6, 163), 7.4, 6.6), 3)
             return np.maximum(smax(d, 104 - q[:, 2], .5) - .05 * np.sin(q[:, 2] * 4.) * np.sin((q[:, 0] + q[:, 1]) * 4.), q[:, 2] - 165)
-        self.cast(shirt, (0, 0, 134), (32, 21, 34), .55, MAIL, bind, name='shirt', tint=mail)
+        self.cast(shirt, (0, 0, 134), (32, 21, 34), .55, MAIL, bind, name='shirt')
 
         def upper(q):
             x, z = np.abs(q[:, 0]), q[:, 2]
@@ -228,7 +228,7 @@ class Vanguard(Helm, Soldier):
             w = ramp(97, 84, v[:, 2]) * .62
             x = ramp(-7, 7, v[:, 0])
             return {'Body': 1 - w, 'LegNear': w * (1 - x), 'LegFar': w * x}
-        self.cast(hem, near + arr(0, 0, -10), (24, 21, 12), .42, MAIL, hang, mail, name='mail skirt')
+        self.cast(hem, near + arr(0, 0, -10), (24, 21, 12), .42, MAIL, hang, name='mail skirt')
 
         for side, tag in SIDE.items():
             leg = s.thigh[side]
@@ -550,7 +550,7 @@ class Vanguard(Helm, Soldier):
         def bind(v):
             w = ramp(-9, -20, local(v)[:, 2])
             return {'Head': 1 - w, 'Chest': w}
-        self.cast(hood, self.onhead(0, -1, -13), (24, 25, 22), .34, self.plate, bind, mail, name='aventail')
+        self.cast(hood, self.onhead(0, -1, -13), (24, 25, 22), .34, MAIL, bind, name='aventail')
 
     def crown(self):
         """The brow of an Elite's helm: rays of gold that stand up from it."""
@@ -665,7 +665,7 @@ class Vanguard(Helm, Soldier):
             a = np.arctan2(q[:, 0], q[:, 1]) / (2 * np.pi)
             turn = ((q[:, 2] / 2.3 + a) % 1.) - .5
             return cmax(length(q[:, :2]) - 2.02 - .26 * np.cos(turn * np.pi), np.maximum(80 - q[:, 2], q[:, 2] - end + 2), .2)
-        self.cast(wrap, foot + up * 91, (5, 5, 14), .24, HIDE, 'Maul', name='wrap')
+        self.cast(wrap, foot + up * 91, (5, 5, 14), .24, WRAP, 'Maul', name='wrap')
 
         def pommel(P):
             q = (P - foot) @ M

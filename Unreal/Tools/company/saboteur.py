@@ -8,33 +8,33 @@ and a rocket behind each of them.
 """
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 from .weaves import cut
 
 from .anatomy import FAR, NEAR, SIDE
 from .figure import Stuff, pigment
-from .soldier import HIDE, Soldier, scars
+from .soldier import HIDE, WRAP, Soldier, scars
 from .forge import R, arr, axes, ball, box, cmax, cord, length, norm, ramp, rod, smax, smin
 
 RUST = Stuff(0xb8652a, 0x8f4a2a, rough=.90, mottle=.15, scale=.05, deep=0x2c1014)
 COAT = Stuff(0x7d4a2c, 0x57332a, rough=.66, mottle=.2, scale=.08, deep=0x1d0f12)
 SLATE = Stuff(0x4f6675, 0x3d4f66, rough=.92, mottle=.13, scale=.05, deep=0x111a26)
 SOOT = Stuff(0x423c44, 0x322f3c, rough=.92, mottle=.15, scale=.05, deep=0x0f0d15)
-IRON = Stuff(0x68707e, 0x8b929c, rough=.44, metal=.55, sky=.9, mottle=.2, scale=.06, deep=0x15151f)
+IRON = Stuff(0x68707e, 0x8b929c, finish=Finish('Iron'), sky=.9, mottle=.2, scale=.06, deep=0x15151f)
 CHARGE = Stuff(0xc7402c, 0x9c2c2a, rough=.8, mottle=.14, scale=.1, deep=0x330e14)
-OAK = Stuff(0x8a5c38, 0x65412e, rough=.72, mottle=.25, scale=.14, deep=0x20110f)
+OAK = Stuff(0x8a5c38, 0x65412e, finish=Finish('Wood'), mottle=.25, scale=.14, deep=0x20110f)
 FUSE = Stuff(0xcdb98c, 0x9a8460, rough=.95, mottle=.2, scale=.3, deep=0x2c2018)
 SPARK = Stuff(0xffb347, 0xfff0b0, rough=.3, glow=1.3, mottle=0.)
 
 
 class Saboteur(Soldier):
     CLOTH, UNDER = SLATE, SOOT
-    GEM = Stuff(0xd8321c, 0xff8a3c, rough=.16, glow=.26, mottle=.06, deep=0x4a0c10)
+    GEM = Stuff(0xd8321c, 0xff8a3c, finish=Finish('Crystal'), glow=.26, mottle=.06, deep=0x4a0c10)
     EYES = 0x9a6a3a
     MOVES = dict(elbow_far=(34.5, -8.5, 123), wrist_far=(38, 14.5, 117), grip_far=(38.4, 23.0, 121))
     FABRICS = {
         **cut(Fabric('MilledWool'), 'shirt'),
-        **cut(Fabric('Canvas', wear=.46), 'coat', 'tail', 'great tail', 'hood', 'mantle', 'lappet'),
+        **cut(Fabric('Canvas', wear=.46), 'boot cuff', 'bracer', 'coat', 'tail', 'great tail', 'hood', 'mantle', 'lappet'),
         **cut(Fabric('Cord', .7), 'wick', 'small keg fuse', 'keg fuse', 'fuse'),
         # Across the front, pressed smooth where the tools rub. Same bolt as a ridge tent.
         'apron': Fabric('Canvas', scale=.82, wear=.75, axis='x'),
@@ -392,7 +392,7 @@ class Saboteur(Soldier):
             t = ((q[:, 2] / 1.8 + np.arctan2(q[:, 0], q[:, 1]) / (2 * np.pi)) % 1.) - .5
             r = np.sqrt((q[:, 0] * .9) ** 2 + (q[:, 1] * 1.02) ** 2)
             return cmax(r - 1.95 - .16 * np.cos(t * np.pi), np.abs(q[:, 2]) - 7, .2)
-        self.cast(wrap, o, (5, 5, 10), .22, HIDE, 'Tool', name='grip')
+        self.cast(wrap, o, (5, 5, 10), .22, WRAP, 'Tool', name='grip')
 
     def lit(self):
         """One charge in the hand, then three, then a bundle, and at last a bomb with a handle."""
