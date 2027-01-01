@@ -644,10 +644,13 @@ class Mesh
                 Tangents.Add(FProcMeshTangent(Tangents[K]));
                 Colors.Add(FColor(Colors[K]));
                 Colors.Last().A = Colors[Use].A;
-                // Keep a metal or textile's response with its texture, even
-                // where two metals meet. The destination may have local polish.
-                const auto From = Profile(Grain(Colors[K].A)), To = Profile(Grain(Colors[Use].A));
-                const bool Boundary = From.Nap > 0 || To.Nap > 0 || From.Metal > .5f || To.Metal > .5f;
+                // A smooth leather panel and a raw edge can share their dye.
+                // Keep each finish's local polish on its own side of the seam.
+                const Grain Source = Grain(Colors[K].A), Target = Grain(Colors[Use].A);
+                const auto From = Profile(Source), To = Profile(Target);
+                const bool Hide = (Source == Grain::Leather || Source == Grain::Rawhide) &&
+                                  (Target == Grain::Leather || Target == Grain::Rawhide);
+                const bool Boundary = Hide || From.Nap > 0 || To.Nap > 0 || From.Metal > .5f || To.Metal > .5f;
                 Surface.Add(FVector2D(Boundary ? Surface[Use] : Surface[K]));
                 Emission.Add(FVector2D(Emission[K].X, Emission[Use].Y));
                 LocalXY.Add(FVector2D(LocalXY[K]));

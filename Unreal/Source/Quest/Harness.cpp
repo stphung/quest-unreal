@@ -190,7 +190,8 @@ void Cuff(Mesh &M, V Wrist, const Piece &Gloves, Finish Metal, Finish Edge)
         const double R = (Hard ? 18.4 : 16.9) - T * 4.8;
         return Wrist * Z + Normal(A) * (R + Lift);
     };
-    M.Patch(13, 13, [&](int I, int J) {
+    Inlay(M, StripAxis::Columns, 12,
+          {{1, Black}, {5, Hide}, {7, Black}, {11, Hide}, {12, Black}}, [&](int I, int J) {
         const double U = I / 6. - 1., T = J / 12.;
         const V X = Seam(U + .001, T, 0.) - Seam(U - .001, T, 0.);
         const V Z = Seam(U, T + .001, 0.) - Seam(U, T - .001, 0.);
@@ -303,14 +304,17 @@ void Stay(Mesh &M, TFunctionRef<V(double, double)> Sleeve, bool Padded, Finish L
         const V Z = Sleeve(A, H + .002) - Sleeve(A, H - .002);
         return Sleeve(A, H) + (X ^ Z).GetSafeNormal() * Lift;
     };
-    M.Patch(15, 21, [&](int I, int J) {
+    auto Panel = [&](int I, int J) {
         const double U = I / 7. - 1., T = J / 20.;
         const bool Lip = I == 0 || I == 14 || J == 0 || J == 20;
         const V X = At(U + .001, T, .7) - At(U - .001, T, .7);
         const V Z = At(U, T + .001, .7) - At(U, T - .001, .7);
         return Mesh::PatchSample{At(U, T, Lip ? -.19 : .79), (X ^ Z).GetSafeNormal(1.e-18),
                                  Lip ? Hide : Leather.Shade(.68 + .28 * T)};
-    });
+    };
+    PanelRows(M, 0, 1, {{14, Hide}}, Panel);
+    PanelRows(M, 1, 19, {{1, Hide}, {13, Leather}, {14, Hide}}, Panel);
+    PanelRows(M, 19, 20, {{14, Hide}}, Panel);
     for (int S : {-1, 1})
         for (int I = 0; I < 9; ++I)
             Cord(M, [&](double T) {
@@ -360,12 +364,13 @@ void Belt(Mesh &M, bool Strong, Finish Leather, Finish Trim)
         return V(-(32.31 - 3.22 * T + Bulge + Lift) * sin(A), (30.57 - 2.81 * T + Bulge + Lift) * cos(A),
                  (Strong ? 122.4 + 18.1 * T : 126.32 + 13.96 * T) - 1.21 * sin(A + .53));
     };
-    M.Patch(97, 17, [&](int I, int J) {
+    const Finish Rim = Strong ? Trim : Hide;
+    Inlay(M, StripAxis::Rows, 96, {{2, Rim}, {14, Leather}, {16, Rim}}, [&](int I, int J) {
         const double A = Turn * I / 96., T = J / 16.;
         const V X = At(A + .001, T, 0.) - At(A - .001, T, 0.);
         const V Z = At(A, T + .001, 0.) - At(A, T - .001, 0.);
         return Mesh::PatchSample{At(A, T, 0.), (X ^ Z).GetSafeNormal(),
-                                 J < 2 || J > 14 ? (Strong ? Trim : Hide) :
+                                 J < 2 || J > 14 ? Rim :
                                  Leather.Shade(.81 + .27 * T + .11 * sin(6. * A - .3))};
     });
     for (double H : {.17, .82})
@@ -408,13 +413,17 @@ void Pauldron(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         return V(-2.7 - S * Radius, -1.1 - 6. * sin(H) + C * (Radius + 4. * cos(H)),
                  Dip + (24. - Dip) * sin(H) + Extra * sin(H));
     };
-    auto Panel = [&](auto At, auto Paint, int Rows) {
-        M.Patch(73, Rows + 1, [&](int I, int J) {
+    auto Panel = [&](auto At, auto Paint, int Rows, std::initializer_list<Strip> Bands = {}) {
+        auto Sample = [&](int I, int J) {
             const double A = Turn * I / 72., T = double(J) / Rows;
             const V U = At(A + .001, T) - At(A - .001, T);
             const V W = At(A, T + .001) - At(A, T - .001);
             return Mesh::PatchSample{At(A, T), (U ^ W).GetSafeNormal(1.e-18), Paint(A, T)};
-        });
+        };
+        if (Bands.size())
+            Inlay(M, StripAxis::Rows, 72, Bands, Sample);
+        else
+            M.Patch(73, Rows + 1, Sample);
     };
     auto Skirt = [&](double A, double T, int K, double Extra) {
         const double Fan = .53 + .47 * sin(A);
@@ -439,7 +448,7 @@ void Pauldron(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
     }
     Panel([&](double A, double T) {
         return Shape(A, T, -.78 * (1. - FMath::SmoothStep(0., .08, T)));
-    }, [&](double, double T) { return T < .035 ? Black : Field; }, 24);
+    }, [&](double, double T) { return T < .035 ? Black : Field; }, 24, {{1, Black}, {24, Field}});
     Cord(M, [&](double T) { return Shape(T * Turn, .014, -.42); }, Up, 96, 1.24, Edge, 10);
     Cord(M, [&](double T) { return Shape(T * Turn, .078, .06); }, Up, 96, .34, Black);
     if (Rank >= 1)
@@ -476,7 +485,7 @@ void Pauldron(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
     auto Tab = [&](double U, double T, double Lift) {
         return Shape(-.46 + .31 * U, .28 + .43 * T, Lift);
     };
-    M.Patch(13, 19, [&](int I, int J) {
+    auto Leaf = [&](int I, int J) {
         const double U = I / 6. - 1., T = J / 18.;
         const V X = Tab(U + .001, T, 1.) - Tab(U - .001, T, 1.);
         const V Z = Tab(U, T + .001, 1.) - Tab(U, T - .001, 1.);
@@ -484,7 +493,11 @@ void Pauldron(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         const Finish Dye = J < 5 ? Blued : Hide;
         return Mesh::PatchSample{Tab(U, T, Border ? -.14 : 1.11), (X ^ Z).GetSafeNormal(),
                                  Border ? Black : Dye};
-    });
+    };
+    PanelRows(M, 0, 1, {{12, Black}}, Leaf);
+    PanelRows(M, 1, 5, {{1, Black}, {11, Blued}, {12, Black}}, Leaf);
+    PanelRows(M, 5, 17, {{1, Black}, {11, Hide}, {12, Black}}, Leaf);
+    PanelRows(M, 17, 18, {{12, Black}}, Leaf);
     for (int S : {-1, 1})
     {
         Rivet(M, Tab(S * .58, .11, 1.07), (Ahead + Up * .67 - Out * .42).GetSafeNormal(), 1.12, Edge);
@@ -704,7 +717,7 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
                     const double Lift = 2.01 - 2.7 * T + Bow + H - .62 * Bevel;
                     return At(Center + .119 * U, .02 + J * .112 + .175 * T + Corner, Lift);
                 };
-                M.Patch(13, 9, [&](int K, int L) {
+                auto ScalePoint = [&](int K, int L) {
                     const double U = K / 6. - 1., T = L / 8.;
                     const V D = Shingle(U + .001, T, 0.) - Shingle(U - .001, T, 0.);
                     const V Z = Shingle(U, T + .001, 0.) - Shingle(U, T - .001, 0.);
@@ -712,7 +725,9 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
                     const Finish Color = Bevel ? Blued : K == 6 ? Field.Shade(1.49) : Field;
                     return Mesh::PatchSample{Shingle(U, T, 0.), (D ^ Z).GetSafeNormal(1.e-18),
                                              Color.Shade(1.08 - .53 * T)};
-                });
+                };
+                PanelRows(M, 0, 1, {{12, Blued}}, ScalePoint);
+                PanelRows(M, 1, 8, {{1, Blued}, {11, Field}, {12, Blued}}, ScalePoint);
                 if (J <= Rank && J % 2 == 0)
                     Cord(M, [&](double T) { return Shingle(T * 1.81 - .905, .098, .03); },
                          Up, 12, .19, Edge, 5);
@@ -725,7 +740,7 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
             auto Seam = [&](double U, double T, double H) {
                 return At(.18 * S + .114 * U, T, 1.36 + H);
             };
-            M.Patch(9, 29, [&](int I, int J) {
+            Inlay(M, StripAxis::Columns, 28, {{1, Hide}, {7, Field}, {8, Hide}}, [&](int I, int J) {
                 const double U = I / 4. - 1., T = J / 36.;
                 const V X = Seam(U + .002, T, 0.) - Seam(U - .002, T, 0.);
                 const V Z = Seam(U, T + .002, 0.) - Seam(U, T - .002, 0.);
@@ -754,14 +769,18 @@ void Jack(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
             return At(S * (.012 + 1.62 * T), .68 + .076 * T - .087 * U * S + .043 * sin(T * Turn),
                       3.12 + .77 * (1. - U * U) + H);
         };
-        M.Patch(11, 37, [&](int I, int J) {
+        auto Facing = [&](int I, int J) {
             const double U = I / 5. - 1., T = J / 36.;
             const V X = Yoke(U + .001, T, 0.) - Yoke(U - .001, T, 0.);
             const V Z = Yoke(U, T + .001, 0.) - Yoke(U, T - .001, 0.);
             const bool Lip = !I || I == 10 || !J || J == 36;
             return Mesh::PatchSample{Yoke(U, T, Lip ? -2.96 : 0.), (X ^ Z).GetSafeNormal(1.e-18),
                                      Lip ? Black : I == 1 || I == 9 ? Edge : Scale || Mail ? Blued : Hide};
-        });
+        };
+        PanelRows(M, 0, 1, {{10, Black}}, Facing);
+        PanelRows(M, 1, 35, {{1, Black}, {2, Edge}, {8, Scale || Mail ? Blued : Hide},
+                             {9, Edge}, {10, Black}}, Facing);
+        PanelRows(M, 35, 36, {{10, Black}}, Facing);
         for (int I = 0; I < 6; ++I)
             Rivet(M, Yoke(0., .09 + .16 * I, .02), Radial(S * (.16 + .26 * I)), .92, Edge);
         if (!Mail && !Scale)

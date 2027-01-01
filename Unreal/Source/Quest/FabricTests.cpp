@@ -86,6 +86,43 @@ bool FQuestSteelTest::RunTest(const FString &Parameters)
                  Found.Contains(Grain::Iron) && Found.Contains(Grain::WornSteel));
         TestEqual(FString::Printf(TEXT("%s bevels split diagonally"), Name), Split, 0);
     };
+    // The first hip shield follows the coat and the three riding-tab strips.
+    // Its brushed return and edge both need a complete band, on hide as well as metal.
+    for (const TCHAR *Model : {TEXT("Leather Armor"), TEXT("Plate Mail")})
+    {
+        Outfit Set;
+        Set.Armor = Piece{Model, TEXT("Epic")};
+        const bool Hide = Set.Armor.Is(TEXT("Leather Armor"));
+        const Grain Field = Hide ? Grain::Leather : Grain::WornSteel;
+        const Grain Edge = Hide ? Grain::Rawhide : Grain::Gold;
+        Traveler Fitted(Set);
+        auto *Part = NewObject<UProceduralMeshComponent>();
+        Fitted.Legs.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        constexpr int First = 6 * ((Tunic::Width - 1) * (Tunic::Height - 1 + 6) + 22 * 18);
+        const int Ring = 5 * (Hide ? 8 : 9);
+        if (!TestNotNull(Model, Section) ||
+            !TestTrue(Model, Section->ProcIndexBuffer.Num() >= First + 3 * 31 * Ring))
+            return false;
+        double Low = 1., High = 0.;
+        int Wrong = 0;
+        for (int I = 0; I < 3 * 31 * Ring; ++I)
+        {
+            const int Course = I / (6 * Ring);
+            const auto &P = Section->ProcVertexBuffer[Section->ProcIndexBuffer[First + I]];
+            const Grain Kind = Course >= 4 && Course < 9 ? Edge : Field;
+            Wrong += P.Color.A != uint8(Kind) || P.UV0.Y != Profile(Kind).Metal ||
+                     P.UV1.Y != -Profile(Kind).RepeatCm || P.UV0.X < .35f || P.UV0.X > .94f;
+            if (Course == 12)
+            {
+                Low = FMath::Min(Low, P.UV0.X);
+                High = FMath::Max(High, P.UV0.X);
+            }
+        }
+        TestEqual(FString::Printf(TEXT("%s complete brushed panel courses"), Model), Wrong, 0);
+        TestTrue(FString::Printf(TEXT("%s keeps the local polish across the field"), Model), High - Low > .055);
+    }
+
     Mesh Breast(false);
     Harness::Cuirass(Breast, Gear.Armor, Finish(Grain::Steel, 0x95b5c9), Bench::Binding(Gear.Armor));
     Bevels(TEXT("Cuirass"), Breast, false);
@@ -94,6 +131,63 @@ bool FQuestSteelTest::RunTest(const FString &Parameters)
     Mesh Anvil(true);
     Temper::Anvil(Anvil);
     Check(TEXT("Anvil"), Anvil, true);
+
+    // The scale pattern has a dark turn at both sides, a bound lip and
+    // two faces either side of the ridge. The last course closes the lip.
+    for (Figure Body : {Figure::Aspen, Figure::Rowan})
+    {
+        Outfit Set;
+        Set.Body = Body;
+        Set.Armor = Piece{TEXT("Scale Mail"), Body == Figure::Aspen ? TEXT("Epic") : TEXT("Common")};
+        Traveler Fitted(Set);
+        const Finish Edge = Bench::Binding(Set.Armor);
+        auto Plates = [&](const TCHAR *Name, Mesh &Model, bool Shoulder) {
+            auto *Part = NewObject<UProceduralMeshComponent>();
+            Model.Apply(Part, nullptr);
+            const auto *Section = Part->GetProcMeshSection(0);
+            if (!TestNotNull(Name, Section))
+                return;
+            const auto &Indices = Section->ProcIndexBuffer;
+            const auto Corner = [&](int I) -> const FProcMeshVertex & { return Section->ProcVertexBuffer[Indices[I]]; };
+            // The hip starts after the coat, welt, riding tab and eight-sided
+            // backing. The shoulder plates follow the last dark linen recess.
+            constexpr int Coat = (Tunic::Width - 1) * (Tunic::Height - 1 + 6) + 22 * 18;
+            int Start = Shoulder ? 0 : 6 * Coat + 3 * (8 * 5 * 31);
+            if (Shoulder)
+                for (int I = 0; I < Indices.Num(); ++I)
+                    if (Corner(I).Color.A == uint8(Grain::Linen))
+                        Start = I + 1;
+            constexpr int Size = 6 * 14 * 14;
+            const int Count = Shoulder ? 8 : 7;
+            if (!TestTrue(Name, Start > 0 && Start + Count * Size <= Indices.Num()))
+                return;
+            int Split = 0, Wrong = 0;
+            for (int J = 0; J < Count; ++J)
+            {
+                int Turn = 0, Lip = 0, Patina = 0, Teal = 0;
+                for (int K = 0; K < Size; ++K)
+                {
+                    const int I = Start + J * Size + K;
+                    const auto &P = Corner(I);
+                    const Grain Kind = Grain(P.Color.A);
+                    const auto Metal = Profile(Kind);
+                    Split += P.Color.A != Corner(I - K % 6).Color.A;
+                    Wrong += P.UV0.Y != Metal.Metal || P.UV1.Y != -Metal.RepeatCm;
+                    Turn += Kind == Grain::Iron && P.UV0.X == Metal.Roughness;
+                    Lip += Kind == Edge.Kind && P.UV0.X == Edge.Roughness;
+                    Patina += Kind == Grain::Bronze && P.UV0.X == Metal.Roughness;
+                    Teal += Kind == Grain::Steel && P.UV0.X == .35f;
+                }
+                // The two lowest plates alone use the quality-specific binding.
+                Wrong += Turn != 6 * 28 || Teal != 6 * 65 || Lip != (J < 2 ? 6 * 38 : 0)
+                         || Patina != 6 * (J < 2 ? 65 : 103);
+            }
+            TestEqual(FString::Printf(TEXT("%s diagonal finishes"), Name), Split, 0);
+            TestEqual(FString::Printf(TEXT("%s black return, lip and polished flanks"), Name), Wrong, 0);
+        };
+        Plates(TEXT("Shoulder scales"), Fitted.Shoulder, true);
+        Plates(TEXT("Hip scales"), Fitted.Legs, false);
+    }
 
     // Turned and fluted bands change alloy along a row or a column. A
     // per-triangle majority can leave every triangle valid but put a row
@@ -130,6 +224,61 @@ bool FQuestSteelTest::RunTest(const FString &Parameters)
         for (Grain Kind : Expected)
             TestTrue(Name, Found.Contains(Kind));
     };
+    // Each drawn link has 14 by 5 cells. Work back from the first link
+    // to the lip on both sides of a coif and on the fitted arm and hip.
+    auto MailEdge = [&](const TCHAR *Name, Mesh &Model, Finish Edge, int Links, int Curtains, bool Sleeve) {
+        auto *Part = NewObject<UProceduralMeshComponent>();
+        Model.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section))
+            return;
+        const auto &Indices = Section->ProcIndexBuffer;
+        const auto Vertex = [&](int I) -> const FProcMeshVertex & { return Section->ProcVertexBuffer[Indices[I]]; };
+        const auto Is = [&](int I, Grain Kind) { return Vertex(I).Color.A == uint8(Kind); };
+        const int Length = 6 * 14 * 5 * Links;
+        constexpr int Row = 6 * 22, Lining = 7 * Row, Band = 6 * 40;
+        int Found = 0, Wrong = 0;
+        for (int I = Lining + (Sleeve ? 11 * Band : 0); I + Length <= Indices.Num(); I += 3)
+        {
+            if (!Is(I - 3, Grain::Iron) || !Is(I, Grain::Steel))
+                continue;
+            int End = I;
+            while (End < I + Length && Is(End, Grain::Steel))
+                ++End;
+            if (End != I + Length)
+                continue;
+            ++Found;
+            const int Start = I - Lining;
+            const auto CheckCourse = [&](int K, Grain Kind) {
+                const auto &P = Vertex(K);
+                const auto Metal = Profile(Kind);
+                const float Polish = Kind == Edge.Kind ? Edge.Roughness : Metal.Roughness;
+                Wrong += !Is(K, Kind) || P.UV0.X != Polish || P.UV0.Y != Metal.Metal || P.UV1.Y != -Metal.RepeatCm;
+            };
+            for (int K = 0; K < Lining; ++K)
+                CheckCourse(Start + K, K < Row ? Edge.Kind : Grain::Iron);
+            if (Sleeve)
+                for (int K = 0; K < 11 * Band; ++K)
+                    CheckCourse(Start - 11 * Band + K, K >= 6 * Band && K < 8 * Band ? Edge.Kind : Grain::WornSteel);
+            I = End - 3;
+        }
+        TestEqual(FString::Printf(TEXT("%s complete link curtains"), Name), Found, Curtains);
+        TestEqual(FString::Printf(TEXT("%s lining and rolled edge corners"), Name), Wrong, 0);
+    };
+    for (Figure Body : {Figure::Aspen, Figure::Rowan})
+    {
+        Outfit Set;
+        Set.Body = Body;
+        const TCHAR *Grade = Body == Figure::Aspen ? TEXT("Common") : TEXT("Epic");
+        Set.Armor = Piece{TEXT("Chain Mail"), Grade};
+        Set.Helmet = Piece{TEXT("Coif"), Grade};
+        Traveler Fitted(Set);
+        const Finish Edge = Bench::Binding(Set.Armor);
+        MailEdge(TEXT("Coif"), Fitted.Headgear, Edge, 68, 2, false);
+        MailEdge(TEXT("Shoulder"), Fitted.Shoulder, Edge, 68, 1, true);
+        MailEdge(TEXT("Hip"), Fitted.Legs, Edge, 102, 1, false);
+    }
+
     Mesh Vent(false);
     Harness::Ventail(Vent, [](double A, double T, double Lift) { return V(Lift, 25. * A, 20. * T); },
                      Finish(Grain::Steel, 0x95b5c9), Finish(Grain::WornSteel, 0x385572));
@@ -219,6 +368,47 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFabricTest, "Quest.Environment.Fabrics",
 bool FQuestFabricTest::RunTest(const FString &Parameters)
 {
     using namespace Meadow;
+    // Two triangles from one patch cell have the same diagonal and
+    // normals, even where a boundary has two copies of a vertex.
+    auto Courses = [&](const TCHAR *Name, Mesh &Model, std::initializer_list<Grain> Required) {
+        auto *Component = NewObject<UProceduralMeshComponent>();
+        Model.Apply(Component, nullptr);
+        const auto *Section = Component->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section))
+            return;
+        const auto &Index = Section->ProcIndexBuffer;
+        const auto At = [&](int I) -> const FProcMeshVertex & { return Section->ProcVertexBuffer[Index[I]]; };
+        int Seen = 0, Wrong = 0;
+        TSet<Grain> Materials;
+        for (int I = 0; I + 5 < Index.Num(); I += 3)
+        {
+            if (At(I + 1).Position != At(I + 3).Position || At(I + 2).Position != At(I + 5).Position ||
+                At(I + 1).Normal != At(I + 3).Normal || At(I + 2).Normal != At(I + 5).Normal)
+                continue;
+            ++Seen;
+            const Grain Kind = Grain(At(I).Color.A);
+            Materials.Add(Kind);
+            const auto Response = Profile(Kind);
+            for (int K = 0; K < 6; ++K)
+            {
+                const auto &P = At(I + K);
+                Wrong += P.Color.A != uint8(Kind) || P.UV0.Y != Response.Metal || P.UV1.Y != -Response.RepeatCm;
+            }
+        }
+        TestTrue(FString::Printf(TEXT("%s has paired cells"), Name), Seen > 100);
+        TestEqual(FString::Printf(TEXT("%s mismatched binding corners"), Name), Wrong, 0);
+        for (Grain Needed : Required)
+            TestTrue(Name, Materials.Contains(Needed));
+    };
+    for (const TCHAR *Name : {TEXT("Leather Armor"), TEXT("Chain Mail"), TEXT("Scale Mail")})
+    {
+        Piece Armor{Name, TEXT("Epic")};
+        const Grain Body = Armor.Is(TEXT("Leather Armor")) ? Grain::Leather : Grain::Steel;
+        Mesh Jack(false);
+        Harness::Jack(Jack, Armor, Finish(Body, 0x35757b), Bench::Binding(Armor));
+        Courses(Name, Jack, {Body, Grain::Gold, Grain::Iron, Grain::WornSteel});
+    }
+
     auto *Live = NewObject<UProceduralMeshComponent>();
     auto *Reference = NewObject<UProceduralMeshComponent>();
     for (Figure Body : {Figure::Aspen, Figure::Rowan})
@@ -390,6 +580,31 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         TestTrue(TEXT("Metal and stone retain their own response"),
                  P.UV0.Equals(FVector2D(Expected.Roughness, Expected.Metal)));
     }
+    // Match the dye and polish both sides locally. Each split corner
+    // should take its own panel's roughness, including that adjustment.
+    const Finish Smooth(Grain::Leather, 0x7f4028, .42f), Binding(Grain::Rawhide, 0x7f4028, .66f);
+    Mesh Seam(false);
+    Seam.Patch(2, 2, [&](int I, int J) -> Mesh::PatchSample {
+        return {V(0, I, J), V(-1, 0, 0), I ? Smooth : Binding};
+    });
+    Seam.Apply(Part, nullptr);
+    const auto *Join = Part->GetProcMeshSection(0);
+    if (!TestNotNull(TEXT("Leather seam emitted a section"), Join))
+        return false;
+    int SmoothPoints = 0;
+    for (const auto &P : Join->ProcVertexBuffer)
+    {
+        const Finish &Expected = P.Color.A == uint8(Grain::Leather) ? Smooth : Binding;
+        SmoothPoints += Expected.Kind == Grain::Leather;
+        FColor Dye = Expected.Color.ToFColor(false);
+        Dye.A = uint8(Expected.Kind);
+        TestTrue(TEXT("Matching dyes retain local polish and repeat"),
+                 P.Color == Dye && P.UV0.X == Expected.Roughness && P.UV0.Y == 0. &&
+                 P.UV1.Y == -Profile(Expected.Kind).RepeatCm);
+    }
+    TestEqual(TEXT("One triangle of smooth leather"), SmoothPoints, 3);
+    TestEqual(TEXT("One triangle of rawhide"), Join->ProcVertexBuffer.Num() - SmoothPoints, 3);
+
     // Inspect the complete boots, including the hidden underside and
     // the shared edge between the tread and the first row of plating.
     for (const TCHAR *Name : {TEXT("Boots"), TEXT("Greaves"), TEXT("Shoes"), TEXT("Sabatons"), TEXT("Sleipnir")})
@@ -397,6 +612,10 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         Outfit Kit;
         Kit.Boots = {Name, FCString::Strcmp(Name, TEXT("Sleipnir")) == 0 ? TEXT("God") : TEXT("Epic")};
         Traveler Shod(Kit);
+        for (Mesh *Boot : {&Shod.LeadBoot, &Shod.RearBoot})
+            Courses(Name, *Boot, {Grain::Rawhide});
+        for (Mesh *Calf : {&Shod.LeadShin, &Shod.RearShin})
+            Courses(Name, *Calf, {Grain::Rawhide});
         for (Mesh *Boot : {&Shod.LeadBoot, &Shod.RearBoot})
         {
             Boot->Apply(Part, nullptr);
@@ -407,15 +626,33 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
             for (const auto &P : Section->ProcVertexBuffer)
             {
                 Wrong += P.Color.A == uint8(Grain::Linen);
-                if (P.Color.A == uint8(Grain::Rawhide))
-                {
-                    Wrong += P.UV0.Y != 0 || P.UV1.Y != -Profile(Grain::Rawhide).RepeatCm;
-                }
+                const Grain Kind = Grain(P.Color.A);
+                if (Kind == Grain::Leather || Kind == Grain::Rawhide)
+                    Wrong += P.UV0.X != Profile(Kind).Roughness || P.UV0.Y != 0 || P.UV1.Y != -Profile(Kind).RepeatCm;
             }
             // BootLast starts with the bottom edge of the tread.
             TestTrue(FString::Printf(TEXT("%s has nonmetal hide underfoot"), Name),
                      !Section->ProcVertexBuffer.IsEmpty() && Section->ProcVertexBuffer[0].Color.A == uint8(Grain::Rawhide) && Wrong == 0);
         }
+    }
+
+    {
+        const Finish Leather(Grain::Leather, 0x7f4028), Bronze(Grain::Bronze, 0xad7037);
+        const Finish Steel(Grain::Steel, 0x95b5c9), Iron(Grain::Iron, 0x1b2543);
+        const Piece Plate{TEXT("Plate Mail"), TEXT("Epic")};
+        const Finish Inset = Bench::Binding(Plate);
+        Mesh Waisted, Strong, Wrist, Saddle, Lames;
+        Harness::Belt(Waisted, false, Leather, Bronze);
+        Harness::Belt(Strong, true, Iron, Inset);
+        Harness::Cuff(Wrist, V(0, 42, 0), Piece{TEXT("Gauntlets"), TEXT("Epic")}, Steel, Inset);
+        Harness::Stay(Saddle, [](double A, double T) { return V(-12 * sin(A), 12 * cos(A), T * 31); },
+                      true, Leather, Bronze);
+        Harness::Pauldron(Lames, Plate, Steel, Inset);
+        Courses(TEXT("Belt"), Waisted, {Grain::Rawhide, Grain::Leather, Grain::Bronze});
+        Courses(TEXT("Clasp"), Strong, {Grain::Rawhide, Grain::Gold, Grain::Iron});
+        Courses(TEXT("Cuff"), Wrist, {Grain::Rawhide, Grain::Iron, Grain::Gold});
+        Courses(TEXT("Stay"), Saddle, {Grain::Rawhide, Grain::Leather, Grain::Bronze});
+        Courses(TEXT("Pauldron"), Lames, {Grain::Rawhide, Grain::Gold, Grain::WornSteel, Grain::MilledWool});
     }
 
     // The cloth solver indexes the main panel followed by one or two tails.

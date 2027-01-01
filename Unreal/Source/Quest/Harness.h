@@ -45,6 +45,15 @@ void Inlay(Mesh &M, StripAxis Direction, int Length, std::initializer_list<Strip
     }
 }
 
+// A binding may close across the end of a panel. Keep each column
+// in the original rest grid even when the two ends differ.
+template <typename SampleAt>
+void PanelRows(Mesh &M, int First, int Last, std::initializer_list<Strip> Pattern, SampleAt Sample)
+{
+    check(Last > First);
+    Inlay(M, StripAxis::Columns, Last - First, Pattern, [&](int I, int J) { return Sample(I, J + First); });
+}
+
 void Ventail(Mesh &M, TFunctionRef<V(double, double, double)> Plate, Finish Steel, Finish Dark);
 void Brow(Mesh &M, const Piece &Helmet, Finish Edge);
 void Langets(Mesh &M, const Piece &Weapon, Finish Edge);
