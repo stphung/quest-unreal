@@ -1,0 +1,29 @@
+#include "/Engine/Private/Common.ush"
+
+Texture2D<float4> Color;
+Texture2D<float> Depth;
+Texture2D<float4> Velocity;
+int2 Origin;
+int2 Extent;
+RWTexture2D<float4> OutColor;
+RWTexture2D<float> OutDepth;
+RWTexture2D<float2> OutMotion;
+
+[numthreads(8, 8, 1)]
+void PrepareCS(uint2 Pixel : SV_DispatchThreadID)
+{
+    if (any(Pixel >= uint2(Extent)))
+        return;
+    int2 P = int2(Pixel) + Origin;
+    float Z = Depth[P];
+    float4 Encoded = Velocity[P];
+    // Unreal stores movement in clip space and clears static geometry.
+    // MetalFX needs a displacement back to the previous frame in pixels.
+    float2 Position = ((float2(Pixel) + 0.5) / float2(Extent) - 0.5) * float2(2, -2);
+    float4 Previous = mul(float4(Position, Z, 1), View.ClipToPrevClip);
+    float2 Delta = Encoded.x > 0 ? DecodeVelocityFromTexture(Encoded).xy :
+        Position - Previous.xy / max(Previous.w, 0.00001);
+    OutMotion[Pixel] = clamp(Delta, -2.0, 2.0) * float2(Extent) * float2(-0.5, 0.5);
+    OutDepth[Pixel] = Z;
+    OutColor[Pixel] = Color[P];
+}

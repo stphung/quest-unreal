@@ -545,6 +545,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
             FString::Printf(TEXT("dynamic %d %d %d %d"), int(Offered(Option::Target)), Value(Option::Target),
                             int(Info.Status == EDynamicResolutionStatus::Enabled), FMath::RoundToInt32(IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicRes.MaxScreenPercentage"))->GetFloat())),
             FString::Printf(TEXT("screen %d %d"), LiveScale(), UQuestUserSettings::Get().RefreshRate()),
+            FString::Printf(TEXT("smoothing %d"), Value(Option::Smoothing)),
             FString::Printf(TEXT("window %d %d %d"), int(Keys.Viewport->GetWindowMode()), Keys.Viewport->GetSizeXY().X,
                             Keys.Viewport->GetSizeXY().Y),
             FString::Printf(TEXT("current %d %d %d"), int(Kept->GetFullscreenMode()), Kept->GetScreenResolution().X,

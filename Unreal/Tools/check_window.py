@@ -215,6 +215,52 @@ def check_earlier(game, settings):
     print("Independent sharpening, display limit and detailed counter survived restart", after)
 
 
+def check_metal(game, settings):
+    """The same Custom file must work when the Mac provider is absent."""
+    def available():
+        open_display(game)
+        file = game.home / "targets.txt"
+        game.send(["press Menu:Tab:1", f"targets {file}"])
+        return "Menu:Choose:AntiAliasing:5" in file.read_text()
+
+    def rendered():
+        log = Path(game.running()["folder"]) / "game.log"
+        game.send(["wait 1"])
+        text = log.read_text(errors="replace")
+        assert "Quest MetalFX completed first frame after reset" in text, log
+        assert "Quest MetalFX unavailable" not in text, log
+        assert display(game)["smoothing"] == (5,)
+
+    if not available():
+        print("MetalFX unavailable on this Mac, keeping Unreal reconstruction")
+        return
+    game.send(["press Menu:Choose:AntiAliasing:5"])
+    rendered()
+    game.send(["press Menu:Choose:Quality:1"])
+    assert display(game)["smoothing"] == (2,)
+    game.send(["press Menu:Choose:Quality:3"])
+    rendered()
+    close(game)
+    assert "AntiAliasing=5" in settings.read_text().splitlines()
+    game.start(False, ["-DisablePlugins=QuestMetalFX"], settings)
+    assert not available()
+    assert display(game)["smoothing"] == (4,)
+    close(game)
+    game.start(False, [], settings)
+    rendered()
+    # A held shot can discard history on every frame. Reset image data
+    # without creating another scaler for the same output size.
+    log = Path(game.running()["folder"]) / "game.log"
+    game.send(["film Haven 2", "wait 2"], timeout=300)
+    held = log.read_text(errors="replace")
+    assert "Quest scene Haven set up" in held, log
+    game.send(["wait 1", "key Escape", "wait-scene"])
+    later = log.read_text(errors="replace")
+    assert later.count("Quest MetalFX temporal scaler") == held.count("Quest MetalFX temporal scaler"), log
+    assert "Quest MetalFX unavailable" not in later, log
+    print("MetalFX rendered, fell back to TSR without the plugin and returned after restart")
+
+
 deck = ROOT / "Saved/Playtests"
 deck.mkdir(parents=True, exist_ok=True)
 with TemporaryDirectory(prefix="Window-", dir=deck) as account:
@@ -223,6 +269,8 @@ with TemporaryDirectory(prefix="Window-", dir=deck) as account:
         check(game, Path(account) / "Settings.ini")
         close(game)
         check_earlier(game, Path(account) / "Earlier.ini")
+        if host.MAC:
+            check_metal(game, Path(account) / "Earlier.ini")
     finally:
         if game.running():
             close(game)

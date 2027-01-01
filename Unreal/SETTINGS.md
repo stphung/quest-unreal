@@ -14,7 +14,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | World resolution | 67%, 83% or Native | Only the 3D scene changes resolution. Text stays sharp. Native uses the full window resolution when the dynamic target is off. |
 | Dynamic target | Off, 30, 60 or 120 fps | [Unreal dynamic resolution](https://dev.epicgames.com/documentation/unreal-engine/dynamic-resolution-in-unreal-engine) varies the world resolution from 50% up to the selected resolution. The foreground limit caps the target. A busy CPU can still slow the game. |
 | Sharpening | 0–100% | Raise this to emphasize edges, or lower it to avoid bright outlines. Changing resolution leaves this slider alone. |
-| Anti-aliasing | Off, FXAA, TAA or TSR | [Temporal reconstruction](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) can keep fine edges steady in motion. |
+| Anti-aliasing | Off, FXAA, TAA, TSR or MetalFX on supported Macs | [Temporal reconstruction](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) can keep fine edges steady in motion. MetalFX uses Apple’s temporal scaler. Try 83% world resolution first. It also works with a dynamic target. |
 | Lighting | Off, Low, Medium or High | Sets the sampling budget for bounced light (global illumination). Direct lights remain when off. |
 | Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Off, Low and Medium also stop Unreal from preparing rays. **Players on a Mac can't turn it on**: the row says “Disabled due to compatibility issues”, because UE 5.9 leaks memory while it traces rays there ([#427](https://github.com/stphung/quest-unreal/issues/427)). Development builds keep it. Set `Quest.PlayerRays 1` to see what a player on a Mac gets. [#435](https://github.com/stphung/quest-unreal/issues/435) tracks the fix from Epic. Quest manages MegaLights internally. |
 | Shadows | Low, Medium or High | High needs virtual shadow maps. Lower levels use standard maps. |
@@ -52,7 +52,7 @@ Select **Custom** to start with what you see. Your first edit saves one independ
 
 - **Field of view, camera shake and mouse sensitivity.** The camera is fixed. Quest uses the system’s pointer speed and draws its own sword at the display scale.
 - **Textures, foliage and view distance.** The scenes are small.
-- **Vendor upscalers and frame generation.** [Milestone 25](https://github.com/stphung/quest-unreal/milestone/25) tracks these separately. The built-in counter measures rendered frames.
+- **Windows upscalers and frame generation.** [Milestone 25](https://github.com/stphung/quest-unreal/milestone/25) tracks these separately. MetalFX here reconstructs the current frame. The counter measures rendered frames.
 - **Subtitles and languages.** The scenes have no speech, and Quest has only English text.
 - **Difficulty and game speed.** Those are Quest’s rules.
 

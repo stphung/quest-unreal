@@ -1,0 +1,17 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "1.0",
+    "FriendlyName": "Quest MetalFX",
+    "Description": "Apple silicon temporal upscaling for Quest.",
+    "EnabledByDefault": true,
+    "SupportedTargetPlatforms": ["Mac"],
+    "Modules": [
+        {
+            "Name": "QuestMetalFX",
+            "Type": "Runtime",
+            "LoadingPhase": "PostConfigInit",
+            "PlatformAllowList": ["Mac"]
+        }
+    ]
+}
