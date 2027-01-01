@@ -1,6 +1,7 @@
 #include "Gloves.h"
 
 #include "Async/ParallelFor.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 // Skin, nails, leather, wool, bandage and plate for the hand in Hand.h. The
 // skin is cast once for each hero and each kind of glove. Everything else is
@@ -726,6 +727,7 @@ void Handwear::Update(UProceduralMeshComponent *Part)
 {
     if (!Stale && !Bent)
         return;
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_GloveSections);
     for (int32 S = Stale ? 0 : 1; S < 2; ++S)
     {
         if (Sections[S].IsEmpty())

@@ -1,6 +1,7 @@
 #include "GameplayAssets.h"
 #include "Meadow.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Stagecraft.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -113,7 +114,10 @@ FTransform AMeadowHUD::VisibleSupportGrip() const
 void AMeadowHUD::FinishMannequin(const FHeroIK &Goals)
 {
     CastChecked<UHeroMotion>(Mannequin->GetAnimInstance())->Constrain(Goals);
-    HeroHead->UpdateFollowerComponent();
+    {
+        TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Followers);
+        HeroHead->UpdateFollowerComponent();
+    }
 #if WITH_EDITOR
     // Exercise the final visible components in the same review frames as the grip and helmet checks.
     if (Reviewing)

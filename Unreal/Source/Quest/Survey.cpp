@@ -14,6 +14,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "StaticMeshResources.h"
+#include "VisibleSections.h"
 
 // Which finish every face carries, read back from the final meshes. A palette
 // in the source says what a surface was meant to be. An override, an import or
@@ -229,17 +230,13 @@ struct FSurveySections
             for (int32 LOD = 0; LOD < Data->LODRenderData.Num(); ++LOD)
             {
                 const auto &Level = Data->LODRenderData[LOD];
-                const auto *Info = Mesh.GetLODInfo(LOD);
                 TArray<uint32> Order;
                 if (Level.MultiSizeIndexContainer.IsIndexBufferValid())
                     Level.MultiSizeIndexContainer.GetIndexBuffer(Order);
                 for (int32 Index = 0; Index < Level.RenderSections.Num(); ++Index)
                 {
                     const auto &S = Level.RenderSections[Index];
-                    int32 Slot = S.MaterialIndex;
-                    // Use the same per-section remap as FSkeletalMeshSceneProxy.
-                    if (Info && Info->LODMaterialMap.IsValidIndex(Index) && Mesh.IsValidMaterialIndex(Info->LODMaterialMap[Index]))
-                        Slot = Info->LODMaterialMap[Index];
+                    const int32 Slot = Meadow::VisibleSections::Slot(Mesh, LOD, Index, S.MaterialIndex);
                     Imported(LOD, Index, Slot, Saved(Slot), Level.StaticVertexBuffers, Order, S.BaseIndex, S.NumTriangles, S.bDisabled);
                 }
             }
@@ -500,6 +497,13 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     // A missing override and an unrelated material used to vanish from the report.
     FProcMeshSection Copy = *Part->GetProcMeshSection(0);
     Part->SetProcMeshSection(1, Copy);
+    TestEqual(TEXT("Two populated gear sections"), VisibleSections::Count(Part), 2);
+    Part->SetMeshSectionVisible(1, false);
+    TestEqual(TEXT("A masked gear section is omitted"), VisibleSections::Count(Part), 1);
+    Part->SetHiddenInGame(true);
+    TestEqual(TEXT("The hidden component contributes no sections"), VisibleSections::Count(Part), 0);
+    Part->SetHiddenInGame(false);
+    Part->SetMeshSectionVisible(1, true);
     Part->SetMaterial(0, nullptr);
     Part->SetMaterial(1, NewObject<UMaterial>(GetTransientPackage(), TEXT("SurveyOther")));
     Tally.Part(*Part, TEXT("Overrides"));
@@ -594,6 +598,20 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     auto *Face = NewObject<USkeletalMeshComponent>();
     Face->LODInfo.AddDefaulted(2);
     Face->LODInfo[0].HiddenMaterials = {false, true};
+    auto *Skin = NewObject<USkeletalMesh>();
+    Skin->GetMaterials().AddDefaulted(2);
+    Skin->AddLODInfo().LODMaterialMap = {1, 9};
+    Skin->AddLODInfo();
+    FSkelMeshRenderSection Panel;
+    Panel.NumTriangles = 1;
+    TestFalse(TEXT("LOD 0 hides the remapped slot"), VisibleSections::Shown(*Face, *Skin, 0, 0, Panel));
+    TestTrue(TEXT("An invalid remap falls back to the original slot"), VisibleSections::Shown(*Face, *Skin, 0, 1, Panel));
+    TestTrue(TEXT("LOD 1 uses its own mapping and mask"), VisibleSections::Shown(*Face, *Skin, 1, 0, Panel));
+    Panel.bDisabled = true;
+    TestFalse(TEXT("Disabled gear sections stay excluded"), VisibleSections::Shown(*Face, *Skin, 1, 0, Panel));
+    Panel.bDisabled = false;
+    Panel.NumTriangles = 0;
+    TestFalse(TEXT("An empty section needs no draw"), VisibleSections::Shown(*Face, *Skin, 1, 0, Panel));
     FSurveySections Portrait{Tally.Lines, TEXT("Portrait"), TEXT("Example"), Face, {}, {}};
     const int32 Before = Tally.Lines.Num();
     Portrait.Imported(0, 0, 1, Paint, Buffers, Order, 0, 1);

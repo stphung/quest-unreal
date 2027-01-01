@@ -2,6 +2,7 @@
 #include "GameplayAssets.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "RowanMotion.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimNodeSpaceConversions.h"
@@ -253,6 +254,7 @@ struct FHeroFit
             CS.SetComponentSpaceTransform(I, Joint);
         }
         FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(CS, Pose);
+        TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Fingers);
         for (const auto I : Pose.ForEachBoneIndex())
         {
             const auto &Layer = Cover[Bones.MakeMeshPoseIndex(I).GetInt()];
@@ -345,6 +347,7 @@ struct FHeroGraph final : FAnimInstanceProxy
         // while solving its prop contacts without advancing placement twice.
         if (!Fitting || Base.GetNumBones() != Output.Pose.GetNumBones())
         {
+            TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Graph);
             Result.Evaluate_AnyThread(Output);
             // Lock the stance before fittings read the knees and ankles.
             // Both rigid boots and the skinned legs use this solved frame.
@@ -526,6 +529,7 @@ void UHeroMotion::Dress(bool Armor, bool Gloves, bool Boots)
 
 void UHeroMotion::Constrain(const FHeroIK &Goals)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Contacts);
     auto &Graph = GetProxyOnGameThread<FHeroGraph>();
     Graph.Contacts = Goals;
     Graph.Fitting = true;
@@ -534,6 +538,7 @@ void UHeroMotion::Constrain(const FHeroIK &Goals)
 
 void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, const Rowan::Phrase &Gesture, double Extension, double Meet)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Playback);
     const auto &Route = Step.Route;
     auto &Graph = GetProxyOnGameThread<FHeroGraph>();
     // Read the last solved palm on this same visible mesh. Start fresh

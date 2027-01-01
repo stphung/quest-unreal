@@ -767,6 +767,7 @@ class AMeadowHUD : public AHUD
     FString ProbeTarget;
     TArray<double> Timing;
     bool StartProbe();
+    int32 GearSections() const;
     void MeasureFrameTimes();
     void Probe();
     TSharedPtr<struct FQuestTrialTour> TrialTour;
