@@ -204,10 +204,11 @@ void Sailing(Mesh &Water, double Time)
         for (double U : {1.47, 8.41})
         {
             const int32 Seam = Water.FirstVertex();
-            Water.Patch(2, 10, [&](int I, int J) -> Mesh::PatchSample {
-                return {Patch(U - I * .11, J * 1.82 + .66), Front, Thread};
+            // Run down the sail first, then left, so the braid faces the pier.
+            Water.Patch(10, 2, [&](int I, int J) -> Mesh::PatchSample {
+                return {Patch(U - J * .11, I * 1.82 + .66), Front, Thread};
             });
-            Water.Pattern(Seam, [&](int K, V) { return Cut(U - (K % 2) * .11, (K / 2) * 1.82 + .66); });
+            Water.Pattern(Seam, [&](int K, V) { return Cut(U - (K / 10) * .11, (K % 10) * 1.82 + .66); });
         }
         for (int I = 4; I < 12; ++I)
         {
@@ -341,15 +342,17 @@ void Lashing(Mesh &M, V Foot, double Radius, double Gauge, int Turns)
     const Finish Hemp(Grain::Cord, 0xd68544, -1, 0., .095);
     constexpr int PerTurn = 32, Sides = 8;
     const int32 Start = M.FirstVertex();
-    M.Patch(Sides + 1, PerTurn * Turns + 1, [&](int I, int J) -> Mesh::PatchSample {
-        const double T = double(J) / PerTurn, A = T * Circle, B = I * Circle / Sides;
+    // Follow the coil first so the face winding agrees with the radial normal.
+    const int Along = PerTurn * Turns + 1;
+    M.Patch(Along, Sides + 1, [&](int I, int J) -> Mesh::PatchSample {
+        const double T = double(I) / PerTurn, A = T * Circle, B = J * Circle / Sides;
         const V Out(cos(A), sin(A), 0.);
         const V N = Out * cos(B) + Up * sin(B);
         const V P = Foot + Out * Radius + Up * (2.04 * Gauge * T);
         return {P + N * Gauge, N, Hemp.Shade(.79 + .21 * cos(B))};
     });
-    M.Pattern(Start, [&](int I, V) {
-        return V((I % (Sides + 1)) * Circle * Gauge / Sides, 0., (I / (Sides + 1)) * Circle * Radius / PerTurn);
+    M.Pattern(Start, [&](int K, V) {
+        return V((K / Along) * Circle * Gauge / Sides, 0., (K % Along) * Circle * Radius / PerTurn);
     });
 }
 
@@ -1650,6 +1653,23 @@ static void CheckShore(FAutomationTestBase &Test, UProceduralMeshComponent *Part
         Test.TestTrue(FString::Printf(TEXT("%s finish %d"), *Name, int(Kind)), Found.Contains(Kind));
 }
 
+// M_Meadow and M_Verge flip their lighting normals on back faces.
+static int ReversedShoreFaces(const FProcMeshSection &Section, Grain Kind)
+{
+    int Reversed = 0;
+    for (int I = 0; I < Section.ProcIndexBuffer.Num(); I += 3)
+    {
+        const auto &A = Section.ProcVertexBuffer[Section.ProcIndexBuffer[I]];
+        if (A.Color.A != uint8(Kind))
+            continue;
+        const auto &B = Section.ProcVertexBuffer[Section.ProcIndexBuffer[I + 1]];
+        const auto &C = Section.ProcVertexBuffer[Section.ProcIndexBuffer[I + 2]];
+        const V Face = (C.Position - A.Position) ^ (B.Position - A.Position);
+        Reversed += (Face | (A.Normal + B.Normal + C.Normal)) <= 0.;
+    }
+    return Reversed;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFishingScenery, "Quest.Environment.FishingScenery",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -1676,6 +1696,7 @@ bool FQuestFishingScenery::RunTest(const FString &Parameters)
             const auto *First = Part->GetProcMeshSection(0);
             if (!First)
                 return false;
+            TestEqual(TEXT("Reversed sail braid triangles"), ReversedShoreFaces(*First, Grain::Braid), 0);
             const auto Previous = First->ProcVertexBuffer;
             Mesh Gust(false);
             Sailing(Gust, 1.24);
@@ -1684,6 +1705,7 @@ bool FQuestFishingScenery::RunTest(const FString &Parameters)
             if (!TestTrue(TEXT("The same ship rolls under both gusts"),
                           Next && Previous.Num() == Next->ProcVertexBuffer.Num()))
                 return false;
+            TestEqual(TEXT("Reversed sail braid triangles in the gust"), ReversedShoreFaces(*Next, Grain::Braid), 0);
             int Loose = 0, Billowing = 0;
             for (int I = 0; I < Previous.Num(); ++I)
             {
@@ -1796,8 +1818,12 @@ bool FQuestFishingPier::RunTest(const FString &Parameters)
         Landing Shore(Ground, Vista, Dust, Mist, 10, 1, Site);
         Shore.Pier();
         CheckShore(*this, Part, Ground, Site.Name, {Grain::Wood, Grain::Iron, Grain::Bronze, Grain::Cord, Grain::Water});
+        if (const auto *Dock = Part->GetProcMeshSection(0))
+            TestEqual(FString(Site.Name) + TEXT(" reversed pier cord"), ReversedShoreFaces(*Dock, Grain::Cord), 0);
         TrailLanding(Return, Mist, Site.Name);
         CheckShore(*this, Part, Return, FString(Site.Name) + TEXT(" return"), {Grain::Wood, Grain::Bronze, Grain::Cord, Grain::Rock});
+        if (const auto *LandingPart = Part->GetProcMeshSection(0))
+            TestEqual(FString(Site.Name) + TEXT(" reversed return cord"), ReversedShoreFaces(*LandingPart, Grain::Cord), 0);
     }
     Mesh Pail, Bail;
     Angling::BuildBucket(Pail, Bail);

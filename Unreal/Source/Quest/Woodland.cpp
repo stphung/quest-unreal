@@ -9,9 +9,8 @@ constexpr double Circle = 2. * UE_DOUBLE_PI;
 
 // For distant mountain silhouettes one folded face each side is enough.
 // Interleave unequal hooks. The broken edge must survive at a few pixels.
-void RidgeFir(Mesh &M, V P, V Rise, double Key, double Width, Finish Dye)
+void RidgeFir(Mesh &M, V P, V Rise, double Key, double Width, Finish Dye, bool Alpine)
 {
-    const bool Alpine = Dye.Kind == Grain::Needles;
     const int Crown = Alpine ? 21 : 12;
     for (int S : {-1, 1})
         M.Patch(3, Crown + 2, [&](int I, int J) -> Mesh::PatchSample {
@@ -93,8 +92,8 @@ void FirTree(Mesh &M, V Foot, V Rise, Finish Needles, double Seed, FirDetail Det
     const int First = M.FirstVertex();
     const double H = Rise.Z, Key = Seed * 2.39996;
     const double Width = H * Spread * (.94 + .13 * sin(Key * 1.37));
-    if (Detail == FirDetail::Skyline)
-        RidgeFir(M, Foot, Rise, Key, Width, Needles);
+    if (Detail == FirDetail::Skyline || Detail == FirDetail::Alpine)
+        RidgeFir(M, Foot, Rise, Key, Width, Needles, Detail == FirDetail::Alpine);
     else
     {
         const bool Fine = Detail == FirDetail::Specimen;

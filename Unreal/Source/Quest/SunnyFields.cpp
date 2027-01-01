@@ -130,7 +130,7 @@ void Horizon(Mesh &M, FRandomStream &Rng)
                 const double Stand = .57 + .43 * cos(Y * .014 + L);
                 if (Stand > .16)
                     Terra::FirTree(M, Foot, V(0., 7. * sin(Y), Height * (.69 + .51 * Stand)),
-                                   Finish(Grain::Needles, Dye[L]), Y, Terra::FirDetail::Skyline, .22, false, false);
+                                   Finish(Grain::Needles, Dye[L]), Y, Terra::FirDetail::Alpine, .22, false, false);
             }
     }
 

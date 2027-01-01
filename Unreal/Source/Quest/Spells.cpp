@@ -419,8 +419,11 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
 static const FLinearColor FallingWater = Meadow::DriftCue::Paint(Meadow::Finish(0xbdfdfa, .79, 0., .54));
 static const FLinearColor BasinFoam = Meadow::DriftCue::Paint(Meadow::Finish(0x9adcd6, .86, 0., .44));
 
-void AMeadowHUD::SampleShore(int64 Frame, bool Reduced)
+void AMeadowHUD::SampleShore(const FString &Spot, int64 Frame, bool Reduced)
 {
+    // Set visibility before the view is submitted. Keep the last built
+    // sample while the glints, wake and boat are hidden.
+    FishingWater->SetVisibility(!Reduced);
     if (Reduced)
     {
         if (ShoreLights->IsActive())
@@ -428,11 +431,19 @@ void AMeadowHUD::SampleShore(int64 Frame, bool Reduced)
         return;
     }
     // Share the water's 30 Hz sample. Resume even if the clock is held.
-    if (ShoreLights->IsActive() && Frame == ShoreFrame)
-        return;
-    constexpr int64 Block = 256 * 30;
-    ShoreLights->SetVariableVec2(TEXT("User.ShoreTime"), FVector2D((Frame % Block) / 30., Frame / Block));
-    AdvanceBurst(ShoreLights, false);
+    if (!ShoreLights->IsActive() || Frame != ShoreFrame)
+    {
+        constexpr int64 Block = 256 * 30;
+        ShoreLights->SetVariableVec2(TEXT("User.ShoreTime"), FVector2D((Frame % Block) / 30., Frame / Block));
+        AdvanceBurst(ShoreLights, false);
+    }
+    if (Frame != ShoreFrame)
+    {
+        ShoreFrame = Frame;
+        Meadow::Mesh Water(false);
+        Meadow::Country::FishingSurface(Water, Spot, Frame / 30.);
+        Water.Apply(FishingWater, Surface);
+    }
 }
 
 void AMeadowHUD::SampleWeather(FIntVector Place, bool Reduced, float Seconds)
@@ -1302,10 +1313,19 @@ bool AMeadowHUD::CheckShoreLights()
         const auto Cue = Backdrop(Ground, Vista, Mist, 10, 1, true, false, 0, Spot);
         const int Count = FString(Spot) == TEXT("Whispering Falls") ? 309 : 61;
         SetDrift(Cue);
+        ShoreFrame = -1;
+        SampleShore(Spot, 0, true);
+        if (ShoreFrame != -1 || FishingWater->GetNumSections() || FishingWater->IsVisible() || ShoreLights->IsActive())
+        {
+            UE_LOG(LogTemp, Error, TEXT("Shore %s built or displayed the disabled fishing surface"), Spot);
+            return false;
+        }
         for (int Frame : {0, 0, 3600, 7681, 15})
         {
-            SampleShore(Frame, false);
-            ShoreFrame = Frame;
+            SampleShore(Spot, Frame, false);
+            const auto *Water = FishingWater->GetProcMeshSection(0);
+            if (ShoreFrame != Frame || !FishingWater->IsVisible() || !Water || Water->ProcIndexBuffer.IsEmpty())
+                return false;
             TArray<V> Points, Scale;
             TArray<int32> Indices;
             TArray<FQuat> Turns;
@@ -1343,12 +1363,20 @@ bool AMeadowHUD::CheckShoreLights()
                 }
             }
         }
-        SampleShore(ShoreFrame, true);
-        if (ShoreLights->IsActive())
-            return false;
-        SampleShore(ShoreFrame, false);
-        if (!ShoreLights->IsActive())
-            return false;
+        // A held frame needs its lights back. A moving clock needs one fresh
+        // surface when motion returns. Never advance the mesh while hidden.
+        for (int Frame : {15, 16})
+        {
+            SampleShore(Spot, Frame, true);
+            if (ShoreFrame != 15 || FishingWater->IsVisible() || ShoreLights->IsActive())
+                return false;
+            SampleShore(Spot, Frame, false);
+            const auto *Water = FishingWater->GetProcMeshSection(0);
+            if (ShoreFrame != Frame || !FishingWater->IsVisible() || !ShoreLights->IsActive() ||
+                !Water || Water->ProcIndexBuffer.IsEmpty())
+                return false;
+        }
+        FishingWater->ClearAllMeshSections();
     }
     SetDrift({});
     return !ShoreLights->IsActive();

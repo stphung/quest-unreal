@@ -26,6 +26,8 @@ inline constexpr double ForeSeat = 172. * Big;
 inline const V RodRest(ForeSeat, 44., 52.);
 inline const V Lantern(296., -62., 192.);
 void Build(Mesh &Wood, Mesh &Glow);
+// The live storm decisions keep lamp and boat on one component.
+void BuildEncounter(Mesh &Boat);
 // The water that has come in. Level is its height over the floor in the middle,
 // and Ahead and Over how much higher it stands per meter to the bow and to the left.
 void Bilge(Mesh &M, double Level, double Ahead, double Over, double Clock);
