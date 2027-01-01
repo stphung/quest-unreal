@@ -141,10 +141,11 @@ void Sailing(Mesh &Water, double Time)
                    Frame(-29., Y, Z + 13.), Pane, Front);
         Water.Stem(Frame(-30., Y + 6., Z + 1.), Frame(-30., Y + 6., Z + 15.), 1., 1., Hull, 6);
     }
-    Water.Pattern(Planks, [&](int, V P) {
+    auto AlongHull = [&](int, V P) {
         const V Q = Rest(P);
         return V(Q.X, Q.Z, Q.Y);
-    });
+    };
+    Water.Pattern(Planks, AlongHull);
     for (int S : {-1, 1})
     {
         const double D = S * 62., H = S > 0 ? 167. : 222.;
@@ -154,10 +155,7 @@ void Sailing(Mesh &Water, double Time)
         Water.Pattern(Mast, [&](int, V P) { return Rest(P); });
         const int32 Yard = Water.FirstVertex();
         Water.Stem(Frame(0, D - 57, 30 + H * .8), Frame(0, D + 62, 30 + H * .9), 3., 2., Hull, 10, true);
-        Water.Pattern(Yard, [&](int, V P) {
-            const V Q = Rest(P);
-            return V(Q.X, Q.Z, Q.Y);
-        });
+        Water.Pattern(Yard, AlongHull);
         auto Sail = [&](double U, double T) {
             double Gust = 8. * sin(Time * 2.75 - T * .2 + S) + 5. * cos(1.7 * Time + U * .43);
             const double Fill = sin(T * UE_DOUBLE_PI / 19.);
@@ -172,7 +170,17 @@ void Sailing(Mesh &Water, double Time)
         const int32 Panel = Water.FirstVertex();
         Water.Cloth(Sail, 10, 18, (S > 0 ? Canvas : Finish(0xb7857d, .89, 0, .26)).Woven(Grain::Canvas));
         Water.Pattern(Panel, [&](int I, V) { return Cut(I % 11, I / 11); });
-        Water.Stem(Peak, Frame(5, S * 174, 34), 1.42, 1.42, Rope, 8, true);
+        // Keep the cord axial in the resting boat, even as the mast rolls.
+        const int32 Rigging = Water.FirstVertex();
+        const V Foot = Frame(5, S * 174, 34);
+        Water.Stem(Peak, Foot, 1.42, 1.42, Rope, 8, true);
+        const V Line = (Rest(Foot) - Rest(Peak)).GetSafeNormal();
+        V Across, Depth;
+        Line.FindBestAxisVectors(Across, Depth);
+        Water.Pattern(Rigging, [&](int, V P) {
+            const V Q = Rest(P);
+            return V(Q | Across, Q | Depth, Q | Line);
+        });
         const int32 Pennant = Water.FirstVertex();
         Water.Tri(Peak, Peak - Up * 17, Peak - V(0, 51, 12 + 6.6 * sin(Time * 4. - S)),
                   Finish(0xed7547).Woven(Grain::WashedLinen), Front);
@@ -218,17 +226,26 @@ void Sailing(Mesh &Water, double Time)
         for (int I : {-1, 1})
         {
             const V End = Patch(5., 8. + 2.7 * I) + Front * 2.2;
+            const V Inner = FMath::Lerp(Crest, End, .61) + Front;
+            const int32 Stitch = Water.FirstVertex();
             Water.Tri(Crest + Right * 7., End, Crest - Right * 7., Thread, Front);
-            Water.Tri(Crest + Right * 3. + Front, FMath::Lerp(Crest, End, .61) + Front,
-                      Crest - Right * 3. + Front, Hem, Front);
+            Water.Tri(Crest + Right * 3. + Front, Inner, Crest - Right * 3. + Front, Hem, Front);
+            Water.Pattern(Stitch, [&](int, V P) {
+                const V Center = Cut(5., 8.), Tip = Cut(5., 8. + 2.7 * I);
+                if (P == End || P == Inner)
+                    return P == End ? Tip : FMath::Lerp(Center, Tip, .61);
+                return Center + Right * ((P - Crest) | Right);
+            });
         }
     }
+    const int32 Ports = Water.FirstVertex();
     for (int I = -4; I <= 4; ++I)
     {
         const double Y = I * 24., Z = 12. + FMath::Abs(I) * .8;
         Water.Quad(Frame(-35., Y - 3., Z), Frame(-35., Y + 3., Z), Frame(-35., Y + 3., Z + 7.),
                    Frame(-35., Y - 3., Z + 7.), I % 4 ? Pane : Rail, Front);
     }
+    Water.Pattern(Ports, AlongHull);
     for (int I = 0; I < 24; ++I)
     {
         const double Wave = Time * .47 + I / 10.;
@@ -1654,7 +1671,33 @@ bool FQuestFishingScenery::RunTest(const FString &Parameters)
             Mesh Boat(false);
             Sailing(Boat, .47);
             CheckShore(*this, Part, Boat, Name + TEXT(" vessel"),
-                       {Grain::Wood, Grain::Bronze, Grain::Cord, Grain::Canvas, Grain::Water});
+                       {Grain::Wood, Grain::Bronze, Grain::Crystal, Grain::Cord, Grain::Canvas,
+                        Grain::WashedLinen, Grain::Braid, Grain::Water});
+            const auto *First = Part->GetProcMeshSection(0);
+            if (!First)
+                return false;
+            const auto Previous = First->ProcVertexBuffer;
+            Mesh Gust(false);
+            Sailing(Gust, 1.24);
+            Gust.Apply(Part, nullptr);
+            const auto *Next = Part->GetProcMeshSection(0);
+            if (!TestTrue(TEXT("The same ship rolls under both gusts"),
+                          Next && Previous.Num() == Next->ProcVertexBuffer.Num()))
+                return false;
+            int Loose = 0, Billowing = 0;
+            for (int I = 0; I < Previous.Num(); ++I)
+            {
+                const auto &A = Previous[I], &B = Next->ProcVertexBuffer[I];
+                const Grain Kind = Grain(A.Color.A);
+                if (Kind == Grain::Water || Kind == Grain::Wood)
+                    continue;
+                // Allow a tenth of a millimetre for the radial samples of
+                // a tilted spar. The sail, emblems and ports use a fixed cut.
+                Loose += A.Color.A != B.Color.A || !A.UV2.Equals(B.UV2, .01) || FMath::Abs(A.UV3.X - B.UV3.X) > .01;
+                Billowing += Kind == Grain::Braid && !A.Position.Equals(B.Position, 1.);
+            }
+            TestTrue(TEXT("The embroidered sail moves with the gust"), Billowing > 0);
+            TestEqual(TEXT("Rigging, cloth and fittings with sliding grain"), Loose, 0);
         }
     }
 
