@@ -188,13 +188,19 @@ impl Shape {
                 let kind = map.get("kind").and_then(Value::as_str);
                 let variant = kind.and_then(|kind| self.variants.get(kind));
                 variant.or(self.object.as_ref()).is_some_and(|fields| {
-                    map.iter().all(|(key, value)| {
-                        let known = fields.0.get(key);
-                        known.is_some_and(|known| known.shape.admits(value))
-                    }) && fields
-                        .0
-                        .iter()
-                        .all(|(key, known)| known.optional || map.contains_key(key))
+                    // Once every key is known, equal sizes prove that no
+                    // required field is missing. Check omissions on shorter maps.
+                    let known = &fields.0;
+                    map.len() <= known.len()
+                        && map.iter().all(|(key, value)| {
+                            known
+                                .get(key)
+                                .is_some_and(|field| field.shape.admits(value))
+                        })
+                        && (map.len() == known.len()
+                            || known
+                                .iter()
+                                .all(|(key, field)| field.optional || map.contains_key(key)))
                 })
             }
             Value::Array(items) => match &self.array {
@@ -710,6 +716,15 @@ mod tests {
             let message = difference(&contract, &bad);
             assert!(message.contains(named), "{message}");
         }
+    }
+
+    #[test]
+    fn optional_fields_do_not_hide_missing_or_substituted_keys() {
+        let shape = shape(&[json!({"hp": 1}), json!({"hp": 2, "food": 3})]);
+        assert!(shape.admits(&json!({"hp": 4})));
+        assert!(shape.admits(&json!({"hp": 4, "food": 2})));
+        assert!(!shape.admits(&json!({"food": 2})));
+        assert!(!shape.admits(&json!({"hp": 3, "bread": 2})));
     }
 
     #[test]

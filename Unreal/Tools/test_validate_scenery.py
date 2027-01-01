@@ -686,7 +686,10 @@ class GateTest(RuleTest):
         unreal.ValidateAssetsSettings = lambda: SimpleNamespace(set_editor_property=self.settings.__setitem__)
         unreal.DataValidationUsecase = constants('SCRIPT')
         registry = SimpleNamespace(search_all_assets=Mock(), scan_paths_synchronous=Mock(), get_assets_by_path=lambda *a, **k: [
-            SimpleNamespace(package_name=name, asset_name='Extra' if first else name.rsplit('/', 1)[1], first=first)
+            SimpleNamespace(package_name=name, asset_name='Extra' if first else name.rsplit('/', 1)[1],
+                            package_path=name.rsplit('/', 1)[0],
+                            asset_class_path=SimpleNamespace(asset_name='Skeleton' if name.endswith('_Skeleton') else 'Mesh'),
+                            first=first)
             for name in outcomes for first in ((True, False) if twice else (False,))])
         unreal.AssetRegistryHelpers = SimpleNamespace(get_asset_registry=lambda: registry)
 
@@ -702,7 +705,8 @@ class GateTest(RuleTest):
                     raise outcome
                 if outcome is None:
                     continue
-                detail = dict(result=outcome[0], validation_errors=outcome[1], validation_warnings=[])
+                detail = dict(result=outcome[0], validation_errors=outcome[1],
+                              validation_warnings=outcome[3] if len(outcome) > 3 else [])
                 details[f'{data.package_name}.{data.asset_name}'] = SimpleNamespace(get_editor_property=detail.get)
                 for name, count in outcome[2].items():
                     counts[name] = counts.get(name, 0) + count
@@ -730,14 +734,50 @@ class GateTest(RuleTest):
         report = self.unreal.log.call_args.args[0]
         self.assertIn('validated 1 imported assets', report)
 
-    def test_only_the_import_batches_validation(self):
-        outcomes = {'/Game/M_A': self.valid, '/Game/M_B': ('VALID', [], {'QuestSceneryValidator': 1})}
+    def test_an_audit_attributes_only_rules_that_checked_each_asset(self):
+        outcomes = {'/Game/M_A': (*self.valid, ['extra slot']), '/Game/M_B': ('VALID', [], {'QuestSceneryValidator': 1})}
         self.run_gate(['M_A.uasset', 'M_B.uasset'], outcomes)
         self.assertEqual(self.batches, [2])
         report = self.rules.validate(outcomes)
         self.assertEqual(self.batches, [2, 1, 1])
         self.assertEqual(report['/Game/M_A']['validators'], ['QuestFigureValidator'])
         self.assertEqual(report['/Game/M_B']['validators'], ['QuestSceneryValidator'])
+        self.assertEqual(report['/Game/M_A']['warnings'], ['extra slot'])
+        self.assertEqual(self.rules.validate(outcomes, batch=2), report)
+        self.assertEqual(self.batches, [2, 1, 1, 2, 1, 1])
+
+    def test_matching_validators_need_one_request_and_exclude_declined_rules(self):
+        outcomes = {'/Game/M_A': self.valid, '/Game/M_B': self.valid}
+        self.run_gate(['M_A.uasset', 'M_B.uasset'], outcomes)
+        report = self.rules.validate(outcomes, batch=2)
+        self.assertEqual(self.batches, [2, 2])
+        for name in outcomes:
+            self.assertEqual(report[name]['validators'], ['QuestFigureValidator'])
+
+    def test_interleaved_meshes_and_skeletons_form_separate_batches(self):
+        names = ['A', 'A_Skeleton', 'B', 'B_Skeleton']
+        outcomes = {'/Game/' + name: self.valid if '_' not in name else ('VALID', [], {}) for name in names}
+        self.run_gate([name + '.uasset' for name in names], outcomes)
+        report = self.rules.validate(outcomes, batch=24)
+        self.assertEqual(self.batches, [4, 2, 2])
+        self.assertEqual(report['/Game/B']['validators'], ['QuestFigureValidator'])
+        self.assertEqual(report['/Game/B_Skeleton']['validators'], [])
+
+    def test_missing_batch_detail_still_fails_after_a_successful_retry(self):
+        outcomes = {'/Game/M_A': self.valid, '/Game/M_B': self.valid}
+        self.run_gate(['M_A.uasset', 'M_B.uasset'], outcomes)
+        original = self.subsystem.validate_assets_with_settings
+
+        def omit(assets, settings):
+            status, result = original(assets, settings)
+            if len(assets) > 1:
+                result.get_editor_property('assets_details').pop('/Game/M_A.M_A')
+            return status, result
+
+        self.subsystem.validate_assets_with_settings = omit
+        report = self.rules.validate(outcomes, batch=2)
+        self.assertFalse(report['/Game/M_A']['valid'])
+        self.assertTrue(report['/Game/M_B']['valid'])
 
     def test_a_batch_failure_cannot_be_hidden_by_successful_retries(self):
         with self.assertRaisesRegex(RuntimeError, 'batch failed'):

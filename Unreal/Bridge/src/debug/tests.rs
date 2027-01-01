@@ -249,36 +249,63 @@ fn play_until(s: &mut Session, done: fn(&Session) -> bool) {
     panic!("It never happened");
 }
 
+fn boss_fight(chapter: &str, zone: u32, part: u32) -> (bool, usize) {
+    let mut s = tester();
+    act(&mut s, &format!("jump.{chapter}"));
+    assert!(!s.has_panel() && s.debug.note.contains("boss"));
+    assert!(
+        s.achievements.total_bosses_defeated > 30,
+        "not a first boss"
+    );
+    let mut stood = 0;
+    for _ in 0..3000 {
+        let foe = s.state.combat_state.current_enemy.is_some();
+        stood += usize::from(foe && s.state.zone_progression.fighting_boss);
+        s.tick_game();
+        s.ui.overlay = GameOverlay::None;
+        if s.state.zone_progression.is_boss_defeated(zone, part) {
+            return (true, stood);
+        }
+        if s.state.consecutive_deaths > 0 {
+            break;
+        }
+    }
+    (false, stood)
+}
+
 /// No cheats here. A tester should see these fights as a player does.
 #[test]
 fn the_great_bosses_can_be_beaten() {
+    const FIGHTS: usize = 12;
+    let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+    let workers = std::env::var("RUST_TEST_THREADS")
+        .ok()
+        .and_then(|n| n.parse::<usize>().ok())
+        .unwrap_or(cpus)
+        .clamp(1, cpus.min(FIGHTS));
     for (chapter, zone, part) in [("citadel", 10, 4), ("last", 50, 5)] {
-        let (mut wins, mut stood) = (0, 0);
-        for _ in 0..12 {
-            let mut s = tester();
-            act(&mut s, &format!("jump.{chapter}"));
-            assert!(!s.has_panel() && s.debug.note.contains("boss"));
-            assert!(
-                s.achievements.total_bosses_defeated > 30,
-                "not a first boss"
-            );
-            for _ in 0..3000 {
-                let foe = s.state.combat_state.current_enemy.is_some();
-                stood += u32::from(foe && s.state.zone_progression.fighting_boss);
-                s.tick_game();
-                s.ui.overlay = GameOverlay::None;
-                if s.state.zone_progression.is_boss_defeated(zone, part) {
-                    wins += 1;
-                    break;
-                }
-                if s.state.consecutive_deaths > 0 {
-                    break;
-                }
+        // Rolling suitable gear takes a variable number of practice fights.
+        // Claim one result at a time, then run the whole hero on that thread.
+        let mut fights = [None; FIGHTS];
+        let pending = std::sync::Mutex::new(fights.iter_mut());
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    for result in std::iter::from_fn(|| pending.lock().unwrap().next()) {
+                        *result = Some(boss_fight(chapter, zone, part));
+                    }
+                });
             }
-        }
-        assert!(wins >= 8, "{chapter}: {wins} of 12");
+        });
+        let fights = fights.map(|fight| fight.expect("every hero must fight"));
+        let wins = fights.iter().filter(|(won, _)| *won).count();
+        let stood: usize = fights.iter().map(|(_, ticks)| ticks).sum();
+        assert!(wins >= 8, "{chapter}: {wins} of {FIGHTS}");
         // Long enough to see it, on average.
-        assert!(stood >= 12 * 30, "{chapter}: {stood} ticks in 12 fights");
+        assert!(
+            stood >= FIGHTS * 30,
+            "{chapter}: {stood} ticks in {FIGHTS} fights"
+        );
     }
 }
 

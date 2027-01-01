@@ -229,6 +229,56 @@ class ResultTests(Scratch):
         self.assertEqual(status, 1)
         self.assertEqual(results["session"], ("SKIP", "library did not pass"))
 
+    def test_long_suites_start_first_but_report_in_registry_order(self):
+        checks = (script("short", ""), script("tools", ""), script("tests", "", tier="core", heavy=True),
+                  script("dependent", "", after=("short",)))
+        started = []
+
+        def run(check, earlier):
+            started.append(check.name)
+            self.assertEqual([task.result().name for task in earlier], list(check.after))
+            return verify.Result(check.name, verify.PASS, "")
+
+        # A single worker makes the submission order observable without a timer.
+        pool = verify.ThreadPoolExecutor(1)
+        with patch.object(verify, "ThreadPoolExecutor", return_value=pool), patch.object(verify, "run", run):
+            status, _, results = self.results(*checks)
+        self.assertEqual(status, 0)
+        self.assertCountEqual(started[:2], ["tests", "tools"])
+        self.assertEqual(list(results), [check.name for check in checks])
+
+    def test_fittings_run_together_and_keep_separate_results(self):
+        checks = [script(name, "", heavy=True) for name in ("surface", "rowan-surface")]
+        meeting = threading.Barrier(2, timeout=5)
+
+        def fit(check, log):
+            log.write_text(check.name)
+            meeting.wait()
+            return [], check.name, ()
+
+        with patch.dict(os.environ, QUEST_BLENDER_JOBS="2"), \
+                patch.object(host, "capacity", return_value=host.Capacity(4, 12, 8)), \
+                patch.object(verify, "execute", fit):
+            status, _, results = self.results(*checks)
+        self.assertEqual(status, 0)
+        self.assertEqual(results, {c.name: ("PASS", c.name) for c in checks})
+
+    def test_fittings_respect_limits_and_exclude_other_heavy_checks(self):
+        with patch.dict(os.environ, QUEST_BLENDER_JOBS="2"), \
+                patch.object(host, "capacity", return_value=host.Capacity(4, 12, 8)) as capacity:
+            with verify.turn(script("rowan-surface", "", heavy=True)):
+                self.assertFalse(verify.can_start("smoke"))
+                self.assertTrue(verify.can_start("surface"))
+                for limit in ("1", "invalid"):
+                    with patch.dict(os.environ, QUEST_BLENDER_JOBS=limit):
+                        self.assertFalse(verify.can_start("surface"))
+                for machine in (host.Capacity(1, 12, 8), host.Capacity(4, 12, 3)):
+                    capacity.return_value = machine
+                    self.assertFalse(verify.can_start("surface"))
+            with verify.turn(script("smoke", "", heavy=True)):
+                self.assertFalse(verify.can_start("surface"))
+            self.assertTrue(verify.can_start("smoke"))
+
     def test_hung_check_ends_with_its_children(self):
         code = ("import subprocess, sys, time\n"
                 "print(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']).pid, flush=True)\n"
@@ -253,6 +303,18 @@ class ResultTests(Scratch):
             self.call(verify.verify, "test", checks)
         self.assertEqual(len(list(verify.LOGS.glob("*.log"))), 1)
         self.assertFalse(verify.running)
+
+    def test_only_the_current_build_reaches_smoke_and_its_playtests(self):
+        probe = "import os; print(os.getenv('QUEST_CHECK_PROJECT', 'none'))"
+        checks = [script("compile", probe), script("release", probe),
+                  script("smoke", probe, after=("compile", "release")),
+                  script("controller", probe, after=("smoke",))]
+        with patch.dict(os.environ, QUEST_CHECK_PROJECT="another checkout"):
+            status, _, _ = self.results(*checks)
+        self.assertEqual(status, 0)
+        for check in checks:
+            expected = str(self.root / "Unreal/Quest.uproject") if check.after else "none"
+            self.assertEqual((verify.LOGS / f"{check.name}.log").read_text().strip(), expected)
 
     def test_checks_never_see_personal_saves_or_hook_state(self):
         personal = {name: "/personal" for name in (
@@ -464,6 +526,20 @@ class SmokeTests(SupervisedCheck):
 
 
 class RegistryTests(unittest.TestCase):
+    def test_rust_shares_cpus_only_with_the_tools_suite_and_respects_overrides(self):
+        rust = verify.by_name("tests")
+        both = (rust, verify.by_name("tools"))
+        with patch.dict(os.environ):
+            os.environ.pop("RUST_TEST_THREADS", None)
+            self.assertEqual(list(verify.schedule([rust])), [rust])
+            for cpus, expected in ((1, 1), (8, 4)):
+                with patch.object(host, "logical_cpus", return_value=cpus):
+                    scheduled, tools = verify.schedule(both)
+                    self.assertEqual(scheduled.command, (*rust.command, "--", f"--test-threads={expected}"))
+                    self.assertEqual(tools, both[1])
+            os.environ["RUST_TEST_THREADS"] = "2"
+            self.assertEqual(tuple(verify.schedule(both)), both)
+
     def test_entries_are_complete(self):
         names = [c.name for c in verify.CHECKS]
         self.assertEqual(len(names), len(set(names)))

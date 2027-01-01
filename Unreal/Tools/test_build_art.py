@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import ast
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, redirect_stdout
+from functools import lru_cache
 from io import BytesIO, StringIO
 import json
 import math
@@ -127,6 +129,7 @@ class CacheTests(unittest.TestCase):
 
     def meadow(self, *changes, blender="Blender", engine="UE"):
         with patch.object(art, "ROOT", art.TOOLS.parent), \
+                patch.object(art.figures, "GROUPS", ("Meadow",)), \
                 patch.object(art, "digest", lambda p: "different" if p.name in changes else "same"):
             self.steps = [s for s in art.recipes(blender, engine, "C++") if s.name in ("Meadow", self.name)]
 
@@ -981,11 +984,13 @@ class SourceTests(unittest.TestCase):
         return {step.name: step.key for step in art.recipes("Blender", "UE", "C++")}
 
     def test_individual_builders_and_shared_rigs(self):
+        self.reuse_fixed_inputs()
+
         def libraries():
             return {s.name: s.models for s in art.recipes("Blender", "UE", "C++") if s.models}
 
         before = libraries()
-        original = art.digest
+        original = lru_cache(None)(art.digest)
         for relative, group, expected in (
                 ("aspen.py", "Meadow", {"Aspen"}),
                 ("captain.py", "Meadow", {"Captain"}),
@@ -1014,7 +1019,31 @@ class SourceTests(unittest.TestCase):
             after = monsters()
         self.assertEqual({name for name in before if before[name] != after[name]}, {"AmberWasp"})
 
+    def reuse_fixed_inputs(self, *, edit_driver=False):
+        # These cases override digests or a single script. The model lists
+        # and files on disk stay fixed for the duration of this test.
+        fixed = [(art.figures, "names"), (art.figures, "sources"),
+                 (art, "digest" if edit_driver else "driver_keys")]
+        for owner, name in fixed:
+            cached = patch.object(owner, name, lru_cache(None)(getattr(owner, name)))
+            cached.start()
+            self.addCleanup(cached.stop)
+
+        # Always build every recipe. Reuse its per-model analysis only for
+        # exactly the same library, builders, tool versions and source hashes.
+        model_keys = art.model_inputs.model_keys
+
+        @lru_cache(None)
+        def library(group, names, tools, inputs):
+            return model_keys(group, names, tools, dict(inputs))
+
+        cached = patch.object(art.model_inputs, "model_keys", lambda group, names, tools, inputs:
+                              library(group, tuple(names), tools, tuple(inputs.items())))
+        cached.start()
+        self.addCleanup(cached.stop)
+
     def test_armory_stops_at_the_export_exit(self):
+        self.reuse_fixed_inputs()
         meadow = art.ROOT / "Source/Quest/Meadow.cpp"
         source = meadow.read_bytes()
         original = Path.open
@@ -1048,6 +1077,7 @@ class SourceTests(unittest.TestCase):
                 self.assertNotEqual(changed["Armory"], keys(data + b"\n")["Armory"])
 
     def test_driver_changes_only_spare_figures_for_known_data(self):
+        self.reuse_fixed_inputs(edit_driver=True)
         driver = art.TOOLS / "build_art.py"
         source = driver.read_bytes()
         baseline = self.keys()
@@ -1086,6 +1116,7 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(hashed.call_count, 2 * len(inputs))
 
     def test_equipment_harness_only_rebuilds_portraits_and_materials(self):
+        self.reuse_fixed_inputs()
         # An older checkout can draw the gear inline. Exercise both split files
         # without writing into the real source tree.
         exists = Path.is_file
@@ -1100,8 +1131,10 @@ class SourceTests(unittest.TestCase):
                     self.assertEqual(changed, {"Armory", "Materials"})
 
     def test_invalidation_follows_sources(self):
+        self.reuse_fixed_inputs()
+        # Each case overrides just one digest. No source on disk changes.
+        original = lru_cache(None)(art.digest)
         baseline = self.keys()
-        original = art.digest
         # Substitute a digest without changing the real working tree.
         for edited, expected in [
             ("build_figures.py", set(baseline) - {"Armory", "Paint", "Materials"}),
@@ -1518,7 +1551,7 @@ class SourceTests(unittest.TestCase):
         figures = art.figures.names(art.TOOLS) - scenery
         self.assertEqual([], sorted(name for name in figures if len(art.packages(name)) != 2))
         self.assertEqual([], sorted(name for name in scenery if len(art.packages(name)) != 1))
-        with TemporaryDirectory() as temp:
+        with TemporaryDirectory() as temp, patch.dict(sys.modules, unreal=MagicMock()):
             tools, sculpts = Path(temp) / "Tools", Path(temp) / "Art/Sculpt"
             tools.mkdir()
             sculpts.mkdir(parents=True)
@@ -1530,7 +1563,7 @@ class SourceTests(unittest.TestCase):
                 model.touch()
                 # Nothing really arrives, so the importer of the figures complains about the first one.
                 refusal = LookupError if name in scenery else RuntimeError
-                with self.subTest(name), patch.dict("sys.modules", unreal=MagicMock()), self.assertRaisesRegex(refusal, name):
+                with self.subTest(name), self.assertRaisesRegex(refusal, name):
                     runpy.run_path(str(script))
                 model.unlink()
 
@@ -1628,10 +1661,12 @@ class SourceTests(unittest.TestCase):
             engine.EditorAssetLibrary.save_loaded_asset.assert_called_once_with(mesh, False)
 
     def test_maps_build_twice_from_cpp(self):
-        with TemporaryDirectory() as temp:
+        with TemporaryDirectory() as temp, ThreadPoolExecutor(1) as pool:
             for source, image in art.PAINT.items():
                 output = Path(temp) / image
+                repeat = Path(temp) / ("repeat-" + image)
                 exe = art.host.compile_cpp(art.TOOLS / source, Path(temp) / Path(source).stem, "-ffp-contract=off")
+                second = pool.submit(subprocess.run, [exe, repeat], check=True)
                 subprocess.run([exe, output], check=True)
                 first = output.read_bytes()
                 if image.endswith(".dds"):
@@ -1642,9 +1677,8 @@ class SourceTests(unittest.TestCase):
                     self.assertEqual(len(first), 18 + 4 * width * height)
                     self.assertGreaterEqual(min(width, height), 512)
                     self.assertGreater(len(set(first[18:])), 64)
-                output.unlink()
-                subprocess.run([exe, output], check=True)
-                self.assertEqual(first, output.read_bytes())
+                second.result()
+                self.assertEqual(first, repeat.read_bytes())
 
 
 if __name__ == "__main__":

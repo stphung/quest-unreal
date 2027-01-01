@@ -12,6 +12,14 @@ use quest::{
 use rand::{rngs::StdRng, SeedableRng};
 use std::collections::BTreeMap;
 
+// Between fork and exec a child can keep another test's account lock alive,
+// even with separate homes. Keep the tests that launch children apart for
+// the whole scenario, including the immediate reopen after interruption.
+fn child_scenario() -> std::sync::MutexGuard<'static, ()> {
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 struct Homes {
     tmp: PathBuf,
     cli: PathBuf,
@@ -864,6 +872,7 @@ fn moved_or_malformed_export_stays_in_the_picker_until_reselected() {
 
 #[test]
 fn terminal_roots_remain_protected_when_reviewing_another_export() {
+    let _serial = child_scenario();
     // Test actual boot flags in a child so environment changes never leak
     // to a concurrent session. Both the home and the project are disposable.
     const CHILD: &str = "QUEST_TEST_IMPORT_ROOT";
@@ -1916,6 +1925,7 @@ fn no_remnants(root: &Path) {
 
 #[test]
 fn interrupted_save_recovers_each_cut() {
+    let _serial = child_scenario();
     if let Ok(cut) = std::env::var(CUT_ENV) {
         interrupted_child(&cut)
     }
@@ -2101,6 +2111,7 @@ fn a_retry_never_replaces_progress_that_another_session_saved() {
 
 #[test]
 fn interrupted_rename_leaves_one_identity_then_allows_normal_delete() {
+    let _serial = child_scenario();
     for writes in 0..=2 {
         let homes = Homes::new();
         homes.campaign();
@@ -2143,6 +2154,7 @@ fn interrupted_rename_leaves_one_identity_then_allows_normal_delete() {
 
 #[test]
 fn interrupted_saves_refuse_conflicts_before_any_further_install() {
+    let _serial = child_scenario();
     for conflict in [
         "other hero",
         "installed",
@@ -2251,6 +2263,7 @@ fn reopening_the_active_account_keeps_a_live_draft_but_reloads_changed_files() {
 
 #[test]
 fn reopening_the_active_copy_after_recovery_uses_its_new_roster_immediately() {
+    let _serial = child_scenario();
     let homes = Homes::new();
     homes.campaign();
     let original = contents(&homes.cli);
@@ -2749,6 +2762,7 @@ fn local_play_after_a_missing_copy_is_an_explicit_choice_but_browsing_is_not() {
 
 #[test]
 fn the_roster_hint_never_replays_a_pending_save_or_follows_links() {
+    let _serial = child_scenario();
     let homes = Homes::new();
     homes.campaign();
     let copy = homes.publish(&inspect(&homes.cli).unwrap());
@@ -2924,6 +2938,7 @@ fn terminal_rollback_blocks_preview_confirmation_and_cloud_without_replaying() {
 
 #[test]
 fn interrupted_purchase_import_matches_reopen() {
+    let _serial = child_scenario();
     for cut in [None, Some(1), Some(0), Some(2), Some(3)] {
         let source = player();
         let good = purchase(&source, cut);
@@ -3005,6 +3020,7 @@ fn scratch(root: &Path) -> PathBuf {
 
 #[test]
 fn busy_purchase_can_be_cancelled_or_retried_exactly_once() {
+    let _serial = child_scenario();
     use std::time::{Duration, Instant};
     let source = player();
     purchase(&source, Some(1));
@@ -3066,6 +3082,7 @@ fn busy_purchase_can_be_cancelled_or_retried_exactly_once() {
 
 #[test]
 fn changing_pending_source_requires_fresh_review_and_backup_is_explicit() {
+    let _serial = child_scenario();
     for single in [false, true] {
         let source = player();
         purchase(&source, Some(1));
@@ -3110,6 +3127,7 @@ fn changing_pending_source_requires_fresh_review_and_backup_is_explicit() {
 
 #[test]
 fn losing_the_marker_between_preview_and_confirmation_cannot_export_a_charge_alone() {
+    let _serial = child_scenario();
     let source = player();
     let good = purchase(&source, Some(1));
     let dest = Homes::new();
@@ -3131,6 +3149,7 @@ fn losing_the_marker_between_preview_and_confirmation_cannot_export_a_charge_alo
 
 #[test]
 fn invalid_recovery_waits_for_changed_metadata_and_never_uses_the_visible_prefix() {
+    let _serial = child_scenario();
     let source = player();
     purchase(&source, Some(1));
     let dest = Homes::new();
@@ -3163,6 +3182,7 @@ thread_local! {
 
 #[test]
 fn failed_import_cleans_only_its_own_stage_and_cannot_duplicate_another_window() {
+    let _serial = child_scenario();
     let source = player();
     purchase(&source, Some(1));
     let dest = Homes::new();

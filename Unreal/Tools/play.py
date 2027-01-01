@@ -46,7 +46,7 @@ def script(name, *options, env=None):
         raise Stop(status)
 
 
-def compile_game(rules):
+def compile_game(rules, *, editor_ready=False):
     """Compile the rules and the game at once. The game loads the rules, but does not link them."""
     env = cargo_environment()
 
@@ -64,7 +64,7 @@ def compile_game(rules):
         if rules:
             flavor = "Playtest" if "playtest" in rules else "Bridge"
             cargo = pool.submit(binary_cache.build, ROOT, flavor, rust)
-        game = binary_cache.build(ROOT, "QuestEditor", editor)
+        game = 0 if editor_ready else binary_cache.build(ROOT, "QuestEditor", editor)
         status = (cargo.result() if rules else 0) or game
     if status:
         raise Stop(status)
@@ -93,6 +93,7 @@ def ubt_environment(env):
 
 def play(options):
     env = dict(os.environ)
+    prepared = env.pop("QUEST_CHECK_PROJECT", "") == str(PROJECT)
     terminal = terminal_folder("QUEST_DIR", Path.home() / ".quest")
     env.update(QUEST_TERMINAL_ROOT=terminal, QUEST_CLI_DIR=terminal_folder("QUEST_CLI_DIR", terminal))
     for name in ("QUEST_IMPORT_REVIEW", "QUEST_IMPORT_SOURCE", "QUEST_CLOUD"):
@@ -146,17 +147,23 @@ def play(options):
     launch = Path.cwd()
     try:
         os.chdir(ROOT)
-        # Looking up tool versions on every launch includes starting Blender.
-        # Only that read-only check can start before the new module is ready.
-        import build_art
-        with ThreadPoolExecutor(1) as pool:
-            detected = pool.submit(build_art.tools)
-            compile_game(["--features", "playtest", "--target-dir", str(target / "playtest")] if command == "--debug"
-                         else ["--target-dir", str(target)])
-            compiled = time.monotonic()
-        build_art.run(detected=detected)
-        import gameplay_audio
-        gameplay_audio.ensure()
+        rules = (["--features", "playtest", "--target-dir", str(target / "playtest")] if command == "--debug"
+                 else ["--target-dir", str(target)])
+        if prepared and command == "--debug" and any(option.startswith("-QuestDrive=") for option in options):
+            # Smoke already prepared this editor and its assets. The debug
+            # bridge has its own features and target directory.
+            compile_game(rules, editor_ready=True)
+        else:
+            # Only the read-only tool lookup can start before the module is ready.
+            import build_art
+            with ThreadPoolExecutor(1) as pool:
+                detected = pool.submit(build_art.tools)
+                if not (prepared and command == "--check"):
+                    compile_game(rules)
+                compiled = time.monotonic()
+            build_art.run(detected=detected)
+            import gameplay_audio
+            gameplay_audio.ensure()
     finally:
         os.chdir(launch)
     if command == "--build":

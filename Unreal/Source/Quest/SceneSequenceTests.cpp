@@ -17,6 +17,7 @@
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 #include "Subsystems/AssetEditorSubsystem.h"
+#include "UObject/GarbageCollection.h"
 
 // The sequence of every scene must have the marks, cameras, hero and light that the
 // scene needs, show the same picture at a moment whatever came before, keep the feet
@@ -286,12 +287,19 @@ int Fewest(const Cinema::Film &Film) { return Film.OnRoad() ? 3 : 6; }
 bool FQuestScenePreviewTest::RunTest(const FString &Parameters)
 {
     auto *Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
+    // A closed set's procedural meshes live until the next collection. Release
+    // them between sets, after checking that closing Sequencer removed the actors.
+    auto ClearSet = [] {
+        CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+        return true;
+    };
+    AddCommand(new FFunctionLatentCommand(ClearSet));
     for (const auto *Bill : Cinema::Bills())
         if (const TCHAR *Path = Bill->Make()->Sequence())
         {
-            auto *Sequence = LoadObject<ULevelSequence>(nullptr, Path);
+            TStrongObjectPtr<ULevelSequence> Sequence(LoadObject<ULevelSequence>(nullptr, Path));
             AddCommand(new FFunctionLatentCommand([this, Editors, Sequence] {
-                TestTrue(TEXT("Its editor opens"), Editors->OpenEditorForAsset(Sequence));
+                TestTrue(TEXT("Its editor opens"), Editors->OpenEditorForAsset(Sequence.Get()));
                 return true;
             }));
             AddCommand(new FUntilCommand([Least = Fewest(*Bill->Make())] { return Standing() >= Least; },
@@ -302,7 +310,7 @@ bool FQuestScenePreviewTest::RunTest(const FString &Parameters)
                                          60.f));
             AddCommand(new FFunctionLatentCommand([this, Editors, Sequence] {
                 TestFalse(TEXT("The preview leaves the sequence unchanged"), Sequence->GetPackage()->IsDirty());
-                Editors->CloseAllEditorsForAsset(Sequence);
+                Editors->CloseAllEditorsForAsset(Sequence.Get());
                 return true;
             }));
             AddCommand(new FUntilCommand([] { return Standing() == 0; },
@@ -311,6 +319,7 @@ bool FQuestScenePreviewTest::RunTest(const FString &Parameters)
                                              return true;
                                          },
                                          10.f));
+            AddCommand(new FFunctionLatentCommand(ClearSet));
         }
     return true;
 }

@@ -17,6 +17,8 @@ use quest::{
     stormglass::types::ExchangePhase,
 };
 
+use std::sync::LazyLock;
+
 type Words = &'static [&'static str];
 
 macro_rules! variants {
@@ -64,19 +66,25 @@ const NONE: Words = &[""];
 /// Every word a field can hold, or nothing for ordinary text. `path` names a
 /// position only in rows that mix several kinds, as in `dungeon.rooms[][3]`.
 pub fn of(path: &str) -> Option<Vec<&'static str>> {
-    let missions = [
-        MissionType::SupplyRun,
-        MissionType::Recon,
-        MissionType::Expedition,
-        MissionType::Breakthrough,
-        MissionType::GatewayExpedition,
-        MissionType::Construction(Infrastructure::ALL[0]),
-    ]
-    .map(crate::deep_view::MISSION_CODE);
-    let buildings: Vec<_> = Infrastructure::ALL
-        .iter()
-        .map(|i| i.display_name())
-        .collect();
+    // Replay asks about every string in every frame, including ordinary text.
+    // Only the Deep needs these lists, which are constant for the whole run.
+    static MISSIONS: LazyLock<[&str; 6]> = LazyLock::new(|| {
+        [
+            MissionType::SupplyRun,
+            MissionType::Recon,
+            MissionType::Expedition,
+            MissionType::Breakthrough,
+            MissionType::GatewayExpedition,
+            MissionType::Construction(Infrastructure::ALL[0]),
+        ]
+        .map(crate::deep_view::MISSION_CODE)
+    });
+    static BUILDINGS: LazyLock<Vec<&str>> = LazyLock::new(|| {
+        Infrastructure::ALL
+            .iter()
+            .map(|i| i.display_name())
+            .collect()
+    });
     let lists: &[&[&'static str]] = match path {
         "activity" => &[&["Exploring", "Fishing", "Recovering"]],
         "archetype" => &[CREATURE, NONE],
@@ -138,9 +146,9 @@ pub fn of(path: &str) -> Option<Vec<&'static str>> {
         // The people and jobs of The Deep that Unreal builds. A class and a
         // grade name a model. The lost are never sent, so they have no status.
         "panel.deep.world.goal.kind" => &[&["BRK", "GAT"]],
-        "panel.deep.world.missions[].kind" | "panel.deep.world.orders[].kind" => &[&missions],
+        "panel.deep.world.missions[].kind" | "panel.deep.world.orders[].kind" => &[&*MISSIONS],
         "panel.deep.world.missions[].build" | "panel.deep.world.orders[].build" => {
-            &[&buildings, NONE]
+            &[&BUILDINGS, NONE]
         }
         "panel.deep.world.mercs[].archetype" | "panel.deep.world.recruits[].archetype" => &[MERC],
         "panel.deep.world.mercs[].quality" | "panel.deep.world.recruits[].quality" => &[GRADE],
@@ -149,7 +157,7 @@ pub fn of(path: &str) -> Option<Vec<&'static str>> {
         // Rows, details and dialogs of The Deep share one card.
         deep if deep.starts_with("panel.deep.") && deep.ends_with(".archetype") => &[MERC, NONE],
         deep if deep.starts_with("panel.deep.") && deep.ends_with(".kind") => &[
-            &missions,
+            &*MISSIONS,
             &["Choice", "Event", "Help", "Layer", "Merc", "Promotion"],
             &["PromotionUnavailable", "Report"],
             NONE,

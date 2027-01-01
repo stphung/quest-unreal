@@ -65,6 +65,13 @@ class StartupTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in env.items() if k.startswith("QUEST_")},
                          {"QUEST_PLAYTEST": "Disposable", "QUEST_ART_CACHE": "Shared Art"})
 
+    def test_a_verified_checkout_reaches_the_driven_game(self):
+        self.editor = 300
+        project = str(self.root / "Quest.uproject")
+        with mock.patch.dict(os.environ, QUEST_CHECK_PROJECT=project):
+            self.game.start(False, [])
+        self.assertEqual(self.launch.call_args.kwargs["env"]["QUEST_CHECK_PROJECT"], project)
+
     def test_warm_launch_keeps_ordinary_deadline(self):
         self.editor = 300
         self.game.start(False, [])
