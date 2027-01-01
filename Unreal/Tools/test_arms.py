@@ -78,6 +78,26 @@ def holds():
 
 
 class WeaponExercise(unittest.TestCase):
+    def test_inspection_keeps_the_selected_weapons_and_original_camera_indices(self):
+        suits = {name: {"equipment": [[(models or ["Starter"])[0]]]} for name, models in arms.WARDROBE.items()}
+        views = arms.views(suits, ("Bare", "Lancer", "Legendary"), ("side", "front"))
+        self.assertEqual(len(views), 6)
+        self.assertEqual(views["Bare_side"], dict(equipment=[["Starter"]], armView=1))
+        self.assertEqual(views["Lancer_front"], dict(equipment=[["Spear"]], armView=0))
+        self.assertEqual(views["Legendary_side"]["equipment"], [["Greatsword"]])
+        self.assertEqual(arms.views(suits, None, ("side",))["Light_side"]["equipment"], [["Greatsword"]])
+        self.assertEqual(suits["Common"]["equipment"], [["Dagger"]])
+
+    def test_both_lancer_shoulders_still_fail_at_frame_279_with_a_correct_guide(self):
+        self.assertEqual(arms.check_grips(holds(), "male"), [])
+        row = {name: (limit, 279) for name, (limit, _) in arms.LIMITS.items()}
+        row["strap"] = (61., 279)
+        with redirect_stdout(StringIO()):
+            faults = arms.judge("male", {("Lancer", side): row for side in ("right", "left")})
+        self.assertEqual(len(faults), 2)
+        for side in ("right", "left"):
+            self.assertTrue(any(f"Lancer {side}, frame 279" in fault for fault in faults))
+
     def test_full_hold(self):
         self.assertEqual(arms.check_grips(holds(), "male"), [])
 

@@ -6,11 +6,14 @@ import shutil
 
 import host
 
-CLEAVE = Path("Motion/Cleave.json")
-HEROES = ("Aspen", "Rowan")
+# Both equipped heroes play the same sequences. The sync points belong to the source takes.
+STRIKES = {"Cut": ("Cleave.json", 34), "Rise": ("Rise.json", 34),
+           "Cross": ("Cross.json", 34), "Thrust": ("Thrust.json", 36)}
+SOURCES = tuple(Path("Motion") / name for name, _ in STRIKES.values())
+HEROES = ("Aspen", "Rowan")  # The Meadow gallery still supplies both heads.
 QUADRUPEDS = ("FieldBoar", "GrassHare")
-TRACKS = tuple(Path("Content/Motion") / (hero + action + ".uasset")
-               for hero in HEROES for action in ("Walk", "Guard", "Cut", "Thrust"))
+TRACKS = tuple(Path("Content/Motion") / ("Hero" + action + ".uasset")
+               for action in ("Walk", "Idle", "Guard", *STRIKES))
 TRACKS += tuple(Path("Content/Motion") / (rig + "Strike.uasset") for rig in QUADRUPEDS)
 
 
@@ -56,7 +59,7 @@ def bind_heads(stage, gallery, cache, tools, editor):
         raise RuntimeError(f"Unreal did not finish the mannequin heads. See {log}")
 
 
-def stage_cleave(path, output):
+def stage_take(path, output):
     """Validate the editable source before launching Unreal. The editor checks the actual skeleton."""
     data = path.read_bytes()
     tracks = json.loads(data)
@@ -80,19 +83,32 @@ def bake(stage, root, cache, tools, packages, editor):
 
 
 def bake_tracks(stage, root, cache, tools, packages, editor, *, cut=None, sample=None):
-    # Both rigs read the same take. Only the private comparison supplies an override.
-    stage_cleave(cut if cut is not None else root / CLEAVE, stage / "Tools/Cleave.json")
+    # Only the private comparison supplies an override.
+    for action, (name, _) in STRIKES.items():
+        source = cut if action == "Cut" and cut is not None else root / "Motion" / name
+        stage_take(source, stage / "Tools" / name)
+    (stage / "Tools/strikes.json").write_text(json.dumps(STRIKES))
+    # The installed Simple meshes and their common target skeleton are needed even
+    # for a private comparison with the Game Animation Sample's UEFN mannequin.
+    template = host.ENGINE.parent / "Templates/TemplateResources/High/Characters/Content/Mannequins"
+    for asset in ("SK_Mannequin", "SKM_Quinn_Simple", "SKM_Manny_Simple"):
+        if not (template / "Meshes" / (asset + ".uasset")).is_file():
+            raise RuntimeError(f"Install Unreal's Templates and Feature Packs for {asset}")
     if sample:
         source = sample / "Content/Characters/UEFN_Mannequin"
         if not (source / "Animations/Walk/M_Relaxed_Walk_Loop_F.uasset").is_file():
             raise RuntimeError("Missing the Game Animation Sample 5.9 relaxed walk")
+        if not (source / "Animations/Idle/M_Relaxed_Stand_Idle_Loop.uasset").is_file():
+            raise RuntimeError("Missing the Game Animation Sample 5.9 relaxed idle")
+        shutil.copytree(source, stage / "Content/Characters" / source.name)
     else:
-        source = host.ENGINE.parent / "Templates/TemplateResources/High/Characters/Content/Mannequins"
-        if not (source / "Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.uasset").is_file():
+        if not (template / "Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.uasset").is_file():
             raise RuntimeError("Install Unreal's Templates and Feature Packs for the Quinn walk")
-    shutil.copytree(source, stage / "Content/Characters" / source.name)
-    for hero in (*HEROES, *QUADRUPEDS):
-        for package in packages(hero):
+        if not (template / "Anims/Unarmed/MM_Idle.uasset").is_file():
+            raise RuntimeError("Install Unreal's Templates and Feature Packs for the Manny idle")
+    shutil.copytree(template, stage / MANNEQUIN)
+    for creature in QUADRUPEDS:
+        for package in packages(creature):
             if not (stage / package).exists():
                 (stage / package).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(root / package, stage / package)

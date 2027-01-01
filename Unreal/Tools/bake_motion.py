@@ -1,4 +1,4 @@
-"""Retarget in a clean editor project. Only the sequences leave staging."""
+"""Sample compatible mannequin clips directly and retarget each original SOMA action once."""
 from pathlib import Path
 import json
 import math
@@ -11,19 +11,28 @@ LOCAL = ue.AnimPoseSpaces.LOCAL
 V = ue.Vector
 TOOLS = ue.AssetToolsHelpers.get_asset_tools()
 EVAL = ue.get_editor_subsystem(ue.IKRetargetEvaluationSubsystem)
+MANNEQUINS = "/Game/Characters/Mannequins"
+# Each named chain has a mannequin and a neutral Kimodo (SOMA) definition.
 CHAINS = (
-    ("Root", "root", "Root"),
-    ("Spine", "spine_01 spine_05", "Spine Chest"),
-    ("Head", "neck_01 head", "Neck Head"),
-    ("RightClavicle", "clavicle_r", "ClavicleR"),
-    ("LeftClavicle", "clavicle_l", "ClavicleL"),
-    ("RightArm", "upperarm_r hand_r", "SwordArm Grip"),
-    ("LeftArm", "upperarm_l hand_l", "GuardArm GuardGrip"),
-    ("RightLeg", "thigh_r foot_r", "RearThigh RearFoot"),
-    ("LeftLeg", "thigh_l foot_l", "LeadThigh LeadFoot"),
-    ("RightToe", "ball_r", "RearToe"),
-    ("LeftToe", "ball_l", "LeadToe"),
+    ("Root", "root", "root"),
+    ("Spine", "spine_01 spine_05", "Spine1 Chest"),
+    ("Head", "neck_01 head", "Neck1 Head"),
+    ("RightClavicle", "clavicle_r", "RightShoulder"),
+    ("LeftClavicle", "clavicle_l", "LeftShoulder"),
+    ("RightArm", "upperarm_r hand_r", "RightArm RightHand"),
+    ("LeftArm", "upperarm_l hand_l", "LeftArm LeftHand"),
+    ("RightLeg", "thigh_r foot_r", "RightLeg RightFoot"),
+    ("LeftLeg", "thigh_l foot_l", "LeftLeg LeftFoot"),
+    ("RightToe", "ball_r", "RightToeBase"),
+    ("LeftToe", "ball_l", "LeftToeBase"),
 )
+
+
+def asset(path):
+    result = ue.load_asset(path)
+    if not result:
+        raise RuntimeError(f"Missing motion input {path}")
+    return result
 
 
 def position(pose, bone):
@@ -39,119 +48,98 @@ def move(pose, bone, point=None, rotation=None):
     return POSE.set_bone_pose(pose, transform, bone, WORLD) or pose
 
 
-# Unreal's Kimodo editor exports on its neutral SOMA skeleton. Reuse the
-# same chain names, target pose and evaluation for both source skeletons.
-SOMA = {
-    "Root": "root", "Spine": "Spine1 Chest", "Head": "Neck1 Head",
-    "RightClavicle": "RightShoulder", "LeftClavicle": "LeftShoulder",
-    "RightArm": "RightArm RightHand", "LeftArm": "LeftArm LeftHand",
-    "RightLeg": "RightLeg RightFoot", "LeftLeg": "LeftLeg LeftFoot",
-    "RightToe": "RightToeBase", "LeftToe": "LeftToeBase",
-}
-
-
-def rig(mesh, source, soma=False):
+def rig(mesh, soma=False):
     asset = TOOLS.create_asset("Rig" + mesh.get_name(), "/Game/Work", ue.IKRigDefinition, ue.IKRigDefinitionFactory())
     ctrl = ue.IKRigController.get_controller(asset)
     ctrl.set_skeletal_mesh(mesh)
-    ctrl.set_retarget_root("Hips" if soma else "pelvis" if source else "Pelvis")
-    for name, mannequin, hero in CHAINS:
-        ends = (SOMA[name] if soma else mannequin if source else hero).split()
+    ctrl.set_retarget_root("Hips" if soma else "pelvis")
+    for name, mannequin, neutral in CHAINS:
+        ends = (neutral if soma else mannequin).split()
         ctrl.add_retarget_chain(name, ends[0], ends[-1], "")
     return asset
 
 
-def retarget(mesh, mannequin, source, clip, target):
-    asset = TOOLS.create_asset(mannequin.get_name() + mesh.get_name(), "/Game/Work", ue.IKRetargeter, ue.IKRetargetFactory())
-    ctrl = ue.IKRetargeterController.get_controller(asset)
+def retargeter(mesh, source, target, soma=False):
+    route = TOOLS.create_asset(source.get_name() + mesh.get_name(), "/Game/Work", ue.IKRetargeter, ue.IKRetargetFactory())
+    ctrl = ue.IKRetargeterController.get_controller(route)
     side = ue.RetargetSourceOrTarget
-    ctrl.set_ik_rig(side.SOURCE, source)
-    ctrl.set_preview_mesh(side.SOURCE, mannequin)
+    ctrl.set_ik_rig(side.SOURCE, rig(source, soma))
+    ctrl.set_preview_mesh(side.SOURCE, source)
     ctrl.set_ik_rig(side.TARGET, target)
     ctrl.set_preview_mesh(side.TARGET, mesh)
     if not ctrl.get_num_retarget_ops():
         ctrl.add_default_ops()
     ctrl.auto_map_chains(ue.AutoMapChainType.EXACT, True)
-    ref = POSE.get_reference_pose(mesh.skeleton)
-    facing = POSE.get_bone_pose(ref, "Pelvis", WORLD).rotation
-    yaw = ue.Rotator(yaw=90).quaternion()
-    ctrl.set_rotation_offset_for_retarget_pose_bone("Pelvis", (getattr(facing, "inverse", None) or facing.inversed)() * yaw * facing, side.TARGET)
-    ctrl.auto_align_bones("ClavicleR ClavicleL SwordArm Forearm GuardArm GuardForearm LeadThigh LeadCalf RearThigh RearCalf".split(),
+    ctrl.auto_align_bones("clavicle_l clavicle_r upperarm_l lowerarm_l upperarm_r lowerarm_r thigh_l calf_l thigh_r calf_r".split(),
                           ue.RetargetAutoAlignMethod.CHAIN_TO_CHAIN, side.TARGET)
-    poses = EVAL.retarget_frames(asset, clip, 0, -1, [], mannequin, mesh)
-    if len(poses) != ue.AnimationLibrary.get_num_frames(clip) + 1:
+    return route
+
+
+def frames(mesh, source, clip, route=None):
+    count = ue.AnimationLibrary.get_num_frames(clip) + 1
+    skeleton = clip.get_editor_property("skeleton")
+    if skeleton == mesh.skeleton:
+        # SetBonePose uses Skeleton parent indices in UE 5.9. Edit the full
+        # SK_Mannequin pose and select the 89 Simple tracks by name at save.
+        options = ue.AnimPoseEvaluationOptions()
+        poses = [POSE.get_anim_pose_at_frame(clip, i, options) for i in range(count)]
+        if len(POSE.get_bone_names(poses[0])) != len(POSE.get_bone_names(POSE.get_reference_pose(skeleton))):
+            raise RuntimeError(f"Expected the complete Skeleton before editing {clip.get_name()}")
+        return poses
+    if not route or skeleton != source.skeleton:
+        raise RuntimeError(f"Unexpected source skeleton for {clip.get_name()}")
+    poses = EVAL.retarget_frames(route, clip, 0, -1, [], source, mesh)
+    if len(poses) != count:
         raise RuntimeError(f"Incomplete retarget of {clip.get_name()} onto {mesh.get_name()}")
     return poses
 
 
-def walk(mesh, mannequin, source, clip, target):
-    poses = retarget(mesh, mannequin, source, clip, target)
-    # Remove root travel. The route places the hero and keeps each planted boot on its mark.
-    for i, pose in enumerate(poses):
-        pose = move(pose, "Root", V())
-        pelvis = position(pose, "Pelvis")
-        poses[i] = move(pose, "Pelvis", pelvis + V(0, 0, 5.4))
-    return poses
-
-
-# The cut comes from the shared SOMA take. The thrust still uses the
-# SOMA-RP 1.2 drive study's controls until its own performance passes review.
-CUT_CONTACT, THRUST_CONTACT = 34, 36
-# Key, hip travel and drop, torso pitch and yaw, hilt centre, elevation and sweep.
-READY = (0, -6, 5, -7, -4, 49, 133, 52, -6)
-THRUST = [
-    (0, READY), (10, READY), (22, (-9, -11, 14, -24, -17, 34, 125, 9, -7)),
-    (31, (21, -14, 11, 8, 2, 70, 144, 3, 0)),
-    (THRUST_CONTACT, (27, -16, 12, 11, 2, 78, 140, 1, 0)),
-    (48, (1, -9, 7, -10, -9, 39, 126, 15, -2)), (60, READY), (69, READY),
-]
-
-
-def thrust_keys():
-    for (first, start), (last, end) in zip(THRUST, THRUST[1:]):
-        for frame in range(first, last):
-            t = (frame - first) / (last - first)
-            t *= t * (3 - 2 * t)
-            yield tuple(a + t * (b - a) for a, b in zip(start, end))
-    yield THRUST[-1][1]
-
-
-def limbs(mesh):
+def legs(mesh):
     asset = TOOLS.create_asset("Contact" + mesh.get_name(), "/Game/Work", ue.IKRigDefinition, ue.IKRigDefinitionFactory())
     ctrl = ue.IKRigController.get_controller(asset)
     ctrl.set_skeletal_mesh(mesh)
-    ctrl.set_retarget_root("Pelvis")
-    for start, end in (("LeadThigh", "LeadFoot"), ("RearThigh", "RearFoot"),
-                       ("SwordArm", "Grip"), ("GuardArm", "GuardGrip")):
+    ctrl.set_retarget_root("pelvis")
+    for side in ("l", "r"):
         index = ctrl.add_solver("/Script/IKRig.IKRigLimbSolver")
-        ctrl.set_start_bone(start, index)
+        ctrl.set_start_bone("thigh_" + side, index)
+        end = "foot_" + side
         goal = ctrl.add_new_goal(end + "Goal", end)
         if not ctrl.connect_goal_to_solver(goal, index):
             raise RuntimeError("Could not set up " + end)
     return asset
 
 
-def thrust(mesh, solver, control, feet):
-    travel, drop, pitch, yaw, x, y, z, angle, sweep = control
-    pose = POSE.get_reference_pose(mesh.skeleton)
-    hips = position(pose, "Pelvis")
-    scale = hips.z / 116
-    turn = ue.Rotator(yaw=90 + .45 * yaw, roll=-.35 * pitch).quaternion()
-    pose = move(pose, "Pelvis", hips + V(0, travel, drop) * scale, turn)
-    for bone in ("Spine", "Chest"):
-        pose = move(pose, bone, rotation=ue.Rotator(yaw=.275 * yaw, roll=-.325 * pitch).quaternion())
-    middle = V(x, y, z) * scale
-    a, b = math.radians(angle), math.radians(sweep)
-    half = V(math.sin(b) * math.cos(a), math.cos(b) * math.cos(a), math.sin(a)) * 10.5
+def planted(mesh, solver, poses):
+    # These strikes share a stationary guard. Keep the captured weight shift in
+    # the pelvis while the route owns world travel and IK Rig holds each sole.
     goals = []
-    for bone, point in (*feet, ("Grip", middle + half), ("GuardGrip", middle - half)):
+    for bone in ("foot_l", "foot_r"):
+        anchor = POSE.get_bone_pose(poses[0], bone, WORLD)
         goal = ue.IKRigGoal()
         goal.name, goal.bone_name = bone + "Goal", bone
-        goal.position = point
-        goal.position_space = ue.IKRigGoalSpace.COMPONENT
-        goal.position_alpha, goal.rotation_alpha = 1., 0.
+        goal.position, goal.rotation = anchor.translation, anchor.rotation.rotator()
+        goal.position_space = goal.rotation_space = ue.IKRigGoalSpace.COMPONENT
+        goal.position_alpha = goal.rotation_alpha = 1.
         goals.append(goal)
-    return EVAL.solve_ik_rig(solver, pose, goals, mesh)
+    root = POSE.get_bone_pose(poses[0], "root", LOCAL)
+    result = []
+    for pose in poses:
+        hips = POSE.get_bone_pose(pose, "pelvis", WORLD)
+        pose = POSE.set_bone_pose(pose, root, "root", LOCAL) or pose
+        pose = POSE.set_bone_pose(pose, hips, "pelvis", WORLD) or pose
+        result.append(EVAL.solve_ik_rig(solver, pose, goals, mesh))
+    return result
+
+
+def effectors(pose):
+    # SOMA has no auxiliary mannequin IK chains. Seed the graph's effectors
+    # from the finished pose in component space, parent before children.
+    for bone, target in (("ik_foot_root", "root"), ("ik_foot_l", "foot_l"), ("ik_foot_r", "foot_r"),
+                         ("ik_hand_root", "root"), ("ik_hand_gun", "hand_r"),
+                         ("ik_hand_l", "hand_l"), ("ik_hand_r", "hand_r")):
+        at = POSE.get_bone_pose(pose, target, WORLD)
+        pose = POSE.set_bone_pose(pose, at, bone, WORLD) or pose
+    return pose
 
 
 def sequence(mesh, name, folder, count, tracks):
@@ -175,10 +163,7 @@ def sequence(mesh, name, folder, count, tracks):
     return clip
 
 
-def take(path):
-    mesh = ue.load_asset("/Kimodo/Characters/Soma/soma_neutral")
-    if not mesh:
-        raise RuntimeError("Install the bundled Unreal 5.9 Kimodo plugin for its neutral SOMA mesh")
+def take(mesh, path):
     data = json.loads(path.read_text())
     expected = {str(b) for b in POSE.get_bone_names(POSE.get_reference_pose(mesh.skeleton))}
     if set(data) != expected:
@@ -190,20 +175,26 @@ def take(path):
         return transform
 
     tracks = ((bone, [local(row) for row in data[bone]]) for bone in data)
-    return mesh, rig(mesh, True, soma=True), sequence(mesh, "Cleave", "/Game/Work", len(data["root"]), tracks)
+    return sequence(mesh, path.stem, "/Game/Work", len(data["root"]), tracks)
 
 
-def save(mesh, action, poses, marker=None, walk_source=None):
-    name = mesh.get_name() + action
-    tracks = ((bone, [POSE.get_bone_pose(p, bone, LOCAL) for p in poses]) for bone in POSE.get_bone_names(poses[0]))
+def save(mesh, name, poses, marker=None, walk_source=None):
+    # The Simple meshes expose 89 joints. Their shared Skeleton also contains
+    # higher-detail bones which must not become required playback tracks.
+    editor = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
+    bones = [str(b.name) for b in editor.list_bones(mesh)]
+    available = {str(b).casefold() for b in POSE.get_bone_names(poses[0])}
+    missing = [b for b in bones if b.casefold() not in available]
+    if not bones or missing:
+        raise ValueError(f"Incomplete pose on {name}, missing {missing}")
+    tracks = ((bone, [POSE.get_bone_pose(p, bone, LOCAL) for p in poses]) for bone in bones)
     clip = sequence(mesh, name, "/Game/Motion", len(poses), tracks)
     if marker:
         cue, seconds = marker
         ue.AnimationLibrary.add_animation_notify_track(clip, "Quest")
         ue.AnimationLibrary.add_animation_sync_marker(clip, cue, seconds, "Quest")
     if walk_source:
-        # RetargetFrames only returns poses. Preserve source timing alongside
-        # them without coupling either hero to the source skeleton at runtime.
+        # Retain the source gait's markers and curves alongside its in-place keys.
         lib = ue.AnimationLibrary
         for m in lib.get_animation_sync_markers(walk_source):
             lib.add_animation_sync_marker(clip, m.marker_name, m.time, "Quest")
@@ -252,32 +243,64 @@ def charge(mesh, hare, frame):
     return pose
 
 
-folder = Path(__file__).parent
-cleave = take(folder / "Cleave.json")
-if (folder.parent / "Content/Characters/UEFN_Mannequin").is_dir():
-    mannequin = ue.load_asset("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin")
-    loop = ue.load_asset("/Game/Characters/UEFN_Mannequin/Animations/Walk/M_Relaxed_Walk_Loop_F")
-    lead = min(m.time for m in ue.AnimationLibrary.get_animation_sync_markers(loop) if str(m.marker_name).upper() == "L")
-else:
-    mannequin = ue.load_asset("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple")
-    loop = ue.load_asset("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd")
-    # Quinn's fitted lead heel touches down before the template's L marker.
-    lead = 16 / 30
-source = rig(mannequin, True)
-for hero in ("Aspen", "Rowan"):
-    body = ue.load_asset("/Game/Figures/" + hero)
-    target = rig(body, False)
-    save(body, "Walk", walk(body, mannequin, source, loop, target), ("LeadHeel", lead), loop)
-    cut = retarget(body, *cleave, target)
-    save(body, "Guard", [cut[0], cut[0]])
-    save(body, "Cut", cut, ("Contact", CUT_CONTACT / 30))
-    # Keep the guard's planted feet through thrust entry and recovery.
-    feet = [(bone, position(cut[0], bone)) for bone in ("LeadFoot", "RearFoot")]
-    solver = limbs(body)
-    save(body, "Thrust", [thrust(body, solver, key, feet) for key in thrust_keys()], ("Contact", THRUST_CONTACT / 30))
-for creature in ("FieldBoar", "GrassHare"):
-    body = ue.load_asset("/Game/Figures/" + creature)
-    save(body, "Strike", [charge(body, creature == "GrassHare", i) for i in range(31)], ("Contact", 12 / 30))
-import validate_scenery
-validate_scenery.require("/Game/Motion")
-(Path(__file__).parent / "motion.complete").write_text("ok\n")
+def locomotion(folder, quinn, manny, target):
+    source, route = quinn, None
+    if (folder.parent / "Content/Characters/UEFN_Mannequin").is_dir():
+        sample = "/Game/Characters/UEFN_Mannequin"
+        source = asset(sample + "/Meshes/SKM_UEFN_Mannequin")
+        walk = asset(sample + "/Animations/Walk/M_Relaxed_Walk_Loop_F")
+        idle = asset(sample + "/Animations/Idle/M_Relaxed_Stand_Idle_Loop")
+        if any(clip.get_editor_property("skeleton") != quinn.skeleton for clip in (walk, idle)):
+            route = retargeter(quinn, source, target)
+    else:
+        walk = asset(MANNEQUINS + "/Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd")
+        idle = asset(MANNEQUINS + "/Anims/Unarmed/MM_Idle")
+
+    left = [m.time for m in ue.AnimationLibrary.get_animation_sync_markers(walk)
+            if str(m.marker_name).casefold() == "l"]
+    if not left:
+        raise RuntimeError(f"Missing left foot sync markers on {walk.get_name()}")
+    walking = frames(quinn, source, walk, route)
+    # Remove only root travel. Quest's route advances the visible body.
+    save(quinn, "HeroWalk", [effectors(move(pose, "root", V())) for pose in walking],
+         ("LeadHeel", min(left)), walk)
+    standing = manny if idle.get_editor_property("skeleton") == manny.skeleton else quinn
+    poses = frames(standing, source, idle, route)
+    if route:
+        # The private sample's root moves. Hold it still and close its loop.
+        root = POSE.get_bone_pose(poses[0], "root", LOCAL)
+        poses = [POSE.set_bone_pose(pose, root, "root", LOCAL) or pose for pose in poses]
+        poses[-1] = poses[0]
+    save(standing, "HeroIdle", [effectors(pose) for pose in poses])
+
+
+def bake(folder):
+    quinn = asset(MANNEQUINS + "/Meshes/SKM_Quinn_Simple")
+    manny = asset(MANNEQUINS + "/Meshes/SKM_Manny_Simple")
+    if quinn.skeleton != manny.skeleton or quinn.skeleton != asset(MANNEQUINS + "/Meshes/SK_Mannequin"):
+        raise ValueError("Both Simple meshes must use the installed SK_Mannequin skeleton")
+    target = rig(quinn)
+    locomotion(folder, quinn, manny, target)
+
+    neutral = asset("/Kimodo/Characters/Soma/soma_neutral")
+    route = retargeter(quinn, neutral, target, soma=True)
+    solver = legs(quinn)
+    for action, (path, cue) in json.loads((folder / "strikes.json").read_text()).items():
+        clip = take(neutral, folder / path)
+        poses = planted(quinn, solver, frames(quinn, neutral, clip, route))
+        ready = [effectors(pose) for pose in poses]
+        if action == "Cut":
+            save(quinn, "HeroGuard", [ready[0], ready[0]])
+        save(quinn, "Hero" + action, ready, ("Contact", cue / 30))
+
+    for creature in ("FieldBoar", "GrassHare"):
+        body = asset("/Game/Figures/" + creature)
+        save(body, creature + "Strike", [charge(body, creature == "GrassHare", i) for i in range(31)],
+             ("Contact", 12 / 30))
+    import validate_scenery
+    validate_scenery.require("/Game/Motion")
+    (folder / "motion.complete").write_text("ok\n")
+
+
+if __name__ == "__main__":
+    bake(Path(__file__).parent)

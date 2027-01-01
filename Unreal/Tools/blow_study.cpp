@@ -246,7 +246,7 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
     const double ContactTime = Rowan::Contact;
     const auto Motion = [](double T, double A, double B) { return FMath::SmoothStep(A, B, T); };
     // Nothing but the blow: no walk, wound, rod, pail or scene.
-    const bool Poised = false, TwoHands = Kit.TwoHands(), Leaving = false, OnBack = false, ShowRod = false;
+    const bool TwoHands = Kit.TwoHands(), Leaving = false, OnBack = false, ShowRod = false;
     const double Clock = 0, Share = 0, Stooping = 0, Walk = 0, Flinch = 0, Stagger = 0, Rest = 0, Breath = 0, Lift = 0, Follow = 0,
                  Cycle = 0, PivotWeight = 0, TurnPhase = 0, Wind = 0, Single = 0, BounceZ = 0, LoadTurn = 0, Wound = 0, Tension = 0,
                  Grip = 0, TurnLead = 0, Glance = 0, Step = 0, ArmPhase = 0, Lag = 0, Carrying = 0, Unarmed = 0, Holster = 0,
@@ -296,6 +296,7 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
     const Rig Bones{&GuardSide.Of, Origin, Chest}, *HeroRig = &Bones;
     constexpr int Space = 0;
 #include "blow_sword.inc"
+    const FVector Hand = FittedHand;
     const double Support = TwoHands;
 #include "blow_guide.inc"
     Seen Now;
@@ -313,6 +314,16 @@ Seen Blow(const Physique &Limbs, const Steel &Weapon, const Rowan::Phrase &Gestu
         Now.Mark = Hand + BladeRotation.RotateVector(Edge);
         Now.Guide = GuardSide.Missed;
         Now.Strain = GuardSide.Strain;
+        Now.Support = GuardSide.Held;
+    }
+    else if (!Short && Gesture.Move == Rowan::Stroke::Rise)
+    {
+        // The free hand follows the one-handed sweep, with no carry or scene overlay.
+        const FVector Swept{}, HandsLate{};
+        const FQuat TurnIn = FQuat::Identity;
+        const double FreeSlant = 0.;
+#include "blow_free.inc"
+        GuardSide.Place(HeroRig, Free, LeftWrist, Chest, 0., GuardOut, GuardSlide, 0., 0., 0., false, 0.);
         Now.Support = GuardSide.Held;
     }
     Now.Shoulder = SwordSide.Moved;
@@ -627,7 +638,7 @@ int main(int Count, char **Given)
     const bool Table = Count > 1 && !std::strcmp(Given[1], "--table");
     const char *Moves[] = {"overhead", "rising", "crosscut", "drive"};
     Worst Hit{1.}, Guide{1.5}, Bent{1.5}, Rush{11.5}, Loose{18.}, High{20.}, Shrug{27.}, Pull{30.};
-    Worst WristUse{1.75}, HandTurn{55.};
+    Worst WristUse{1.75}, HandTurn{55.}, FreeTurn{60.};
     int Blows = 0;
     for (const Hand &Wrist : Hands)
         for (const Physique *Body : {&Rowans, &Aspens})
@@ -642,7 +653,7 @@ int main(int Count, char **Given)
                                                std::to_string(int(Height)) + " cm, " + Wrist.Name;
                         double Near = 0, Any = 0, Second = 0, Quick = 0;
                         FVector Last;
-                        FQuat Previous;
+                        FQuat Previous, TwoFramesBack;
                         for (int Frame = 0; Frame <= 66; ++Frame)
                         {
                             const double Time = Frame / 60.;
@@ -656,8 +667,11 @@ int main(int Count, char **Given)
                             (&Wrist != Hands ? Bent : Guide).Take(Now.Guide, When);
                             (Wrist.Rowan.X ? High : Loose).Take(Now.Sword, When);
                             WristUse.Take(Now.Strain, When);
-                            if (Frame)
+                            if (!Weapon.Kit.TwoHands() && !Weapon.Kit.Short && Action.Move == Rowan::Stroke::Rise && Frame >= 2)
+                                FreeTurn.Take((Now.Support * TwoFramesBack.Inverse()).Angle() * 180. / Anatomy::Pi, When);
+                            if (Frame && Weapon.Kit.TwoHands())
                                 HandTurn.Take((Now.Support * Previous.Inverse()).Angle() * 180. / Anatomy::Pi, When);
+                            TwoFramesBack = Previous;
                             Previous = Now.Support;
                             Shrug.Take(Now.Shoulder, When);
                             Pull.Take(Now.Other, When);
@@ -678,6 +692,7 @@ int main(int Count, char **Given)
     Good &= Bent.Judge("second hand off the shaft with a separate wrist");
     Good &= WristUse.Judge("range used by the wrist on the shaft");
     Good &= HandTurn.Judge("turn of the support hand in one frame at 60 Hz, degrees");
+    Good &= FreeTurn.Judge("turn of the free hand in a rising cut at 30 Hz, degrees");
     Good &= Rush.Judge("body in one frame of 60 a second");
     Good &= Loose.Judge("sword hand short of the drawn wind-up and follow-through");
     Good &= High.Judge("the same with a sculpted hand, whose wrist lies further back");

@@ -666,17 +666,17 @@ void Handwear::Bend(const V &Forearm)
     if (Dot(Way, Arm) < cos(Rad(Shape->Body == Figure::Rowan ? .1 : .8)))
     {
         Arm = Way;
-        Stale = true;
+        Bent = true;
     }
 }
 
-void Handwear::Move()
+void Handwear::Move(TConstArrayView<int32> Source)
 {
     const Mesh &Rest = Shape->Rest;
-    const int Count = Rest.Points.Num();
-    Points.SetNumUninitialized(Count);
-    Normals.SetNumUninitialized(Count);
-    Tangents.SetNum(Count);
+    const int Count = Source.IsEmpty() ? Rest.Points.Num() : Source.Num();
+    Points.SetNumUninitialized(Count, EAllowShrinking::No);
+    Normals.SetNumUninitialized(Count, EAllowShrinking::No);
+    Tangents.SetNum(Count, EAllowShrinking::No);
     Hand::Bones Set(Shape->S, Now);
     Set.Arm = Hand::Turn::Between({0, 1, 0}, Arm);
     const Hand::Turn Level = Hand::Turn::About({1, 0, 0}, Slant);
@@ -686,8 +686,9 @@ void Handwear::Move()
         Set.Arm = Level.Back() * Hand::Turn::Between({0, 1, 0}, Level * Arm);
     const double Side = Right ? -1. : 1.;
     ParallelFor(TEXT("Hand"), Count, 512, [&](int32 I) {
+        const int32 K = Source.IsEmpty() ? I : Source[I];
         Vec N;
-        const Vec P = Level * (Hand::Move(Shape->S, Set, Shape->Bound[I], In(Rest.Points[I]), In(Rest.Normals[I]), N) - At);
+        const Vec P = Level * (Hand::Move(Shape->S, Set, Shape->Bound[K], In(Rest.Points[K]), In(Rest.Normals[K]), N) - At);
         N = Level * N;
         Points[I] = V(Side * P.X, P.Y, P.Z);
         Normals[I] = V(Side * N.X, N.Y, N.Z);
@@ -695,7 +696,6 @@ void Handwear::Move()
         Normals[I].FindBestAxisVectors(Tangent, Axis);
         Tangents[I] = FProcMeshTangent(Tangent, false);
     });
-    Stale = false;
 }
 
 Mesh Handwear::Still()
@@ -713,16 +713,26 @@ Mesh Handwear::Still()
 
 void Handwear::Show(UProceduralMeshComponent *Part, UMaterialInterface *Material)
 {
-    Still().Apply(Part, Material);
+    // The forearm only acts on points with a positive Stub weight.
+    // A turn of the wrist must not reskin and upload every finger.
+    Mesh Palm = Still();
+    Mesh Wrist = Palm.TakeTriangles([&](int32 I) { return Shape->Bound[I].Stub > 0.f; }, Sections);
+    Palm.ApplySection(Part, Material, 0);
+    Wrist.ApplySection(Part, Material, 1);
+    Stale = Bent = false;
 }
 
 void Handwear::Update(UProceduralMeshComponent *Part)
 {
-    if (!Stale)
+    if (!Stale && !Bent)
         return;
-    Move();
-    static const TArray<FVector2D> Same;
-    static const TArray<FColor> Dye;
-    Part->UpdateMeshSection(0, Points, Normals, Same, Same, Same, Same, Dye, Tangents);
+    for (int32 S = Stale ? 0 : 1; S < 2; ++S)
+    {
+        if (Sections[S].IsEmpty())
+            continue;
+        Move(Sections[S]);
+        Part->UpdateMeshSection(S, Points, Normals, {}, {}, {}, {}, {}, Tangents);
+    }
+    Stale = Bent = false;
 }
 } // namespace Meadow

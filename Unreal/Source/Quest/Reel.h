@@ -34,6 +34,9 @@ class Reel
     void Hold(double T);
     bool Rolling() const;
     double Now() const;
+#if QUEST_DEBUG_MENU
+    FString BoundHero() const;
+#endif
     double Opening() const { return First; }
     double End() const { return Last; }
     void See(Shot &Out) const;

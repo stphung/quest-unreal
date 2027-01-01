@@ -86,12 +86,70 @@ bool FQuestSteelTest::RunTest(const FString &Parameters)
     return true;
 }
 
+// Walk the two sections in original triangle order. A split may duplicate
+// vertices on the seam, but every drawn corner must still match the full mesh.
+static bool MatchesWholeHand(Meadow::Handwear &Hand, UProceduralMeshComponent *Live, UProceduralMeshComponent *Reference)
+{
+    Hand.Still().Apply(Reference, nullptr);
+    const auto *Whole = Reference->GetProcMeshSection(0);
+    const FProcMeshSection *Sections[] = {Live->GetProcMeshSection(0), Live->GetProcMeshSection(1)};
+    if (!Whole || Live->GetNumSections() != 2 || !Sections[0] || !Sections[1] ||
+        Sections[0]->ProcIndexBuffer.IsEmpty() || Sections[1]->ProcIndexBuffer.IsEmpty() ||
+        Whole->ProcIndexBuffer.Num() != Sections[0]->ProcIndexBuffer.Num() + Sections[1]->ProcIndexBuffer.Num())
+        return false;
+    const auto Corner = [](const FProcMeshSection &Mesh, int32 I) -> const FProcMeshVertex & {
+        return Mesh.ProcVertexBuffer[Mesh.ProcIndexBuffer[I]];
+    };
+    int32 Next[2]{};
+    for (int32 I = 0; I < Whole->ProcIndexBuffer.Num(); I += 3)
+    {
+        auto Matches = [&](int32 S) {
+            if (Next[S] + 2 >= Sections[S]->ProcIndexBuffer.Num())
+                return false;
+            for (int32 D = 0; D < 3; ++D)
+            {
+                const auto &A = Corner(*Whole, I + D), &B = Corner(*Sections[S], Next[S] + D);
+                if (A.Position != B.Position || A.Normal != B.Normal || A.Tangent.TangentX != B.Tangent.TangentX ||
+                    A.Tangent.bFlipTangentY != B.Tangent.bFlipTangentY || A.Color != B.Color ||
+                    A.UV0 != B.UV0 || A.UV1 != B.UV1 || A.UV2 != B.UV2 || A.UV3 != B.UV3)
+                    return false;
+            }
+            Next[S] += 3;
+            return true;
+        };
+        if (!Matches(0) && !Matches(1))
+            return false;
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFabricTest, "Quest.Environment.Fabrics",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FQuestFabricTest::RunTest(const FString &Parameters)
 {
     using namespace Meadow;
+    auto *Live = NewObject<UProceduralMeshComponent>();
+    auto *Reference = NewObject<UProceduralMeshComponent>();
+    for (Figure Body : {Figure::Aspen, Figure::Rowan})
+        for (bool Right : {false, true})
+        {
+            Outfit Gear;
+            Gear.Body = Body;
+            if (Right)
+                Gear.Gloves = Piece{TEXT("Gauntlets"), TEXT("Legendary")};
+            Handwear Hand(Gear, Right);
+            Hand.Show(Live, nullptr);
+            Hand.Pose(2.4, 1., {});
+            Hand.Update(Live);
+            TestTrue(TEXT("Gripping the shaft preserves the whole glove"), MatchesWholeHand(Hand, Live, Reference));
+            Hand.Bend({12., 40., 7.});
+            Hand.Update(Live);
+            TestTrue(TEXT("Turning the wrist alone preserves the whole glove"), MatchesWholeHand(Hand, Live, Reference));
+            Hand.Pose(0., 0., {});
+            Hand.Update(Live);
+            TestTrue(TEXT("Releasing the grip updates both sides of the seam"), MatchesWholeHand(Hand, Live, Reference));
+        }
     const Finish Red(0xa3322c, .6f, .4f, .23f);
     const Finish Panel = Red.Woven(Grain::Canvas, .82f, .75f);
     const SurfaceProfile Bolt = Profile(Grain::Canvas);
@@ -364,7 +422,7 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         const auto &Cloth = Section->ProcVertexBuffer;
         constexpr int PanelSize = CapePattern::Columns * CapePattern::Rows;
         const int Total = PanelSize + Cut.Silks * CapePattern::SilkColumns * CapePattern::SilkRows;
-        if (!TestEqual(TEXT("One vertex per solver point"), Cloth.Num(), Total))
+        if (!TestEqual(TEXT("One vertex per pattern point"), Cloth.Num(), Total))
             return false;
         bool Correct = true;
         for (int I = 0; I < Total; ++I)
@@ -377,6 +435,20 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         }
         TestTrue(TEXT("Wool panel and linen tails follow the original flat cut"), Correct);
         TestTrue(TEXT("Hem is pressed more than the middle"), Cloth[PanelSize - 1].UV0.X < Cloth[PanelSize / 2].UV0.X);
+        for (Figure Body : {Figure::Rowan, Figure::Aspen})
+        {
+            Outfit Gear;
+            Gear.Body = Body;
+            Gear.Armor = Armor;
+            Traveler Hero(Gear);
+            Hero.Chest.Apply(Live, nullptr);
+            Hero.Legs.Apply(Reference, nullptr);
+            Cloak Drape;
+            const Tunic::Allowance Lining(Hero.Skirt.Get(), Live, Reference);
+            Drape.Tailor(Gear, Part, Live, Reference);
+            TestEqual(TEXT("Only the cape and its scarf ends are simulated"),
+                      int32(Drape.Threads().Panels.size()), 1 + Cut.Silks);
+        }
     }
     for (bool Armored : {false, true})
     {

@@ -34,6 +34,10 @@ class ArmHarness
     {
         FVector Right = FVector::ZeroVector, Left = FVector::ZeroVector;
         double RightSlant = 0., LeftSlant = 0.;
+        // A single two-handed grip also constrains the lead wrist.
+        bool SharedGrip = false;
+        bool ContinuingGrip = false;
+        bool Bare = false;
         bool CommonAxis = false; // Both forearm bones share the elbow-to-wrist axis in the sculpt.
     };
 
@@ -77,6 +81,6 @@ class ArmHarness
     };
     Trial Try(const FVector &Way, const FQuat &Wrist, const FQuat &Chest, double Burden, double ElbowOut,
               const FVector &ShoulderSlide, double Holds, double Full) const;
-    bool Right = true, Bare = false;
+    bool Right = true;
 };
 } // namespace Meadow

@@ -27,6 +27,15 @@ struct Surface
     FBox Bounds{ForceInit};
     TArray<Face> Faces;
 
+    Surface() = default;
+    void Add(FVector A, FVector B, FVector C)
+    {
+        Face &F = Faces.Add_GetRef(Face{{A, B, C}, FBox(ForceInit)});
+        for (const FVector &P : F.P)
+            F.Bounds += P;
+        Bounds += F.Bounds;
+    }
+
     Surface(UProceduralMeshComponent *Part, const FTransform &Blade, bool Pommel = false)
     {
         const FTransform ToBlade = Part->GetComponentTransform().GetRelativeTransform(Blade);
@@ -42,14 +51,11 @@ struct Surface
             const auto &Indices = Mesh->ProcIndexBuffer;
             for (int I = 0; I + 2 < Indices.Num(); I += 3)
             {
-                Face F{{Points[Indices[I]], Points[Indices[I + 1]], Points[Indices[I + 2]]}, FBox(ForceInit)};
+                const FVector &A = Points[Indices[I]], &B = Points[Indices[I + 1]], &C = Points[Indices[I + 2]];
                 // Skip the long shaft triangles, which go through the closed hand.
-                if (Pommel && FMath::Max3(F.P[0].Z, F.P[1].Z, F.P[2].Z) > GreatswordLip + .01)
+                if (Pommel && FMath::Max3(A.Z, B.Z, C.Z) > GreatswordLip + .01)
                     continue;
-                for (const FVector &P : F.P)
-                    F.Bounds += P;
-                Bounds += F.Bounds;
-                Faces.Add(F);
+                Add(A, B, C);
             }
         }
     }

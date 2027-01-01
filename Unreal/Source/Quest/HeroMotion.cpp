@@ -16,134 +16,257 @@
 #include "AnimNodes/AnimNode_TwoWayBlend.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
-#include "Components/PoseableMeshComponent.h"
+#include "BoneControllers/AnimNode_LegIK.h"
 #include "TwoBoneIK.h"
+#include "AnimationCoreLibrary.h"
 
 namespace
 {
 const FName StrikeSlot(TEXT("DefaultSlot"));
 
-// Distance drives the in-place clip. Give Foot Placement the travel removed
-// at bake time, in root space, so plant speed includes the moving component.
+// The motion graph and its IK goals live on the visible SK_Mannequin.
+// Feed root travel to Foot Placement even for an in-place source clip.
 struct FRoutePose : FAnimNode_ConvertLocalToComponentSpace
 {
     FVector Travel = FVector::ZeroVector;
-    FBoneReference Pelvis, Feet[2];
-    FQuat Flat[2];
-    float Weight = 0;
+    FVector Shift = FVector::ZeroVector;
     TOptional<FTransform> RearPivot;
-
-    void CacheBones_AnyThread(const FAnimationCacheBonesContext &Context) override
-    {
-        FAnimNode_ConvertLocalToComponentSpace::CacheBones_AnyThread(Context);
-        Pelvis.BoneName = TEXT("Pelvis");
-        const auto &Bones = Context.AnimInstanceProxy->GetRequiredBones();
-        Pelvis.Initialize(Bones);
-        Feet[0].BoneName = TEXT("RearFoot");
-        Feet[1].BoneName = TEXT("LeadFoot");
-        for (int Index = 0; Index < 2; ++Index)
-        {
-            Feet[Index].Initialize(Bones);
-            Flat[Index] = FRotator(0, 90, 0).Quaternion() *
-                FAnimationRuntime::GetComponentSpaceRefPose(Feet[Index].GetCompactPoseIndex(Bones), Bones).GetRotation();
-        }
-    }
+    float Weight = 0.f;
+    bool Presenting = false;
 
     void EvaluateComponentSpace_AnyThread(FComponentSpacePoseContext &Output) override
     {
         FAnimNode_ConvertLocalToComponentSpace::EvaluateComponentSpace_AnyThread(Output);
-        // The FBX root carries Blender's axis conversion. Keep its child in
-        // component space and give placement an upright ground reference.
-        const FCompactPoseBoneIndex Root(0);
-        const auto Hips = Pelvis.GetCompactPoseIndex(Output.Pose.GetPose().GetBoneContainer());
-        const auto Hip = Output.Pose.GetComponentSpaceTransform(Hips);
-        Output.Pose.SetComponentSpaceTransform(Root, FTransform::Identity);
-        Output.Pose.SetComponentSpaceTransform(Hips, Hip);
-        for (int Index = 0; Index < 2; ++Index)
+        const auto &Bones = Output.Pose.GetPose().GetBoneContainer();
+        const auto Pelvis = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.GetPoseBoneIndexForBoneName(TEXT("pelvis"))));
+        auto Hip = Output.Pose.GetComponentSpaceTransform(Pelvis);
+        Hip.AddToTranslation(Shift);
+        Output.Pose.SetComponentSpaceTransform(Pelvis, Hip);
+        if (Presenting)
         {
-            const auto Bone = Feet[Index].GetCompactPoseIndex(Output.Pose.GetPose().GetBoneContainer());
-            auto Foot = Output.Pose.GetComponentSpaceTransform(Bone);
-            FVector Point = Foot.GetLocation();
-            const double Swing = FMath::SmoothStep(16., 28., Point.Z);
-            Point.X += (Index ? 8. : -8.) * Weight;
-            Point.Z = FMath::Lerp(13., Point.Z, Swing);
-            Foot.SetLocation(Point);
-            Foot.SetRotation(FQuat::Slerp(Flat[Index], Foot.GetRotation(), Swing * .55));
-            // The retreat turns in two steps. The rear boot finishes the
-            // pivot on its first swing, after the lead boot clears its way.
-            if (Index == 0 && RearPivot)
-            {
-                const FTransform Start(RearPivot->GetRotation() * Flat[Index], RearPivot->GetLocation());
-                Foot.Blend(Start, Foot, Weight);
-                Foot.AddToTranslation({0., 0., 12. * Weight * (1. - Weight)});
-            }
-            Output.Pose.SetComponentSpaceTransform(Bone, Foot);
+            // Balance the portrait about the hips. Keep the original gaze and
+            // let both shoulders and the weapon follow the same spine control.
+            const auto Bone = [&](FName Name) {
+                return Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.GetPoseBoneIndexForBoneName(Name)));
+            };
+            const auto Spine = Bone(TEXT("spine_01")), Head = Bone(TEXT("head"));
+            auto Back = Output.Pose.GetComponentSpaceTransform(Spine);
+            auto Crown = Output.Pose.GetComponentSpaceTransform(Head);
+            const FVector Neck = Output.Pose.GetComponentSpaceTransform(Bone(TEXT("neck_01"))).GetLocation();
+            FVector Axis = FMath::Lerp(Neck, Crown.GetLocation(), .68) - Back.GetLocation();
+            Axis.X = 0.;
+            const auto Upright = FQuat::FindBetweenNormals(Axis.GetSafeNormal(), FVector::UpVector);
+            Back.SetRotation((Upright * Back.GetRotation()).GetNormalized());
+            const FQuat Gaze = Crown.GetRotation();
+            const FBoneTransform Offset(Spine, Back);
+            Output.Pose.SafeSetCSBoneTransforms(MakeArrayView(&Offset, 1));
+            Crown = Output.Pose.GetComponentSpaceTransform(Head);
+            Crown.SetRotation(Gaze);
+            Output.Pose.SetComponentSpaceTransform(Head, Crown);
+        }
+        if (RearPivot)
+        {
+            const auto Foot = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.GetPoseBoneIndexForBoneName(TEXT("ik_foot_r"))));
+            auto Goal = Output.Pose.GetComponentSpaceTransform(Foot);
+            FTransform Start = *RearPivot;
+            Start.SetRotation(Start.GetRotation() * FAnimationRuntime::GetComponentSpaceRefPose(Foot, Bones).GetRotation());
+            // Seed Foot Placement at the supporting heel. Let the body
+            // lead the release of that foot into its first swing.
+            Goal.Blend(Start, Goal, FMath::Square(Weight));
+            Output.Pose.SetComponentSpaceTransform(Foot, Goal);
         }
         if (const auto *Provider = UE::Anim::IAnimRootMotionProvider::Get())
             Provider->SetRootMotion(FTransform(Travel), Output.CustomAttributes);
     }
 };
 
-// The Blender rigs have FK chains, no separate mannequin IK skeleton.
-// Resolve the placement node's effectors on those same chains before the
-// graph publishes its pose. Equipment reads the result.
-struct FHeroPlacement : FAnimNode_FootPlacement
+// Calibrate the weapon socket on the native hand at bind time. Its Y axis
+// runs to the knuckles and its Z axis points up the handle.
+struct FHeroFit
 {
-    double Extension = 0., Meet = 0.;
-    FVector Handoff = FVector::ZeroVector;
-    double Sole = 1.;
-    FVector Last[2] = {};
-    float Dt = 0.f;
-
-    void EvaluateSkeletalControl_AnyThread(FComponentSpacePoseContext &Output, TArray<FBoneTransform> &Pose) override
+    TArray<FTransform> Rest;
+    FTransform Grip[2];
+    struct FCover
     {
-        FAnimNode_FootPlacement::EvaluateSkeletalControl_AnyThread(Output, Pose);
-        if (Pose.Num() != 3)
-            return;
+        float Size = 1.f;
+        float Curl = 0.f;
+        int32 Side = INDEX_NONE;
+    };
+    TArray<FCover> Cover;
+    FQuat PriorGrip = FQuat::Identity;
+    float GripDelta = 0.f;
+    double Scale = 1.;
 
-        const auto &Bones = Output.Pose.GetPose().GetBoneContainer();
-        const FTransform World = Output.AnimInstanceProxy->GetComponentTransform();
-        FTransform &Hips = Pose[0].Transform;
-        const double Advance = Meet * FMath::Clamp(Extension, 0., FMath::Max(0., 45. - Hips.GetLocation().Y));
-        // A strike outside the montage set can already be winding up on the last step.
-        // Transfer its weight before solving the legs so the locks hold.
-        Hips.AddToTranslation(Handoff + FVector(0., Advance, -.32 * Advance));
-        const FVector Shift = Hips.GetLocation() - Output.Pose.GetComponentSpaceTransform(Pose[0].BoneIndex).GetLocation();
-        for (int Side = 0; Side < 2; ++Side)
+    void Apply(FCompactPose &Pose, const FHeroIK &Goals, bool Dress) const
+    {
+        FCSPose<FCompactPose> CS;
+        CS.InitPose(MoveTemp(Pose));
+        const auto &Bones = CS.GetPose().GetBoneContainer();
+        const auto Index = [&](FName Name) {
+            return Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.GetPoseBoneIndexForBoneName(Name)));
+        };
+        const auto &Ref = [&](FCompactPoseBoneIndex I) -> const FTransform & {
+            return Rest[Bones.MakeMeshPoseIndex(I).GetInt()];
+        };
+        const auto Orient = [&](FName Bone, FQuat Turn, TOptional<FVector> Location = {}) {
+            const auto I = Index(Bone);
+            auto At = CS.GetComponentSpaceTransform(I);
+            At.SetRotation(FQuat::Slerp(Turn * Ref(I).GetRotation(), At.GetRotation(), Goals.Rest).GetNormalized());
+            if (Location)
+                At.SetLocation(FMath::Lerp(*Location / Scale, At.GetLocation(), Goals.Rest));
+            CS.SetComponentSpaceTransform(I, At);
+        };
+        if (Goals.Pelvis)
         {
-            const auto Foot = Pose[1 + Side].BoneIndex;
-            const auto Knee = Bones.GetParentBoneIndex(Foot);
-            const auto Hip = Bones.GetParentBoneIndex(Knee);
-            FTransform Upper = Output.Pose.GetComponentSpaceTransform(Hip);
-            FTransform Lower = Output.Pose.GetComponentSpaceTransform(Knee);
-            Upper.AddToTranslation(Shift);
-            Lower.AddToTranslation(Shift);
-            FTransform End = Bones.GetRefPoseTransform(Foot) * Lower;
-            auto &Goal = Pose[1 + Side].Transform;
-            const FVector Mark = World.TransformPosition(Goal.GetLocation());
-            // The sole of a rigid boot must clear the floor as its lock releases.
-            const double Speed = Dt > 0. ? FVector::Dist2D(Mark, Last[Side]) / Dt : 0.;
-            Last[Side] = Mark;
-            const double Lift = 1.5 * FMath::SmoothStep(1., 120., Speed);
-            // The FK ball is inside the boot. When the heel rolls, the
-            // end of the rigid toe can still be below the contact plane.
-            const FQuat Rest = FRotator(0, 90, 0).Quaternion() *
-                FAnimationRuntime::GetComponentSpaceRefPose(Foot, Bones).GetRotation();
-            const FQuat Turn = Goal.GetRotation() * Rest.Inverse();
-            const double Bottom = FMath::Min(Turn.RotateVector({0., -10. * Sole, -13.}).Z,
-                                              Turn.RotateVector({0., 33. * Sole, -13.}).Z);
-            Goal.AddToTranslation({0., 0., FMath::Max(0., Lift - Bottom - Goal.GetLocation().Z)});
-            const FVector Pole = Upper.GetLocation() + FVector::RightVector * 100.;
-            AnimationCore::SolveTwoBoneIK(Upper, Lower, End, Pole, Goal.GetLocation(), false, 1., 1.);
-            Pose.Emplace(Hip, Upper);
-            Pose.Emplace(Knee, Lower);
+            // Staged scenes and interactions supply blocking and gaze. The
+            // regular walk, roster and attack graph retain the animated spine.
+            const FQuat Hips = Goals.Pelvis->GetRotation();
+            Orient(TEXT("pelvis"), Hips, Goals.Pelvis->GetLocation());
+            Orient(TEXT("spine_02"), FQuat::Slerp(Hips, Goals.Spine, .7));
+            Orient(TEXT("spine_03"), Goals.Spine);
+            Orient(TEXT("spine_04"), FQuat::Slerp(Goals.Spine, Goals.Chest, .5));
+            Orient(TEXT("spine_05"), Goals.Chest);
         }
-        Pose.Sort(FCompareBoneTransformIndex());
+        if (Goals.Look)
+        {
+            const auto Neck = Index(TEXT("neck_01"));
+            const FQuat Current = CS.GetComponentSpaceTransform(Neck).GetRotation() * Ref(Neck).GetRotation().Inverse();
+            Orient(TEXT("neck_01"), FQuat::Slerp(Current, *Goals.Look, .5));
+            Orient(TEXT("head"), *Goals.Look);
+        }
+        for (bool Right : {false, true})
+        {
+            for (bool Arm : {false, true})
+            {
+                const auto &Target = Arm ? Goals.Hands[Right] : Goals.Feet[Right];
+                if (!Target)
+                    continue;
+                const auto Tip = Index(Arm ? (Right ? TEXT("hand_r") : TEXT("hand_l"))
+                                           : (Right ? TEXT("foot_r") : TEXT("foot_l")));
+                const auto Mid = Bones.GetParentBoneIndex(Tip), Top = Bones.GetParentBoneIndex(Mid);
+                auto Upper = CS.GetComponentSpaceTransform(Top);
+                auto Lower = CS.GetComponentSpaceTransform(Mid);
+                auto End = CS.GetComponentSpaceTransform(Tip);
+                FTransform Goal(Target->GetRotation(), Target->GetLocation() / Scale);
+                // The guiding palm is free to roll about the shaft. A spear
+                // is held ahead of the sword hand, a greatsword behind it.
+                const bool Guide = Arm && !Right && Goals.Guide != EHeroGuide::None;
+                const bool Rear = Guide && Goals.Guide == EHeroGuide::Rear;
+                if (Guide)
+                {
+                    const FVector Shaft = Goal.GetRotation().GetUpVector();
+                    const FVector Reach = (Goal.GetLocation() - Upper.GetLocation()).GetSafeNormal();
+                    const FVector Approach = Rear ? Reach + FVector(.75, .5, .05) : -FVector::ForwardVector;
+                    FQuat Socket = FRotationMatrix::MakeFromZY(Shaft, Approach).ToQuat();
+                    if (Rear && GripDelta > 0.f)
+                    {
+                        // Follow the shaft immediately. Ease only the twist
+                        // around it as the cut passes the support elbow.
+                        const FQuat Swing = FQuat::FindBetweenNormals(PriorGrip.GetUpVector(), Shaft);
+                        Socket = FMath::QInterpTo(Swing * PriorGrip, Socket, GripDelta, 20.f);
+                    }
+                    Goal.SetRotation(Socket);
+                }
+                const FQuat Palm = Goal.GetRotation();
+                if (Arm)
+                    Goal = Grip[Right].Inverse() * Goal;
+                else
+                    Goal.SetRotation(Goal.GetRotation() * Ref(Tip).GetRotation());
+                // Preserve the elbow plane of the source performance. An
+                // outstretched arm can enlist the clavicle before extension.
+                if (Arm)
+                {
+                    const auto Shoulder = Bones.GetParentBoneIndex(Top);
+                    auto Clavicle = CS.GetComponentSpaceTransform(Shoulder);
+                    const FVector ToGoal = Goal.GetLocation() - Upper.GetLocation();
+                    const double Span = FVector::Dist(Upper.GetLocation(), Lower.GetLocation()) +
+                                        FVector::Dist(Lower.GetLocation(), End.GetLocation());
+                    // Rotate the collar toward a distant grip before the
+                    // shoulder glides. Keep its pivot on the rib cage.
+                    const FVector Collar = Upper.GetLocation() - Clavicle.GetLocation();
+                    const FQuat Aim = FQuat::FindBetweenVectors(Collar, Goal.GetLocation() - Clavicle.GetLocation());
+                    // Reserve elbow flexion beside the pommel on a rear grip.
+                    const double Extension = Span * (Rear ? .62 : .95);
+                    const double Need = FMath::Max(0., ToGoal.Size() - Extension);
+                    const double Arc = FMath::Min(Aim.GetAngle(), .55);
+                    const FQuat Swing(Aim.GetRotationAxis(), FMath::Min(Arc, Need / FMath::Max(1., Collar.Size())));
+                    const FVector ArcTravel = Swing.RotateVector(Collar) - Collar;
+                    const FVector Remaining = ToGoal - ArcTravel;
+                    const FVector Glide = (Remaining - Remaining.GetClampedToMaxSize(Extension)).GetClampedToMaxSize((Rear ? .4 : .25) * Span);
+                    const FVector Reach = ArcTravel + Glide;
+                    Clavicle.SetRotation((Swing * Clavicle.GetRotation()).GetNormalized());
+                    Clavicle.AddToTranslation(Glide);
+                    CS.SetComponentSpaceTransform(Shoulder, Clavicle);
+                    Upper.AddToTranslation(Reach);
+                    Lower.AddToTranslation(Reach);
+                    End.AddToTranslation(Reach);
+                }
+                const FVector Pole = Guide ? Goal.GetLocation() - Palm.GetAxisY() * 60. :
+                                     Arm ? Lower.GetLocation() + FVector(Right ? -12. : 12., -10., -20.) :
+                                           Upper.GetLocation() + FVector::RightVector * 100.;
+                // Reach the handle at the palm. A bare grip can pivot
+                // around that point without bending the wrist to match the blade.
+                const double Pivot = Guide ? 1. : Arm && Right ? Goals.SwordGrip : 0.;
+                const FVector Center = Target->GetLocation() / Scale;
+                if (Pivot > 0.)
+                    End.AddToTranslation((End.GetLocation() - Lower.GetLocation()).GetSafeNormal() * Grip[Right].GetTranslation().Size() * Pivot);
+                AnimationCore::SolveTwoBoneIK(Upper, Lower, End, Pole, FMath::Lerp(Goal.GetLocation(), Center, Pivot),
+                                              true, .99, Arm ? 1.15 : 1.07);
+                End.SetRotation(Goal.GetRotation().GetNormalized());
+                if (Guide)
+                    End.AddToTranslation(Goal.GetLocation() - Center);
+                else if (Pivot > 0.)
+                {
+                    const FVector Along = (End.GetLocation() - Lower.GetLocation()).GetSafeNormal();
+                    const FVector Fingers = Palm.GetAxisY();
+                    const FQuat Align = FQuat::FindBetweenNormals(Fingers, Along);
+                    const FQuat Aim = AnimationCore::SolveAim(End, End.GetLocation() + Fingers, Along, false, FVector::UpVector, 22.f);
+                    const FTransform Reached = End;
+                    const FTransform Held((Aim * Align * Palm).GetNormalized(), Reached.GetLocation());
+                    End.Blend(Reached, Grip[Right].Inverse() * Held, Pivot);
+                }
+                CS.SetComponentSpaceTransform(Top, Upper);
+                CS.SetComponentSpaceTransform(Mid, Lower);
+                CS.SetComponentSpaceTransform(Tip, End);
+            }
+        }
+        if (!Dress)
+        {
+            FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(CS, Pose);
+            return;
+        }
+        // Rigid clothing hides only the covered skin. Compute component
+        // transforms first so a sleeve never scales a child hand or the head.
+        for (const auto I : CS.GetPose().ForEachBoneIndex())
+            CS.GetComponentSpaceTransform(I);
+        for (const auto I : CS.GetPose().ForEachBoneIndex())
+        {
+            const auto &Layer = Cover[Bones.MakeMeshPoseIndex(I).GetInt()];
+            auto Joint = CS.GetComponentSpaceTransform(I);
+            if (Layer.Size != 1.f)
+            {
+                Joint.SetScale3D(FVector(Layer.Size));
+                if (Layer.Side != INDEX_NONE && Goals.Hands[Layer.Side])
+                    Joint.SetLocation(FMath::Lerp(Goals.Hands[Layer.Side]->GetLocation() / Scale,
+                                                  Joint.GetLocation(), Layer.Size));
+            }
+            CS.SetComponentSpaceTransform(I, Joint);
+        }
+        FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(CS, Pose);
+        for (const auto I : Pose.ForEachBoneIndex())
+        {
+            const auto &Layer = Cover[Bones.MakeMeshPoseIndex(I).GetInt()];
+            if (Layer.Curl == 0.f || Goals.Hold[Layer.Side] <= 0.)
+                continue;
+            const auto &Bind = Ref(I);
+            const auto Wrist = Index(Layer.Side ? TEXT("hand_r") : TEXT("hand_l"));
+            const auto Axis = Bind.InverseTransformVectorNoScale((Grip[Layer.Side] * Ref(Wrist)).GetRotation().GetUpVector());
+            const FQuat Curl(Axis, FMath::DegreesToRadians(Layer.Curl * Goals.Hold[Layer.Side]));
+            Pose[I].SetRotation((Pose[I].GetRotation() * Curl).GetNormalized());
+        }
     }
 };
 
-// A native graph keeps the same rebuild path as the generated skeletons.
-// Explicit time follows distance travelled, including turns and partial strides.
 struct FHeroGraph final : FAnimInstanceProxy
 {
     FAnimNode_SequenceEvaluator_Standalone Guard, Walk;
@@ -151,7 +274,14 @@ struct FHeroGraph final : FAnimInstanceProxy
     FAnimNode_Slot Strike;
     FRoutePose Route;
     FAnimNode_StrideWarping StrideWarp;
-    FHeroPlacement Placement;
+    FAnimNode_FootPlacement Placement;
+    FAnimNode_LegIK LegIK;
+    FHeroFit Fit;
+    FHeroIK Contacts;
+    FCompactHeapPose Base;
+    FTransform Anchors[2];
+    bool Planted = false;
+    bool Fitting = false;
     FAnimNode_ConvertComponentToLocalSpace Result;
 
     explicit FHeroGraph(UAnimInstance *Owner) : FAnimInstanceProxy(Owner) {}
@@ -168,7 +298,7 @@ struct FHeroGraph final : FAnimInstanceProxy
         StrideWarp.ComponentPose.SetLinkNode(&Route);
         StrideWarp.StrideDirection = FVector::RightVector;
         StrideWarp.PelvisBone.BoneName = TEXT("Pelvis");
-        StrideWarp.IKFootRootBone.BoneName = TEXT("Root");
+        StrideWarp.IKFootRootBone.BoneName = TEXT("ik_foot_root");
         StrideWarp.FootDefinitions.Reset();
         StrideWarp.bCompensateIKUsingFKThighRotation = false;
         Placement.ComponentPose.SetLinkNode(&StrideWarp);
@@ -176,18 +306,25 @@ struct FHeroGraph final : FAnimInstanceProxy
         Placement.PlantSettings.DistanceToGround = 16.f;
         Placement.PlantSettings.LockType = EFootPlacementLockType::LockRotation;
         Placement.PelvisBone.BoneName = TEXT("Pelvis");
-        Placement.IKFootRootBone.BoneName = TEXT("Root");
+        Placement.IKFootRootBone.BoneName = TEXT("ik_foot_root");
         Placement.LegDefinitions.Reset();
-        for (const FString &Side : {FString(TEXT("Lead")), FString(TEXT("Rear"))})
+        LegIK.ComponentPose.SetLinkNode(&Placement);
+        LegIK.LegsDefinition.Reset();
+        for (const FString &Side : {FString(TEXT("_l")), FString(TEXT("_r"))})
         {
             auto &Leg = Placement.LegDefinitions.AddDefaulted_GetRef();
-            Leg.FKFootBone.BoneName = Leg.IKFootBone.BoneName = FName(*(Side + TEXT("Foot")));
-            Leg.BallBone.BoneName = FName(*(Side + TEXT("Toe")));
+            Leg.FKFootBone.BoneName = FName(*(TEXT("foot") + Side));
+            Leg.IKFootBone.BoneName = FName(*(TEXT("ik_foot") + Side));
+            Leg.BallBone.BoneName = FName(*(TEXT("ball") + Side));
             auto &Foot = StrideWarp.FootDefinitions.AddDefaulted_GetRef();
-            Foot.FKFootBone = Foot.IKFootBone = Leg.FKFootBone;
-            Foot.ThighBone.BoneName = FName(*(Side + TEXT("Thigh")));
+            Foot.FKFootBone = Leg.FKFootBone;
+            Foot.IKFootBone = Leg.IKFootBone;
+            Foot.ThighBone.BoneName = FName(*(TEXT("thigh") + Side));
+            auto &Solver = LegIK.LegsDefinition.AddDefaulted_GetRef();
+            Solver.FKFootBone = Leg.FKFootBone;
+            Solver.IKFootBone = Leg.IKFootBone;
         }
-        Result.ComponentPose.SetLinkNode(&Placement);
+        Result.ComponentPose.SetLinkNode(&LegIK);
         Result.Initialize_AnyThread(FAnimationInitializeContext(this));
     }
 
@@ -204,7 +341,29 @@ struct FHeroGraph final : FAnimInstanceProxy
 
     bool Evaluate(FPoseContext &Output) override
     {
-        Result.Evaluate_AnyThread(Output);
+        // The hilt follows this frame's animation. Reuse the graph sample
+        // while solving its prop contacts without advancing placement twice.
+        if (!Fitting || Base.GetNumBones() != Output.Pose.GetNumBones())
+        {
+            Result.Evaluate_AnyThread(Output);
+            // Lock the stance before fittings read the knees and ankles.
+            // Both rigid boots and the skinned legs use this solved frame.
+            if (Planted)
+            {
+                FHeroIK Stance;
+                for (bool Right : {false, true})
+                {
+                    Stance.Feet[Right] = Anchors[Right];
+                    Stance.Feet[Right]->ScaleTranslation(Fit.Scale);
+                }
+                Fit.Apply(Output.Pose, Stance, false);
+            }
+            Base.CopyBonesFrom(Output.Pose);
+        }
+        else
+            Output.Pose.CopyBonesFrom(Base);
+        if (Fitting)
+            Fit.Apply(Output.Pose, Contacts, true);
         return true;
     }
 };
@@ -220,22 +379,42 @@ void UHeroMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy *Proxy)
     delete static_cast<FHeroGraph *>(Proxy);
 }
 
-void UHeroMotion::Bind(bool Aspen)
+static void SampleMotion(const UAnimSequence *Clip, const FBoneContainer &Required, double Time, FCompactPose &Pose)
+{
+    Pose.SetBoneContainer(&Required);
+    FBlendedCurve Curves;
+    Curves.InitFrom(Required);
+    UE::Anim::FStackAttributeContainer Attributes;
+    FAnimationPoseData Sample(Pose, Curves, Attributes);
+    Clip->GetAnimationPose(Sample, FAnimExtractContext(Time, false));
+}
+
+void UHeroMotion::Bind()
 {
     const auto &Bones = GetSkelMeshComponent()->GetSkeletalMeshAsset()->GetRefSkeleton();
     GetSkelMeshComponent()->SetTeleportDistanceThreshold(60.f);
     Rest = Bones.GetRefBonePose();
-    Fitted.Reset();
-    const int32 Chest = Bones.FindBoneIndex(TEXT("Chest"));
     for (int32 I = 0; I < Rest.Num(); ++I)
     {
-        if (Bones.BoneIsChildOf(I, Chest))
-            Fitted.Add(I);
         const int32 Parent = Bones.GetParentIndex(I);
         if (Parent != INDEX_NONE)
             Rest[I] *= Rest[Parent];
     }
-    const FString Prefix = Aspen ? TEXT("/Game/Motion/Aspen") : TEXT("/Game/Motion/Rowan");
+    auto &Fit = GetProxyOnGameThread<FHeroGraph>().Fit;
+    Fit.Rest = Rest;
+    for (bool Right : {false, true})
+    {
+        const auto Joint = [&](const TCHAR *Part) -> const FTransform & {
+            return Rest[Bones.FindBoneIndex(FName(*(FString(Part) + (Right ? TEXT("_r") : TEXT("_l")))))];
+        };
+        const FTransform &Wrist = Joint(TEXT("hand"));
+        const FVector Palm = Joint(TEXT("middle_01")).GetLocation() - Wrist.GetLocation();
+        const FVector Fingers = Joint(TEXT("index_01")).GetLocation() - Joint(TEXT("pinky_01")).GetLocation();
+        const FQuat Axis = FRotationMatrix::MakeFromYZ(Palm, Fingers).ToQuat();
+        const FVector Center = Wrist.GetLocation() + Axis.RotateVector({Right ? 2.55 : -2.55, 7.2, 0.});
+        Fit.Grip[Right] = Grips[Right] = FTransform(Axis, Center).GetRelativeTransform(Wrist);
+    }
+    const FString Prefix = TEXT("/Game/Motion/Hero");
     auto Load = [&](const TCHAR *Action) {
         const FString Name = Prefix + Action;
         const FString Path = Name + TEXT(".") + FPackageName::GetShortName(Name);
@@ -250,9 +429,30 @@ void UHeroMotion::Bind(bool Aspen)
         return Sequence;
     };
     Walk = Load(TEXT("Walk"));
+    Idle = Load(TEXT("Idle"));
+    check(!Idle->IsValidAdditive());
     Guard = Load(TEXT("Guard"));
-    Cut = Load(TEXT("Cut"));
-    Thrust = Load(TEXT("Thrust"));
+    {
+        // One guard supplies both plant marks for every strike and recovery.
+        FMemMark Scope(FMemStack::Get());
+        auto &Graph = GetProxyOnGameThread<FHeroGraph>();
+        const auto &Required = GetRequiredBones();
+        FCompactPose Pose;
+        SampleMotion(Guard, Required, 0., Pose);
+        FCSPose<FCompactPose> CS;
+        CS.InitPose(MoveTemp(Pose));
+        for (bool Right : {false, true})
+        {
+            const auto Foot = Bones.FindBoneIndex(Right ? TEXT("foot_r") : TEXT("foot_l"));
+            const auto At = CS.GetComponentSpaceTransform(Required.MakeCompactPoseIndex(FMeshPoseBoneIndex(Foot)));
+            Graph.Anchors[Right] = FTransform(At.GetRotation() * Rest[Foot].GetRotation().Inverse(), At.GetLocation());
+        }
+    }
+    Strikes.SetNum(int32(Rowan::Stroke::Drive) + 1);
+    Strikes[int32(Rowan::Stroke::Cleave)] = Load(TEXT("Cut"));
+    Strikes[int32(Rowan::Stroke::Rise)] = Load(TEXT("Rise"));
+    Strikes[int32(Rowan::Stroke::Cross)] = Load(TEXT("Cross"));
+    Strikes[int32(Rowan::Stroke::Drive)] = Load(TEXT("Thrust"));
     // Resolve authored timing once when this figure is bound. The route and the
     // combat clock still own distance, hit time and cancellation.
     auto Cue = [](const UAnimSequence *Clip, FName Name) {
@@ -267,95 +467,176 @@ void UHeroMotion::Bind(bool Aspen)
             ++StridesPerLoop;
     checkf(StridesPerLoop > 0, TEXT("Rebuild walk with source foot markers"));
     LeadPhase = Cue(Walk, TEXT("LeadHeel")) / Walk->GetPlayLength();
-    CutContact = Cue(Cut, TEXT("Contact"));
-    ThrustContact = Cue(Thrust, TEXT("Contact"));
+    Contacts.Reset();
+    Axes.Reset();
 
     // Sample the retargeted grip line at the marker once. The current pose
     // stays free to swing through that line, including after a held hit.
-    FMemMark Scope(FMemStack::Get());
-    const FBoneContainer &Required = GetRequiredBones();
-    FCompactPose Pose;
-    Pose.SetBoneContainer(&Required);
-    FBlendedCurve Curves;
-    Curves.InitFrom(Required);
-    UE::Anim::FStackAttributeContainer Attributes;
-    FAnimationPoseData Sample(Pose, Curves, Attributes);
-    Cut->GetAnimationPose(Sample, FAnimExtractContext(double(CutContact), false));
-    FCSPose<FCompactPose> ComponentPose;
-    ComponentPose.InitPose(MoveTemp(Pose));
-    auto Grip = [&](FName Name) {
-        const auto Index = Required.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.FindBoneIndex(Name)));
-        return ComponentPose.GetComponentSpaceTransform(Index).GetLocation();
-    };
-    AtContact = FVector::VectorPlaneProject(Grip(TEXT("Grip")) - Grip(TEXT("GuardGrip")), FVector::ForwardVector).GetSafeNormal();
+    for (const UAnimSequence *Clip : Strikes)
+    {
+        FMemMark Scope(FMemStack::Get());
+        const FBoneContainer &Required = GetRequiredBones();
+        FCompactPose Pose;
+        const float Time = Contacts.Add_GetRef(Cue(Clip, TEXT("Contact")));
+        SampleMotion(Clip, Required, Time, Pose);
+        FCSPose<FCompactPose> ComponentPose;
+        ComponentPose.InitPose(MoveTemp(Pose));
+        auto Grip = [&](bool Right) {
+            const FName Name(Right ? TEXT("hand_r") : TEXT("hand_l"));
+            const auto Index = Required.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.FindBoneIndex(Name)));
+            return (Grips[Right] * ComponentPose.GetComponentSpaceTransform(Index)).GetLocation();
+        };
+        Axes.Add((Grip(true) - Grip(false)).GetSafeNormal());
+    }
 }
 
-void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, bool Drive, double Extension, double Meet)
+void UHeroMotion::Dress(bool Armor, bool Gloves, bool Boots)
+{
+    const auto &Rig = GetSkelMeshComponent()->GetSkeletalMeshAsset()->GetRefSkeleton();
+    auto &Cover = GetProxyOnGameThread<FHeroGraph>().Fit.Cover;
+    const int32 Pelvis = Rig.FindBoneIndex(TEXT("pelvis"));
+    Cover.Reset();
+    for (int32 I = 0; I < Rest.Num(); ++I)
+    {
+        auto &Layer = Cover.AddDefaulted_GetRef();
+        const FString Bone = Rig.GetBoneName(I).ToString();
+        if (Armor && (Bone.StartsWith(TEXT("spine")) || I == Pelvis))
+            Layer.Size = .71f;
+        if (Armor && (Bone.StartsWith(TEXT("clavicle")) || Bone.StartsWith(TEXT("upperarm"))))
+            Layer.Size = .8f;
+        if (Gloves && Bone.StartsWith(TEXT("lowerarm")))
+            Layer.Size = .67f;
+        if (Boots && Bone.StartsWith(TEXT("calf")))
+            Layer.Size = .62f;
+        if (Boots && (Bone.StartsWith(TEXT("foot")) || Bone.StartsWith(TEXT("ball"))))
+            Layer.Size = .59f;
+        for (bool Right : {false, true})
+        {
+            const int32 Wrist = Rig.FindBoneIndex(Right ? TEXT("hand_r") : TEXT("hand_l"));
+            if (I != Wrist && !Rig.BoneIsChildOf(I, Wrist))
+                continue;
+            Layer.Side = Right;
+            if (Gloves)
+                Layer.Size = .15f;
+            if (I != Wrist && !Bone.Contains(TEXT("metacarpal")) && !Bone.StartsWith(TEXT("thumb")))
+                Layer.Curl = (Right ? -1.f : 1.f) * (Bone.Contains(TEXT("_01_")) ? 54.f : Bone.Contains(TEXT("_02_")) ? 43.f : 24.f);
+        }
+    }
+}
+
+void UHeroMotion::Constrain(const FHeroIK &Goals)
+{
+    auto &Graph = GetProxyOnGameThread<FHeroGraph>();
+    Graph.Contacts = Goals;
+    Graph.Fitting = true;
+    GetSkelMeshComponent()->RefreshBoneTransforms();
+}
+
+void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, const Rowan::Phrase &Gesture, double Extension, double Meet)
 {
     const auto &Route = Step.Route;
     auto &Graph = GetProxyOnGameThread<FHeroGraph>();
-    Graph.Guard.SetSequence(Guard);
+    // Read the last solved palm on this same visible mesh. Start fresh
+    // after a release, a time discontinuity or a change of weapon.
+    const double Elapsed = Now - LastTime;
+    Graph.Fit.GripDelta = 0.f;
+    if (Graph.Fitting && Graph.Contacts.Guide == EHeroGuide::Rear && Elapsed > 0. && Elapsed < .2)
+    {
+        Graph.Fit.PriorGrip = Palm(false).GetRotation();
+        Graph.Fit.GripDelta = float(Elapsed);
+    }
+    Graph.Fitting = false;
+    Graph.Fit.Scale = Route.GetScale3D().X;
+    Graph.Guard.SetSequence(Step.Idle ? Idle : Guard);
+    Graph.Guard.SetExplicitTime(Step.Idle ? FMath::Fmod(Now, double(Idle->GetPlayLength())) : 0.);
+    Graph.Planted = !Step.Idle && Step.Weight == 0.f;
+    Graph.Route.Presenting = Step.Portrait;
+    Graph.Placement.Alpha = Step.Weight > 0.f ? 1.f : 0.f;
+    Graph.StrideWarp.Alpha = Graph.LegIK.Alpha = Graph.Placement.Alpha;
     Graph.Walk.SetSequence(Walk);
     const float Cycle = Step.Strides / StridesPerLoop + LeadPhase;
     Graph.Walk.SetExplicitTime((Cycle - FMath::FloorToFloat(Cycle)) * Walk->GetPlayLength());
     Graph.Locomotion.Alpha = Step.Weight;
     Graph.Route.Weight = Step.Weight;
     Graph.Route.RearPivot = Step.RearPivot;
+    if (Graph.Route.RearPivot)
+        Graph.Route.RearPivot->ScaleTranslation(1. / Graph.Fit.Scale);
     // Allow the supporting leg to lock as the turn blends into the loop.
     Graph.Placement.PlantSettings.SpeedThreshold = Step.RearPivot ? 220.f : 60.f;
     Graph.Placement.PlantSettings.UnalignmentSpeedThreshold = Graph.Placement.PlantSettings.SpeedThreshold + 140.f;
     Graph.StrideWarp.StrideScale = FMath::Lerp(1.f, Step.Stride / 282.f, Step.Weight);
 
-    UAnimSequence *Next = Swing >= 0 && Swing < 1.067f ? (Drive ? Thrust.Get() : Cut.Get()) : nullptr;
-    if (Next != Playing || (Next && Swing < Previous))
+    // The slot owns the current clip and position, including after an interruption.
+    if (Swing >= 0.f && Swing < 1.067f)
     {
-        if (Attack)
-            Montage_Stop(.10f, Attack);
-        Playing = Next;
-        Attack = Next ? PlaySlotAnimationAsDynamicMontage(Next, StrikeSlot, .07f, .10f, 0.f) : nullptr;
-    }
-    if (Attack)
-    {
-        const float Contact = Drive ? ThrustContact : CutContact;
+        UAnimSequence *Clip = Strikes[int32(Gesture.Move)].Get();
+        const float Contact = Contacts[int32(Gesture.Move)];
+        // A deflected blade returns along the incoming take. Keep the same
+        // foot locks, impact marker and recovery deadline as a clean hit.
+        const float Finish = Gesture.Blocked ? 0.f : Clip->GetPlayLength();
         const float Time = Swing <= Rowan::Contact ? Contact * Swing / Rowan::Contact :
-                           FMath::Lerp(Contact, Next->GetPlayLength(), (Swing - Rowan::Contact) / (1.067f - Rowan::Contact));
-        Montage_SetPosition(Attack, Time);
+                           FMath::Lerp(Contact, Finish, (Swing - Rowan::Contact) / (1.067f - Rowan::Contact));
+        UAnimMontage *Attack = nullptr;
+        const bool Recoiling = Gesture.Blocked && Swing > Rowan::Contact;
+        if (!IsPlayingSlotAnimation(Clip, StrikeSlot, Attack) || (!Recoiling && Time < Montage_GetPosition(Attack)))
+        {
+            // If a hitch skipped the entire windup, the first pose is already the hit.
+            const bool Late = Swing >= Rowan::Contact;
+            StopSlotAnimation(Late ? 0.f : .10f, StrikeSlot);
+            Attack = PlaySlotAnimationAsDynamicMontage(Clip, StrikeSlot, Late ? 0.f : .07f, .10f, 0.f);
+        }
+        if (Attack)
+            Montage_SetPosition(Attack, Time);
     }
-    Previous = Swing;
+    else
+        StopSlotAnimation(.10f, StrikeSlot);
     auto *Component = GetSkelMeshComponent();
-    const double Elapsed = Now - LastTime;
     LastTime = Now;
     const FVector Delta = Route.GetLocation() - Component->GetComponentLocation();
-    Graph.Placement.Sole = Step.Sole;
-    Graph.Placement.Handoff = Step.Handoff;
-    Graph.Placement.Meet = Meet;
-    Graph.Placement.Extension = Extension;
-    Graph.Placement.Dt = Elapsed > 0 && Elapsed < .2 && Delta.Size() < 60. ? float(Elapsed) : 0.f;
-    Graph.Route.Travel = Route.InverseTransformVectorNoScale(Delta);
+    const double Reach = Meet * FMath::Clamp(Extension, 0., 45.);
+    Graph.Route.Shift = (Step.Handoff + FVector(0., Reach, -.32 * Reach)) / Graph.Fit.Scale;
+    Graph.Route.Travel = Route.InverseTransformVector(Delta);
     Component->SetWorldTransform(Route);
     Component->TickAnimation(Elapsed > 0 && Elapsed < .2 ? float(Elapsed) : 1.f / 30.f, false);
     Component->RefreshBoneTransforms();
 }
 
+FTransform UHeroMotion::Helmet(const FVector &Pivot, double Size, double Scale) const
+{
+    const auto &Head = Rest[GetSkelMeshComponent()->GetBoneIndex(TEXT("head"))];
+    const FTransform Socket(Head.GetRotation(), Pivot, FVector(Scale));
+    return FTransform(FQuat::Identity, Pivot * (1. - Size), FVector(Size)).GetRelativeTransform(Socket);
+}
+
+FTransform UHeroMotion::Palm(bool Right) const
+{
+    return Grips[Right] * GetSkelMeshComponent()->GetSocketTransform(Right ? TEXT("hand_r") : TEXT("hand_l"), RTS_Component);
+}
+
 FVector UHeroMotion::Point(FName Bone) const
 {
-    return GetSkelMeshComponent()->GetSocketTransform(Bone, RTS_Component).GetLocation();
+    const auto *Mesh = GetSkelMeshComponent();
+    return Mesh->GetSocketTransform(Bone, RTS_Component).GetLocation() * Mesh->GetComponentScale();
 }
 
 FQuat UHeroMotion::Turn(FName Bone) const
 {
     const auto *Mesh = GetSkelMeshComponent();
-    const FQuat Ref = FRotator(0, 90, 0).Quaternion() * Rest[Mesh->GetBoneIndex(Bone)].GetRotation();
-    return Mesh->GetSocketTransform(Bone, RTS_Component).GetRotation() * Ref.Inverse();
+    return Mesh->GetSocketTransform(Bone, RTS_Component).GetRotation() * Rest[Mesh->GetBoneIndex(Bone)].GetRotation().Inverse();
 }
 
-void UHeroMotion::Apply(UPoseableMeshComponent *Body, const FVector &Origin) const
+FVector UHeroMotion::Landmark(FName Name) const
 {
-    Body->SetWorldTransform(FTransform(Origin));
-    Body->CopyPoseFromSkeletalComponent(GetSkelMeshComponent());
-    // The hand, face and cloth fitting pass needs its rest frames. Leave the
-    // graph's pelvis, spine and legs intact.
-    const auto &Ref = Body->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
-    for (int32 Index : Fitted)
-        Body->BoneSpaceTransforms[Index] = Ref[Index];
+    const auto *Mesh = GetSkelMeshComponent();
+    static const FName Main(TEXT("Grip")), Support(TEXT("GuardGrip"));
+    if (Name == Main || Name == Support)
+        return Mesh->GetComponentTransform().TransformPosition(Palm(Name == Main).GetLocation());
+    // Film cues and test reports use Quest's role names.
+    static const TMap<FName, FName> Roles = {
+        {TEXT("Chest"), TEXT("spine_05")}, {TEXT("Neck"), TEXT("neck_01")},
+        {TEXT("LeadFoot"), TEXT("foot_l")}, {TEXT("RearFoot"), TEXT("foot_r")},
+        {TEXT("GuardForearm"), TEXT("lowerarm_l")}, {TEXT("Forearm"), TEXT("lowerarm_r")},
+        {TEXT("GuardArm"), TEXT("upperarm_l")}, {TEXT("SwordArm"), TEXT("upperarm_r")}};
+    const auto *Bone = Roles.Find(Name);
+    return Mesh->GetBoneLocation(Bone ? *Bone : Name);
 }

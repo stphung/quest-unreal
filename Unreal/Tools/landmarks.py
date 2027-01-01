@@ -7,20 +7,28 @@ import math
 
 TOLERANCE = .01  # Existing FBX comparison allowance, one tenth of a millimeter.
 HEROES = {
-    "Rowan": dict(Chest=(0, 5, 158), Head=(0, 9, 210),
+    "Rowan": dict(Pelvis=(0, 0, 116), Spine=(0, 0, 134), Chest=(0, 5, 158),
+                  Neck=(0, 6, 195), Head=(0, 9, 210),
+                  ClavicleR=(-4, 6, 190), ClavicleL=(4, 8, 190),
+                  Forearm=(-24, -2, 155.36), GuardForearm=(21.832, 20.852, 155.544),
                   SwordArm=(-24, -2, 194), GuardArm=(22, 8, 192),
                   ForearmTwistR=(-29.62, 29.59, 153.18), ForearmTwistL=(16.96, 39.59, 181.42),
                   Grip=(-24, 38.32, 155.36), GuardGrip=(12.76, 48.32, 183.6),
                   RearThigh=(-11, 0, 119), LeadThigh=(11, 0, 119),
                   RearCalf=(-13.5, -12.396, 64.344), LeadCalf=(13.5, 24.498, 68.594),
-                  RearFoot=(-16, -34, 13), LeadFoot=(16, 28, 13)),
-    "Aspen": dict(Chest=(0, 3.2, 160), Head=(0, 8.6, 197.5),
+                  RearFoot=(-16, -34, 13), LeadFoot=(16, 28, 13),
+                  RearToe=(-16, -22, 25 / 3), LeadToe=(16, 40, 25 / 3)),
+    "Aspen": dict(Pelvis=(0, 0, 116), Spine=(0, 0, 134), Chest=(0, 3.2, 160),
+                  Neck=(0, 4.6, 185.5), Head=(0, 8.6, 197.5),
+                  ClavicleR=(-3.6, 5, 179), ClavicleL=(3.6, 6.6, 179),
+                  Forearm=(-13.6, -1.6, 142), GuardForearm=(13.9, 19.5, 142.2),
                   SwordArm=(-13.6, -1.6, 181.5), GuardArm=(13.9, 6.6, 179.5),
                   ForearmTwistR=(-17.65, 31.52, 139.91), ForearmTwistL=(8.35, 39.62, 168.71),
                   Grip=(-13.6, 39.9, 142), GuardGrip=(4.4, 48, 170.8),
                   RearThigh=(-11, 0, 116), LeadThigh=(11, 0, 116),
                   RearCalf=(-12, -12, 66), LeadCalf=(12, 32, 66),
-                  RearFoot=(-14, -30, 13), LeadFoot=(14, 25, 13)),
+                  RearFoot=(-14, -30, 13), LeadFoot=(14, 25, 13),
+                  RearToe=(-14, -21, 25 / 3), LeadToe=(14, 34, 25 / 3)),
 }
 # Stowed weapons are deliberately off the body. Hip is relative to Base,
 # back to Origin before chest rotation. The moving hand is not a back hook.
@@ -51,7 +59,9 @@ RECRUITS = {
 
 # The two skeletons can put a joint in the same place with a different
 # parent. Pin these links even when the source and export change together.
-HERO_PARENTS = dict(Chest="Spine", Head="Neck", SwordArm="ClavicleR", GuardArm="ClavicleL",
+HERO_PARENTS = dict(Pelvis="Root", Spine="Pelvis", Chest="Spine", Neck="Chest", Head="Neck",
+                    ClavicleR="Chest", ClavicleL="Chest", SwordArm="ClavicleR", GuardArm="ClavicleL",
+                    Forearm="SwordArm", GuardForearm="GuardArm", RearToe="RearFoot", LeadToe="LeadFoot",
                     ForearmTwistR="Forearm", ForearmTwistL="GuardForearm",
                     Grip="Forearm", GuardGrip="GuardForearm",
                     RearThigh="Pelvis", LeadThigh="Pelvis",
@@ -104,6 +114,11 @@ def read_reference(path):
     return reference
 
 
+def hero_point(x, y, z):
+    """Convert the imported mesh component axes to Quest's lateral, forward and up axes."""
+    return -y, x, z
+
+
 def imported(reference):
     fitted = {}
     for body, marks in {**HEROES, **RECRUITS}.items():
@@ -116,7 +131,7 @@ def imported(reference):
                 if parent != parents[key].casefold():
                     raise ValueError(f"{body}/{key} (Unreal) expected parent {parents[key]}, observed {parent}")
                 # Invert FBX's Y flip and the two distinct generator conventions.
-                observed[key] = (-y, x, z) if body in HEROES else (-y, -x, z)
+                observed[key] = hero_point(x, y, z) if body in HEROES else (-y, -x, z)
         compare(body, "Unreal", marks, observed)
         fitted[body] = observed
     return fitted

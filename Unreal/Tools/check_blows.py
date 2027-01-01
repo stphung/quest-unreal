@@ -20,14 +20,17 @@ SOURCE = HERE.parent / "Source/Quest"
 PARTS = {
     "aim": ("    // Aim through the opponent's guard", "    const float Flinch = "),
     # The study already supplies the wrist for each grip. Stop before scene-only reaches.
-    "body": ("    const double Shift = 6 * Share", "        if (FitArms && (Fitted || Spear))",
+    "body": ("    const double Shift = 6 * Share", "        if ((Fitted && FitArms) || SpearCross)",
              "        if (Fitted && FitArms)", "    FVector ScenePalm = "),
     "blade": ("    const double Blade = FMath::Lerp(", "    if (OnBack && Holster > 0)"),
     "ground": ("    if (HitTime < 1.08 && Holster == 0", "    const double RodAngle ="),
     "sword": ("    const double ReachLow = ", "    if (LedHands)",
-              "    const double GripLoad = ", "    if (NativeGuard && Carrying < 1.)",
-              "    const double FollowArm = ", "    RightHand->Bend("),
-    "guide": ("    // With the fist on the hip, the elbow", "    Free = FMath::Lerp(Free, Origin +"),
+              "    const bool Cross = Gesture.Move", "    if (NativeGuard && Carrying < 1.)",
+              "    const double FollowArm = ", "    const FVector Hand = FMath::Lerp(FittedHand"),
+    "guide": ("    double GuardOut = Leaving", "    Free = FMath::Lerp(Free, Origin +"),
+    "free": ("    const double Guard = 1 - FMath::SmoothStep", "    const bool AwayFromCombat =",
+             "    FVector Free =\n", "    const double Support = !TwoHands",
+             "    auto LeftWrist = FRotator", "    if (Acting && Staged->Reach > 0.)\n    {\n        const FVector Over"),
 }
 
 

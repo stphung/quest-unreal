@@ -38,11 +38,7 @@ class Cloak
     // clock says. For a scene that keeps its own time.
     void StepBy(double Seconds) { Due = Seconds; }
 
-    // Used by the stage.
-    // Nape is where long hair leaves the head. It hangs over the cape.
-    void Follow(double Clock, const Cloth::Wearer &Body, Cloth::Air Wind, const Cloth::Vec &Nape);
-    // The point of the hair this far below the nape.
-    Cloth::Vec Lock(double Below) const;
+    void Follow(const Cloth::Wearer &Body, const Cloth::Air &Wind);
     void Draw(UProceduralMeshComponent *Part) const;
     const Cloth::Fabric &Threads() const { return Fabric; }
 #if !UE_BUILD_SHIPPING
@@ -51,7 +47,6 @@ class Cloak
     void Examine(const Cloth::Wearer &Body, double Milliseconds);
     void Report() const;
 #endif
-    static constexpr double Mane = 48.; // How far the hair hangs free.
 
   private:
     void Pleat(TArray<Cloth::Vec> &Cape, TArray<float> &Shades) const;
@@ -67,6 +62,5 @@ class Cloak
     TOptional<double> Due;
     double Seen = -1.;
     bool New = true;
-    int Hair = -1; // Its panel, for a hero with long hair.
 };
 } // namespace Meadow

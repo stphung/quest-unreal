@@ -421,13 +421,19 @@ Each hand on `Cinema::Actor` accepts `Relax`, `Open`, `Reach`, `Spread`, `Point`
 
 ### Check live hands and the fitted weapon
 
-Run `python3 -B Unreal/Tools/check_offhand.py` after building. It plays disposable starter heroes on both rigs, then checks the eight outfits on a shared thrust, dive, interruption and absent cue. Inspect the printed guard angle and palm turns around frames 21 and 22. Use `--live` or `--controlled` for separate runs. Keep this evidence separate from the staged exercise.
+Run `python3 -B Unreal/Tools/check_offhand.py` after building. It plays disposable starter heroes on both rigs, then checks the eight outfits on a shared thrust, dive, interruption and absent cue. For the bare starter, check both wrists and the distance from the visible sword palm to the hilt. A centered hilt can still fold the wrist. Inspect the guard angle and the palm turns around frames 21 and 22. Use `--live --weapon all` for a complete thrust with each weapon, or `--controlled` to repeat the rehearsals. Run `--support` to check each attack with a bare greatsword and spear grip on each hero. The usual outfits cover those hands with gloves. Check the reported target movement on a dive. Film the measured cues with `python3 -B Unreal/Tools/clip.py --study offhand --smooth OffHandReview_female OffHandReview_male`. These private movies go to `Saved/Clips`.
 
-Run `python3 -B Unreal/Tools/check_hero_motion.py` to check the retargeted greatsword. At the cut contact marker the game aligns the two-handed swing with the live opponent. The fitted tip must continue through the hit and stay within eight degrees of the cutting plane. Compare the actual tip at frames 22, 23 and 24 in `Saved/ArtReview/MotionCut.log`. A stationary tip or a reversal can look correct in a single contact frame.
+Run `python3 -B Unreal/Tools/check_hero_motion.py` to check the retargeted cleave, rising cut, crosscut and thrust on both heroes. Each should reach the moving opponent at the same QuestCore cue. Check interruptions, a skipped windup and the reversal on a block. The fitted cutting edge must continue through the hit within eight degrees of its plane. Compare the actual tip at frames 22, 23 and 24 in `Saved/ArtReview/MotionCut.log`, `MotionRise.log` and `MotionCross.log`. A stationary tip or a reversal can look correct in a single frame. Check the thrust for point contact.
+
+Run `python3 -B Unreal/Tools/check_strikes.py --contact --figure female` and repeat with `--figure male`. The check follows the knees and pelvis while both ankles are planted. It also tests the fitted glove, cuff and pommel surfaces throughout the swing. A correct grip distance can still leave a glove inside the opposite cuff.
+
+Use `python3 -B Unreal/Tools/check_travel_support.py` after recording Trail and the death departures. Repeat with `--study` and with `--study --light` to compare the fixed outfit and helmet swap on the same lane. Use `python3 -B Unreal/Tools/check_clearance.py Pond Return --figure female --suit Lancer` for the spear transfer. Review the named take from behind and in profile with [the camera options](Tools/check_clearance.py). The sampled intersections help locate a crossing. Verify the result in motion.
+
+Run `python3 -B Unreal/Tools/check_handoffs.py` to follow the equipped hero through theater holds, Escape and replay. Supply scene names to check a subset. Use [measure_hero_motion.py](Tools/measure_hero_motion.py) for separate warmed field timings before and after a change. Keep each run label unique and collect any Insights trace separately from timing.
 
 ### Check Aspen’s travelling coat
 
-Run `python3 -B Unreal/Tools/check_arms.py` for the full weapon exercise. The audit follows the final off-hand bone against the equipped shaft on every frame from 252 through 312 at 30 Hz. Check the starter sword with an open hand, the spear with a forward guide and both greatsword outfits with a rear grip. Compare front and side views at 255, 279, 288 and 312. For the spear, it checks the centerline between the palms against the chest armor. The shoulder limits still apply even when the glove sits on the handle. The light and heavy film presets both equip a greatsword.
+Run `python3 -B Unreal/Tools/check_arms.py` for the full weapon exercise. The audit follows the final off-hand bone against the equipped shaft on every frame from 252 through 312 at 30 Hz. Check the starter sword with an open hand, the spear with a forward guide and both greatsword outfits with a rear grip. Compare front and side views at 255, 279, 288 and 312. For the spear, it checks the centerline between the palms against the chest armor. The shoulder limits still apply even when the glove sits on the handle. The light and heavy film presets both equip a greatsword. Add `--still 279 --outfit Bare Lancer Legendary --view front side` to see each weapon at the same instant.
 
 Run `python3 -B Unreal/Tools/check_arms.py --figure female` to check Aspen’s eight outfits. The probes sample both sides of the coat opening below the buckle, both sides of the chest and the outer curve behind the clasp. Compare the front and both three-quarter views as the sword arm draws back. Look for the shirt breaking through the red vent or an edge of the armor.
 
@@ -439,14 +445,14 @@ After a change to the hips or trousers, rebuild with `./Unreal/play.sh --build` 
 
 ### Check the cloaks
 
-[Cloth.h](Source/Quest/Cloth.h) moves the cape, the scarf ends and Aspen’s long hair. [Cloak.cpp](Source/Quest/Cloak.cpp) cuts them to fit the outfit and draws them.
+[Cloth.h](Source/Quest/Cloth.h) moves the cape and scarf ends. [Cloak.cpp](Source/Quest/Cloak.cpp) cuts them to fit the outfit and draws them. The visible hair follows the head mesh on [Quinn or Manny](Source/Quest/HeroMannequin.cpp).
 
 ```sh
 python3 -B Unreal/Tools/check_cloth.py
 python3 -B Unreal/Tools/clip.py Motion --clean --smooth
 ```
 
-The first check takes seconds and is part of `make check`. It fails when a cape stands still, buzzes, tears, goes into the body, or does not start calm after a pause or a jump. It also compares the wind on the cloaks with the wind in the grass from [breeze.ush](Tools/breeze.ush), so change both together. Then watch a clip. Look at the folds, the hem against the legs and the hair on the cape.
+The first check takes seconds and is part of `make check`. It fails when a cape stands still, buzzes, tears, goes into the body, or does not start calm after a pause or a jump. It also compares the wind on the cloaks with the wind in the grass from [breeze.ush](Tools/breeze.ush), so change both together. Then watch a clip. Check the folds and the hem against the legs. With armor on and the helmet off, watch for hair passing through the cape or the slung weapon.
 
 Add `-QuestCloak` to any run of the game to get one line in its log, with how far the cape swayed, its distance from the body and its cost. `playtest.py start -- -QuestCloak` does so for a live game.
 

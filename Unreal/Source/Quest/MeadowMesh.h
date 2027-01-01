@@ -266,20 +266,35 @@ class Mesh
     // Haven material. Whole triangles, with any fixed corners. The rest stays here.
     Mesh TakeAnimated()
     {
+        return TakeTriangles([&](int32 I) { return LocalZ[I].Y <= -100. || Emission[I].X > .5; });
+    }
+
+    // Keep complete triangles in each section. Shared edge points appear in
+    // both, and the optional source indices let a deforming mesh refit them.
+    template <typename Select> Mesh TakeTriangles(Select Selected, TArray<int32> *Source = nullptr)
+    {
         Mesh Still(Detailed), Moving(Detailed);
         TArray<int32> Fixed, Live;
         Fixed.Init(INDEX_NONE, Points.Num());
         Live.Init(INDEX_NONE, Points.Num());
-        auto Animated = [&](int32 I) { return LocalZ[I].Y <= -100. || Emission[I].X > .5; };
+        if (Source)
+        {
+            Source[0].Reset();
+            Source[1].Reset();
+        }
         for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
         {
-            const bool Moves = Animated(Indices[I]) || Animated(Indices[I + 1]) || Animated(Indices[I + 2]);
+            const bool Moves = Selected(Indices[I]) || Selected(Indices[I + 1]) || Selected(Indices[I + 2]);
             Mesh &Part = Moves ? Moving : Still;
             for (int32 K = I; K < I + 3; ++K)
             {
                 int32 &New = (Moves ? Live : Fixed)[Indices[K]];
                 if (New == INDEX_NONE)
+                {
                     New = Part.CopyVertex(*this, Indices[K]);
+                    if (Source)
+                        Source[Moves ? 1 : 0].Add(Indices[K]);
+                }
                 Part.Indices.Add(New);
             }
         }

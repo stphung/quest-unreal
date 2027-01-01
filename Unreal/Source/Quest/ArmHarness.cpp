@@ -191,8 +191,6 @@ void ArmHarness::Wear(bool IsRight, UProceduralMeshComponent *Over, UProceduralM
     Rest.Shoulder = Resting(Right ? TEXT("SwordArm") : TEXT("GuardArm"));
     Rest.Elbow = Resting(Right ? TEXT("Forearm") : TEXT("GuardForearm"));
     Rest.Hand = Resting(Right ? TEXT("Grip") : TEXT("GuardGrip"));
-    // Bare hands are sculpted around their own wrists. A glove points along the arm.
-    Bare = Rig->IsMaterialSectionShown(BareHands, 0);
     Rest.Heel = Resting(Right ? TEXT("ForearmTwistR") : TEXT("ForearmTwistL")) - Rest.Hand;
     Shape = &Build;
     Root = Resting(Right ? TEXT("ClavicleR") : TEXT("ClavicleL"));
@@ -219,7 +217,7 @@ Anatomy::Rest ArmHarness::Drawn(double Size) const
 Vec ArmHarness::Fingers() const
 {
     const bool Wristed = !(Right ? Shape->Right : Shape->Left).IsZero();
-    return Bare && !Wristed ? Anatomy::Unit(Rest.Heel * -1.) : Vec{0, 1, 0};
+    return Shape->Bare && !Wristed ? Anatomy::Unit(Rest.Heel * -1.) : Vec{0, 1, 0};
 }
 
 ArmHarness::Trial ArmHarness::Try(const FVector &Way, const FQuat &Wrist, const FQuat &Chest, double Burden, double ElbowOut,
@@ -288,7 +286,7 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
     // The rest pose is as large as the rig is drawn.
     const double Size = Full / FMath::Max(1., Rest.Upper() + Rest.Lower());
     Anatomy::Rest Limb = Drawn(Size);
-    Limb.FitElbow = Rolls;
+    Limb.FitElbow = Rolls || Shape->SharedGrip;
     Limb.Reserve -= 1.24 * FMath::Clamp(Relax, 0., 1.) * (1. - Holds);
     const auto Inward = [&](const FVector &P) { return To(Chest.UnrotateVector(P)); };
     const FQuat Asked = Chest.Inverse() * Wrist;
@@ -296,10 +294,14 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
     const FName Collar = Right ? TEXT("ClavicleR") : TEXT("ClavicleL");
     const bool Collared = Rig->GetBoneIndex(Collar) != INDEX_NONE;
     const FVector Start = Collared ? Rig->GetBoneLocationByName(Collar, Space) : Socket;
+    const bool Rear = !Right && Shape->SharedGrip;
+    const bool Following = Rear && Shape->ContinuingGrip;
+    const FQuat Prior = Following ? Chest.Inverse() * Glove->GetComponentQuat() : FQuat::Identity;
+    const Turn Previous{Prior.X, Prior.Y, Prior.Z, Prior.W};
     const Anatomy::Settled Found = Anatomy::Settle(
         Limb, Inward(Start), Inward(Socket),
-        {Inward(Target), Turn{Asked.X, Asked.Y, Asked.Z, Asked.W}, Ahead, ElbowOut, FMath::Clamp(Holds, 0., 1.),
-         FMath::Clamp(Loose, 0., 1.), Burden, Inward(ShoulderSlide), Guide}, FinishGrip);
+        {Inward(Target), Turn{Asked.X, Asked.Y, Asked.Z, Asked.W}, Ahead, Rear ? 4. : ElbowOut, FMath::Clamp(Holds, 0., 1.),
+         FMath::Clamp(Loose, 0., 1.), Burden, Inward(ShoulderSlide), Guide}, FinishGrip || Shape->SharedGrip, Following ? &Previous : nullptr);
     const FVector Shoulder = Chest.RotateVector(From(Found.Shoulder));
     const Anatomy::Reached &Now = Found.Got;
     const Anatomy::Pose &Arm = Now.Arm;

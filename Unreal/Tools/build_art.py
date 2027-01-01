@@ -112,7 +112,7 @@ def import_key(generator, importer):
 
 
 def motion_sources():
-    return [TOOLS / "build_motion.py", TOOLS / "bake_motion.py", ROOT / build_motion.CLEAVE,
+    return [TOOLS / "build_motion.py", TOOLS / "bake_motion.py", *(ROOT / path for path in build_motion.SOURCES),
             TOOLS / "import_heads.py", TOOLS / "measure_mannequins.py", TOOLS / "sculpt_heads.py"]
 
 
@@ -323,7 +323,7 @@ def staging_project(stage):
     (stage / "Content/Python").mkdir()
     shutil.copy2(ROOT / "Content/Python/init_unreal.py", stage / "Content/Python")
     (stage / "Tools").mkdir()
-    for name in (*MATERIALS, *IMPORTERS, "validate_scenery.py"):
+    for name in (*MATERIALS, *IMPORTERS, "validate_scenery.py", "landmarks.py"):
         shutil.copy2(TOOLS / name, stage / "Tools")
 
 
@@ -605,6 +605,16 @@ def publish(stage, steps, dirty, previous, preserve, restored=None):
     for path, status in file_checks(changes, existing):
         if status == "edited":
             preserve.add(path)
+    # Preserve old per-hero bakes outside Content on upgrade. Keep this
+    # allowlist narrow, and roll the moves back with the installation.
+    if "Motion" in dirty and Path("Content/Motion/HeroWalk.uasset") in dirty["Motion"]:
+        for body in ("Rowan", "Aspen"):
+            for action in ("Walk", "Idle", "Guard", "Cut", "Rise", "Cross", "Thrust"):
+                old = Path("Content/Motion") / (body + action + ".uasset")
+                dest = ROOT / old
+                if dest.is_file() and dest.resolve() == dest:
+                    preserve.add(old)
+                    changes.append((None, old))
     new = stage / "manifest.json"
     new.write_text(json.dumps({"format": FORMAT, "steps": state}, indent=2, sort_keys=True) + "\n")
     kept = ROOT / "Art/Preserved" / stage.name
@@ -628,8 +638,9 @@ def publish(stage, steps, dirty, previous, preserve, restored=None):
                 prepare(old.parent)
                 dest.rename(old)
                 backups.append((dest, old))
-            src.replace(dest)
-            installed.append(dest)
+            if src is not None:
+                src.replace(dest)
+                installed.append(dest)
         new.replace(MANIFEST)
     except BaseException:
         for path in reversed(installed):

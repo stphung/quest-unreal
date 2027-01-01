@@ -47,9 +47,10 @@ class Handwear
     Mesh Still();
 
   private:
-    void Move();
+    void Move(TConstArrayView<int32> Source = {});
+    TArray<int32> Sections[2]; // Palm and fingers, then wrist.
     TSharedPtr<const Sculpt> Shape;
-    bool Right = false, Stale = true;
+    bool Right = false, Stale = true, Bent = false;
     Hand::Pose Now;
     Hand::Vec At;                 // The place of the hand, from its wrist.
     double Slant = 0., Shut = 0.; // How the shaft crosses the palm, and how much it is one.

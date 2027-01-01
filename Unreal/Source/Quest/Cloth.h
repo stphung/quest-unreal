@@ -116,6 +116,7 @@ struct Bone
 {
     Vec A, B;
     float R = 0;
+    bool Outside = false;
 };
 
 // A long weapon rides flat on the outside of the cape. The same
@@ -125,9 +126,9 @@ struct Sling
 {
     Vec Hook;
     Vec Axis = Unit({.46f, -.085f, .89f});
-    float Weight;
-    explicit Sling(float Frame = 1, float Closed = 0, float DrawHeight = 0)
-        : Hook{-16.f * Frame, -29.f - 27.f * Frame, 135.f}, Weight(Closed)
+    float Weight, Pressure;
+    explicit Sling(float Frame = 1, float Closed = 0, float DrawHeight = 0, bool Spear = false, float ShaftLoad = 0)
+        : Hook{-16.f * Frame, -29.f - 27.f * Frame, 135.f}, Weight(Closed), Pressure(std::max(Closed, ShaftLoad))
     {
         // The greatsword pivots at the grip. Seat it at the sword shoulder
         // and measure along the blade so the guard still holds the cape in.
@@ -137,6 +138,9 @@ struct Sling
             Hook.Z = DrawHeight;
             Axis = Unit({.46f, 0.f, -.89f});
         }
+        else if (Spear)
+            // Tip the long shaft away from the locks without moving its grip.
+            Axis = Unit({.46f, -.17f, .89f});
     }
 
     float Inside(Vec P) const
@@ -158,10 +162,10 @@ struct Wearer
     Bone Limbs[Most];
     int Count = 0;
     float Floor = -1e9f; // None, unless somebody sets one.
-    void Add(const Vec &A, const Vec &B, float R)
+    void Add(const Vec &A, const Vec &B, float R, bool Outside = false)
     {
         if (Count < Most)
-            Limbs[Count++] = {A, B, R};
+            Limbs[Count++] = {A, B, R, Outside};
     }
 };
 
@@ -203,9 +207,7 @@ struct Panel
 {
     int Columns = 0, Rows = 0, First = 0;
     float Sail = 1; // How much wind it takes for its weight.
-    std::vector<Vec> Seam, Sewn; // Where it is held now, and at the last step.
-    float Grip = 0; // How strongly it goes along with where it is held.
-    float Over = -1; // Zero or more lies on top of the first panel, this far off.
+    std::vector<Vec> Seam; // Fixed attachment points in chest space.
     int At(int I, int J) const { return First + J * Columns + I; }
 };
 
@@ -234,8 +236,7 @@ class Fabric
         P.Rows = Rows;
         P.First = int(Points.size());
         P.Sail = Sail;
-        P.Seam = P.Sewn = Seam;
-        Cover.resize(Points.size() + Columns * Rows, Relief::Open);
+        P.Seam = Seam;
         for (int J = 0; J < Rows; ++J)
             for (int I = 0; I < Columns; ++I)
             {
@@ -267,7 +268,7 @@ class Fabric
         }
         Panels.push_back(P);
         Speeds.assign(Points.size(), Vec());
-        Normals = Winds = Before = Speeds;
+        Winds = Before = Speeds;
         Calm = Points;
         Hung = false;
     }
@@ -363,8 +364,8 @@ class Fabric
     static constexpr float Brisk = 190;
 
     std::vector<Link> Links;
-    std::vector<Vec> Speeds, Before, Normals, Winds, Calm;
-    std::vector<float> Tether, Cover;
+    std::vector<Vec> Speeds, Before, Winds, Calm;
+    std::vector<float> Tether;
     Wearer Last;
     bool Hung = false, Broken = false;
 
@@ -380,8 +381,6 @@ class Fabric
             Points[I] = Upright.Out(Calm[I]);
             Speeds[I] = {};
         }
-        for (Panel &P : Panels)
-            P.Sewn = P.Seam;
         Last = Now;
         Hung = true;
         Broken = false;
@@ -400,9 +399,6 @@ class Fabric
         const int Steps = std::max(1, int(std::ceil(Seconds * 240.f - .01f)));
         const float H = Seconds / Steps;
         for (const Panel &P : Panels)
-            if (P.Over >= 0)
-                Lay(P, Now.Chest);
-        for (const Panel &P : Panels)
             for (int N = P.First; N < P.First + P.Columns * P.Rows; ++N)
                 Winds[N] = Wind.At(Points[N]);
         for (int S = 1; S <= Steps; ++S)
@@ -412,30 +408,9 @@ class Fabric
             Substep(H, T, Now, Wind.Calm ? 5.f : .5f);
         }
         Last = Now;
-        for (Panel &P : Panels)
-            P.Sewn = P.Seam;
         for (const Vec &P : Points)
             if (!(std::abs(P.X) < 1e6f && std::abs(P.Y) < 1e6f && std::abs(P.Z) < 1e6f))
                 Broken = true;
-    }
-
-    // How far back the cape reaches under each point that lies on it.
-    void Lay(const Panel &P, const Frame &Chest)
-    {
-        for (int N = P.First + P.Columns; N < P.First + P.Columns * P.Rows; ++N)
-        {
-            const Vec Here = Chest.In(Points[N]);
-            Cover[N] = Relief::Open;
-            for (int K = 0; K < Panels[0].Columns * Panels[0].Rows; ++K)
-            {
-                const Vec Under = Chest.In(Points[K]);
-                // Fades with distance, so that no row or fold is felt as a step.
-                const float Aside = std::max(0.f, std::abs(Under.X - Here.X) - 5) + std::max(0.f, std::abs(Under.Z - Here.Z) - 2);
-                Cover[N] = std::min(Cover[N], Under.Y - P.Over + Aside * 1.5f);
-            }
-            // A cape that flies out further than this can reach leaves it behind.
-            Cover[N] = std::max(Cover[N], P.Seam[0].Y - .8f * Tether[N]);
-        }
     }
 
     // Take the cloth along for what the body does too fast for it.
@@ -467,9 +442,7 @@ class Fabric
         {
             const int C = P.Columns, End = P.First + C * P.Rows;
             for (int I = 0; I < C; ++I)
-                Points[P.First + I] = Chest.Out(Mix(P.Sewn[I], P.Seam[I], T));
-            const Vec Held = (Points[P.First] - Before[P.First]) * (1.f / H);
-            const float Along = 1.f - std::exp(-P.Grip * H);
+                Points[P.First + I] = Chest.Out(P.Seam[I]);
             for (int J = 1; J < P.Rows; ++J)
                 for (int I = 0; I < C; ++I)
                 {
@@ -481,12 +454,11 @@ class Fabric
                                         Speeds[N + C < End ? N + C : N]) * .25f;
                     Speeds[N] = Mix(Speeds[N], Around, Rub);
                     const Vec Face = Unit(Cross(U, V));
-                    Normals[N] = Face;
                     // Air pushes on a face and slips along it.
                     const Vec Flow = Winds[N] - Speeds[N], Push = C > 1 ? Face * Dot(Flow, Face) : Flow - V * (Dot(Flow, V) / std::max(Dot(V, V), 1e-6f));
                     Vec Pull = Push * (std::min(Length(Push), 900.f) * .021f * P.Sail) + Flow * (.55f * P.Sail);
                     Pull.Z -= 981.f;
-                    Speeds[N] = (Speeds[N] + (Held - Speeds[N]) * Along + Pull * H) * Keep;
+                    Speeds[N] = (Speeds[N] + Pull * H) * Keep;
                     Points[N] += Speeds[N] * H;
                 }
         }
@@ -506,7 +478,7 @@ class Fabric
         const int Count = std::min(Last.Count, Now.Count);
         for (int K = 0; K < Count; ++K)
             Limbs[K] = {Chest.In(Mix(Last.Limbs[K].A, Now.Limbs[K].A, T)),
-                        Chest.In(Mix(Last.Limbs[K].B, Now.Limbs[K].B, T)), Now.Limbs[K].R};
+                        Chest.In(Mix(Last.Limbs[K].B, Now.Limbs[K].B, T)), Now.Limbs[K].R, Now.Limbs[K].Outside};
         for (const Panel &P : Panels)
             for (int N = P.First + P.Columns; N < P.First + P.Columns * P.Rows; ++N)
             {
@@ -518,17 +490,17 @@ class Fabric
                     At = Root + Reach * (Most / Far);
                 const Vec Free = At;
                 Vec L = Chest.In(At);
-                float Limit = std::min(Torso.At(L.X, L.Z), Cover[N]);
-                for (int K = 0; K < Count; ++K)
-                    Limit = std::min(Limit, Behind(Limbs[K], L));
+                float Limit = Torso.At(L.X, L.Z);
                 // The weapon bears on the outer face of the cloth. Let
                 // the body take precedence in a tight bend at the hip.
                 float Back = L.Y;
-                if (Now.Strap.Weight > 0)
+                if (Now.Strap.Pressure > 0)
                 {
-                    // Leave space outside the broad cape for the scarf and hair.
-                    Back += Now.Strap.Weight * std::max(0.f, Now.Strap.Inside(L) + (P.Columns > 1 ? 7.f : 0.f) - L.Y);
+                    // Leave space outside the broad cape for the scarf ends.
+                    Back += Now.Strap.Pressure * std::max(0.f, Now.Strap.Inside(L) + (P.Columns > 1 ? 7.f : 0.f) - L.Y);
                 }
+                for (int K = 0; K < Count; ++K)
+                    FitLimb(Limbs[K], L, Back, Limit);
                 Back = std::min(Back, Limit - Skin);
                 if (L.Y != Back)
                 {
@@ -557,17 +529,23 @@ class Fabric
             }
     }
 
-    // The limit of Y behind a limb, seen straight from the back.
-    static float Behind(const Bone &Limb, const Vec &P)
+    // Reverse the contact normal when a hand reaches around the outside
+    // of the cape. The same projected capsule still separates both surfaces.
+    static void FitLimb(const Bone &Limb, const Vec &P, float &Back, float &Limit)
     {
         const Vec D = Limb.B - Limb.A;
         const float Along = ((P.X - Limb.A.X) * D.X + (P.Z - Limb.A.Z) * D.Z) / std::max(D.X * D.X + D.Z * D.Z, 1.f);
         const Vec Near = Limb.A + D * std::min(std::max(Along, 0.f), 1.f);
         const float Side = std::sqrt((P.X - Near.X) * (P.X - Near.X) + (P.Z - Near.Z) * (P.Z - Near.Z));
         if (Side > Limb.R * 2.5f)
-            return Relief::Open;
+            return;
         const float Round = std::min(Side, Limb.R * .75f);
-        return Near.Y - std::sqrt(Limb.R * Limb.R - Round * Round) + std::max(0.f, Side - Limb.R * .75f) * 1.4f;
+        const float Depth = std::sqrt(Limb.R * Limb.R - Round * Round);
+        const float Fade = std::max(0.f, Side - Limb.R * .75f) * 1.4f;
+        if (Limb.Outside)
+            Back = std::max(Back, Near.Y + Depth - Fade + Skin);
+        else
+            Limit = std::min(Limit, Near.Y - Depth + Fade);
     }
 };
 } // namespace Cloth

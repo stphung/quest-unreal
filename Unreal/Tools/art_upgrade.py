@@ -1,4 +1,4 @@
-"""Read-only compatibility with the art keys before and after the Cleave input was added.
+"""Read-only compatibility with art keys before Cleave and hero socket generation.
 
 Recompute the complete old keys from today's sources and tool versions. Never use an
 entry's diagnostic inputs.json to decide whether to trust it. Only the reviewed pairs
@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from art_cache import digest
+import model_inputs
 
 # Shared driver fingerprints for d0eee67 and c7fc711. ast.dump omitted empty
 # lists starting with 3.13, and 3.12 added type_params.
@@ -25,7 +26,7 @@ DRIVERS = (
 )
 
 # Full-library behavior is unchanged. Only these versions gained a subset path.
-CURRENT = "a3b7c97cd70862a64381f135142962fa9ceef2bff087dc16946a12236e21f259"
+CURRENT = "740e0188bf051abb86331f586583e6b1eaf6a1a27c6349d59aaac64aae0efa74"
 EXPORTERS = {
     "Tools/bestiary.py": ("ec3b005a28cb203181322765ad25553ebf8970c45c5851e16a36ceb87d7bba47",
                           "450f2a47f558c3bd0b7f58e81081d60807dbb57a33a905b9309e804780ae341f"),
@@ -50,20 +51,40 @@ def fingerprint(driver, sources, *tools):
     return h.hexdigest()
 
 
+# Only the two hero figures gained a skeleton socket. Other skeletal libraries can
+# verify the previous importer result. Any edit to that importer disables this alias.
+SOCKET_IMPORT = "2aa9ac82349924ae30db61bac1bce6196746c195d5a52baa8ddbfdc93337ee6a"
+BEFORE_SOCKET = "7e388bbc248514fcbd9621f6543a0caa07ce4463dbac8f1529145c30fdfa415f"
+
+
 def keys(steps, tools):
+    result = {}
+    # Rebuild the previous key from current, trusted sources and tool settings.
+    # Include the full export key so the alias cannot hide a changed model.
+    compatible = {s.name for s in steps if s.name in ("Import Bestiary", "Import Warband", "Import StormLeviathan")
+                  and s.inputs.get("Tools/import_sculpts.py") == SOCKET_IMPORT
+                  and not any(p.stem in ("Aspen", "Rowan") for p in s.outputs)}
+    for step in steps:
+        if step.name in compatible:
+            inputs = dict(step.inputs)
+            source = inputs.pop(step.name.removeprefix("Import "))
+            inputs["Tools/import_sculpts.py"] = BEFORE_SOCKET
+            key = sha256((source + "\0" + model_inputs.key(inputs)).encode()).hexdigest()
+            result[step.name] = [key]
     if digest(tools / "build_art.py") != CURRENT:
-        return {}
+        return result
     # Old builds fingerprinted the raw file, including the worker limits. The
     # new syntax fingerprint can differ between Python versions.
     figures = digest(tools / "build_figures.py")
-    result = {}
     for driver in DRIVERS:
         old = {}
         for step in steps:
             name, inputs = step.name, step.inputs
-            if not inputs:
+            if not inputs or name in ("Motion", "Import Meadow"):
                 continue
             files = {p: value for p, value in inputs.items() if "/" in p or p == "Quest.uproject"}
+            if step.name in compatible:
+                files["Tools/import_sculpts.py"] = BEFORE_SOCKET
             if "Tools/build_figures.py" in files:
                 files["Tools/build_figures.py"] = figures
             for path, (current, previous) in EXPORTERS.items():

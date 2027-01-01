@@ -48,6 +48,8 @@ def export(name, args):
     stem = name + ("-Look" if args.look else "") + ("-Clean" if args.clean else "") + ("-Reply" if args.reply else "")
     if args.study == "solo":
         stem += "-Solo"
+    if args.study == "offhand":
+        stem += "-Thrust"
     if args.quartet:
         stem += "-Four"
     if args.no_trails:
@@ -78,8 +80,12 @@ def export(name, args):
                "-QuestClip", f"-QuestTake={work.name}", f"-ModelContextProtocolPort={args.port}"]
         if args.study:
             cmd.append("-QuestStudy")
-            if args.study in ("hero", "solo"):
+            if args.study in ("hero", "solo", "offhand"):
                 cmd.append("-QuestForms")
+            if args.study == "offhand":
+                import check_offhand
+                cmd.extend(("-QuestStrikeAudit", "-QuestMotionAudit", "-QuestOffHandAudit",
+                            f"-QuestStroke={check_offhand.DRIVE}"))
             if args.study == "solo":
                 cmd.append("-QuestSolo")
             if args.reply:
@@ -116,6 +122,11 @@ def export(name, args):
         check_length(movie, width, height, length)
         # Publish without replacing a previous review, even if two renders race.
         os.link(movie, output)
+        if args.study == "offhand":
+            # Keep the private film even when it shows a bad pose.
+            hero = check_offhand.HEROES[next(iter(data.values()))["figure"]]
+            expected = {name: shot["equipment"][0][2] or "Starter" for name, shot in data.items()}
+            check_offhand.check(text, hero, expected, live=False)
         print(f"Verified {length / 30:.2f}s", flush=True)
         return output
 
@@ -124,7 +135,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recordings", nargs="+")
     parser.add_argument("--frames", action="store_true", help="one sample per frame for 30 fps challenge recordings")
-    parser.add_argument("--study", choices=("hero", "enemies", "solo"), help="compare 3-second rig rehearsals")
+    parser.add_argument("--study", choices=("hero", "enemies", "solo", "offhand"), help="compare 3-second rig rehearsals")
     parser.add_argument("--high", action="store_true", help="check the blade from above during a solo study")
     parser.add_argument("--quartet", action="store_true", help="show the four consecutive fitted blows at 30 fps")
     parser.add_argument("--no-trails", action="store_true", help="hide blade glints and trails for motion review")
@@ -138,6 +149,10 @@ if __name__ == "__main__":
                         help="16:9 output height in pixels (default 900)")
     parser.add_argument("--port", type=int, default=host.free_port())
     args = parser.parse_args()
+    if args.study == "offhand":
+        CLIPS = ROOT / "Saved/Clips"
+        if args.trim:
+            parser.error("Keep all frames for the off-hand study")
     if args.study and (args.clean or args.frames):
         parser.error("Rig studies have fixed timing and captions")
     if args.high and args.study != "solo":

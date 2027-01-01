@@ -99,7 +99,7 @@ class CacheTests(unittest.TestCase):
         self.write(self.root, startup)
         art.staging_project(self.stage)
         self.assertEqual((self.stage / startup).read_bytes(), PACKAGE)
-        for name in ("import_generated.py", "import_sculpts.py", "import_scenery.py", "validate_scenery.py"):
+        for name in ("import_generated.py", "import_sculpts.py", "import_scenery.py", "validate_scenery.py", "landmarks.py"):
             self.assertEqual((self.stage / "Tools" / name).read_bytes(), (art.TOOLS / name).read_bytes())
 
     def test_script_path_with_spaces_is_one_unquoted_argument(self):
@@ -479,6 +479,20 @@ class CacheTests(unittest.TestCase):
         art.publish(self.stage, self.steps, dirty, previous, keep)
         self.assertEqual((self.root / "Art/Preserved" / self.stage.name / model).read_bytes(), edit)
         self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
+
+    def test_shared_motion_retires_only_the_known_old_packages(self):
+        retired = Path("Content/Motion/RowanWalk.uasset")
+        other = Path("Content/Motion/RowanWaltz.uasset")
+        shared = Path("Content/Motion/HeroWalk.uasset")
+        self.write(self.root, retired)
+        self.write(self.root, other)
+        self.write(self.stage, shared)
+        step = art.Recipe("Motion", "same", (shared,))
+        art.publish(self.stage, [step], {"Motion": {shared}}, {}, set())
+        self.assertFalse((self.root / retired).exists())
+        self.assertEqual((self.root / "Art/Preserved" / self.stage.name / retired).read_bytes(), PACKAGE)
+        self.assertTrue((self.root / other).is_file())
+        self.assertTrue((self.root / shared).is_file())
 
     def test_concurrent_checks_finish_before_installing_any_package(self):
         previous = self.install()
@@ -1100,7 +1114,7 @@ class SourceTests(unittest.TestCase):
             (source.replace(b'Painting the terrain', b'Preparing the terrain'), set()),
             (source.replace(b'budget // 4', b'budget // 5'), set()),
             (source.replace(b'Unknown art recipe', b'Unknown target'), set()),
-            (source.replace(b'ROOT / build_motion.CLEAVE', b'ROOT / build_motion.CUT'), {"Motion"}),
+            (source.replace(b'build_motion.SOURCES', b'build_motion.STRIKES'), {"Motion"}),
             (source.replace(b'QuestLandscapeBrush.h', b'OtherBrush.h'), {"Materials"}),
             (source.replace(b'QuestLandscapeBrush.h', b'../Other.h'), set(baseline)),
             (source.replace(b'"M_Meadow"', b'"M_Field"'), {"Materials"}),
@@ -1108,6 +1122,9 @@ class SourceTests(unittest.TestCase):
             (source.replace(b'"impact.ush"', b'pick_shader()'), set(baseline)),
             (source.replace(b'"impact.ush"', b'"other.py"'), set(baseline)),
             (source.replace(b'"impact.ush"', b'"../other.ush"'), set(baseline)),
+            (source.replace(b', "landmarks.py"', b''), set()),
+            (source.replace(b'"landmarks.py"', b'"unknown.py"'),
+             {"Motion", "Armory", "Materials", *("Import " + g for g in art.figures.GROUPS)}),
             (source.replace(b'figures.submit(', b'figures.export('), set(baseline)),
             (source + b"\nUNKNOWN = 1\n", set(baseline)),
         ]:
@@ -1119,6 +1136,27 @@ class SourceTests(unittest.TestCase):
             with self.subTest(expected=expected), patch.object(Path, "open", read):
                 changed = {name for name, key in self.keys().items() if key != baseline[name]}
                 self.assertEqual(changed, expected)
+
+    def test_previous_imports_are_reusable_only_outside_the_hero_library(self):
+        migration = art.art_upgrade
+        original = art.digest
+
+        def recipes(importer, version="UE"):
+            with patch.object(art, "digest", lambda p: importer if p.name == "import_sculpts.py" else original(p)):
+                return list(art.recipes("Blender", version, "C++"))
+
+        steps = recipes(migration.SOCKET_IMPORT)
+        before = {s.name: s.key for s in recipes(migration.BEFORE_SOCKET)}
+
+        def restored(steps):
+            aliases = migration.keys(steps, art.TOOLS)
+            return {name for name in aliases if before[name] in aliases[name]}
+
+        expected = {"Import Bestiary", "Import Warband", "Import StormLeviathan"}
+        self.assertEqual(restored(steps), expected)
+        self.assertFalse(restored(recipes("unknown")))
+        self.assertFalse(restored(recipes(migration.SOCKET_IMPORT, "new engine")))
+        self.assertFalse({"Motion", "Import Meadow"} & migration.keys(steps, art.TOOLS).keys())
 
     def test_shared_inputs_are_read_once_per_recipe_scan(self):
         with patch.object(art, "digest", wraps=art.digest) as hashed:
@@ -1636,6 +1674,41 @@ class SourceTests(unittest.TestCase):
             with patch.object(art.figures, "names", side_effect=lambda tools, group: groups.get(group, set())):
                 with self.assertRaisesRegex(ValueError, r"^Missing rig exports \['DeepSiren'\]$"):
                     runpy.run_path(str(script))
+
+    def test_helmet_socket_is_regenerated_before_saving_both_skeletons(self):
+        engine = MagicMock()
+        engine.SkeletalMesh = MagicMock
+        mesh = engine.load_asset.return_value
+        editor = engine.get_editor_subsystem.return_value
+        editor.get_num_verts.return_value = 123
+        events = []
+        editor.remove_sockets.side_effect = lambda m, keys: events.append(('remove', m, keys))
+        editor.add_socket.side_effect = lambda *args: events.append(('attach', *args))
+        engine.EditorAssetLibrary.save_loaded_asset.side_effect = lambda a, force: events.append(('save', a)) or True
+        import landmarks
+        for name in (*landmarks.HEROES, 'GrassHare', 'Captain'):
+            for existing in ([], [SimpleNamespace(name='HELMET', is_on_skeleton=True)]):
+                with self.subTest(name=name, existing=existing), patch.dict('sys.modules', unreal=engine):
+                    engine.AssetImportTask.return_value.imported_object_paths = [f'/Game/Figures/{name}.{name}']
+                    editor.list_sockets.return_value = existing
+                    events.clear()
+                    runpy.run_path(str(art.TOOLS / 'import_sculpts.py'), init_globals={'sources': [Path(name + '.fbx')]})
+                    expected = []
+                    if name in landmarks.HEROES:
+                        if existing:
+                            expected.append(('remove', mesh, ['Helmet']))
+                        expected.append(('attach', mesh, 'Helmet', 'Head', engine.Transform.return_value, True))
+                    self.assertEqual(events, expected + [('save', mesh), ('save', mesh.get_editor_property('skeleton'))])
+        for name in landmarks.HEROES:
+            socket = SimpleNamespace(name='Helmet', is_on_skeleton=True)
+            for existing in ([SimpleNamespace(name='Helmet', is_on_skeleton=False)], [socket, socket]):
+                with self.subTest(name=name, existing=existing), patch.dict('sys.modules', unreal=engine):
+                    engine.AssetImportTask.return_value.imported_object_paths = [f'/Game/Figures/{name}.{name}']
+                    editor.list_sockets.return_value = existing
+                    events.clear()
+                    with self.assertRaisesRegex(RuntimeError, name + '/Helmet'):
+                        runpy.run_path(str(art.TOOLS / 'import_sculpts.py'), init_globals={'sources': [Path(name + '.fbx')]})
+                    self.assertEqual(events, [])
 
     def test_scenery_never_lands_on_an_older_mesh(self):
         # Unreal would keep the old paint where a vertex has not moved and leave everything else white.

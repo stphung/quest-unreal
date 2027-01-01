@@ -1,4 +1,5 @@
 #include "Debug.h"
+#include "HeroMotion.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -17,6 +18,7 @@
 #include "HavenMap.h"
 #include "Meadow.h"
 #include "QuestUserSettings.h"
+#include "Reel.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -468,10 +470,28 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
         {
             // The roster turns the whole hero towards the camera. Measure
             // forward in the hips' frame, independent of that turn and the gaze.
-            const auto Space = EBoneSpaces::WorldSpace;
-            const FVector Hips = HUD.HeroRig->GetBoneLocationByName(TEXT("Pelvis"), Space);
+            const auto *Motion = CastChecked<UHeroMotion>(HUD.Mannequin->GetAnimInstance());
+            const FVector Hips = Motion->Landmark(TEXT("pelvis"));
             const FVector Ahead = FVector::VectorPlaneProject(HUD.Legs->GetRightVector(), FVector::UpVector).GetSafeNormal();
-            const auto Offset = [&](FName Joint) { return Ahead | (HUD.HeroRig->GetBoneLocationByName(Joint, Space) - Hips); };
+            const auto Offset = [&](FName Joint) { return Ahead | (Motion->Landmark(Joint) - Hips); };
+            if (FParse::Param(FCommandLine::Get(), TEXT("QuestSceneAudit")) && HUD.Appearance)
+            {
+                const auto &Kit = HUD.Appearance.GetValue();
+                const bool Playing = HUD.Film && HUD.FilmBill;
+                const FString Who = HUD.FilmReel ? HUD.FilmReel->BoundHero() : TEXT("-");
+                Lines.Add(FString::Printf(TEXT("role %s %.4f %.4f %d %s %d %d"),
+                                          Playing ? HUD.FilmBill->Moment : TEXT("-"),
+                                          Playing ? HUD.FilmAt : 0., Playing ? HUD.Film->Length() : 0.,
+                                          int(Playing && HUD.Film->Sequence()), *Who, int(HUD.Staged.IsSet()), int(HUD.FilmEncore)));
+                Lines.Add(FString::Printf(TEXT("gear %s|%s|%s|%s|%s|%s|%s"), *Kit.Weapon.Model, *Kit.Armor.Model,
+                                          *Kit.Helmet.Model, *Kit.Gloves.Model, *Kit.Boots.Model, *Kit.Amulet.Model, *Kit.Ring.Model));
+                for (const TCHAR *Name : {TEXT("Pelvis"), TEXT("Chest"), TEXT("Head"), TEXT("Grip"),
+                                          TEXT("GuardGrip"), TEXT("LeadFoot"), TEXT("RearFoot")})
+                {
+                    const FVector P = Motion->Landmark(Name);
+                    Lines.Add(FString::Printf(TEXT("joint %s %.3f %.3f %.3f"), Name, P.X, P.Y, P.Z));
+                }
+            }
             Lines.Add(FString::Printf(TEXT("posture %.3f %.3f"), Offset(TEXT("Neck")), Offset(TEXT("Head"))));
         }
         FFileHelper::SaveStringArrayToFile(Lines, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
@@ -670,7 +690,10 @@ void AMeadowHUD::NoteJoints()
             Row += FString::Printf(TEXT("\t%s.x\t%s.y\t%s.z"), Name, Name, Name);
         for (const auto &Part : Parts)
             Row += FString::Printf(TEXT("\t%s.qx\t%s.qy\t%s.qz\t%s.qw"), Part.Key, Part.Key, Part.Key, Part.Key);
-        Row += TEXT("\tRearBend\tLeadBend\tHeel\tBall\tToe\tSole\n");
+        Row += TEXT("\tRearBend\tLeadBend\tHeel\tBall\tToe\tSole");
+        if (Staged->Ground)
+            Row += TEXT("\tAspen\tHelm\tCrown\tCap\tCoif\tLeadDown\tLeadBottom\tLeadIndex\tLeadX\tLeadY\tRearDown\tRearBottom\tRearIndex\tRearX\tRearY");
+        Row += TEXT("\n");
     }
     const auto &S = *Staged;
     Row += FString::Printf(TEXT("%.4f\t%d\t%.4f\t%.5f\t%.3f\t%.3f\t%.3f\t%.3f"), FilmAt, FilmCut, S.Walk, S.Steps, S.Heading, S.Feet.X,
@@ -687,6 +710,40 @@ void AMeadowHUD::NoteJoints()
     }
     Row += FString::Printf(TEXT("\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f"), Paces.Feet[0].Bend, Paces.Feet[1].Bend, WalkBuild.Heel, WalkBuild.Ball,
                            WalkBuild.Toe, WalkBuild.Ankle);
+    if (S.Ground)
+    {
+        // In the Walk study a boot can span two treads. Use the ground under
+        // each fitted vertex, including the bent toe, instead of the hip line.
+        Row += FString::Printf(TEXT("\t%d\t%d\t%d\t%d\t%d"), int(Appearance->Body == Meadow::Figure::Aspen),
+                               int(Appearance->Helmet.Is(TEXT("Helm"))), int(Appearance->Helmet.Is(TEXT("Crown"))),
+                               int(Appearance->Helmet.Is(TEXT("Cap"))), int(Appearance->Helmet.Is(TEXT("Coif"))));
+        for (bool Lead : {true, false})
+        {
+            auto *Boot = Lead ? LeadBoot.Get() : RearBoot.Get();
+            const auto *Section = Boot->GetProcMeshSection(0);
+            if (!Section || Section->ProcVertexBuffer.IsEmpty())
+                return;
+            const auto &Vertices = Section->ProcVertexBuffer;
+            const auto &World = Boot->GetComponentTransform();
+            double Bottom = TNumericLimits<double>::Max();
+            int Index = INDEX_NONE;
+            FVector Contact = FVector::ZeroVector;
+            for (int I = 0; I < Vertices.Num(); ++I)
+            {
+                const FVector Point = World.TransformPosition(Vertices[I].Position) - Cinema::District;
+                const double Gap = Point.Z - S.Ground(Point);
+                // Coplanar vertices can trade places on a rounding error
+                // when a wardrobe refresh rebuilds the same boot.
+                if (Gap < Bottom - UE_SMALL_NUMBER)
+                {
+                    Bottom = Gap;
+                    Contact = Point;
+                    Index = I;
+                }
+            }
+            Row += FString::Printf(TEXT("\t%d\t%.3f\t%d\t%.3f\t%.3f"), int(Paces.Feet[Lead].Down), Bottom, Index, Contact.X, Contact.Y);
+        }
+    }
     FFileHelper::SaveStringToFile(Row + TEXT("\n"), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 }
 
