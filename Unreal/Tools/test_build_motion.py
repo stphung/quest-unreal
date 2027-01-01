@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
+import build_art
 import build_motion as motion
 import check_hero_motion
 import kimodo_take
@@ -61,6 +62,14 @@ class SharedBake(unittest.TestCase):
         self.bake.EVAL.retarget_frames.return_value = [0, 1, 2]
         self.assertEqual(self.bake.frames(self.mesh, source, self.clip, route), [0, 1, 2])
 
+    def test_original_tracks_must_match_the_installed_neutral_skeleton(self):
+        source = Path(__file__).resolve().parents[1] / "Motion/Cleave.json"
+        bones = set(json.loads(source.read_bytes()))
+        for expected in (bones - {"Jaw"}, bones | {"MissingJoint"}):
+            with self.subTest(count=len(expected)), patch.object(self.bake.POSE, "get_bone_names", return_value=expected), \
+                    self.assertRaisesRegex(ValueError, "Wrong SOMA tracks"):
+                self.bake.take(self.mesh, source)
+
     def test_gait_uses_the_first_stock_left_marker_and_full_idle(self):
         lib = self.engine.AnimationLibrary
         lib.get_animation_sync_markers.return_value = [
@@ -105,7 +114,8 @@ class MotionStudy(unittest.TestCase):
         self.source = self.root / "Motion/Cleave.json"
         self.source.parent.mkdir()
         for path in motion.SOURCES:
-            (self.root / path).write_bytes((Path(__file__).resolve().parents[1] / path).read_bytes())
+            for file in (path, path.with_suffix(".prompt.json")):
+                (self.root / file).write_bytes((Path(__file__).resolve().parents[1] / file).read_bytes())
 
     def bake(self, name, **options):
         stage = self.root / name
@@ -164,10 +174,12 @@ class MotionStudy(unittest.TestCase):
         take = json.loads(self.source.read_bytes())
         take["RightHand"][34][2] -= 5
         private.write_text(json.dumps(take))
+        private.with_suffix(".prompt.json").write_bytes(self.source.with_suffix(".prompt.json").read_bytes())
         study, plugins = self.bake("study", sample=self.sample, cut=private)
         self.assertTrue((study / "Content/Characters/UEFN_Mannequin").is_dir())
         self.assertTrue((study / motion.MANNEQUIN / "Meshes/SK_Mannequin.uasset").is_file())
         self.assertEqual((study / "Tools/Cleave.json").read_bytes(), private.read_bytes())
+        self.assertFalse(list(study.rglob("*.prompt.json")))
         self.assertIn("-EnablePlugins=IKRig,Kimodo,AnimGenOffline,PoseSearch", plugins)
         game, plugins = self.bake("game")
         self.assertTrue((game / "Content/Characters/Mannequins").is_dir())
@@ -199,6 +211,36 @@ class MotionStudy(unittest.TestCase):
             with self.subTest(path=path), self.assertRaisesRegex(FileNotFoundError, path.name):
                 self.bake("missing" + path.stem)
             source.write_bytes(data)
+
+    def test_missing_record_stops_a_cached_build_and_a_direct_bake(self):
+        with patch.object(build_art, "ROOT", self.root):
+            inputs = build_art.motion_sources()
+            self.assertIn(self.source, inputs)
+            self.assertNotIn(self.source.with_suffix(".prompt.json"), inputs)
+            self.source.with_suffix(".prompt.json").unlink()
+            with self.assertRaisesRegex(FileNotFoundError, "Cleave.prompt.json"):
+                build_art.motion_sources()
+        with self.assertRaisesRegex(FileNotFoundError, "Cleave.prompt.json"):
+            self.bake("unpaired")
+
+    def test_shared_edit_keeps_original_generation_records(self):
+        original = {p: p.read_bytes() for p in self.source.parent.glob("*.prompt.json")}
+        take = json.loads(self.source.read_bytes())
+        take["RightHand"][34][2] -= 5
+        self.source.write_bytes(json.dumps(take).encode())
+        stage, _ = self.bake("edited")
+        self.assertEqual((stage / "Tools/Cleave.json").read_bytes(), self.source.read_bytes())
+        self.assertEqual({p: p.read_bytes() for p in original}, original)
+
+    def test_incompatible_records_stop_before_launching_unreal(self):
+        path = self.root / "Motion/Thrust.prompt.json"
+        record = json.loads(path.read_bytes())
+        for field, value in (("track", "Rise.json"), ("skeleton", "manny"), ("fps", 24),
+                             ("target_axes", "Y up in metres"), ("contact_frame", 34),
+                             ("action", "Cross"), ("stance", "running"), ("guard_source", "Rise.json frame 0")):
+            path.write_text(json.dumps(dict(record, **{field: value})))
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Thrust"):
+                self.bake("wrong_" + field)
 
     def test_bad_tracks_fail_before_launching_the_editor(self):
         take = json.loads(self.source.read_bytes())

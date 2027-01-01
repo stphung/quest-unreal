@@ -1,10 +1,12 @@
 """Bake motion against the staged skeletons after model import."""
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
 import shutil
 
 import host
+import kimodo_take
 
 # Both equipped heroes play the same sequences. The sync points belong to the source takes.
 STRIKES = {"Cut": ("Cleave.json", 34), "Rise": ("Rise.json", 34),
@@ -59,21 +61,40 @@ def bind_heads(stage, gallery, cache, tools, editor):
         raise RuntimeError(f"Unreal did not finish the mannequin heads. See {log}")
 
 
-def stage_take(path, output):
-    """Validate the editable source before launching Unreal. The editor checks the actual skeleton."""
+def read_take(path, action):
+    """Only the original track bytes go to Unreal. Check the pair even on a cache hit."""
     data = path.read_bytes()
+    check_take(path, action, data, path.with_suffix(".prompt.json").read_bytes())
+    return data
+
+
+# Recipe discovery, staging and the pre-publication check read the same pairs.
+# Reuse validation only while both files are byte-identical.
+@lru_cache(maxsize=len(STRIKES))
+def check_take(path, action, data, settings):
     tracks = json.loads(data)
-    if not isinstance(tracks, dict) or "root" not in tracks:
+    record = json.loads(settings)
+    kimodo_take.check(path, tracks, record)
+    if (record["skeleton"], record["frames"], record["fps"]) != ("soma_neutral", 70, 30):
+        raise ValueError(f"{path} requires soma_neutral with 70 keys at 30 Hz")
+    name, cue = STRIKES[action]
+    if record.get("action", action) not in (action, Path(name).stem):
+        raise ValueError(f"Expected action {action} for {path}")
+    # Older takes don't name a cue or guard. A guard digest describes the
+    # original generation, even after an artist edits the shared cut.
+    for field, expected in (("target_axes", "Unreal XYZ in cm, pitch/yaw/roll in degrees"),
+                            ("contact_frame", cue), ("stance", "planted"),
+                            ("guard_source", STRIKES["Cut"][0] + " frame 0")):
+        if field in record and record[field] != expected:
+            raise ValueError(f"Expected {field} {expected} for {path}")
+    if "root" not in tracks:
         raise ValueError(f"Missing SOMA root in {path}")
     for bone, samples in tracks.items():
-        if not isinstance(samples, list) or len(samples) != 70:
-            raise ValueError(f"Expected 70 samples for {bone} in {path}")
         for frame, row in enumerate(samples):
             if (not isinstance(row, list) or len(row) != 10
                     or not all(type(x) in (float, int) and math.isfinite(x) for x in row)
                     or abs(math.hypot(*row[3:7]) - 1) > .001 or any(abs(x - 1) > .001 for x in row[7:])):
                 raise ValueError(f"Invalid local transform for {bone} at frame {frame} in {path}")
-    output.write_bytes(data)
 
 
 def bake(stage, root, cache, tools, packages, editor):
@@ -86,7 +107,7 @@ def bake_tracks(stage, root, cache, tools, packages, editor, *, cut=None, sample
     # Only the private comparison supplies an override.
     for action, (name, _) in STRIKES.items():
         source = cut if action == "Cut" and cut is not None else root / "Motion" / name
-        stage_take(source, stage / "Tools" / name)
+        (stage / "Tools" / name).write_bytes(read_take(source, action))
     (stage / "Tools/strikes.json").write_text(json.dumps(STRIKES))
     # The installed Simple meshes and their common target skeleton are needed even
     # for a private comparison with the Game Animation Sample's UEFN mannequin.

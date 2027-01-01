@@ -112,6 +112,10 @@ def import_key(generator, importer):
 
 
 def motion_sources():
+    # Reject an incomplete pair before consulting either cache. A change to
+    # the record alone cannot change the animation or require a new bake.
+    for action, (name, _) in build_motion.STRIKES.items():
+        build_motion.read_take(ROOT / "Motion" / name, action)
     return [TOOLS / "build_motion.py", TOOLS / "bake_motion.py", *(ROOT / path for path in build_motion.SOURCES),
             TOOLS / "import_heads.py", TOOLS / "measure_mannequins.py", TOOLS / "sculpt_heads.py"]
 

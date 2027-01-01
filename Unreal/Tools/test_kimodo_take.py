@@ -82,3 +82,17 @@ class KimodoTake(unittest.TestCase):
                 self.assertIn(reason, message.getvalue())
                 stage.assert_not_called()
                 self.sidecar.unlink(missing_ok=True)
+
+    def test_private_cut_checks_its_own_record_before_creating_a_project(self):
+        kimodo_take.save(self.path, self.tracks, dict(self.settings, action="Cleave", contact_frame=34))
+        with patch("sys.argv", ["study_motion.py", "--cut", str(self.path)]), \
+                patch.object(study_motion.build_art, "ROOT", self.path.parent), \
+                patch.object(study_motion.tempfile, "mkdtemp", side_effect=RuntimeError("Creating project")) as stage:
+            with self.assertRaisesRegex(RuntimeError, "Creating project"):
+                study_motion.main()
+            stage.assert_called_once()
+            self.sidecar.write_text(json.dumps(dict(kimodo_take.validate(self.path), contact_frame=35)))
+            with patch("sys.stderr", new_callable=io.StringIO) as message, self.assertRaises(SystemExit):
+                study_motion.main()
+            self.assertIn("contact_frame", message.getvalue())
+            stage.assert_called_once()
