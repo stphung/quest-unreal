@@ -416,6 +416,9 @@ void AMeadowHUD::SetDrift(Meadow::DriftCue Cue)
     RoadDrift->SetVariableInt(TEXT("User.DriftLayer"), int32(Cue.Layer));
 }
 
+static const FLinearColor FallingWater = Meadow::DriftCue::Paint(Meadow::Finish(0xbdfdfa, .79, 0., .54));
+static const FLinearColor BasinFoam = Meadow::DriftCue::Paint(Meadow::Finish(0x9adcd6, .86, 0., .44));
+
 void AMeadowHUD::SampleShore(int64 Frame, bool Reduced)
 {
     if (Reduced)
@@ -584,15 +587,23 @@ void AMeadowHUD::SampleStir(UNiagaraComponent *FX, const Arrival::Stir &Stir)
     const float Previous = FX->IsActive() ? FX->GetVariableFloat(TEXT("User.EarthAge"), Valid) : -1.f;
     // The lens can move while the clock stands, and every puff faces it.
     const FVector Eye = RoadCamera->GetActorLocation() - Stir.Place;
-    if (Valid && Previous == float(Age) && FVector3f(FX->GetVariableVec3(TEXT("User.EarthEye"), Valid)) == FVector3f(Eye))
+    const FVector4 Cue(double(Stir.Kind), Stir.Power, Stir.Dust, Stir.Clods);
+    const FVector4 Dye(Stir.Dye.R, Stir.Dye.G, Stir.Dye.B, Stir.Dye.A);
+    // At the same replay time the slot can hold another strike on different soil.
+    if (Valid && Previous == float(Age) && FX->GetComponentLocation() == Stir.Place &&
+        FVector3f(FX->GetVariableVec3(TEXT("User.EarthEye"), Valid)) == FVector3f(Eye) &&
+        FX->GetVariableInt(TEXT("User.EarthSeed"), Valid) == Stir.Seed &&
+        FX->GetVariableFloat(TEXT("User.EarthBody"), Valid) == float(Stir.Body) &&
+        FVector4f(FX->GetVariableVec4(TEXT("User.EarthCue"), Valid)) == FVector4f(Cue) &&
+        FVector4f(FX->GetVariableVec4(TEXT("User.EarthDye"), Valid)) == FVector4f(Dye))
         return;
     FX->SetWorldLocation(Stir.Place);
     FX->SetVariableFloat(TEXT("User.EarthAge"), float(Age));
     FX->SetVariableFloat(TEXT("User.EarthBody"), float(Stir.Body));
     FX->SetVariableInt(TEXT("User.EarthSeed"), Stir.Seed);
     FX->SetVariableVec3(TEXT("User.EarthEye"), Eye);
-    FX->SetVariableVec4(TEXT("User.EarthCue"), FVector4(double(Stir.Kind), Stir.Power, Stir.Dust, Stir.Clods));
-    FX->SetVariableVec4(TEXT("User.EarthDye"), FVector4(Stir.Dye.R, Stir.Dye.G, Stir.Dye.B, Stir.Dye.A));
+    FX->SetVariableVec4(TEXT("User.EarthCue"), Cue);
+    FX->SetVariableVec4(TEXT("User.EarthDye"), Dye);
     AdvanceBurst(FX, float(Age) < Previous);
 }
 
@@ -1320,7 +1331,10 @@ bool AMeadowHUD::CheckShoreLights()
                              Scale[I].Equals(V(Hidden ? 0. : 1.03 + .71 * sin(Phase * 2.46)), .001);
                 }
                 else
-                    Match &= Country::CheckCascade(I - 61, Time, Points[I], Scale[I], Turns[I], Lean[I]);
+                {
+                    Match &= Colors[I].Equals(Streak ? FallingWater : BasinFoam, .001f) &&
+                             Country::CheckCascade(I - 61, Time, Points[I], Scale[I], Turns[I], Lean[I]);
+                }
                 if (!Match)
                 {
                     UE_LOG(LogTemp, Error, TEXT("Shore %s frame %d slot %d at %s, scale %s"),
@@ -1938,14 +1952,14 @@ static bool CheckCinder(UNiagaraComponent *FX, UMaterialInterface *Fire)
 bool AMeadowHUD::CheckEarth()
 {
     TGuardValue<double> Time(Clock, 100.);
-    Arrival::Soil Burnt;
-    Burnt.Fire = 1.;
+    Arrival::Soil Ground{};
     auto *FX = EarthStirs[0].Get();
     using Arrival::EStir;
-    auto Check = [&](EStir Kind, double Age, int Puffs, int Lumps)
+    auto Check = [&](EStir Kind, double Age, int Puffs, int Lumps, bool Burning = false)
     {
         GuardianDust = {};
-        GuardianDust.Add(Clock - Age, Kind, {30, 120, 0}, 1.2, 10, Kind == EStir::Strike ? 12 : 0, Burnt);
+        Ground.Fire = Burning ? 1. : 0.;
+        GuardianDust.Add(Clock - Age, Kind, {30, 120, 0}, 1.2, 10, Kind == EStir::Strike ? 12 : 0, Ground);
         SampleEarth(FLinearColor::White);
         TArray<FVector> Positions, Scale;
         TArray<int32> Dye;
@@ -1974,10 +1988,18 @@ bool AMeadowHUD::CheckEarth()
             UE_LOG(LogTemp, Error, TEXT("Earth %d at %.2f s shows %d puffs and %d clods, not %d and %d"), int(Kind), Age, Dust, Clods, Puffs, Lumps);
             return false;
         }
-        // About half of the clods glow where all of the ground burns.
-        return !Lumps || (Hot > 0 && Hot < Lumps);
+        const bool CorrectHeat = Burning && Lumps ? Hot > 0 && Hot < Lumps : Hot == 0;
+        if (!CorrectHeat)
+        {
+            UE_LOG(LogTemp, Error, TEXT("Earth strike on %s ground produced %d hot clods of %d"),
+                   Burning ? TEXT("burning") : TEXT("cold"), Hot, Lumps);
+            return false;
+        }
+        return true;
     };
-    const bool Ok = Check(EStir::Strike, .2, 10, 12) && Check(EStir::Strike, .05, 10, 12) && Check(EStir::Breath, .5, 10, 0) &&
+    // Replay the same instant on cold soil, then rewind onto burning ground.
+    const bool Ok = Check(EStir::Strike, .2, 10, 12, true) && Check(EStir::Strike, .2, 10, 12) &&
+                    Check(EStir::Strike, .05, 10, 12, true) && Check(EStir::Breath, .5, 10, 0) &&
                     Check(EStir::Gather, .5, 10, 0) && Check(EStir::Seep, .9, 10, 0) && Check(EStir::Strike, 1.6, 0, 0);
     GuardianDust = {};
     SampleEarth(FLinearColor::White);
@@ -2192,8 +2214,8 @@ bool AMeadowHUD::PrepareImpacts()
     ShaftAir->SetVariableMaterial(TEXT("User.AirSmoke"), CampSmoke);
     UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(
         ShoreLights, TEXT("User.Cascades"), Meadow::Country::CascadeSources());
-    ShoreLights->SetVariableLinearColor(TEXT("User.Falling"), Meadow::DriftCue::Paint(Meadow::Finish(0xbdfdfa, .79, 0., .54)));
-    ShoreLights->SetVariableLinearColor(TEXT("User.Foam"), Meadow::DriftCue::Paint(Meadow::Finish(0x9adcd6, .86, 0., .44)));
+    ShoreLights->SetVariableLinearColor(TEXT("User.Falling"), FallingWater);
+    ShoreLights->SetVariableLinearColor(TEXT("User.Foam"), BasinFoam);
     DistantFlock = Prepare(Flock, nullptr, 1750); // Birds reach X=1683 before the breeze.
     FloatingCrystals = Prepare(Crystals, nullptr, 1650);
     for (auto &Hook : FishingSpray)

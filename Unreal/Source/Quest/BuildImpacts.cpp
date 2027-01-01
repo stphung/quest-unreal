@@ -700,7 +700,12 @@ void Build()
     const Meadow::Finish Origin[] = {{0xff782c, .77, 0, 2.21}, {0x60d9ff, .77, 0, 2.21}, {0xc494ff, .77, 0, 2.21},
                                      {0xff8591, .77, 0, 2.21}, {0x6bffcb, .77, 0, 2.21}, {0xffdb56, .77, 0, 2.21}};
     // A lump of soil, and a spark where the ground burns.
-    const Meadow::Finish Clods[] = {{0x4a3524, .94, 0, .02}, {0xff7a24, .8, 0, 5.}};
+    // Niagara scales the same two-unit lump for cold soil and hot embers.
+    // Sample the grain in the lump's rest space so it tumbles with the mesh.
+    Meadow::Finish Clods[] = {{Meadow::Grain::Soil, 0x4a3524, .94, 0, .02},
+                              {Meadow::Grain::Soil, 0xff7a24, .8, 0, 5.}};
+    for (auto &Clod : Clods)
+        Clod.RepeatScale = .1f;
     // Lake foam, five rarity glints, tail, pail foam and moonlight, then the three sheet paints.
     const Meadow::Finish Spray[] = {
         {0xd0fff1, .58, 0, .98}, {0xf9ffe5, .69, 0, 1.06}, {0x85efad, .69, 0, 1.06}, {0x55bfff, .69, 0, 1.06},

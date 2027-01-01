@@ -1097,6 +1097,12 @@ receiveQuestStatus({
   ],
   "updates": [
     [
+      "2026-12-31T20:44:22-08:00",
+      "Heavy impacts kick up the right soil",
+      "Replaying a strike on cold ground clears the hot embers from the previous hit. Earth clods and the red seams on Spindle Hollow roots now use the shared soil and bark finishes. The fishing checks cover the colour of the falling water and foam as well as fireflies (#219).",
+      "visuals"
+    ],
+    [
       "2026-12-31T15:09:03-08:00",
       "Mawgate Steps and Mouth Chapel return to view",
       "Look past the fighting lane for the stone steps at Mawgate and the broken arch at Mouth Chapel. The 49 fractured locations now share physical finishes for rock, timber, cut stone, metal and crystal. Unreal checks the floating shards and moving blocks for plain paint (#218, #219, #220). The linked dungeon clip is earlier reference footage.",
@@ -2251,7 +2257,7 @@ receiveQuestStatus({
     "next": "Watch the last glance at 0:56, the lift at 1:15 and the first glimpse of home below the clouds at 1:26.",
     "label": "Cinematic review   ·   Act I finale"
   },
-  "updated": "2026-12-31T15:09:03-08:00",
+  "updated": "2026-12-31T20:44:22-08:00",
   "videos": [
     [
       "Quest-Departure-07",
