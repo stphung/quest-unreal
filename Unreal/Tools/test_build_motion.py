@@ -51,8 +51,29 @@ class MotionStudy(unittest.TestCase):
             (project / "Tools/motion.complete").touch()
 
         with patch.object(motion.host, "ENGINE", self.engine), patch.object(motion.host, "free_port", return_value=8888):
-            motion.bake(stage, self.root, self.root, self.root, lambda _: (), editor, **options)
+            motion.bake_tracks(stage, self.root, self.root, self.root, lambda _: (), editor, **options)
         return stage, flags
+
+    def test_publish_only_runtime_mannequins_and_both_heads(self):
+        files = set(motion.MOTION)
+        self.assertEqual(len(files), len(motion.MOTION))
+        self.assertIn(motion.MANNEQUIN / "Meshes/SK_Mannequin.uasset", files)
+        for hero, body, head in (("Aspen", "Quinn", "AspenMain"), ("Rowan", "Manny", "Rowan")):
+            self.assertIn(motion.MANNEQUIN / f"Meshes/SKM_{body}_Simple.uasset", files)
+            self.assertIn(Path(f"Content/{hero}/Heads/SK_{head}Head.uasset"), files)
+            self.assertIn(Path(f"Content/{hero}/Heads/MI_{body}_Collar01.uasset"), files)
+        self.assertFalse(any("Anims" in p.parts for p in files))
+
+    def test_head_build_prefers_fresh_gallery_and_reuses_cached_gallery(self):
+        gallery = Path("Art/Sculpt/Meadow.blend")
+        stage = self.root / "stage"
+        for fresh in (False, True):
+            source = (stage if fresh else self.root) / gallery
+            source.parent.mkdir(parents=True)
+            source.touch()
+            with patch.object(motion, "bake_tracks"), patch.object(motion, "bind_heads") as bind:
+                motion.bake(stage, self.root, self.root, self.root, None, None)
+                bind.assert_called_once_with(stage, source, self.root, self.root, None)
 
     def test_private_sources_are_explicit(self):
         private = self.root / "Cleave.json"

@@ -43,6 +43,7 @@ LOGS = REPO / "Unreal/Saved/Checks"
 BUILD, BLENDER = host.BUILD, host.BLENDER
 # Everything Git tracks that the editor compiles or loads as rules, plus the shared motion sources.
 ENGINE_INPUTS = ("Unreal/Source", "Unreal/Config", "Unreal/Quest.uproject", "Unreal/Bridge", "QuestCore",
+                 "Unreal/Tools/sculpt_heads.py", "Unreal/Tools/measure_mannequins.py", "Unreal/Tools/import_heads.py",
                  "Unreal/Motion", "Unreal/Tools/bake_motion.py", "Unreal/Tools/build_motion.py")
 # What must pass here before a push that changes any of those. make smoke runs both.
 SMOKE = ("compile", "smoke")

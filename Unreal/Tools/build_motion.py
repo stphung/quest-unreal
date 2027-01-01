@@ -9,9 +9,51 @@ import host
 CLEAVE = Path("Motion/Cleave.json")
 HEROES = ("Aspen", "Rowan")
 QUADRUPEDS = ("FieldBoar", "GrassHare")
-MOTION = tuple(Path("Content/Motion") / (hero + action + ".uasset")
+TRACKS = tuple(Path("Content/Motion") / (hero + action + ".uasset")
                for hero in HEROES for action in ("Walk", "Guard", "Cut", "Thrust"))
-MOTION += tuple(Path("Content/Motion") / (rig + "Strike.uasset") for rig in QUADRUPEDS)
+TRACKS += tuple(Path("Content/Motion") / (rig + "Strike.uasset") for rig in QUADRUPEDS)
+
+
+# Publish just the template dependencies used in play. Keep animation examples in staging.
+MANNEQUIN = Path("Content/Characters/Mannequins")
+PARTS = (
+    "Meshes/SK_Mannequin", "Meshes/SKM_Quinn_Simple", "Meshes/SKM_Manny_Simple",
+    "Rigs/PA_Mannequin", "Rigs/CR_Mannequin_Body", "Materials/M_Mannequin",
+    "Textures/Shared/T_UE_Logo_M", "Textures/Manny/T_Manny_02_BN",
+    *(f"Materials/Quinn/MI_Quinn_0{i}" for i in (1, 2)),
+    *(f"Materials/Manny/MI_Manny_0{i}_New" for i in (1, 2)),
+    *(f"Textures/{body}/T_{body}_0{i}_{channel}" for body in ("Manny", "Quinn")
+      for i in (1, 2) for channel in ("D", "MRA", "BN" if body == "Manny" and i == 1 else "N")),
+)
+PORTRAITS = (
+    "Aspen/Heads/SK_AspenMainHead", "Rowan/Heads/SK_RowanHead",
+    "Aspen/Heads/M_Portrait", "Aspen/Heads/MI_AspenGold", "Aspen/Heads/MI_Quinn_Collar02",
+    *(f"{hero}/Heads/MI_{hero}{part}" for hero in HEROES for part in ("Portrait", "Iris", "Locks")),
+    *(f"{hero}/Heads/{part}" for hero, body in (("Aspen", "Quinn"), ("Rowan", "Manny"))
+      for part in (f"M_{body}_OpenCollar", f"MI_{body}_Collar01")),
+)
+MOTION = (TRACKS + tuple(MANNEQUIN / (path + ".uasset") for path in PARTS)
+          + tuple(Path("Content") / (path + ".uasset") for path in PORTRAITS))
+
+
+def bind_heads(stage, gallery, cache, tools, editor):
+    measure = stage / "Tools/measure_mannequins.py"
+    shutil.copy2(tools / measure.name, measure)
+    editor(stage, cache / "mannequins.log", "-run=pythonscript", "-script=" + measure.as_posix(),
+           "-EnablePlugins=GeometryScripting", f"-ModelContextProtocolPort={host.free_port()}")
+    if not measure.with_name("mannequins.json").is_file():
+        raise RuntimeError(f"Missing mannequin poses. See {cache / 'mannequins.log'}")
+    if host.blender(tools / "sculpt_heads.py", gallery, measure.parent):
+        raise RuntimeError("Blender failed to fit the heads to the mannequin skeletons")
+
+    script = stage / "Tools/import_heads.py"
+    shutil.copy2(tools / script.name, script)
+    log = cache / "heads.log"
+    editor(stage, log, "-run=pythonscript", "-script=" + script.as_posix(),
+           "-ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=0",
+           f"-ModelContextProtocolPort={host.free_port()}")
+    if not (script.parent / "heads.complete").is_file():
+        raise RuntimeError(f"Unreal did not finish the mannequin heads. See {log}")
 
 
 def stage_cleave(path, output):
@@ -31,7 +73,13 @@ def stage_cleave(path, output):
     output.write_bytes(data)
 
 
-def bake(stage, root, cache, tools, packages, editor, *, cut=None, sample=None):
+def bake(stage, root, cache, tools, packages, editor):
+    bake_tracks(stage, root, cache, tools, packages, editor)
+    gallery = Path("Art/Sculpt/Meadow.blend")
+    bind_heads(stage, (stage if (stage / gallery).exists() else cache) / gallery, cache, tools, editor)
+
+
+def bake_tracks(stage, root, cache, tools, packages, editor, *, cut=None, sample=None):
     # Both rigs read the same take. Only the private comparison supplies an override.
     stage_cleave(cut if cut is not None else root / CLEAVE, stage / "Tools/Cleave.json")
     if sample:

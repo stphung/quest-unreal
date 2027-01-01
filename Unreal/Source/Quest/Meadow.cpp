@@ -430,8 +430,7 @@ void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
         for (int32 Slot = 0; Slot < HeroRig->GetNumMaterials(); ++Slot)
             HeroRig->SetMaterial(Slot, Surface);
     }
-    // Gloves replace the bare forearms and hands.
-    HeroRig->ShowMaterialSection(Meadow::BareHands, Meadow::BareHands, !Gear.Gloves.Worn(), 0);
+    FitMannequin(Gear);
     if (!Appearance || !(Appearance->Weapon == Gear.Weapon))
         EdgeHistory.Reset();
     Meadow::Traveler ModelParts(Gear);
@@ -2100,6 +2099,7 @@ void AMeadowHUD::Pose()
         Skirt->Drape(Legs, Body, Sword, HeroRig, Acting ? FilmAt : Clock, Scene, Breeze);
     }
     DrapeCloak(Strap);
+    PoseMannequin();
 #if WITH_EDITOR
     if (Reviewing && (Headgear->GetAttachParent() != HeroRig ||
                       Headgear->GetAttachSocketName() != TEXT("Head") ||

@@ -864,6 +864,11 @@ class ReportTest(unittest.TestCase):
         wanted = check_assets.expected()
         self.assertIn('QuestFigureValidator', wanted['/Game/Legends/StormLeviathan'])
         self.assertIn('QuestEffectValidator', wanted['/Game/M_Flame'])
+        # Manny's second material uses both the normal and the bent normal.
+        for channel in ('N', 'BN'):
+            texture = f'/Game/Characters/Mannequins/Textures/Manny/T_Manny_02_{channel}'
+            self.assertEqual(wanted[texture], {check_assets.REFERENCES})
+        self.assertIn('QuestSceneryValidator', wanted['/Game/T_Grain'])
         for name, rules in wanted.items():
             self.assertIn(check_assets.REFERENCES, rules, name)
             covered = name.startswith(('/Game/Deep/', '/Game/Impacts/', '/Game/Figures/', '/Game/Legends/', '/Game/Motion/'))

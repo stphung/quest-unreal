@@ -29,7 +29,11 @@ def expected():
     result = {}
     for path in outputs:
         name = path.relative_to("Content").with_suffix("")
-        rule = RULES.get(name.parts[0]) or next((r for start, r in SURFACES.items() if name.name.startswith(start)), None)
+        rule = RULES.get(name.parts[0])
+        # Quest surface parents and textures live at /Game. Template subfolders
+        # use the same T_ naming convention but have their own material graphs.
+        if len(name.parts) == 1:
+            rule = next((r for start, r in SURFACES.items() if name.name.startswith(start)), None)
         if name.name.endswith("_Skeleton"):
             rule = None
         result["/Game/" + name.as_posix()] = {REFERENCES, rule} - {None}
