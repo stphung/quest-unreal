@@ -1128,7 +1128,8 @@ int NextValue(FName Name, int By)
         // A window that was dragged to its size lies between two choices.
         int At = O.Choices.IndexOfByPredicate([Was](const auto &Choice) { return Choice.Key == Was; });
         const int Count = O.Choices.Num();
-        if (At == INDEX_NONE || Selected(O) == INDEX_NONE)
+        // Match display has value -1. Only a missing index means no choice matched.
+        if (At == INDEX_NONE)
         {
             const int Next = O.Choices.IndexOfByPredicate([Was](const auto &Choice) { return Choice.Key > Was; });
             At = (Next == INDEX_NONE ? Count : Next) - (By > 0);
