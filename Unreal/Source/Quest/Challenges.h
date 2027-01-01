@@ -103,7 +103,7 @@ struct Memory
 bool DrawsBackdrop(const FString &Kind);
 // Quest's story ends with layer 30. A line for the places after it.
 FString Uncharted(int Layer);
-enum class Emitter { ForgeSparks, ForgeMotes, ForgeStars, Count };
+enum class Emitter { ForgeSparks, ForgeMotes, ForgeStars, LanternStars, Count };
 class Board;
 void SlotSign(Board &B, P O, int Id, C Ink, double W);
 class Board

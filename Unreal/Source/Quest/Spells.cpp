@@ -2105,6 +2105,7 @@ bool AMeadowHUD::PrepareImpacts()
     const int32 HammerIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeSparks.NS_ForgeSparks"));
     const int32 MotesIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeMotes.NS_ForgeMotes"));
     const int32 StarsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeStars.NS_ForgeStars"));
+    const int32 LanternIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_LanternStars.NS_LanternStars"));
     const int32 SystemIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
     const int32 DefeatIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
     const int32 CinderIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
@@ -2134,6 +2135,7 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Hammer = Impacts.Get(HammerIndex);
     auto *Motes = Impacts.Get(MotesIndex);
     auto *Stars = Impacts.Get(StarsIndex);
+    auto *LanternStars = Impacts.Get(LanternIndex);
     auto *System = Impacts.Get(SystemIndex);
     auto *Defeat = Impacts.Get(DefeatIndex);
     auto *Cinder = Impacts.Get(CinderIndex);
@@ -2159,7 +2161,7 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Spray = Impacts.Get(SprayIndex);
     auto *Earth = Impacts.Get(EarthIndex);
     auto *Smoke = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Smoke.M_Smoke"));
-    if (!Hammer || !Motes || !Stars || !Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism ||
+    if (!Hammer || !Motes || !Stars || !LanternStars || !Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism ||
         !Wind || !Lightning || !Origin || !Threads || !Field || !Drifting || !ShoreSystem || !Vents || !Streaks || !Foam ||
         !Below || !Events || !Fracture || !Climbing || !GateLights || !Flock || !Crystals || !Spray)
     {
@@ -2170,6 +2172,7 @@ bool AMeadowHUD::PrepareImpacts()
     Hammer->WaitForCompilationComplete();
     Motes->WaitForCompilationComplete();
     Stars->WaitForCompilationComplete();
+    LanternStars->WaitForCompilationComplete();
     System->WaitForCompilationComplete();
     Defeat->WaitForCompilationComplete();
     Cinder->WaitForCompilationComplete();
@@ -2226,6 +2229,7 @@ bool AMeadowHUD::PrepareImpacts()
     PrepareBoard(Emitter::ForgeSparks, Hammer, 76 * 2);
     PrepareBoard(Emitter::ForgeMotes, Motes, 77);
     PrepareBoard(Emitter::ForgeStars, Stars, 52);
+    PrepareBoard(Emitter::LanternStars, LanternStars, 9);
     Chips = Prepare(System, Sparks, 220);
     CounterChips = Prepare(System, CounterSparks, 220);
     CinderTrail = Prepare(Cinder, nullptr, 1000);
@@ -2337,6 +2341,21 @@ bool AMeadowHUD::PrepareImpacts()
             End.ContainsByPredicate([](const FVector4 &Mark) { return Mark.ContainsNaN() || Mark.W != 0.; }))
         {
             UE_LOG(LogTemp, Error, TEXT("Forge mote drift, reduced motion or result star trajectory mismatch"));
+            return false;
+        }
+
+        const auto Flip = SampleBoard(Emitter::LanternStars, 0, 0.f);
+        const auto Half = SampleBoard(Emitter::LanternStars, 0, .5f);
+        const auto Gone = SampleBoard(Emitter::LanternStars, 0, 1.f);
+        const auto Repeat = SampleBoard(Emitter::LanternStars, 0, 0.f);
+        BoardEffects[int32(Emitter::LanternStars)]->DeactivateImmediate();
+        if (Flip.Num() != 9 || Half.Num() != 9 || Gone.Num() != 9 || Flip != Repeat ||
+            !Flip[0].Equals(FVector4(1.03, 0., .185, 1.), .0001) ||
+            !Half[1].Equals(FVector4(.93074, .78099, .0925, 1.), .0001) ||
+            !Half[7].Equals(FVector4(.21098, -1.19654, .0925, 1.), .0001) ||
+            Gone.ContainsByPredicate([](const FVector4 &Mark) { return Mark.ContainsNaN() || Mark.Z != 0.; }))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Runic Lights star trajectory, clearance or rewind mismatch"));
             return false;
         }
     }
