@@ -95,6 +95,82 @@ class FabricExport(unittest.TestCase):
         np.testing.assert_allclose(1 - surface[:, 1], np.repeat([FINISH[r][3] for r in roles], 4), atol=1.e-6)
         self.assertTrue((light[:, 1] > 1.).all())
 
+    def test_field_gear_does_not_borrow_skin_or_armor_from_the_wearer(self):
+        from bestiary import vanguard as gear
+        from bestiary.skin import Coat, Skin, V
+
+        origin = V((0, 0, 0))
+        trim = Coat('Bronze', gear.BRASS)
+
+        def piece():
+            mesh = Skin('FieldGear')
+            mesh.materials.update({gear.HIDE: 'Leather', gear.SOLE: 'Rawhide', gear.LACE: 'Braid',
+                                   gear.BRONZE: 'Bronze', gear.STEEL_EDGE: 'Steel'})
+            return mesh
+
+        def check(mesh, expected):
+            used = {mesh.roles[face[0]] for face in mesh.faces}
+            self.assertTrue(set(expected) <= used, used)
+            self.assertNotIn('Skin', used)
+
+        # The short grip uses the same brown as the regent's complexion.
+        for kind in ('regent', 'bandit', 'orc', 'troll', 'cult'):
+            with self.subTest(weapon=kind):
+                skin, _, plate, _, glow, _, weapon, _ = gear.RANKS[kind]
+                mesh = piece()
+                mesh.materials[skin] = 'Skin'
+                armor = Coat('Leather' if kind in ('orc', 'bandit', 'troll') else 'WornSteel', plate)
+                gear.weapons(mesh, 'Root', origin, weapon, armor, trim, glow, kind)
+                check(mesh, ('Rawhide', 'Wood', 'Iron' if kind == 'troll' else 'Steel'))
+                if weapon in ('cleaver', 'sabre', 'focus'):
+                    self.assertIn('Crystal', mesh.roles)
+                if weapon in ('axe', 'club'):
+                    # Only the small return between grip and socket is hide.
+                    leather = sum(len(face) - 2 for face in mesh.faces if mesh.roles[face[0]] == 'Leather')
+                    self.assertEqual(leather, 46)
+                self.assertEqual(mesh.material(skin), 'Skin')
+
+        # The socket lip, steel neck and wraps stay dark at every gem intensity.
+        for level in (0., .38, 1.28):
+            mesh = piece()
+            gear.weapons(mesh, 'Root', origin, 'focus', Coat('WornSteel', gear.SLATE),
+                         trim, (*gear.SUN[:3], level), 'cult')
+            for role, surface in zip(mesh.roles, mesh.finish):
+                if role == 'Crystal':
+                    self.assertEqual(surface[2], level)
+                else:
+                    self.assertLessEqual(surface[2], .02)
+
+        mesh = piece()
+        gear.shaft(mesh, 'Root', gear.frame(origin), -81, 101, 5.4, trim, socket=68)
+        check(mesh, ('Leather', 'Rawhide', 'Wood', 'Steel', 'WornSteel', 'Bronze'))
+        mesh = piece()
+        gear.laced_cuff(mesh, 'Root', origin, V((0, 0, 40)), 1, 14, gear.HIDE, trim, plated=False)
+        check(mesh, ('Braid', 'Leather', 'Bronze'))
+
+        palette = (0x85503b, Textile('MilledWool', 0x3e2e69), Coat('WornSteel', gear.SLATE),
+                   trim, gear.SUN, 'crown', 'cleaver', 'guard')
+        mesh = piece()
+        gear.sash(mesh, origin, 1., palette)
+        check(mesh, ('MilledWool', 'Bronze', 'Leather', 'WornSteel'))
+        mesh = piece()
+        gear.boot(mesh, 'Root', origin, 1, 1., palette)
+        check(mesh, ('Rawhide', 'Leather', 'WornSteel'))
+
+    def test_arcanist_shoulders_reuse_robe_cloth_without_dyeing_the_moons(self):
+        from company.arcanist import Arcanist
+        from company.weaves import name_of
+
+        sewn = uniform(Arcanist.FABRICS, Arcanist.OWN, Arcanist.DYED_PAINT)
+        for prefix in ('', 'great '):
+            for side in ('Near', 'Far'):
+                part = name_of(prefix + 'shoulder' + side)
+                self.assertIn(part, sewn)
+                self.assertEqual(sewn[part], sewn['robe'])
+                self.assertNotIn(part, Arcanist.OWN)
+                self.assertNotIn(name_of(prefix + 'shoulder trim' + side), sewn)
+                self.assertNotIn(name_of(prefix + 'crescent' + side), sewn)
+
     def test_company_rejects_unnamed_metal(self):
         studio.clean()
         person = Person('Missing')
