@@ -252,6 +252,51 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         Gear.Amulet = {TEXT("Talisman"), TEXT("Rare")};
         Traveler Adorned(Gear);
         TestTrue(TEXT("The carving never borrows the weave"), Bare > 0 && Bare == FlaxPoints(Adorned.Chest));
+
+        // Both heroes wear the single red tab under leather armor. The first
+        // two grids are the skirt and its six-row welt. Inspect the next
+        // 22 x 18 quads after fitting, without assuming a vertex layout.
+        Gear.Amulet = {};
+        Gear.Armor = {TEXT("Leather Armor"), TEXT("Common")};
+        Traveler Armored(Gear);
+        Armored.Legs.Apply(Part, nullptr);
+        const auto *Skirt = Part->GetProcMeshSection(0);
+        constexpr int Start = 6 * (Width - 1) * (Height - 1 + 6), End = Start + 6 * 22 * 18;
+        if (!TestTrue(TEXT("Armored tab is present"), Skirt && Skirt->ProcIndexBuffer.Num() >= End))
+            return false;
+        const auto Corner = [&](int I) -> const FProcMeshVertex & {
+            return Skirt->ProcVertexBuffer[Skirt->ProcIndexBuffer[I]];
+        };
+        int SplitCoat = 0;
+        for (int I = 0; I < Start; I += 6)
+            SplitCoat += Corner(I).Color.A != Corner(I + 3).Color.A;
+        TestEqual(TEXT("No diagonal finish changes on the outer facing, hem or welt"), SplitCoat, 0);
+        TMap<V, V> Velvet, Steel;
+        int Split = 0, TrimFaces = 0, Wrong = 0, Joined = 0;
+        for (int I = Start; I < End; I += 6)
+        {
+            Split += Corner(I).Color.A != Corner(I + 3).Color.A;
+            for (int K = 0; K < 6; ++K)
+            {
+                const auto &P = Corner(I + K);
+                const bool Metal = P.Color.A == uint8(Grain::Steel);
+                TrimFaces += Metal && K % 3 == 0;
+                Wrong += P.Color.A != Corner(I + K / 3 * 3).Color.A ||
+                         (Metal ? P.Color.B <= P.Color.R || P.UV0.Y != Profile(Grain::Steel).Metal
+                                : P.Color.A != uint8(Grain::CutVelvet) || P.Color.R <= P.Color.B || P.UV0.Y != 0.);
+                (Metal ? Steel : Velvet).Add(P.Position, P.Normal);
+            }
+        }
+        for (const auto &[Position, Normal] : Steel)
+            if (const V *Other = Velvet.Find(Position); Other && Other->Equals(Normal))
+                ++Joined;
+        AddInfo(FString::Printf(TEXT("%s leather facing: %d split cells, %d steel triangles, %d joins"),
+                               Body == Figure::Aspen ? TEXT("Aspen") : TEXT("Rowan"), Split, TrimFaces, Joined));
+        TestEqual(TEXT("No diagonals across the binding"), Split, 0);
+        TestEqual(TEXT("One complete cell of steel on three sides"), TrimFaces, 2 * (22 + 2 * 17));
+        TestEqual(TEXT("Dye and metal stay with their own finish"), Wrong, 0);
+        TestEqual(TEXT("Velvet keeps its whole grid"), Velvet.Num(), 21 * 18);
+        TestEqual(TEXT("Position and normal agree along the three seams"), Joined, 21 + 2 * 17);
     }
     for (const Piece &Armor : {Piece{}, Piece{TEXT("Leather Armor"), TEXT("Common")}, Piece{TEXT("Asprika"), TEXT("Epic")}})
     {

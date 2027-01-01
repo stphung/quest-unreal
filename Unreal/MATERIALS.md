@@ -191,6 +191,12 @@ Use the existing builder that owns the surface.
 
 Legacy Linen, Wool and Velvet still serve old meshes and borrowed finishes. Keep book leaves, scrolls, the Night Moth’s wings, the Choir Below’s anatomy, the Shuttle Core’s enamel, the carved talisman, horsehair, leather laces, stone figures, luminous paths, reflected sails and plants on their own paths. A name such as “veil” or “silk” can denote a creature’s anatomy. Flat symbols and HUD art have no surface shader. Portraits use the exported equipment colours and finish values.
 
+### Check the riding coat under armor
+
+Equip Common Leather Armor on both heroes and use `look 0 165 0 34 -89` in the playtest. Inspect the red velvet tab, its steel binding and the join to the wool behind it. Check a stride and a sword swing, then use `look away` to review the same outfit at play size. The bare mannequin hides this assembly.
+
+For a narrow border, give the trim and the panel their own rows of triangles in [Tassets](Source/Quest/Traveler.cpp). Evaluate the same position and normal on both sides of the join, with each side’s own dye and finish. A single row of differently coloured vertices can give half a cell to each finish. The result looks like teeth even in Unlit view. Keep the fitted coat’s solver grid intact. `Quest.Environment.Fabrics` checks the emitted sections after fitting.
+
 ### Add or test a fabric
 
 Append a role immediately before `Count` in [Grain.h](Source/Quest/Grain.h). Supply an integer width in centimetres, roughness, zero metal and a positive nap strength. [fabrics.py](Tools/fabrics.py) reads this same file in the staged Blender build. Keep textile IDs below 64. Give the role a seamless tile in [grain.cpp](Tools/grain.cpp), update the textile range in `cloth()` of [finish_graph.py](Tools/finish_graph.py), the sample pages in [Debug.cpp](Source/Quest/Debug.cpp) and [material_study.py](Tools/material_study.py), and the coverage tests in [test_fabrics.py](Tools/test_fabrics.py). Keep the old indices stable.
@@ -247,7 +253,13 @@ Run each report on its own. Other orders print to the same place. After travel, 
 - `survey` reads the material on each visible mesh component drawn in the last quarter second. `binding` distinguishes an explicit slot override from the component default. `material` names the assigned material or instance and `parent` names its root. Check the actual game state for each variant. This report does not inspect individual Niagara particles.
 - `library` reads saved slots on the models in Figures, Legends, Deep and Impacts. An imported model can legitimately save WorldGridMaterial and pick up its real material in play. `decoder` names the layout used to read the exported attributes, inferred from the family for figures and Deep models. Niagara meshes use their saved material. Confirm runtime overrides separately.
 
-Each row groups faces by part, LOD, section, material slot, finish, dye and look. The report walks **all** available LODs on a component, including sections that may be occluded. Compare the same LOD across samples. Summing LODs would count alternate versions of the same model. Area is in square centimetres before animation. Dye and look sample the first vertex. Dye uses one hex digit per channel. Look is `lit` above .3 glow, `metal` above .15 metal and `matt` otherwise.
+The report walks **all** available LODs on a component, including sections that may be occluded. Compare the same LOD across samples. Summing LODs would count alternate versions of the same model. Area is in square centimetres before animation.
+
+Within a part, LOD, section, slot and finish, the report groups triangles by these attributes.
+
+- `dye` and `look` sample the first vertex for comparison with earlier reports. Dye uses one hex digit per channel. Look is `lit` above .3 glow, `metal` above .15 metal and `matt` otherwise.
+- `axis` gives the packed local warp direction (`z`, `y` or `x`). A dash means there is no valid packed direction. Check fitted and hand-mapped patterns on the model.
+- `metal_corners` and `lit_corners` count how many of each triangle’s three corners exceed those thresholds independently. One corner can count toward both. A dash means the survey could not decode the response. Compare `Painted` rows with three metal corners to those with one or two before assigning a finish to an entire part. Sum `faces` across the new columns to compare with older surveys.
 
 `Missing` means no material and no decoder. `Other` means a material outside the shared finish graphs, such as a flame card. `Mixed` flags corners with different finishes or packed axes. `Invalid` flags a bad selector, including a named packed finish without UV3. The terminal marks unknown numeric IDs `INVALID`. `Unavailable` means the mesh or its buffers could not be read. `Empty` marks a section without faces and `Unused` a slot without a section in any LOD. A value of -1 means there is no corresponding index.
 

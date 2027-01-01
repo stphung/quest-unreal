@@ -2226,22 +2226,24 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
     // patterns closed on their original side seam.
     const double First = Fitted ? Panels / 4. : Panels;
     static_assert(Tunic::Width == 4 * Panels + 1 && Tunic::Height == 29);
-    Legs.Patch(4 * Panels + 1, 29, [&](int K, int J) {
+    constexpr double LooseFacing = 2.58;
+    // J sets the fold, Course selects the cloth or one of the two hem strips.
+    auto ClothPoint = [&](int K, int J, int Course, bool Lined) {
         const double I = First - K * .25, T = J / 28.;
         const double A = I * 2. * UE_DOUBLE_PI / Panels;
         const V U = Skirt(I - .001, T) - Skirt(I + .001, T);
         const V W = Skirt(I, T + .001) - Skirt(I, T - .001);
         const V N = (U ^ W).GetSafeNormal();
         const double Distance = Fitted ? FMath::Min(K, 4 * Panels - K) * .25 : FMath::Abs(I - 9.);
-        const double Facing = Fitted ? .48 : 2.58;
+        const double Facing = Fitted ? .48 : LooseFacing;
         Finish Base = Coat;
-        if (Distance < Facing)
+        if (Lined && Distance < Facing)
             Base = (Fitted ? Wine.Shade(.51 + .15 * T) : Under.Shade(1.33)).Woven(Grain::CutVelvet);
         else if (Distance < Facing + .39)
             Base = Coat.Shade(.54);
-        if (J == 28)
+        if (Course == 28)
             Base = Bare ? Coat.Shade(.36) : Hide;
-        else if (J == 27)
+        else if (Course == 27)
             Base = Bare ? Wool.Shade(.71) : Leather;
         // The belt compresses the nap, and the free hem brushes the knees.
         if (Base.Kind == Grain::MilledWool)
@@ -2255,10 +2257,26 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
         if (Fitted)
             Hem *= FMath::SmoothStep(0., .8, Distance);
         return Mesh::PatchSample{Skirt(I, T) + N * Hem, N, Base.Shade(Light)};
-    });
+    };
+    if (Bare)
+        Legs.Patch(Tunic::Width, Tunic::Height, [&](int K, int J) { return ClothPoint(K, J, J, true); });
+    else
+    {
+        // Cut the armored coat on grid lines. Each side of a seam shares
+        // the fold and normal but keeps its own dye and surface response.
+        constexpr int FrontColumn = 3 * Panels, HalfWidth = int(4 * LooseFacing);
+        auto CoatStrip = [&](int Left, int Right, bool Lined) {
+            Legs.Patch(Right - Left + 1, 27, [&](int K, int J) { return ClothPoint(Left + K, J, J, Lined); });
+        };
+        CoatStrip(0, FrontColumn - HalfWidth, false);
+        CoatStrip(FrontColumn - HalfWidth, FrontColumn + HalfWidth, true);
+        CoatStrip(FrontColumn + HalfWidth, 4 * Panels, false);
+        for (int Course : {27, 28})
+            Legs.Patch(Tunic::Width, 2, [&](int K, int J) { return ClothPoint(K, Course - 1 + J, Course, false); });
+    }
     // Carry the contrast binding around the riding vents. This close
     // welt follows the lower edge without drawing a second skirt.
-    Legs.Patch(145, 7, [&](int K, int J) {
+    auto WeltPoint = [&](int K, int J, bool Border) {
         const double I = First - K * .25, T = Fitted ? .917 + .006 * J : .868 + .012 * J;
         if (Fitted)
             Fitted->Tack(Legs.FirstVertex(), K, T, Tunic::Detail::Welt);
@@ -2271,9 +2289,17 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
         const double Side = FMath::Abs(cos(I * 2. * UE_DOUBLE_PI / Panels));
         const double Lift = Fitted ? FMath::Lerp(Cord, .22 + .017 * J, FMath::SmoothStep(.70, .94, Side)) : Cord;
         const Finish Thread = Fitted ? Rawhide : Bare ? Wool : Ornate(Armor) ? Edge : Rawhide;
-        const Finish Welt = J == 0 || J == 6 ? Coat : Thread.Shade(.59 + .039 * J);
+        const Finish Welt = Border ? Coat : Thread.Shade(.59 + .039 * J);
         return Mesh::PatchSample{Skirt(I, T) + N * Lift, N, Bare && !Fitted ? Welt.Woven(Grain::Braid) : Welt};
-    });
+    };
+    if (Bare)
+        Legs.Patch(Tunic::Width, 7, [&](int K, int J) { return WeltPoint(K, J, J == 0 || J == 6); });
+    else
+    {
+        Legs.Patch(Tunic::Width, 2, [&](int K, int J) { return WeltPoint(K, J, true); });
+        Legs.Patch(Tunic::Width, 5, [&](int K, int J) { return WeltPoint(K, J + 1, false); });
+        Legs.Patch(Tunic::Width, 2, [&](int K, int J) { return WeltPoint(K, J + 5, true); });
+    }
     if (Fitted)
     {
         // Turn each edge back into its own red facing. A single tab stretched
@@ -2307,15 +2333,20 @@ void Tassets(Mesh &Legs, const Piece &Armor, Tunic *Fitted)
                    Forward * (1.14 + 1.14 * sin(T * UE_DOUBLE_PI) + .36 * sin(4.63 * U)
                               - 4.5 * (1. - FMath::SmoothStep(.13, .39, T)));
         };
-        Legs.Patch(23, 19, [&](int I, int J) {
+        auto TabPoint = [&](int I, int J, bool Rim) {
             const double U = I / 11. - 1., T = J / 18.;
             const V A = Tab(U + .001, T) - Tab(U - .001, T);
             const V B = Tab(U, T + .001) - Tab(U, T - .001);
-            const bool Rim = I == 0 || I == 22 || J == 18;
             const Finish Dye = Rim ? (Bare ? Under.Woven(Grain::Braid) : Edge)
                                : Wine.Woven(Grain::CutVelvet).Shade(.48 + .18 * U - .15 * T);
             return Mesh::PatchSample{Tab(U, T), (A ^ B).GetSafeNormal(), Dye};
-        });
+        };
+        // Keep the same 22 by 18 cells. The side bindings end where the
+        // bottom strip starts, so the two corners are covered only once.
+        Legs.Patch(21, 18, [&](int I, int J) { return TabPoint(I + 1, J, false); });
+        for (int Left : {0, 21})
+            Legs.Patch(2, 18, [&](int I, int J) { return TabPoint(Left + I, J, true); });
+        Legs.Patch(23, 2, [&](int I, int J) { return TabPoint(I, J + 17, true); });
     }
     if (Bare)
     {

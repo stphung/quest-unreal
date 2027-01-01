@@ -26,6 +26,9 @@ struct FCorner
     FColor Dye;
     FVector2D Finish, Light;
     double Code;
+
+    bool Metallic() const { return Finish.Y > .15; }
+    bool Lit() const { return Light.X > .3; }
 };
 
 struct FPatch
@@ -86,7 +89,21 @@ int32 FaceRole(const FCorner &A, const FCorner &B, const FCorner &C, bool Packed
     return X == Y && X == Z ? X : MixedRoles;
 }
 
-FString PatchName(const FCorner &A, const FCorner &B, const FCorner &C, bool Packed, bool Webbed)
+// Keep the historical first-corner look for comparisons, but separate cuts
+// and distinguish a metal inlay crossing a face from a solid metal panel.
+struct FPatchKey
+{
+    FString Label;
+    int32 Axis = -1, Metal = -1, Lit = -1;
+
+    bool operator==(const FPatchKey &) const = default;
+    friend uint32 GetTypeHash(const FPatchKey &Key)
+    {
+        return HashCombineFast(GetTypeHash(Key.Label), GetTypeHash(FIntVector(Key.Axis, Key.Metal, Key.Lit)));
+    }
+};
+
+FPatchKey DescribeFace(const FCorner &A, const FCorner &B, const FCorner &C, bool Packed, bool Webbed)
 {
     const int32 Role = FaceRole(A, B, C, Packed, Webbed);
     FString Finish;
@@ -96,9 +113,11 @@ FString PatchName(const FCorner &A, const FCorner &B, const FCorner &C, bool Pac
         Finish = TEXT("Mixed");
     else
         Finish = Role == PlainPaint ? FString(TEXT("Painted")) : FString::FromInt(Role % 64);
-    const TCHAR *Look = A.Light.X > .3 ? TEXT("lit") : A.Finish.Y > .15 ? TEXT("metal") : TEXT("matt");
+    const TCHAR *Look = A.Lit() ? TEXT("lit") : A.Metallic() ? TEXT("metal") : TEXT("matt");
     const FColor Dye = A.Dye.ReinterpretAsLinear().ToFColorSRGB();
-    return FString::Printf(TEXT("%s\t%x%x%x\t%s"), *Finish, Dye.R >> 4, Dye.G >> 4, Dye.B >> 4, Look);
+    return {FString::Printf(TEXT("%s\t%x%x%x\t%s"), *Finish, Dye.R >> 4, Dye.G >> 4, Dye.B >> 4, Look),
+            Packed && Role >= 0 ? Role / 64 : -1,
+            A.Metallic() + B.Metallic() + C.Metallic(), A.Lit() + B.Lit() + C.Lit()};
 }
 
 struct FSurveySections
@@ -122,25 +141,29 @@ struct FSurveySections
         const TCHAR *Binding = !Component ? TEXT("asset") : Override ? TEXT("override") : TEXT("component");
         const FString Decoder = !LibraryDecoder.IsEmpty() ? LibraryDecoder : IsSurface(Parent) ? Parent : FString();
         // M_Sea stores thinness in vertex alpha, not a finish ID.
-        const FString Fallback = !Skin ? TEXT("Missing\t-\t-") :
-                                 Parent.Equals(TEXT("M_Sea")) ? TEXT("Water\t-\t-") : TEXT("Other\t-\t-");
+        const FPatchKey Fallback{!Skin ? TEXT("Missing\t-\t-") :
+                                 Parent.Equals(TEXT("M_Sea")) ? TEXT("Water\t-\t-") : TEXT("Other\t-\t-")};
         const bool Packed = IsPacked(Decoder);
         const bool Webbed = Decoder.Equals(TEXT("M_Hide"));
         const FTransform Place = Component ? Component->GetComponentTransform() : FTransform::Identity;
-        TMap<FString, FPatch> Found;
+        TMap<FPatchKey, FPatch> Found;
         if (Status || !Faces)
-            Found.Add(FString::Printf(TEXT("%s\t-\t-"), Status ? Status : TEXT("Empty")), {Faces, 0.});
+            Found.Add(FPatchKey{FString::Printf(TEXT("%s\t-\t-"), Status ? Status : TEXT("Empty"))}, {Faces, 0.});
         for (int32 I = 0; !Status && I < Faces; ++I)
         {
             const FCorner A = ReadCorner(3 * I), B = ReadCorner(3 * I + 1), C = ReadCorner(3 * I + 2);
-            FPatch &Patch = Found.FindOrAdd(Decoder.IsEmpty() ? Fallback : PatchName(A, B, C, Packed, Webbed));
+            FPatch &Patch = Found.FindOrAdd(Decoder.IsEmpty() ? Fallback : DescribeFace(A, B, C, Packed, Webbed));
             ++Patch.Faces;
             Patch.Area += .5 * (Place.TransformVector(B.At - A.At) ^ Place.TransformVector(C.At - A.At)).Size();
         }
         for (const auto &[Key, Patch] : Found)
-            Lines.Add(FString::Printf(TEXT("%s\t%s\t%s\t%s\t%d\t%.0f\t%d\t%d\t%d\t%s\t%s\t%s"),
-                *Part, *Asset, *Parent, *Key, Patch.Faces, Patch.Area, LOD, Index, Slot, Binding, *GetNameSafe(Skin),
-                Decoder.IsEmpty() ? TEXT("-") : *Decoder));
+        {
+            const TCHAR Axis = Key.Axis < 0 ? TEXT('-') : TEXT("zyx")[Key.Axis];
+            const FString Counts = Key.Metal < 0 ? TEXT("-\t-") : FString::Printf(TEXT("%d\t%d"), Key.Metal, Key.Lit);
+            Lines.Add(FString::Printf(TEXT("%s\t%s\t%s\t%s\t%d\t%.0f\t%d\t%d\t%d\t%s\t%s\t%s\t%c\t%s"),
+                *Part, *Asset, *Parent, *Key.Label, Patch.Faces, Patch.Area, LOD, Index, Slot, Binding, *GetNameSafe(Skin),
+                Decoder.IsEmpty() ? TEXT("-") : *Decoder, Axis, *Counts));
+        }
     }
 
     template <typename Order>
@@ -210,7 +233,8 @@ struct FSurveySections
 
 struct FTally
 {
-    TArray<FString> Lines = {TEXT("part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea\tlod\tsection\tslot\tbinding\tmaterial\tdecoder")};
+    TArray<FString> Lines = {TEXT("part\tmesh\tparent\tfinish\tdye\tlook\tfaces\tarea\tlod\tsection\tslot\tbinding\tmaterial\tdecoder")
+                             TEXT("\taxis\tmetal_corners\tlit_corners")};
 
     void Part(UMeshComponent &Part, const FString &Name)
     {
@@ -448,7 +472,7 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     Part->SetMaterial(1, NewObject<UMaterial>(GetTransientPackage(), TEXT("M_Sea")));
     Tally.Part(*Part, TEXT("Pond"));
     TestTrue(TEXT("Water thinness must never decode as grain"),
-             Has(TEXT("Pond\truntime\tM_Sea\tWater\t-\t-\t8\t96\t0\t1\t1\toverride\tM_Sea\t-")));
+             Has(TEXT("Pond\truntime\tM_Sea\tWater\t-\t-\t8\t96\t0\t1\t1\toverride\tM_Sea\t-\t-\t-\t-")));
 
     // Codes with a different warp axis still name the same finish. A single
     // disagreeing or invalid corner must not silently become Steel.
@@ -465,6 +489,28 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     TestTrue(TEXT("A change of axis across a face is visible"), Has(TEXT("Packed\truntime\tM_Company\tMixed\t")));
     TestTrue(TEXT("An invalid axis cannot wrap to Steel"), Has(TEXT("Packed\truntime\tM_Company\tInvalid\t")));
     TestTrue(TEXT("The last valid axis can carry Steel"), Has(TEXT("Packed\truntime\tM_Company\t0\t")));
+    // Identical first corners must not hide a turned cut or a painted
+    // triangle with metal and glow only on the other two corners.
+    FCorner Sample{{0, 0, 0}, FColor::White, {0., 0.}, {0., -18.}, double(Grain::Canvas)};
+    FSurveySections Cuts{Tally.Lines, TEXT("Cuts"), TEXT("Example"), nullptr, TEXT("M_Company"), {}};
+    Cuts.Section(0, 0, 0, Paint, 5, [&](int32 I) {
+        FCorner P = Sample;
+        if (I < 9)
+            P.Code += 64 * (I / 3);
+        else
+        {
+            P.Light.Y = 0.;
+            P.Finish.Y = I >= 13 ? .7 : 0.;
+            P.Light.X = I == 14 ? .5 : 0.;
+        }
+        return P;
+    });
+    const FString Cut = FString::Printf(TEXT("Cuts\tExample\tM_Meadow\t%d"), int32(Grain::Canvas));
+    const FString Row = TEXT("\tfff\tmatt\t1\t0\t0\t0\t0\tasset\tM_Meadow\tM_Company\t");
+    for (const TCHAR *Axis : {TEXT("z"), TEXT("y"), TEXT("x")})
+        TestTrue(TEXT("Separate each packed axis"), Has(Cut + Row + Axis + TEXT("\t0\t0")));
+    TestTrue(TEXT("Count metal and light independently across all corners"),
+             Has(TEXT("Cuts\tExample\tM_Meadow\tPainted") + Row + TEXT("-\t2\t1")));
     for (auto &Vertex : Copy.ProcVertexBuffer)
         Vertex.UV3.Y = 128.3;
     Copy.ProcVertexBuffer[Copy.ProcIndexBuffer[7]].UV3.Y = 128.7;
