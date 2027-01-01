@@ -176,7 +176,8 @@ void Repousse(Mesh &M, V P, double Depth, Finish Metal, Finish Lip, std::initial
         {.748, .478, 1.4, .65, false}, {.672, .591, 2.3, .94, false},
         {.45, .793, 3.1, 1.08, false}, {.21, .949, 6., 1.12, false}
     };
-    M.Patch(Around + 1, 12, [&](int I, int J) {
+    Harness::Inlay(M, Harness::StripAxis::Rows, Around,
+                   {{3, Metal}, {7, Lip}, {11, Metal}}, [&](int I, int J) {
         const Course &C = Relief[J];
         const V R = Rim(I);
         const V Tangent = (R - Rim(I - 1)).GetSafeNormal() + (Rim(I + 1) - R).GetSafeNormal();
@@ -288,7 +289,7 @@ void Vane(Mesh &M, V Root, V Tip, double Width, Finish Metal, Finish Edge)
     constexpr int Steps = 16;
     for (int S : {-1, 1})
     {
-        M.Patch(Steps + 1, 8, [&](int I, int J) {
+        Harness::Inlay(M, Harness::StripAxis::Rows, Steps, {{5, Metal}, {7, Edge}}, [&](int I, int J) {
             // Reverse one strip at the ridge so both upper surfaces face the lens.
             const double T = (S > 0 ? I : Steps - I) / double(Steps);
             constexpr double Bevel[] = {0., .096, .219, .508, .734, .792, .932, 1.};
@@ -321,7 +322,7 @@ void BootFold(Mesh &M, V Center, V Axis, double Radius, double Half, double Slan
                             {.91,.79,1.18}, {1.,.4,.87}, {1.02,-.74,.64}, {1.,-3.,.45}};
     constexpr int Sides = 48, Rows = sizeof(Hem) / sizeof(Hem[0]);
     const int32 First = M.FirstVertex();
-    M.Patch(Sides + 1, Rows, [&](int I, int J) {
+    auto Sample = [&](int I, int J) {
         const Roll K = Hem[J], Last = Hem[FMath::Max(J - 1, 0)], Next = Hem[FMath::Min(J + 1, Rows - 1)];
         const double A = -I * UE_DOUBLE_PI * 2. / Sides;
         const double Flute = .5 + .5 * cos(5. * A - .54 * K.Z + 1.32);
@@ -334,9 +335,17 @@ void BootFold(Mesh &M, V Center, V Axis, double Radius, double Half, double Slan
         const double Wear = 1.04 - .19 * Flute + .07 * sin(9. * A + K.Z);
         return Mesh::PatchSample{Center + N * R + Axis * Height, (W ^ U).GetSafeNormal(),
                                  (J >= 9 && J <= 13 ? Lip : Dye).Shade(K.Light * Wear)};
-    });
-    if (Dye.Kind == Grain::WashedLinen && Lip.Kind == Dye.Kind)
-        M.WrapGrain(First, Sides + 1, Rows);
+    };
+    // Unroll a linen fold as one unbroken period. A leather or alloy
+    // return can instead share its grid lines across the material cut.
+    if (Dye.Kind == Lip.Kind)
+    {
+        M.Patch(Sides + 1, Rows, Sample);
+        if (Dye.Kind == Grain::WashedLinen)
+            M.WrapGrain(First, Sides + 1, Rows);
+    }
+    else
+        Harness::Inlay(M, Harness::StripAxis::Rows, Sides, {{9, Dye}, {14, Lip}, {Rows - 1, Dye}}, Sample);
 }
 
 // A shallow ridge of folded metal or embossed leather. Sink both sides
@@ -346,7 +355,11 @@ void Fluting(Mesh &M, V Root, V Bend, V Tip, V Face, double Width, double Relief
              Finish Field, Finish Edge)
 {
     constexpr int Cuts = 12;
-    M.Patch(11, Cuts + 1, [&](int I, int J) {
+    // The bright central ridge turns on its fifth column. Place the
+    // same metal on both slopes of that ridge.
+    Harness::Inlay(M, Harness::StripAxis::Columns, Cuts,
+                   {{1, Field}, {2, Edge}, {4, Field}, {6, Edge}, {8, Field}, {9, Edge}, {10, Field}},
+                   [&](int I, int J) {
         const double T = J / double(Cuts), U = I * .2 - 1.;
         const V A = FMath::Lerp(Root, Bend, T), B = FMath::Lerp(Bend, Tip, T);
         const V Along = (B - A).GetSafeNormal();
@@ -388,7 +401,7 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
     };
     const Finish Tread = Ink.As(Grain::Rawhide);
     constexpr int Sides = 64, Rows = 36;
-    Sole.Patch(Sides + 1, Rows + 1, [&](int I, int J) {
+    auto UpperPoint = [&](int I, int J) {
         const double A = I * UE_DOUBLE_PI * 2. / Sides, T = J / double(Rows);
         const V U = Last(A + .001, T) - Last(A - .001, T);
         const V W = Last(A, T + .001) - Last(A, T - .001);
@@ -402,7 +415,18 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
         else if (!Plated && cos(A) > .41)
             Upper = (Shoe ? Rawhide : Casing).Shade(Scuff + .48);
         return Mesh::PatchSample{Last(A, T), (U ^ W).GetSafeNormal(), Upper};
-    });
+    };
+    // The welt begins at .11 of the last and ends at .192. Meet
+    // its two edges at the nearest rings. Turn the toe symmetrically.
+    Harness::Inlay(Sole, Harness::StripAxis::Rows, Sides,
+                   {{4, Tread}, {7, Plated ? BlueSteel : Leather}}, UpperPoint);
+    if (Plated || Shoe)
+    {
+        const Finish Toe = Plated ? BlueSteel : Rawhide;
+        Harness::PanelRows(Sole, 7, Rows, {{12, Toe}, {52, Casing}, {Sides, Toe}}, UpperPoint);
+    }
+    else
+        Harness::PanelRows(Sole, 7, Rows, {{Sides, Casing}}, UpperPoint);
     for (int I = 0; I < Sides; ++I)
     {
         const double A = I * UE_DOUBLE_PI * 2. / Sides, Next = (I + 1) * UE_DOUBLE_PI * 2. / Sides;
@@ -411,7 +435,9 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
     }
     // Roll the welt out of the leather before turning up over the toe.
     // Keep every added ply above the sole's existing ground contacts.
-    Sole.Patch(Sides + 1, 7, [&](int I, int J) {
+    const Finish BaseWelt = Plated ? BlueSteel : Hide;
+    Harness::Inlay(Sole, Harness::StripAxis::Rows, Sides,
+                   {{3, BaseWelt}, {4, Plated ? Edge : Rawhide}, {6, BaseWelt}}, [&](int I, int J) {
         constexpr double Pitch[] = {.11,.119,.132,.148,.164,.18,.192};
         constexpr double Lip[] = {-.04,.19,.33,.36,.35,.26,-.05};
         constexpr double Gain[] = {.31,.41,.94,1.12,.75,.53,.28};
@@ -435,16 +461,18 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
             const V Outside(-sin(A), cos(A), .21);
             return Last(A, FMath::Lerp(.237, High, T)) + Outside * (.24 + .37 * sin(3.12 * T));
         };
-        Sole.Patch(21, 11, [&](int I, int J) {
+        const Finish BaseDye = Plated ? BlueSteel : Hide;
+        const Finish Lip = Plated ? Edge : Leather;
+        auto CounterPoint = [&](int I, int J) {
             const double U = (S > 0 ? I : 20 - I) / 20., T = J / 10.;
             V A = Counter(U + S * .001, T) - Counter(U - S * .001, T);
             V B = Counter(U, T + .001) - Counter(U, T - .001);
-            const Finish BaseDye = Plated ? BlueSteel : Hide;
-            const Finish Lip = Plated ? Edge : Leather;
             const Finish Dye = I == 0 || I == 20 || J == 10 ? Lip :
                 BaseDye.Shade(.64 + .42 * T + .13 * sin(U * 4.7) + .09 * cos(U * 8. - T * 4.));
             return Mesh::PatchSample{Counter(U, T), (A ^ B).GetSafeNormal(), Dye};
-        });
+        };
+        Harness::PanelRows(Sole, 0, 9, {{1, Lip}, {19, BaseDye}, {20, Lip}}, CounterPoint);
+        Harness::PanelRows(Sole, 9, 10, {{20, Lip}}, CounterPoint);
         for (int I = 0; I < 5; ++I)
         {
             const double U = .04 + .17 * I;
@@ -476,7 +504,8 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
                 const V Out(-sin(A), cos(A), .18 + .57 * Row + .58 * T);
                 return Last(A, Along) + Out.GetSafeNormal() * Lift * (1. - .96 * pow(U, 8.));
             };
-            Sole.Patch(37, 11, [&](int I, int J) {
+            Harness::Inlay(Sole, Harness::StripAxis::Rows, 36,
+                           {{1, Midnight}, {2, Edge}, {3, BlueSteel}, {10, Casing}}, [&](int I, int J) {
                 const double U = I / 18. - 1., T = J / 10.;
                 const V A = Plate(U + .001, T) - Plate(U - .001, T);
                 const V B = Plate(U, T + .001) - Plate(U, T - .001);
@@ -499,7 +528,8 @@ void BootLast(Mesh &Sole, V Base, double Point, bool Plated, bool Shoe, Finish C
             return Last(A, Run) + Out.GetSafeNormal() * (.23 + .47 * sin(T * UE_DOUBLE_PI));
         };
         Harness::ShoeClasp(Sole, Strap, Shoe ? Bronze : Edge);
-        Sole.Patch(37, 8, [&](int I, int J) {
+        Harness::Inlay(Sole, Harness::StripAxis::Rows, 36,
+                       {{1, Hide}, {2, Shoe ? Flax : Rawhide}, {7, Shoe ? Leather : Casing}}, [&](int I, int J) {
             const double U = I / 18. - 1., T = J / 7.;
             const V X = Strap(U + .001, T) - Strap(U - .001, T);
             const V Y = Strap(U, T + .001) - Strap(U, T - .001);
@@ -894,7 +924,9 @@ void ArmorPanel(Mesh &M, V P, double Depth, Finish Body, Finish Edge,
         D = D * R.R;
         return P + D + Front * (Depth * R.H - Bend * (D.Y * D.Y + .57 * D.Z * D.Z) - Slope * D.Z);
     };
-    M.Patch(Count * Fillet + 1, Last + 1, [&](int K, int J) {
+    // Split at the shoulder and the bottom of the recess. Re-evaluate
+    // the brush at each corner with that side's own starting polish.
+    auto Sample = [&](int K, int J, Finish Material) {
         const V R = Rim(K);
         const V Side = Form(Rim(K + 1), J) - Form(Rim(K - 1), J);
         const V Run = Form(R, FMath::Min(J + 1, Last)) - Form(R, FMath::Max(J - 1, 0));
@@ -902,10 +934,20 @@ void ArmorPanel(Mesh &M, V P, double Depth, Finish Body, Finish Edge,
         const double A = R.Y * Shape[J].R, H = R.Z * Shape[J].R;
         const double Brush = sin(.19 * A + .08 * H) * .063 + cos(.31 * H - .13 * A) * .048;
         const double Light = Shape[J].Light * (.97 + .012 * H - .005 * A + Brush);
-        Finish Paint = J >= 4 && J <= 8 ? Edge : Body;
+        // Keep the original painted line at the transition.
+        Finish Paint = Material;
+        Paint.Color = (J >= 4 && J <= 8 ? Edge : Body).Color;
         Paint.Roughness = FMath::Clamp(Paint.Roughness + float(.08 * (1. - Shape[J].R) + Brush - .1 * (J == 6)), .35f, .94f);
         return Mesh::PatchSample{Form(R, J), N, Paint.Shade(Light)};
-    });
+    };
+    auto Band = [&](int First, int End, Finish Material) {
+        M.Patch(Count * Fillet + 1, End - First + 1, [&](int K, int J) {
+            return Sample(K, First + J, Material);
+        });
+    };
+    Band(0, 4, Body);
+    Band(4, 9, Edge);
+    Band(9, Last, Body);
 }
 
 // A turned socket with a burnished lip and a recessed enamel bed.
@@ -978,7 +1020,9 @@ void ArmorMail(Mesh &M, V P, int Columns, int Rows, double R, double Drape, Fini
         return P + V(4.36 * U * U + T * .8 * Drape, U * (Columns + .31) * R - 1.1 * T,
                      T * Height + R * .84 * U * U);
     };
-    M.Patch(23, 8, [&](int I, int J) {
+    // Keep the binding on the entire lowest course, including the
+    // second triangle beneath each link. Leave the steel rings separate.
+    Harness::Inlay(M, Harness::StripAxis::Rows, 22, {{1, Edge}, {7, Midnight}}, [&](int I, int J) {
         const double U = 1. - I / 11., T = (J / 3.5 - 1.) * (1. + 1.1 / (Rows - 1));
         const V Side = Lining(U - .02, T) - Lining(U + .02, T);
         const V Rise = Lining(U, T + .02) - Lining(U, T - .02);
@@ -1944,7 +1988,7 @@ void Scales(Mesh &M, V P, bool Shoulder, Finish Lip)
                 const double Ridge = 1.04 * Width * (.81 + .32 * cos(T * 4.)) / (1 + 39 * Edge);
                 return Q + V(Drape + Rise + Curl + Shadow - Ridge, W * (U * Width + Slant), Z);
             };
-            M.Patch(15, 15, [&](int K, int L) {
+            auto Plate = [&](int K, int L) {
                 const double U = K / 7. - 1., T = L / 14.;
                 const V A = At(U + .004, T) - At(U - .004, T);
                 const V B = At(U, T + .004) - At(U, T - .004);
@@ -1955,7 +1999,14 @@ void Scales(Mesh &M, V P, bool Shoulder, Finish Lip)
                 const double Light = (.47 + .61 * sin(2.4 * T)) * (.81 + .09 * J - .16 * Arch);
                 return Mesh::PatchSample{At(U, T), (A ^ B).GetSafeNormal(1.e-15),
                                           Shell.Shade((L == 14 || Side == 5 ? .58 : 1.) * Light)};
-            });
+            };
+            // The plates roll back at each side. Join the two rims at
+            // the tip, keeping the raised center between the two alloys.
+            const Finish Bound = J == 0 ? Lip : Turn;
+            Harness::Inlay(M, Harness::StripAxis::Columns, 13,
+                           {{1, Midnight}, {2, Bound}, {7, Glaze}, {12, Teal}, {13, Bound}, {14, Midnight}}, Plate);
+            Harness::Inlay(M, Harness::StripAxis::Columns, 1, {{1, Midnight}, {13, Bound}, {14, Midnight}},
+                           [&](int K, int L) { return Plate(K, L + 13); });
         }
     }
 }
@@ -2083,13 +2134,14 @@ void Mantlet(Mesh &Shoulder, const Piece &Armor)
         return Cap.Shade(.56 + .39 * T + .16 * sin(A * 5. - .82 * T));
     });
     Harness::Stay(Shoulder, Dome, true, Leather, Edge);
+    const Finish Return = HideArmor ? Hide : BlueSteel;
     Drape(Shoulder, 40, 11, [&](double A, double T) {
         const double Arc = T * 2. * UE_DOUBLE_PI;
         const double Lip = W - 1.71 - 1.87 * cos(Arc);
         return P + RingPoint(A, Lip, Lip + 3.5, 1.3, -13.41 - 3.73 * sin(Arc) + 3.26 * cos(A));
     }, [&](double, double T) {
-        return T > .59 && T < .73 ? Edge : HideArmor ? Hide : BlueSteel;
-    });
+        return T > .59 && T < .73 ? Edge : Return;
+    }, {{6, Return}, {8, Edge}, {11, Return}});
     V Boss = P + Front * W;
     if (HideArmor)
     {
@@ -2544,13 +2596,15 @@ int32 Jerkin(Mesh &Chest, Mesh &Waist, const Piece &Armor, const Piece &Ring, bo
                          U * (10.3 + .83 * T) - .41 * T,
                          11.72 * cos(Turn) + Lip * T * T - 1.25 * U);
         };
-        Waist.Patch(21, 14, [&](int I, int J) {
+        auto FlapPoint = [&](int I, int J) {
             const double U = I * .1 - 1., T = J / 13.;
             const V A = Flap(U + .001, T) - Flap(U - .001, T);
             const V B = Flap(U, T + .001) - Flap(U, T - .001);
             const Finish Face = I == 0 || I == 20 || J == 13 ? Hide : Leather;
             return Mesh::PatchSample{Flap(U, T), (A ^ B).GetSafeNormal(), Face.Shade(1.21 - .38 * T)};
-        });
+        };
+        Harness::PanelRows(Waist, 0, 12, {{1, Hide}, {19, Leather}, {20, Hide}}, FlapPoint);
+        Harness::PanelRows(Waist, 12, 13, {{20, Hide}}, FlapPoint);
         for (int I = -7; I < 7; ++I)
         {
             const double U = I / 7.;
