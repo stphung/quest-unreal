@@ -404,8 +404,12 @@ def learn(folder):
             ("the_words_in_the_file_match_their_lists", "the_file_is_written_the_way_it_reads")]
     skip += ["golden::", "lock_matches_the_sources"]
     command = ["cargo", "test", "--quiet", "--locked", "--", *(f"--skip={name}" for name in skip)]
-    result = subprocess.run(command, cwd=BRIDGE, env=environment, text=True,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    # The suite writes thousands of saves. In memory none of them waits for the drive.
+    with host.memory_folder() as memory, TemporaryDirectory(dir=memory) as scratch:
+        if memory:
+            environment["TMPDIR"] = scratch
+        result = subprocess.run(command, cwd=BRIDGE, env=environment, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
         raise SystemExit(f"{result.stdout}\nThe bridge tests failed, so the contract is unchanged")
     return learned

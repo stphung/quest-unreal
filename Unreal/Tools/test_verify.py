@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -28,6 +29,7 @@ verify = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify)
 
 ZERO = "0" * 40
+REGISTRY = verify.CHECKS
 
 
 def script(name, code, tier="fast", **fields):
@@ -247,28 +249,41 @@ class ResultTests(Scratch):
         self.assertCountEqual(started[:2], ["tests", "tools"])
         self.assertEqual(list(results), [check.name for check in checks])
 
-    def test_fittings_run_together_and_keep_separate_results(self):
-        checks = [script(name, "", heavy=True) for name in ("surface", "rowan-surface")]
-        meeting = threading.Barrier(2, timeout=5)
+    def test_blender_checks_run_together_and_keep_separate_results(self):
+        checks = [script(name, "", heavy=True) for name in sorted(verify.BLENDER_ONLY)]
+        meeting = threading.Barrier(len(checks), timeout=5)
 
         def fit(check, log):
             log.write_text(check.name)
             meeting.wait()
             return [], check.name, ()
 
-        with patch.dict(os.environ, QUEST_BLENDER_JOBS="2"), \
+        with patch.dict(os.environ, QUEST_BLENDER_JOBS="4"), \
                 patch.object(host, "capacity", return_value=host.Capacity(4, 12, 8)), \
                 patch.object(verify, "execute", fit):
             status, _, results = self.results(*checks)
         self.assertEqual(status, 0)
         self.assertEqual(results, {c.name: ("PASS", c.name) for c in checks})
 
-    def test_fittings_respect_limits_and_exclude_other_heavy_checks(self):
+    def test_only_blender_and_one_rust_build_can_share(self):
+        engine = [c for c in REGISTRY if c.heavy and c.tier == "engine"]
+        self.assertEqual(verify.BLENDER_ONLY, {c.name for c in engine if c.needs == ("blender",)})
+        self.assertEqual(verify.RUST_ONLY, {c.name for c in engine if c.needs == ("rust", "questcore")})
+        with patch.dict(os.environ, QUEST_BLENDER_JOBS="4"), \
+                patch.object(host, "capacity", return_value=host.Capacity(12, 24, 12)):
+            with verify.turn(script("ascent", "", heavy=True)):
+                self.assertTrue(verify.can_start("surface"))
+                for other in ("deep-library", "release", "compile", "smoke", "assets"):
+                    self.assertFalse(verify.can_start(other), other)
+
+    def test_blender_checks_respect_limits_and_exclude_other_heavy_checks(self):
         with patch.dict(os.environ, QUEST_BLENDER_JOBS="2"), \
                 patch.object(host, "capacity", return_value=host.Capacity(4, 12, 8)) as capacity:
             with verify.turn(script("rowan-surface", "", heavy=True)):
                 self.assertFalse(verify.can_start("smoke"))
                 self.assertTrue(verify.can_start("surface"))
+                with verify.turn(script("surface", "", heavy=True)):
+                    self.assertFalse(verify.can_start("fabrics"), "two workers are the limit")
                 for limit in ("1", "invalid"):
                     with patch.dict(os.environ, QUEST_BLENDER_JOBS=limit):
                         self.assertFalse(verify.can_start("surface"))
@@ -289,6 +304,8 @@ class ResultTests(Scratch):
 
     def test_interrupt_starts_nothing_else(self):
         self.addCleanup(verify.interrupted.clear)
+        # A shell starts a background job with Ctrl-C ignored, and Python then ignores this one too.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
 
         def press():
             while not verify.running:
@@ -392,6 +409,21 @@ print(json.dumps([os.environ.get("QUEST_ART_CACHE"), str(pathlib.Path.home()), o
                 self.assertEqual(cache, str(art_cache.HOME))
                 self.assertEqual(Path(save).parent, Path(home))
                 self.assertFalse(Path(home).exists())
+
+    def test_save_tests_get_a_private_home_in_memory_when_there_is_one(self):
+        memory = self.root / "memory"
+        memory.mkdir()
+        probe = "import os, pathlib, tempfile; print(pathlib.Path.home(), tempfile.gettempdir(), os.environ['QUEST_DIR'], sep='|')"
+        for saves, folder in ((True, memory), (True, None), (False, memory)):
+            with patch.object(host, "memory_folder", return_value=contextlib.nullcontext(folder)) as given:
+                self.assertEqual(verify.run(script("probe", probe, saves=saves), []).status, verify.PASS)
+            home, temporary, save = (verify.LOGS / "probe.log").read_text().strip().split("|")
+            self.assertEqual(given.called, saves)
+            self.assertEqual(Path(save).parent, Path(home))
+            self.assertEqual(memory in Path(home).parents, bool(saves and folder))
+            self.assertEqual(temporary == home, bool(saves and folder))
+            self.assertEqual(list(memory.iterdir()), [])
+        self.assertEqual([c.name for c in REGISTRY if c.saves], ["tests"])
 
     def test_writing_to_the_terminal_save_fails(self):
         status, _, results = self.results(script("leak", "import pathlib; (pathlib.Path.home() / '.quest').mkdir()"))

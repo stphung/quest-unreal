@@ -4,7 +4,9 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
+import check_hero_motion
 from check_hero_motion import check, check_rivals
 
 
@@ -61,6 +63,21 @@ class MotionLog(unittest.TestCase):
             rows[frame] = f"Quest motion hero {frame} {sample}"
             with self.subTest(sample=sample), self.assertRaises(ValueError):
                 self.verify(rows)
+
+class Rehearsal(unittest.TestCase):
+    def test_every_tick_is_a_thirtieth_of_a_second_without_waiting_for_the_clock(self):
+        with TemporaryDirectory() as folder, mock.patch.object(check_hero_motion, "check"), \
+                mock.patch.object(check_hero_motion.subprocess, "run") as run:
+            check_hero_motion.rehearse(Path(folder), {})
+        self.assertEqual(2, run.call_count)
+        for call in run.call_args_list:
+            command = call[0][0]
+            self.assertLessEqual({"-UseFixedTimeStep", "-FPS=30", "-RenderOffscreen"}, set(command))
+            settings = [part for part in command if str(part).startswith("-ExecCmds=")]
+            self.assertEqual(1, len(settings))
+            self.assertNotIn("MaxFPS", settings[0])
+            self.assertIn("r.Lumen.HardwareRayTracing 0", settings[0])
+
 
 class EnemyContact(unittest.TestCase):
     def test_missed_frame_requires_a_visible_aligned_response(self):

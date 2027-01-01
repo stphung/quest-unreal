@@ -12,6 +12,7 @@ inventory or game clock is used. Build QuestEditor first.
 """
 import argparse
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
 import math
@@ -248,10 +249,12 @@ def main():
             inspect_armor(args.film.resolve() if args.film else TAKES / "Arms", suits[figure], args.height, args.still)
         return
     faults = []
-    for figure in figures:
-        found, grips = measure(figure, suits and suits[figure], args.logs)
-        faults.extend(judge(figure, found))
-        faults.extend(grips)
+    # The exercise counts frames and draws nothing, so both heroes can do it at once.
+    with ThreadPoolExecutor(host.headless_games(len(figures))) as pool:
+        measured = pool.map(lambda figure: measure(figure, suits and suits[figure], args.logs), figures)
+        for figure, (found, grips) in zip(figures, measured):
+            faults.extend(judge(figure, found))
+            faults.extend(grips)
     if faults:
         raise SystemExit("\n".join(["", *faults, f"{len(faults)} faults"]))
     print(f"\nThe armor stayed on both arms in {len(figures) * len(WARDROBE)} fittings")

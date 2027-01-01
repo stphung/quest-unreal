@@ -26,3 +26,18 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage
 
 [profile.dev]
 debug = 0
+
+# The tests spend much of their time in these. Optimized once, they build no slower and save a third of it.
+# Overflow checks and debug assertions stay on, and the release library never uses this.
+[profile.dev.package]
+chacha20.opt-level = 2
+chess-engine.opt-level = 2
+itoa.opt-level = 2
+memchr.opt-level = 2
+rand.opt-level = 2
+rand_chacha.opt-level = 2
+rand_core.opt-level = 2
+serde.opt-level = 2
+serde_core.opt-level = 2
+serde_json.opt-level = 2
+zmij.opt-level = 2

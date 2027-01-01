@@ -179,6 +179,15 @@ def outfits():
         lib.quest_stop(session)
 
 
+def pace():
+    """Play a rehearsal as fast as its frames draw, with the same measurements as at 30 frames a second.
+
+    Unreal's fixed time step gives the animation graph exactly a thirtieth of a second on every tick
+    without waiting for the clock. Nothing reads the picture, so draw it as the launcher does.
+    """
+    return ["-UseFixedTimeStep", "-FPS=30", "-ExecCmds=" + (ROOT / "Config/Smooth.txt").read_text().strip()]
+
+
 def rehearse(project, shots):
     folder = project / "Saved/ArtReview"
     folder.mkdir(parents=True, exist_ok=True)
@@ -193,7 +202,7 @@ def rehearse(project, shots):
                                 "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
                                 "-windowed", "-ResX=960", "-ResY=540", "-ForceRes",
                                 "-QuestReview", "-QuestStudy", "-QuestForms", "-QuestStrikeAudit", "-QuestMotionAudit",
-                                "-QuestTake=" + path.stem, f"-QuestStroke={move}", "-ExecCmds=t.MaxFPS 30",
+                                "-QuestTake=" + path.stem, f"-QuestStroke={move}", *pace(),
                                 f"-ModelContextProtocolPort={host.free_port()}"], cwd=project, stdout=stream,
                                stderr=subprocess.STDOUT, check=True, timeout=300)
             check(log, shots)

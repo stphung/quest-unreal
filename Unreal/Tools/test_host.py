@@ -249,6 +249,16 @@ class HostTests(unittest.TestCase):
             windows.kernel32.GlobalMemoryStatusEx.side_effect = memory_status
             self.assertEqual(host.physical_memory(), (48, 20))
 
+    def test_headless_games_overlap_only_with_room_for_each(self):
+        for cpus, available, count, expected in ((12, 13, 2, 2), (12, 9.9, 2, 1), (12, 60, 2, 2), (4, 60, 2, 1),
+                                                 (12, 60, 9, 3), (8, 1, 2, 1)):
+            with mock.patch.object(host, "capacity", return_value=host.Capacity(cpus, 64, available)), \
+                    mock.patch.dict(os.environ):
+                os.environ.pop("QUEST_HEADLESS_GAMES", None)
+                self.assertEqual(host.headless_games(count), expected)
+                os.environ["QUEST_HEADLESS_GAMES"] = "1"
+                self.assertEqual(host.headless_games(count), 1)
+
     def test_gpu_memory_is_optional_and_not_pooled_across_cards(self):
         with mock.patch.object(host.shutil, "which", return_value=None) as tool, \
                 mock.patch("subprocess.check_output", return_value="23552\n6144\n") as query:
@@ -273,6 +283,89 @@ class HostTests(unittest.TestCase):
             stand_in.program(Path(folder) / "tool", "import sys; print(sys.argv[1:]); sys.exit(3)")
             ran = subprocess.run([str(host.program(Path(folder) / "tool")), "two words"], stdout=subprocess.PIPE, text=True)
         self.assertEqual((3, "['two words']"), (ran.returncode, ran.stdout.strip()))
+
+
+class MemoryTests(unittest.TestCase):
+    """The folder in memory for the save tests. Losing it may cost time, never a test or someone's drive."""
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.mounts = Path(folder.name) / "Memory"
+        for change in (mock.patch.object(host, "compiler_cache", return_value=self.mounts.parent),
+                       mock.patch.object(host, "physical_memory", return_value=(24, 12))):
+            change.start()
+            self.addCleanup(change.stop)
+
+    @unittest.skipUnless(host.MAC, "Only a Mac has to make a volume")
+    def test_a_real_volume_takes_saves_and_leaves_nothing(self):
+        with host.memory_folder(2**26) as folder:
+            self.assertTrue(folder.is_mount())
+            self.assertEqual(list(folder.glob("[!.]*")), [])
+            with (folder / "save").open("w") as save:
+                save.write("hero")
+                save.flush()
+                os.fsync(save.fileno())
+        self.assertEqual(list(self.mounts.iterdir()), [])
+
+    def test_any_failed_step_falls_back_and_ejects_only_its_own_image(self):
+        steps = ("attach", "createContainer", "addVolume", "mount")
+        for failing in (*steps, "silent"):
+            calls = []
+
+            def run(command, **options):
+                calls.append(" ".join(command))
+                if failing in command:
+                    raise subprocess.CalledProcessError(1, command)
+                made = {"attach": "/dev/disk70  \n", "createContainer": "Started on disk70\nDisk from APFS operation: disk71\n",
+                        "addVolume": "Disk from APFS operation: disk71s1\n"}
+                text = next((text for step, text in made.items() if step in command), "")
+                return mock.Mock(stdout="" if failing == "silent" else text)
+
+            with self.subTest(failing=failing), mock.patch.multiple(host, MAC=True, LINUX=False), \
+                    mock.patch("subprocess.run", run), mock.patch("builtins.print") as said:
+                with host.memory_folder() as folder:
+                    self.assertIsNone(folder)
+                self.assertIn("on the drive", said.call_args.args[0])
+                made = failing in steps[1:]
+                self.assertEqual([call for call in calls if "detach" in call],
+                                 ["hdiutil detach -force /dev/disk70"] if made else [])
+                self.assertEqual(list(self.mounts.iterdir()), [])
+
+    def test_only_a_dead_runs_own_mount_is_ejected(self):
+        ended = subprocess.Popen([sys.executable, "-c", ""])
+        ended.wait()
+        # A folder that cannot be removed must not cost every later run its memory.
+        stuck = self.mounts / "0"
+        (stuck / "file").mkdir(parents=True)
+        dead, live, other = (self.mounts / name for name in (str(ended.pid), str(os.getpid()), "notes"))
+        for folder in (dead, live, other):
+            folder.mkdir(parents=True)
+        mounted = {dead, live, other}
+        with mock.patch.object(Path, "is_mount", lambda path: path in mounted), \
+                mock.patch.object(host, "alive", lambda pid: pid == os.getpid()), \
+                mock.patch("subprocess.run", side_effect=lambda command, **_: mounted.discard(Path(command[-1]))) as eject:
+            host.eject_abandoned(self.mounts)
+        self.assertEqual([call.args[0] for call in eject.call_args_list], [["hdiutil", "detach", "-force", str(dead)]])
+        self.assertEqual(set(self.mounts.iterdir()), {live, other, stuck})
+
+    def test_too_little_memory_or_a_chosen_folder_uses_the_drive(self):
+        with mock.patch.multiple(host, MAC=True, LINUX=False, physical_memory=mock.Mock(return_value=(8, 1.5))), \
+                mock.patch("subprocess.run") as run, host.memory_folder() as folder:
+            self.assertIsNone(folder)
+            run.assert_not_called()
+        with mock.patch.multiple(host, MAC=False, LINUX=True), mock.patch.dict(os.environ), \
+                mock.patch("os.access", return_value=True), mock.patch.object(host.shutil, "disk_usage") as usage:
+            for name in ("TMPDIR", "TEMP", "TMP"):
+                os.environ.pop(name, None)
+            for free, chosen, expected in ((2**30, None, Path("/dev/shm")), (2**30 - 1, None, None), (2**30, "/big", None)):
+                usage.return_value.free = free
+                if chosen:
+                    os.environ["TMPDIR"] = chosen
+                with host.memory_folder() as folder:
+                    self.assertEqual(folder, expected)
+        with mock.patch.multiple(host, MAC=False, LINUX=False), host.memory_folder() as folder:
+            self.assertIsNone(folder)
 
 
 def gone(pid):
