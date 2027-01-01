@@ -49,9 +49,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="Bake-", dir=studies) as folder:
         stage = Path(folder)
         build_art.staging_project(stage)
-        build_motion.bake(stage, root, review, build_art.TOOLS, build_art.packages, build_art.editor,
+        build_motion.bake_tracks(stage, root, review, build_art.TOOLS, build_art.packages, build_art.editor,
                           cut=args.cut, sample=args.sample)
-        for package in build_motion.MOTION:
+        for package in build_motion.TRACKS:
             (review / package).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(stage / package, review / package)
     if (check_travel.TAKES / "Trail.json").exists():

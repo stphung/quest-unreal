@@ -558,6 +558,11 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> HeroMeshes;
     const Meadow::Physique &Hero() const;
     Trials::View RosterPreview;
+    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> Mannequin;
+    UPROPERTY() TObjectPtr<class USkeletalMeshComponent> HeroHead;
+    TSharedPtr<struct FQuestMannequinPose> MannequinPose;
+    void FitMannequin(const Meadow::Outfit &Gear);
+    void PoseMannequin();
     void Dress();
     Meadow::Outfit Loadout() const;
     void Wear(const Meadow::Outfit &Gear);

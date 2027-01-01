@@ -171,6 +171,15 @@ bool UQuestGameplayAssets::Prime()
     }
     for (const TCHAR *Strike : {TEXT("FieldBoarStrike"), TEXT("GrassHareStrike")})
         Add(UAnimSequence::StaticClass(), TEXT("/Game/Motion"), Strike);
+    const int32 FirstBody = Paths.Num();
+    const TCHAR *Mannequins = TEXT("/Game/Characters/Mannequins/Meshes");
+    Add(USkeletalMesh::StaticClass(), Mannequins, TEXT("SKM_Quinn_Simple"));
+    Add(USkeletalMesh::StaticClass(), Mannequins, TEXT("SKM_Manny_Simple"));
+    Add(USkeletalMesh::StaticClass(), TEXT("/Game/Aspen/Heads"), TEXT("SK_AspenMainHead"));
+    Add(USkeletalMesh::StaticClass(), TEXT("/Game/Rowan/Heads"), TEXT("SK_RowanHead"));
+    Add(UMaterialInterface::StaticClass(), TEXT("/Game/Aspen/Heads"), TEXT("MI_Quinn_Collar01"));
+    Add(UMaterialInterface::StaticClass(), TEXT("/Game/Aspen/Heads"), TEXT("MI_Quinn_Collar02"));
+    Add(UMaterialInterface::StaticClass(), TEXT("/Game/Rowan/Heads"), TEXT("MI_Manny_Collar01"));
     Shared.Start(MoveTemp(Paths), TEXT("Quest.HeroesAndSurfaces"));
     // A resumed game can start on any of these six camera cues. They are
     // optional: a missing guide keeps its written timing and ordinary view.
@@ -188,6 +197,30 @@ bool UQuestGameplayAssets::Prime()
             UE_LOG(LogTemp, Error, TEXT("Expected %s at %s"), *Types[I]->GetName(), *Shared.Get(I)->GetPathName());
             return false;
         }
+    // A Leader Pose follower must have a matching bone hierarchy on both heroes.
+    for (int32 Pair = 0; Pair < 2; ++Pair)
+    {
+        const auto *Body = CastChecked<USkeletalMesh>(Shared.Get(FirstBody + Pair));
+        const auto *Head = CastChecked<USkeletalMesh>(Shared.Get(FirstBody + Pair + 2));
+        const auto &Rig = Body->GetRefSkeleton();
+        const auto &Face = Head->GetRefSkeleton();
+        if (!Body->GetSkeleton() || Body->GetSkeleton() != Head->GetSkeleton() ||
+            Rig.GetRawBoneNum() != 89 || Rig.GetRawBoneNum() != Face.GetRawBoneNum())
+        {
+            UE_LOG(LogTemp, Error, TEXT("Incompatible mannequin head %s"), *Head->GetName());
+            return false;
+        }
+        for (int32 I = 0; I < Rig.GetRawBoneNum(); ++I)
+        {
+            const int32 Other = Face.FindRawBoneIndex(Rig.GetBoneName(I));
+            if (Other == INDEX_NONE || (I && (Face.GetParentIndex(Other) == INDEX_NONE ||
+                Face.GetBoneName(Face.GetParentIndex(Other)) != Rig.GetBoneName(Rig.GetParentIndex(I)))))
+            {
+                UE_LOG(LogTemp, Error, TEXT("Mismatched mannequin joint %s"), *Rig.GetBoneName(I).ToString());
+                return false;
+            }
+        }
+    }
     return true;
 }
 

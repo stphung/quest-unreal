@@ -661,6 +661,7 @@ class GitTests(Scratch):
         case.root = cls.template = Path(temp.name).resolve() / "repo"
         case.write(".gitignore", "Saved/\n")
         for name in ("Source/Game.cpp", "Config/Game.ini", "Quest.uproject", "Bridge/lib.rs",
+                     "Tools/sculpt_heads.py", "Tools/measure_mannequins.py", "Tools/import_heads.py",
                      "Motion/Cleave.json", "Tools/bake_motion.py", "Tools/build_motion.py", "notes.md"):
             case.write("Unreal/" + name, "first")
         case.write("QuestCore/rules.rs", "first")
@@ -719,6 +720,7 @@ class GitTests(Scratch):
         self.engine("compile", "smoke")
         self.assertEqual(self.call(verify.receipt, "HEAD")[0], 0)
         for name in ("Source/Game.cpp", "Source/New.cpp", "Config/Game.ini", "Quest.uproject", "Bridge/lib.rs",
+                     "Tools/sculpt_heads.py", "Tools/measure_mannequins.py", "Tools/import_heads.py",
                      "Motion/Cleave.json", "Tools/bake_motion.py", "Tools/build_motion.py"):
             path = self.root / "Unreal" / name
             old = path.read_text() if path.exists() else None

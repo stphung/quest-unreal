@@ -108,7 +108,8 @@ def import_key(generator, importer):
 
 
 def motion_sources():
-    return [TOOLS / "build_motion.py", TOOLS / "bake_motion.py", ROOT / build_motion.CLEAVE]
+    return [TOOLS / "build_motion.py", TOOLS / "bake_motion.py", ROOT / build_motion.CLEAVE,
+            TOOLS / "import_heads.py", TOOLS / "measure_mannequins.py", TOOLS / "sculpt_heads.py"]
 
 
 def digest(path):
