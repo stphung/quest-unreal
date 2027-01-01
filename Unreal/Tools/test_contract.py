@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+import os
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -139,11 +141,23 @@ class LearnTest(unittest.TestCase):
                 contract.accept()
             self.assertEqual(target.read_bytes(), b"hp  int\n")
 
-    def test_a_frame_can_be_accepted_before_a_person_agrees_to_new_figures(self):
+    def learn(self, memory=None):
         done = subprocess.CompletedProcess([], 0, "")
-        with mock.patch.object(contract.subprocess, "run", return_value=done) as run:
+        with mock.patch.object(contract.subprocess, "run", return_value=done) as run, \
+                mock.patch.object(contract.host, "memory_folder", return_value=nullcontext(memory)), \
+                mock.patch.dict(os.environ, TMPDIR="chosen"):
             contract.learn("folder")
-        self.assertLessEqual({"--skip=golden::", "--skip=lock_matches_the_sources"}, set(run.call_args[0][0]))
+        return run.call_args
+
+    def test_a_frame_can_be_accepted_before_a_person_agrees_to_new_figures(self):
+        self.assertLessEqual({"--skip=golden::", "--skip=lock_matches_the_sources"}, set(self.learn()[0][0]))
+
+    def test_the_suite_saves_in_its_own_folder_in_memory_when_there_is_one(self):
+        with TemporaryDirectory() as memory:
+            scratch = Path(self.learn(memory)[1]["env"]["TMPDIR"])
+            self.assertEqual(Path(memory), scratch.parent)
+            self.assertFalse(scratch.exists())
+        self.assertEqual("chosen", self.learn()[1]["env"]["TMPDIR"])
 
 
 class ReplayTest(unittest.TestCase):

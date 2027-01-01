@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
 from hashlib import sha256
@@ -61,9 +61,10 @@ class Check:
     after: tuple = ()      # Checks whose output this one reads.
     expect: str = ""       # A pattern the output must contain. Shown as the result.
     editor: bool = False   # The output is an editor log. Any presentation error fails it.
-    heavy: bool = False    # Exclusive except for the two independent Blender fittings.
+    heavy: bool = False    # It needs the computer alone, unless can_start says otherwise.
     timeout: int = 900
     preparation_limit: int = 0
+    saves: bool = False    # It writes so many saves that its home belongs in memory.
 
 
 def tool(script, *args):
@@ -125,7 +126,7 @@ CHECKS = (
           "Follow the message. To move the pin, start with python3 -B Unreal/Tools/upstream.py trial.",
           needs=("questcore",), expect=r"matches the pinned Quest revision"),
     Check("tools", "fast",
-          (sys.executable, "-B", "-m", "unittest", "discover", "-s", "Unreal/Tools", "-p", "test_*.py"),
+          tool("run_tests.py"),
           "Art cache recovery, film builds and this checker behave as their tests describe.",
           "Run the failing test alone with python3 -B -m unittest from Unreal/Tools.",
           needs=("compiler", "links"), expect=r"Ran [1-9]\d* tests"),
@@ -156,7 +157,7 @@ CHECKS = (
     Check("tests", "core", cargo("test"),
           "Progression, combat, fishing, challenges, menus and saves follow Quest's rules.",
           "Run cargo test --locked --manifest-path Unreal/Bridge/Cargo.toml NAME for one test.",
-          needs=("rust", "questcore", "links"), expect=r"[1-9]\d* passed", heavy=True),
+          needs=("rust", "questcore", "links"), expect=r"[1-9]\d* passed", heavy=True, saves=True),
     Check("format", "core", ("cargo", "fmt", "--check", "--manifest-path", "Unreal/Bridge/Cargo.toml"),
           "The bridge matches rustfmt.", "Run make fmt.", needs=("rust", "rustfmt")),
     Check("clippy", "core", cargo("clippy", "--all-targets", "--", "-D", "warnings"),
@@ -492,14 +493,21 @@ active_heavy = set()
 slots = threading.Semaphore(4)
 
 
+# Each of these opens one Blender and writes only to its own temporary folders. None times anything or opens Unreal.
+BLENDER_ONLY = {"deep-normals", "fabrics", "surface", "rowan-surface"}
+# Each of these only compiles Rust. One at a time fills the processors that Blender leaves.
+RUST_ONLY = {"release", "ascent", "deep-library"}
+
+
 def can_start(name):
-    """Only the two single-hero fits can share the machine. Neither opens Unreal."""
+    """Blender checks and one Rust build can share the computer, up to the limit on Blender workers."""
     if not active_heavy:
         return True
-    if len(active_heavy) != 1 or active_heavy | {name} != {"surface", "rowan-surface"}:
+    together = active_heavy | {name}
+    if not together <= BLENDER_ONLY | RUST_ONLY or len(together & RUST_ONLY) > 1:
         return False
     try:
-        return build_figures.jobs(host.capacity()) >= 2
+        return build_figures.jobs(host.capacity()) > len(active_heavy)
     except ValueError:
         # An invalid build override cannot authorize a second Blender process.
         return False
@@ -601,9 +609,14 @@ def wait_for_result(process, check, log):
 
 def execute(check, log):
     """Run one check. Return what is wrong, the matched output and the lines worth reading."""
+    with host.memory_folder() if check.saves else nullcontext() as memory:
+        return execute_in(memory, check, log)
+
+
+def execute_in(memory, check, log):
     problems = []
     editor = "unreal" in check.needs and check.name != "compile"
-    scratch = host.check_scratch(LOGS) if editor else None
+    scratch = host.check_scratch(LOGS) if editor else memory
     cleanup_error = None
     folder = TemporaryDirectory(prefix="quest-check-", dir=scratch)
     try:
@@ -625,7 +638,9 @@ def execute(check, log):
             for key in ("QUEST_RUST_CACHE", "QUEST_UBA_CACHE"):
                 if os.environ.get(key) == "0":
                     env[key] = "0"
-        if scratch == LOGS:
+            if "QUEST_HEADLESS_GAMES" in os.environ:
+                env["QUEST_HEADLESS_GAMES"] = os.environ["QUEST_HEADLESS_GAMES"]
+        if memory or scratch == LOGS:
             env["TMPDIR"] = str(home)
         with log.open("w") as stream, host.editor_cache(check.name == "compile") as options:
             # Its own group, so that a timeout also ends what the command started.

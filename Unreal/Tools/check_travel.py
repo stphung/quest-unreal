@@ -6,6 +6,7 @@ test fixtures with QUEST_CAPTURE_FIXTURES=1. No live profiles are loaded.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import groupby
 import json
@@ -103,7 +104,8 @@ def run(name, port, figure, read_book=False, *, project=ROOT):
     folder = project / "Saved/ArtReview"
     folder.mkdir(parents=True, exist_ok=True)
     # The recordings hold the male hero. Dress the other in the same journey.
-    take = f"Walk_{name}_{figure}"
+    # The same walk with the book open can run beside it, so each has its own copy.
+    take = f"{'Book' if read_book else 'Walk'}_{name}_{figure}"
     states = json.loads((TAKES / f"{name}.json").read_text())
     (folder / f"{take}.json").write_text(json.dumps({k: dict(v, figure=figure) for k, v in states.items()}))
     cmd = [host.EDITOR, project / "Quest.uproject", "-game", "-nullrhi", "-unattended",
@@ -479,7 +481,7 @@ if __name__ == "__main__":
     parser.add_argument("--fishing", action="store_true", help="round trips, book interruptions and all 25 species")
     parser.add_argument("--book", action="store_true", help="repeat with Character and Journey toggled")
     parser.add_argument("--figure", choices=("male", "female"), default="male", help="which hero walks")
-    parser.add_argument("--port", type=int, default=host.free_port())
+    parser.add_argument("--port", type=int, help="for Unreal's tool server. Walks run one at a time with it")
     parser.add_argument("--logs", action="store_true", help="use existing Unreal route traces")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
@@ -494,12 +496,29 @@ if __name__ == "__main__":
         args.takes = DEPARTURES
     if args.takes and args.fishing:
         parser.error("use --fishing without individual takes")
-    for key in (fishing_runs() if args.fishing else args.takes or DEFAULT):
+    keys = list(fishing_runs() if args.fishing else args.takes or DEFAULT)
+    for key in keys:
         if not key.isidentifier() or not (TAKES / f"{key}.json").is_file():
             parser.error(f"Missing recording {key}")
-        path = trace(key, args.figure) if args.logs else run(key, args.port, args.figure)
-        check(key, path, args.verbose)
-        if args.book or (args.fishing and key in TRIPS and key not in MENUS):
-            overlay = (trace(key, args.figure, True) if args.logs
-                       else run(key, args.port, args.figure, read_book=True))
-            check_book(key, path, overlay)
+
+    def walk(key, read_book=False):
+        if args.logs:
+            return trace(key, args.figure, read_book)
+        return run(key, args.port or host.free_port(), args.figure, read_book)
+
+    def books(key):
+        return args.book or (args.fishing and key in TRIPS and key not in MENUS)
+
+    # A walk draws no picture and keeps its own take and trace, so walks can overlap. Read the results in order.
+    with ThreadPoolExecutor(1 if args.port else host.headless_games(len(keys))) as pool:
+        walks = {(key, book): pool.submit(walk, key, book) for key in keys
+                 for book in ((False, True) if books(key) else (False,))}
+        try:
+            for key in keys:
+                check(key, walks[key, False].result(), args.verbose)
+                if books(key):
+                    check_book(key, walks[key, False].result(), walks[key, True].result())
+        except BaseException:
+            for waiting in walks.values():
+                waiting.cancel()
+            raise

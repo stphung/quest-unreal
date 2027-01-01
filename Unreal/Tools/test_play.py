@@ -153,6 +153,7 @@ class PlayTest(unittest.TestCase):
     def test_only_version_detection_overlaps_the_compiler(self):
         import threading
         import build_art
+        import gameplay_audio
         import play
 
         started = threading.Event()
@@ -177,9 +178,12 @@ class PlayTest(unittest.TestCase):
         with patch.object(play, "compile_game", compile_game), patch.object(play.host, "EDITOR", self.editor), \
                 patch.object(play, "REPO", self.root), patch.object(play, "ROOT", self.root / "Unreal"), \
                 patch.object(build_art, "tools", versions), \
+                patch.object(gameplay_audio, "ensure") as audio, \
                 patch.object(build_art, "run", side_effect=run) as art:
             play.play(["--build"])
             art.assert_called_once()
+            # The real one opens Unreal and installs into this checkout, on a computer with the masters.
+            audio.assert_called_once_with()
         self.assertEqual(Path.cwd(), launch)
 
     def test_a_failed_compile_never_opens_the_game(self):

@@ -5,7 +5,7 @@ test_host.py fails when another tool does either.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager, ExitStack, suppress
 import ctypes
 import os
 from pathlib import Path
@@ -304,6 +304,81 @@ def check_scratch(logs):
     return root
 
 
+def mac_volume(mount, size):
+    """Mount an empty volume that is kept in memory and hidden from the Finder. Return the image to eject."""
+    def disk(*command, made=r"Disk from APFS operation: (disk\d\S*)"):
+        """Run one of the system's disk tools and return the device that it made."""
+        out = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True)
+        found = re.search(made, out.stdout)
+        if not found:
+            raise OSError(f"{command[0]} did not name a new disk: {out.stdout.strip()}")
+        return found[1]
+
+    # This name belongs to the image until it is ejected, so it cannot be another drive.
+    image = disk("hdiutil", "attach", "-nomount", f"ram://{size // 512}", made=r"/dev/(disk\d+)")
+    try:
+        # The same file system as the drive of every Mac that runs Unreal 5.9.
+        container = disk("diskutil", "apfs", "createContainer", image)
+        volume = disk("diskutil", "apfs", "addVolume", container, "APFS", "QuestChecks", "-nomount")
+        disk("diskutil", "mount", "nobrowse", "-mountPoint", str(mount), volume, made=r"(mounted)")
+    except BaseException:
+        eject("/dev/" + image)
+        raise
+    return "/dev/" + image
+
+
+def eject(volume):
+    """Give back the memory. If that fails, a later run tries again."""
+    with suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(["hdiutil", "detach", "-force", str(volume)], timeout=30,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def eject_abandoned(mounts):
+    """Return the memory of a run that was killed. Only a volume mounted at our own path is ever ejected."""
+    for mount in mounts.iterdir():
+        if mount.name.isdigit() and not alive(int(mount.name)):
+            if mount.is_mount():
+                eject(mount)
+            with suppress(OSError):  # It refuses a mounted volume and a folder with anything in it.
+                mount.rmdir()
+
+
+@contextmanager
+def memory_folder(size=2**30):
+    """An empty folder in memory, or None where the computer has no room or no way to make one.
+
+    A save waits until the drive has it, as it must for a player. The save tests write thousands,
+    and on a Mac that wait was over half of their time. Here they make the same calls and wait for nothing.
+    """
+    if LINUX:
+        # Respect a folder that the caller chose. A container can have a very small one here.
+        shared = Path("/dev/shm")
+        chosen = any(os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP"))
+        ready = not chosen and os.access(shared, os.W_OK | os.X_OK) and shutil.disk_usage(shared).free >= size
+        yield shared if ready else None
+        return
+    if not MAC or physical_memory()[1] < 2 * size / 2**30:
+        yield None
+        return
+    mounts = compiler_cache() / "Memory"
+    mount, image = mounts / str(os.getpid()), None
+    try:
+        mounts.mkdir(parents=True, exist_ok=True, mode=0o700)
+        eject_abandoned(mounts)
+        mount.mkdir()
+        image = mac_volume(mount, size)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"Testing saves on the drive, which takes longer · {error}", file=sys.stderr, flush=True)
+    try:
+        yield mount if image else None
+    finally:
+        if image:
+            eject(image)
+        with suppress(OSError):
+            mount.rmdir()
+
+
 def custom_zen_path():
     """Whether this build redirects the editor's local data cache."""
     return any(os.environ.get(key) for key in ("UE_ZenDataPath", "UE_ZenSubprocessDataPath", "UE_LocalDataCachePath"))
@@ -441,6 +516,15 @@ def capacity():
             pass
         available = min(available, (limit - max(0, used)) / 2**30)
     return Capacity(logical_cpus(), total, max(0, min(total, available)))
+
+
+def headless_games(count):
+    """How many games without a picture can run at once. Each keeps several processors busy and can need 5 GiB.
+
+    Only for rehearsals that draw nothing and wait for no clock. A check that does either needs the computer alone.
+    """
+    machine = capacity()
+    return machine.limit("QUEST_HEADLESS_GAMES", min(count, machine.available // 5), threads=4)
 
 
 def free_gpu_memory():
