@@ -4,7 +4,7 @@ import json
 import time
 
 import host
-from check_controller import bindings, pad
+from check_controller import bindings, pad, resume_hero
 from playtest import ROOT, disposable, written
 
 
@@ -149,10 +149,7 @@ def check(game):
     assert frame["hero"] == "Nia" and frame["journal"]["time"] >= played
     assert frame["journal"]["challenges"] < invitations
     # A cold editor launch can take long enough to earn offline XP.
-    if frame["panel"]:
-        assert frame["panel"]["decision"]["mode"] == "OfflineWelcome", frame["panel"]
-        print("Acknowledging time away after restart")
-        game.send(["key Enter"])
+    resume_hero(game, "Nia", frame)
     game.send(["key Escape", "key Up", "key Enter"])
     reopened = targets(game)
     assert reopened == prompt, reopened

@@ -4,7 +4,7 @@
 import math
 
 import host
-from check_controller import targets
+from check_controller import resume_hero, targets
 from check_handoffs import sample
 from playtest import ROOT, disposable, written
 
@@ -85,6 +85,8 @@ def check(game):
         if new:
             game.skip_opening()
         frame = game.frame()
+        if not new:
+            frame = resume_hero(game, name, frame)
         assert frame["hero"] == name and not frame["panel"], frame["panel"]
 
     def dungeon(size, title, mesh):
