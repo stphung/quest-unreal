@@ -658,9 +658,10 @@ def execute_in(memory, check, log):
                 env["QUEST_HEADLESS_GAMES"] = os.environ["QUEST_HEADLESS_GAMES"]
         if memory or scratch == LOGS:
             env["TMPDIR"] = str(home)
-        with log.open("w") as stream, host.editor_build(REPO / "Unreal", check.name == "compile") as options:
+        editor_build = host.editor_build(REPO / "Unreal", env, enabled=check.name == "compile")
+        with log.open("w") as stream, editor_build as (options, build_env):
             # Its own group, so that a timeout also ends what the command started.
-            process = subprocess.Popen([*check.command, *options], cwd=REPO, env=env, stdout=stream,
+            process = subprocess.Popen([*check.command, *options], cwd=REPO, env=build_env, stdout=stream,
                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                        **host.APART)
             running.add(process)

@@ -57,8 +57,8 @@ def compile_game(rules, *, editor_ready=False):
         return result.returncode, True
 
     def editor():
-        with host.editor_build(ROOT) as options:
-            result = subprocess.run([*host.compile_editor(PROJECT), *options], cwd=ROOT, env=ubt_environment(env))
+        with host.editor_build(ROOT, ubt_environment(env)) as (options, build_env):
+            result = subprocess.run([*host.compile_editor(PROJECT), *options], cwd=ROOT, env=build_env)
             return result.returncode, "-VFS" in options
 
     with ThreadPoolExecutor(1) as pool:

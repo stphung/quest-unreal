@@ -111,7 +111,8 @@ class BuildStatus(unittest.TestCase):
     def test_settings_custom_compilation_and_configured_audio(self):
         self.build()
         for name in ("QUEST_BINARY_CACHE", "QUEST_RUST_CACHE", "QUEST_UBA_CACHE", "QUEST_AUDIO_WAVES",
-                     "RUSTFLAGS", "CARGO_TARGET_DIR", "CXX", "DEVELOPER_DIR"):
+                     "RUSTFLAGS", "CARGO_TARGET_DIR", "CXX", "DEVELOPER_DIR",
+                     "UnrealBuildTool_UnrealBuildAccelerator__CacheLinkActions"):
             with patch.dict(os.environ, {name: "0"}):
                 self.assertFalse(status.current(), name)
                 self.assertIsNone(status.begin(self.root), name)

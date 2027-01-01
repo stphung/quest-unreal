@@ -44,8 +44,8 @@ if __name__ == "__main__":
     else:
         subprocess.run(["cargo", "test", "--locked", "--manifest-path", "Bridge/Cargo.toml",
                         "gallery::bestiary", "--", "--exact"], cwd=root, env=env, check=True)
-        with host.editor_build(root) as options:
-            subprocess.run([*host.compile_editor(root / "Quest.uproject"), *options], cwd=root, env=env, check=True)
+        with host.editor_build(root, env) as (options, build_env):
+            subprocess.run([*host.compile_editor(root / "Quest.uproject"), *options], cwd=root, env=build_env, check=True)
         subprocess.run([sys.executable, "-B", root / "Tools/build_art.py"], cwd=root, env=env, check=True)
         output = frames / "RigReview.log"
         with output.open("w") as log:

@@ -113,7 +113,7 @@ def eligible(root, name):
         return False
     if name == "QuestEditor":
         return (os.getenv("QUEST_UBA_CACHE") != "0" and (host.ENGINE / "Build/InstalledBuild.txt").is_file()
-                and not any(key.startswith(("UBT_", "UE_BUILD_")) for key in os.environ)
+                and not any(key.startswith(("UBT_", "UE_BUILD_", "UnrealBuildTool_")) for key in os.environ)
                 and all(not cfg.exists() or len(xml.parse(cfg).getroot()) == 0 for cfg in host.mac_build_configs(root)))
     if os.getenv("QUEST_RUST_CACHE") == "0" or any(
             k != "RUST_LOG" and k.startswith(("CARGO_", "RUST", "SCCACHE_")) for k in os.environ):

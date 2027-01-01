@@ -88,7 +88,8 @@ class HostTests(unittest.TestCase):
                 self.assertNotEqual(second, first)
             self.assertEqual(host.cache_port(guard), second)
 
-    def test_editor_cache_is_loopback_only_and_follows_build_lifetime(self):
+    @mock.patch.object(host, "refresh_mac_objects")
+    def test_editor_cache_is_loopback_only_and_follows_build_lifetime(self, refresh):
         def launch(command, *, stdout, **options):
             self.assertIn("-capacity=2", command)
             self.assertIn("-port=127.0.0.1:12345", command)
@@ -107,19 +108,28 @@ class HostTests(unittest.TestCase):
             path.touch()
             service = mock.Mock()
             service.poll.return_value = None
+            env = {"OTHER": "kept"}
+            link = "UnrealBuildTool_UnrealBuildAccelerator__CacheLinkActions"
             with self.assertRaisesRegex(OSError, "compiler"):
-                with host.editor_cache() as options:
+                with host.editor_build(Path(temp), env) as (options, build_env):
                     self.assertEqual(options, ["-VFS", "-UBACache=127.0.0.1:12345", "-UBAWriteCache"])
+                    self.assertEqual(build_env, {**env, link: "false"})
+                    self.assertNotIn(link, env)
                     service.terminate.assert_not_called()
                     raise OSError("compiler")
             service.terminate.assert_called_once()
             service.wait.assert_called_once()
+            refresh.assert_called_once_with(Path(temp))
+            with host.editor_build(Path(temp), {link: "true"}) as (_, build_env):
+                self.assertEqual(build_env[link], "true")
+            with host.editor_build(Path(temp), env, enabled=False) as (options, child):
+                self.assertEqual((options, child), ([], env))
             start.side_effect = OSError("service")
             with host.editor_cache() as options:
                 self.assertEqual(options, [])
             with mock.patch.dict(os.environ, QUEST_UBA_CACHE="0"), host.editor_cache() as options:
                 self.assertEqual(options, [])
-            self.assertEqual(start.call_count, 2)
+            self.assertEqual(start.call_count, 3)
 
     def test_no_other_tool_names_a_platform(self):
         for name, text in scripts().items():

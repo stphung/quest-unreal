@@ -14,7 +14,8 @@ RECEIPT = "Saved/SourceBuild/launcher.stamp"
 STAMP = Struct("<QQQqqI")
 OPTIONS = ("PATH", "HOME", "BLENDER", "BUILD_COMMIT", "BUILD_DATE", "CC", "CXX", "CFLAGS", "CXXFLAGS",
            "LDFLAGS", "ARCHFLAGS", "DEVELOPER_DIR", "MACOSX_DEPLOYMENT_TARGET", "SDKROOT", "CPATH", "LIBRARY_PATH")
-PREFIXES = ("QUEST_", "UE_", "UBT_", "RUST", "CARGO_", "SCCACHE_", "DOTNET_", "COMPlus_", "DYLD_", "PYTHON")
+PREFIXES = ("QUEST_", "UE_", "UBT_", "UnrealBuildTool_", "RUST", "CARGO_", "SCCACHE_", "DOTNET_", "COMPlus_",
+            "DYLD_", "PYTHON")
 
 
 def fingerprint(paths):

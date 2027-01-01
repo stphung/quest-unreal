@@ -285,11 +285,16 @@ def refresh_mac_objects(root):
 
 
 @contextmanager
-def editor_build(project, enabled=True):
+def editor_build(project, env, *, enabled=True):
+    """Keep UBA's object cache. Let the Mac linker create the signed libraries."""
     with editor_cache(enabled) as options:
         if enabled and MAC:
             refresh_mac_objects(project)
-        yield options
+            if options:
+                # Reusing a link through UBA can leave the kernel's cached
+                # signature stale. Apply the UBT setting only to this process.
+                env = {"UnrealBuildTool_UnrealBuildAccelerator__CacheLinkActions": "false", **env}
+        yield options, env
 
 
 def compile_editor(project):
