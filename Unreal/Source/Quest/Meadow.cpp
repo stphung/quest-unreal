@@ -1515,12 +1515,12 @@ void AMeadowHUD::Pose()
     double Meet = 0.;
     FHeroIK Goals;
     FVector Distance;
-    FQuat Facing;
-    Whereabouts(Distance, Facing);
+    FQuat RouteFacing;
+    Whereabouts(Distance, RouteFacing);
     if (Acting)
-        Facing = Staged->Facing();
+        RouteFacing = Staged->Facing();
     const double SuitScale = UHeroMotion::ScaleFor(IsAspen);
-    const FTransform Route(Facing, HeroOrigin + Distance, FVector(SuitScale));
+    const FTransform Route(RouteFacing, HeroOrigin + Distance, FVector(SuitScale));
     UHeroMotion *Playback = FromGraph ? Animation : nullptr;
     if (Playback)
     {
@@ -1889,9 +1889,9 @@ void AMeadowHUD::Pose()
             // A rising cut folds the pommel back across the guard shoulder.
             // Keep the shared hilt ahead of the plate as the arms settle.
             const FVector Butt = Main + Axis * Meadow::GreatswordPommel - Left;
-            const double Clearance = !Palms.Bare ? Meadow::GreatswordSpacing :
-                                     Drive ? -Meadow::GreatswordPommel : Meadow::GreatswordSpacing + 2. * Meadow::PommelRise;
-            const double Room = FMath::Square(Clearance) - Butt.X * Butt.X - Butt.Z * Butt.Z;
+            const double GripClearance = !Palms.Bare ? Meadow::GreatswordSpacing :
+                                         Drive ? -Meadow::GreatswordPommel : Meadow::GreatswordSpacing + 2. * Meadow::PommelRise;
+            const double Room = FMath::Square(GripClearance) - Butt.X * Butt.X - Butt.Z * Butt.Z;
             if (Room > 0.)
                 Main.Y += FMath::Max(0., FMath::Sqrt(Room) - Butt.Y);
         }
@@ -1913,8 +1913,8 @@ void AMeadowHUD::Pose()
         {
             // The shoulder and pommel constraints can move the hilt. Keep
             // the blade on the moving cut line through the fitted grip.
-            const FQuat Aim = FQuat::FindBetweenNormals(Axis, (StrikePoint - Main).GetSafeNormal());
-            Held = FQuat::Slerp(Held, Aim * Held, Meet);
+            const FQuat StrikeRotation = FQuat::FindBetweenNormals(Axis, (StrikePoint - Main).GetSafeNormal());
+            Held = FQuat::Slerp(Held, StrikeRotation * Held, Meet);
         }
         Target = FMath::Lerp(Main - Base, Target, Carrying);
         RightWrist = BladeRotation = FQuat::Slerp(Held, BladeRotation, Carrying);

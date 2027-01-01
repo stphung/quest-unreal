@@ -120,12 +120,41 @@ def compiler_cache():
 # A Development editor module and the metadata Unreal loads alongside it.
 EDITOR_MODULE = "libUnrealEditor-Quest.dylib"
 EDITOR_FILES = tuple(map(Path, (EDITOR_MODULE, "UnrealEditor.modules", "UnrealEditor.uclasses", "QuestEditor.target")))
+METALFX_FILES = (Path("libUnrealEditor-QuestMetalFX.dylib"), *EDITOR_FILES[1:3])
 
 
 def mac_build_configs(project):
     folders = [project / "Saved", ENGINE / "Saved", Path("/usr/share/Unreal Engine"),
-               Path.home() / "Library/Application Support/Unreal Engine", Path.home() / "Documents/Unreal Engine"]
+               Path.home() / "Library/Application Support/Unreal Engine", Path.home() / "Documents/Unreal Engine",
+               Path.home() / ".config/Unreal Engine", project / "Config"]
     return [folder / "UnrealBuildTool/BuildConfiguration.xml" for folder in folders]
+
+
+def mac_build_tools(project):
+    """Watch the actual tools, their selectors and alternatives earlier on PATH."""
+    for config in mac_build_configs(project):
+        # UBT writes an empty project config on the first compile. The launcher
+        # checks that it stayed empty before saving the resulting file identity.
+        if not config.is_relative_to(project / "Saved") or config.exists():
+            yield config
+    yield from (EDITOR, BLENDER, BUILD, Path(sys.executable), ENGINE / "Build/InstalledBuild.txt",
+                ENGINE / "Build/Build.version", ENGINE / "Binaries" / PLATFORM / EDITOR_FILES[1],
+                ENGINE / "Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll",
+                ENGINE / "Source/ThirdParty/Intel/ISPC/bin/Mac/ispc", Path("/var/db/xcode_select_link"))
+    for args in (("--find", "clang"), ("--find", "ld"), ("--sdk", "macosx", "--show-sdk-path")):
+        path = Path(subprocess.check_output(["xcrun", *args], text=True, timeout=10).strip())
+        yield path / "SDKSettings.json" if args[0] == "--sdk" else path
+    rustup = Path.home() / ".rustup"
+    yield rustup / "settings.toml"
+    yield rustup / "toolchains"
+    for name in ("rustc", "cargo"):
+        yield from (rustup / "toolchains").glob(f"*/bin/{name}")
+    for name in ("rustc", "cargo", "sccache", COMPILER, "xcrun", "python3"):
+        for folder in os.get_exec_path():
+            path = Path(folder) / name
+            yield path
+            if path.is_file() and os.access(path, os.X_OK):
+                break
 
 
 def mac_toolchain():
@@ -226,6 +255,46 @@ def stop_cache(process):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+
+def refresh_mac_objects(root):
+    """Expire only generated objects whose source edits UBT can miss.
+
+    UE 5.9 ActionGraph.IsIndividualActionOutdated allows a second of
+    clock skew on direct prerequisites. Another save can now land within
+    that second. A missing object makes UBT compile *and* relink as usual.
+    """
+    for project, module in ((root, "Quest"), (root / "Plugins/QuestMetalFX", "QuestMetalFX")):
+        objects = project / "Intermediate/Build" / PLATFORM / os.uname().machine / "UnrealEditor/Development" / module
+        if not objects.is_dir() or objects.resolve() != objects:
+            continue
+        for source in (project / "Source" / module).rglob("*.cpp"):
+            edited = source.stat()
+            names = [source.name + ".o"]
+            if module != "Quest":  # The plugin can use unity builds.
+                names.append(f"Module.{module}.cpp.o")
+            for name in names:
+                obj = objects / name
+                if obj.is_symlink() or not obj.is_file():
+                    continue
+                info = obj.stat()
+                built = max(info.st_mtime_ns, int(getattr(info, "st_birthtime", 0) * 1_000_000_000))
+                if (max(edited.st_mtime_ns, edited.st_ctime_ns) > built
+                        and edited.st_mtime_ns <= built + 1_000_000_000):
+                    obj.unlink()
+
+
+@contextmanager
+def editor_build(project, env, *, enabled=True):
+    """Keep UBA's object cache. Let the Mac linker create the signed libraries."""
+    with editor_cache(enabled) as options:
+        if enabled and MAC:
+            refresh_mac_objects(project)
+            if options:
+                # Reusing a link through UBA can leave the kernel's cached
+                # signature stale. Apply the UBT setting only to this process.
+                env = {"UnrealBuildTool_UnrealBuildAccelerator__CacheLinkActions": "false", **env}
+        yield options, env
 
 
 def compile_editor(project):

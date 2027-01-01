@@ -839,7 +839,9 @@ def reason(step, previous, paths, forced):
 
 def build(*, verify=False, force=False, detected=None, preview=False):
     versions = detected.result() if detected is not None else tools()
-    steps = list(recipes(*versions))
+    memo = None if preview or verify or force else art_cache.HOME / ".model-analysis.json"
+    with model_inputs.reuse_analysis(memo):
+        steps = list(recipes(*versions))
     previous = load_manifest()
     forced = requests(steps, force)
     baseline = snapshot(steps)

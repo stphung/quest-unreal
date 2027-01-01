@@ -34,6 +34,32 @@ def scripts():
 
 
 class HostTests(unittest.TestCase):
+    @unittest.skipIf(host.WINDOWS, "The Mac editor uses Unix object files")
+    def test_quick_saves_expire_only_the_affected_mac_objects(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            objects = root / "Intermediate/Build" / host.PLATFORM / os.uname().machine / "UnrealEditor/Development/Quest"
+            objects.mkdir(parents=True)
+            source = root / "Source/Quest"
+            source.mkdir(parents=True)
+            # A precise difference independent of scheduler delays or filesystem creation times.
+            now = time.time_ns() + 10_000_000_000
+            for name, delta in (("Recent", 250_000_000), ("Old", -1_000_000_000), ("Native", 2_000_000_000)):
+                unit = source / (name + ".cpp")
+                obj = objects / (name + ".cpp.o")
+                unit.write_text("source")
+                obj.write_bytes(b"compiled")
+                os.utime(unit, ns=(now, now + delta))
+                os.utime(obj, ns=(now, now))
+            (source / "Linked.cpp").write_text("source")
+            (objects / "Linked.cpp.o").symlink_to(objects / "Old.cpp.o")
+            host.refresh_mac_objects(root)
+            self.assertFalse((objects / "Recent.cpp.o").exists())
+            self.assertTrue((objects / "Linked.cpp.o").is_symlink())
+            self.assertTrue((objects / "Old.cpp.o").is_file())
+            self.assertTrue((objects / "Native.cpp.o").is_file())
+            self.assertEqual((source / "Recent.cpp").stat().st_mtime_ns, now + 250_000_000)
+
     def test_rust_cache_keeps_targets_local_and_respects_overrides(self):
         with TemporaryDirectory() as temp, mock.patch.object(host, "WINDOWS", False), \
                 mock.patch.object(host, "CACHES", Path(temp)), mock.patch.dict(os.environ, QUEST_RUST_CACHE="1"), \
@@ -62,7 +88,8 @@ class HostTests(unittest.TestCase):
                 self.assertNotEqual(second, first)
             self.assertEqual(host.cache_port(guard), second)
 
-    def test_editor_cache_is_loopback_only_and_follows_build_lifetime(self):
+    @mock.patch.object(host, "refresh_mac_objects")
+    def test_editor_cache_is_loopback_only_and_follows_build_lifetime(self, refresh):
         def launch(command, *, stdout, **options):
             self.assertIn("-capacity=2", command)
             self.assertIn("-port=127.0.0.1:12345", command)
@@ -81,19 +108,28 @@ class HostTests(unittest.TestCase):
             path.touch()
             service = mock.Mock()
             service.poll.return_value = None
+            env = {"OTHER": "kept"}
+            link = "UnrealBuildTool_UnrealBuildAccelerator__CacheLinkActions"
             with self.assertRaisesRegex(OSError, "compiler"):
-                with host.editor_cache() as options:
+                with host.editor_build(Path(temp), env) as (options, build_env):
                     self.assertEqual(options, ["-VFS", "-UBACache=127.0.0.1:12345", "-UBAWriteCache"])
+                    self.assertEqual(build_env, {**env, link: "false"})
+                    self.assertNotIn(link, env)
                     service.terminate.assert_not_called()
                     raise OSError("compiler")
             service.terminate.assert_called_once()
             service.wait.assert_called_once()
+            refresh.assert_called_once_with(Path(temp))
+            with host.editor_build(Path(temp), {link: "true"}) as (_, build_env):
+                self.assertEqual(build_env[link], "true")
+            with host.editor_build(Path(temp), env, enabled=False) as (options, child):
+                self.assertEqual((options, child), ([], env))
             start.side_effect = OSError("service")
             with host.editor_cache() as options:
                 self.assertEqual(options, [])
             with mock.patch.dict(os.environ, QUEST_UBA_CACHE="0"), host.editor_cache() as options:
                 self.assertEqual(options, [])
-            self.assertEqual(start.call_count, 2)
+            self.assertEqual(start.call_count, 3)
 
     def test_no_other_tool_names_a_platform(self):
         for name, text in scripts().items():

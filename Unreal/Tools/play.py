@@ -15,6 +15,7 @@ import threading
 import time
 
 import binary_cache
+import build_status
 from bridge import cargo_environment
 import host
 
@@ -56,8 +57,8 @@ def compile_game(rules, *, editor_ready=False):
         return result.returncode, True
 
     def editor():
-        with host.editor_cache() as options:
-            result = subprocess.run([*host.compile_editor(PROJECT), *options], cwd=ROOT, env=ubt_environment(env))
+        with host.editor_build(ROOT, ubt_environment(env)) as (options, build_env):
+            result = subprocess.run([*host.compile_editor(PROJECT), *options], cwd=ROOT, env=build_env)
             return result.returncode, "-VFS" in options
 
     with ThreadPoolExecutor(1) as pool:
@@ -153,9 +154,12 @@ def play(options):
             # Smoke already prepared this editor and its assets. The debug
             # bridge has its own features and target directory.
             compile_game(rules, editor_ready=True)
+        elif command is None and host.MAC and build_status.current():
+            print("Using the current local build.", flush=True)
         else:
             # Only the read-only tool lookup can start before the module is ready.
             import build_art
+            before = build_status.begin(ROOT) if command in (None, "--build") else None
             with ThreadPoolExecutor(1) as pool:
                 detected = pool.submit(build_art.tools)
                 if not (prepared and command == "--check"):
@@ -164,6 +168,8 @@ def play(options):
             build_art.run(detected=detected)
             import gameplay_audio
             gameplay_audio.ensure()
+            if before is not None:
+                build_status.remember(ROOT, before)
     finally:
         os.chdir(launch)
     if command == "--build":

@@ -433,11 +433,11 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         {
             // Measure the visible hand independently of the weapon target.
             const FVector Wrist = Mannequin->GetBoneLocation(TEXT("hand_r"));
-            const FVector Arm = Wrist - Mannequin->GetBoneLocation(TEXT("lowerarm_r"));
+            const FVector LowerArm = Wrist - Mannequin->GetBoneLocation(TEXT("lowerarm_r"));
             const FVector Hand = Mannequin->GetBoneLocation(TEXT("middle_01_r")) - Wrist;
             const auto *Player = CastChecked<UHeroMotion>(Mannequin->GetAnimInstance());
             const FVector Center = Mannequin->GetComponentTransform().TransformPosition(Player->Palm(true).GetLocation());
-            SwordBend = FMath::RadiansToDegrees(FMath::Acos(Arm.GetSafeNormal() | Hand.GetSafeNormal()));
+            SwordBend = FMath::RadiansToDegrees(FMath::Acos(LowerArm.GetSafeNormal() | Hand.GetSafeNormal()));
             HiltOffset = FVector::Distance(Grip, Center);
         }
         const FQuat Palm = Shown.GetRotation();

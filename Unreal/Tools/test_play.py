@@ -32,7 +32,7 @@ class PlayTest(unittest.TestCase):
         # A folder name with a space is ordinary on Windows.
         self.root = Path(folder.name).resolve() / "Quest here"
         for part in ("play.sh", "play.cmd", "Config/Smooth.txt", "Tools/editor_log.py", "Tools/play.py", "Tools/host.py",
-                     "Tools/bridge.py", "Tools/binary_cache.py", "Tools/art_cache.py",
+                     "Tools/bridge.py", "Tools/binary_cache.py", "Tools/art_cache.py", "Tools/build_status.py",
                      "Tools/gameplay_audio.py", "Tools/gameplay_waves.json"):
             target = self.root / "Unreal" / part
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -127,6 +127,19 @@ class PlayTest(unittest.TestCase):
         result, _, _ = self.play("--build")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertRegex(result.stdout, r"Build complete in [0-9.]+s .*Rust and QuestEditor [0-9.]+s in parallel .*art [0-9.]+s")
+
+    def test_broken_receipt_in_a_path_with_spaces_runs_the_normal_build(self):
+        import build_status
+        project = self.root / "Unreal"
+        receipt = project / build_status.RECEIPT
+        receipt.parent.mkdir(parents=True)
+        receipt.write_text("interrupted")
+        result, editor, calls = self.play("--build", start=[host.BASH, str(project / "play.sh")])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn(str(self.compiler), calls)
+        self.assertIn(str(self.cargo), calls)
+        self.assertIn("build_art.py", calls)
+        self.assertFalse(editor)
 
     def test_quick_start_is_local_to_unreal_build_tool_and_respects_overrides(self):
         minimum = "ThreadPool_ForceMinWorkerThreads"

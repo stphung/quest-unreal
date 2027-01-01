@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import ast
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
 import runpy
+import sys
+import tempfile
 
 import build_figures
 
@@ -85,7 +89,59 @@ def monsters(script, checksum, finales, final_checksum):
     return key(ast.dump(tree)), choices
 
 
+_analysis = ContextVar("model_analysis", default=None)
+
+
+@contextmanager
+def reuse_analysis(path):
+    """Cache just the dependency analysis for the latest set of model builders.
+
+    The caller still discovers the model names, walks sources and hashes their
+    contents every time. Only a normal build uses this optional local file.
+    """
+    if path is None or path.is_symlink():
+        yield
+        return
+    try:
+        saved = json.loads(path.read_text()) if path.is_file() else {}
+    except (OSError, ValueError):
+        saved = {}
+    version = key([sys.version, *(sha256(Path(m).read_bytes()).hexdigest()
+                                  for m in (__file__, build_figures.__file__))])
+    fresh = {}
+    token = _analysis.set((version, saved if isinstance(saved, dict) else {}, fresh))
+    try:
+        yield
+    finally:
+        _analysis.reset(token)
+    if fresh and fresh != saved:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+                draft = Path(folder) / path.name
+                draft.write_text(json.dumps(fresh, sort_keys=True))
+                draft.replace(path)
+        except OSError:
+            pass  # An unwritable cache only costs another scan next time.
+
+
 def model_keys(group, names, tools, inputs):
+    memo = _analysis.get()
+    if memo is None:
+        return analyze(group, names, tools, inputs)
+    version, saved, fresh = memo
+    entry = saved.get(group)
+    models = entry.get("models") if isinstance(entry, dict) else None
+    if (isinstance(models, dict) and set(models) == set(names)
+            and entry.get("digest") == key((version, group, names, inputs, models))):
+        fresh[group] = entry
+        return models
+    models = analyze(group, names, tools, inputs)
+    fresh[group] = {"digest": key((version, group, names, inputs, models)), "models": models}
+    return models
+
+
+def analyze(group, names, tools, inputs):
     """Split only known independent inputs. Every unclassified source remains shared."""
     common = inputs.copy()
     sources = {tools.parent / name: value for name, value in inputs.items() if name.startswith("Tools/")}
