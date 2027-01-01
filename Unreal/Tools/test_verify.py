@@ -614,15 +614,20 @@ class ResultTests(Scratch):
                     self.assertFalse(verify.can_start("window", "with-replay"))
 
     def test_queues_share_only_across_rows_with_room_and_never_with_a_third_game(self):
-        with patch.object(host, "capacity") as capacity:
+        for mac in (False, True):
+            with self.subTest(mac=mac), patch.object(host, "MAC", mac):
+                self.check_queue_pairs(mac)
+
+    def check_queue_pairs(self, mac):
+        with patch.object(host, "capacity") as capacity, patch.dict(os.environ, QUEST_BLENDER_JOBS="6"):
             for plan, queues in verify.GAME_QUEUES.items():
                 for row, other in zip(queues, reversed(queues)):
                     for name in row:
                         minimum = 12 if name == row[0] else 9
-                        for used in (*row, *other, "arms", "assets", "smoke", "compile"):
+                        for used in (*row, *other, "arms", "assets", "fabric-pattern", "smoke", "compile"):
                             pair = used in other and {name, used} != {"replay", "hero-motion"}
-                            for free in (8, 9, 11, 12):
-                                early = name == "window" and plan == "with-replay" and used in verify.VALIDATION_TAIL
+                            early = mac and name == "window" and plan == "with-replay" and used in verify.VALIDATION_TAIL
+                            for free in (8, 9, 10, 11, 12):
                                 capacity.return_value = host.Capacity(12, 24, free)
                                 with patch.object(verify, "active_heavy", {used}):
                                     self.assertEqual(verify.can_start(name, plan), (pair and free >= minimum) or (early and free >= 10),
