@@ -175,7 +175,7 @@ def shaft(m, bone, p, low, high, r, trim, socket=None):
         return x,y,z,dye,v*(1+light)
     loft(m,bone,p,[(low,0,r*.78,r*.78,.58),(low+4,0,heel,heel,.87),
                    (-9,0,r*.83,r*.83,.71),(13,0,r*.86,r*.86,.85),
-                   (high-5,0,r,r,.99),(high,0,r*.87,r*.87,.67)],0x613431,20,.94,grain)
+                   (high-5,0,r,r,.99),(high,0,r*.87,r*.87,.67)],Coat('Wood',0x613431),20,.94,grain)
     binding(m,bone,p,low+1,r*1.29,6,trim)
     # A continuous grip. Turn each leather strip on the bias and leave the
     # hand centre unobstructed. The diameter stays inside the old bands.
@@ -185,26 +185,29 @@ def shaft(m, bone, p, low, high, r, trim, socket=None):
         z += pitch*.35*cos(a)
         return x,y,z,dye,v*(1+.13*cos(3*a+.05*z))
     radius = r*(1.04 if long else .958)
+    # Name both wraps locally. The darker dye also colors the regent's skin.
     for j in range(count):
         z = start+j*pitch
         rows = [(z+t*pitch,0,radius*u,radius*u,v) for t,u,v in (
                 (0,.85,.5),(.1,.98,.86),(.26,1.,1.13),(.8,.99,.98),(.98,.91,.66))]
-        loft(m,bone,p,rows,0x85503b if j%2 else 0x94563e,14,.92,leather)
+        wrap = Coat('Rawhide', 0x85503b if j%2 else 0x94563e)
+        loft(m,bone,p,rows,wrap,14,.92,leather)
     if long:
         binding(m,bone,p,14,r*1.26,4,trim)
         binding(m,bone,p,41,r*1.29,4,trim)
         # A short socket emerging below the guard, never across the grip.
-        steel = mix(STEEL,trim,.17)
+        steel = Coat('Steel', mix(STEEL,trim,.17))
+        sleeve = Coat('WornSteel', SLATE)
         rows = [(socket+z,0,r*u,r*u,v,col) for z,u,v,col in (
             (-10,.91,.61,HIDE),(-8.25,1.095,.92,steel),(-7.4,1.13,1.23,trim),
-            (-6.59,1.14,.75,trim),(-5.93,1.09,.68,SLATE),(-1.1,1.21,1.,SLATE),
+            (-6.59,1.14,.75,trim),(-5.93,1.09,.68,sleeve),(-1.1,1.21,1.,sleeve),
             (1.,1.25,.87,steel))]
         loft(m,bone,p,rows,steel,16,.87)
         if low<-50:
             # Protect the long exposed butt of a stave with a split ferrule.
             loft(m,bone,p,[(low+6,0,r*1.17,r*1.17,1.),(low+8,0,r*1.13,r*1.13,.83),
                            (low+18,0,r*1.03,r*1.03,1.),(low+20,0,r*.93,r*.93,.57)],
-                 SLATE,16,.87)
+                 sleeve,16,.87)
             binding(m,bone,p,low+15,r*1.11,2.53,trim)
 
 
@@ -450,7 +453,7 @@ def hammer(m, bone, base, heavy, plate, trim, glow, frost):
                           (8.11,10.14,1.4),(2,16,1.21))],
                         [.23,.84,1.05,.78,.2],steel,n=7,steps=2)
     else:
-        core = plate if frost else 0x744031
+        core = plate if frost else Coat('Wood', 0x744031)
         tip = steel if frost else mix(core,IVORY,.23)
         def staves(i,a,x,y,z,col,value):
             # A stave catches light up one side. Keep the spike bases
@@ -484,6 +487,10 @@ def hammer(m, bone, base, heavy, plate, trim, glow, frost):
 
 def weapons(m, palm, base, style, plate, rim, glow, kind):
     v = lambda x,z: base+V((x,0,z))
+    # A steel cheek or iron hoop can share a dye with the wearer's leather armor.
+    if m.material(plate) == 'Leather':
+        plate = Coat('Iron' if style == 'club' else 'WornSteel', plate)
+    glow = Coat('Crystal', glow)
     if style=='fist':
         m.pivot('Impact',v(-20,1),palm)
     elif style in ('focus','fork'):
@@ -529,7 +536,7 @@ def grip(m, bone, hand, s, f, palette):
     claws = weapon=='fist'
     mailed = style in ('helm','horns','crown','boneking') and not thin
     size = min(1.23, f)*(1.18 if claws else 1.)
-    leather = mix(plate,HIDE,.55) if mailed else HIDE
+    leather = mix(plate,HIDE,.55) if mailed else Coat('Leather', HIDE)
     dye = skin if bare or thin else leather
     p = frame(hand, -FRONT*size, ACROSS*size, UP*size)
     def point(x,y,z):
@@ -607,7 +614,7 @@ def laced_cuff(m, bone, a, b, s, size, color, rim, plated=True, leg=False):
             path=[q(0,11,1.6),q(6.4*side,1,1.97),q(0,-11,1.57)]
             m.sweep(bone,path,[.94,1.38,.82],LACE,7,2)
         m.sweep(bone,[q(0,-11,1.58),q(-4,-10,1.89),q(-5,-6,1.91)],
-                [.92,1.21,.67],mix(LACE,HIDE,.23),7,2)
+                [.92,1.21,.67],mix(Textile('Braid', LACE),HIDE,.23),7,2)
 
 
 def bindings(m, bone, a, b, width, cloth, strips=4):
@@ -807,11 +814,11 @@ def boot(m, bone, ankle, s, f, palette):
                        [3.1,2.3,1.7,.21],HORN,IVORY,n=8,steps=2,rings=2)
         if style not in ('wraps','crest') and build!='bones':
             segment(m,bone,p(-1,0,-7),p(-1,0,4),[(.28,12,.63),(.51,12.6,1.08),
-                    (.83,12.4,.91),(1.,11.6,.75)],mix(HIDE,plate,.23),16)
+                    (.83,12.4,.91),(1.,11.6,.75)],Coat('Leather', mix(HIDE,plate,.23)),16)
         return
     # The heel stays under the ankle. Only the toe and outsole extend forward.
     plated = style in ('crown','helm','horns','fin')
-    leather = mix(HIDE,plate,.21)
+    leather = Coat('Leather', mix(HIDE,plate,.21))
     loft(m,bone,p,[(-18,-11,23.5,12,.43),(-16.5,-11,25,13.5,.71),
                    (-14,-11,25,13.8,.9),(-13.3,-11,24.8,13.6,1.1,HIDE),
                    (-12.2,-11,24.3,13.3,.7),(-11.9,-11,23,13,.72)],SOLE,24,.64)
@@ -844,7 +851,7 @@ def leg(m,s,side,spine,f,thin,low,palette):
     foot=m.bone(name+'Foot',ankle,ankle+FRONT*31,shin)
     bare = style in ('tusk','fur','rot','devil','stag','crest','wraps')
     radial = 6.6 if thin else (12.8 if low else 16.3)*f
-    color = cloth if style=='wraps' else skin if thin or bare else mix(plate,INK,.57)[0]
+    color = cloth if style=='wraps' else skin if thin or bare else Textile('MilledWool', mix(plate,INK,.57)[0])
     if style in ('raider','kerchief','pirate'):
         color = mix(cloth,INK,.61)
     plated = style in ('helm','horns','crown','fin','raider','pirate') or build=='guard'
@@ -886,7 +893,7 @@ def leg(m,s,side,spine,f,thin,low,palette):
                   mix(plate,STEEL,.27),rim,15,.13,2.35)
             m.oval(shin,q(0,1,3.12),(3.3,2.4,3.3),rim,n=9)
         else:
-            dye = HIDE if not bare else mix(HIDE,plate,.21)
+            dye = HIDE if not bare else Coat('Leather', mix(HIDE,plate,.21))
             segment(m,shin,knee,ankle,[
                 (.21,r*.94,.64),(.27,r*1.03,1.1),(.42,r*.96,.87),
                 (.72,r*.79,.74),(.94,r*.74,.86),(1.06,r*.67,.56)],dye,17)
@@ -1037,7 +1044,7 @@ def sash(m, waist, f, palette):
     p = frame(waist, -FRONT*f, ACROSS*f, UP)
     def belt(i,a,x,y,z,c,v):
         return x,y,z+1.53*sin(a)-1.2*cos(2*a),c,v
-    color = mix(HIDE,plate,.23)
+    color = Coat('Leather', mix(HIDE,plate,.23))
     loft(m,'Body',p,[(-19,2,20,24,.71),(-13,1,25,29,.97),(-5,0,26,30,1.),
                       (1,0,25,30,.72),(7,-2,26,29,.73),(12,-3,24,27,.47)],
          mix(cloth,INK,.41),24,.76)

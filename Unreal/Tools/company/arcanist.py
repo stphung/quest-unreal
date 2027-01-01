@@ -32,7 +32,8 @@ class Arcanist(Soldier):
     EYES = 0x4fc4dc
     FOOT = (-45, 29, 0)
     FABRICS = {
-        **cut(Fabric('MilledWool'), 'belt', 'tunic', 'robe', 'gown', 'under', 'peplum', 'bell'),
+        **cut(Fabric('MilledWool'), 'belt', 'tunic', 'robe', 'gown', 'under', 'peplum', 'bell',
+              'shoulder', 'great shoulder'),
         **cut(Fabric('Satin'), 'ribbon', 'collar', 'high collar'),
         **cut(Fabric('Braid'), 'under hem', 'gown hem', 'peplum hem', 'tabard hem'),
     }
