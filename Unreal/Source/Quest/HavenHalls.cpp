@@ -814,7 +814,7 @@ void WarRoom(Mesh &M, const Side &F, const Look &How)
     const uint32 Pieces[] = {0xb02a2e, 0x2a5fa8, 0xb02a2e, 0xe0b040, 0x2a5fa8};
     for (int I = 0; I < 5; ++I)
         Lathe(M, Top(-7. + I * 3.4, Vary(I * 2.3, 4.), 2.), Z, {{1.1, 0., How.Surface(Finish(Pieces[I]), Grain::Wood)}, {.9, .5, How.Surface(Finish(Pieces[I]), Grain::Wood)}, {.45, 1.4, How.Surface(Finish(Pieces[I]), Grain::Wood).Shade(1.1)}, {.75, 2.3, How.Surface(Finish(Pieces[I]), Grain::Wood).Shade(1.3)}, {0., 3., How.Surface(Finish(Pieces[I]), Grain::Wood)}}, 8);
-    M.Stem(Top(8.4, 4.6, 1.8), Top(8.4, 4.6, 5.), .7, .6, Hue::Cream, 7);
+    M.Stem(Top(8.4, 4.6, 1.8), Top(8.4, 4.6, 5.), .7, .6, How.Surface(Hue::Cream, Grain::Bone), 7);
     How.Breathes(Vent::EKind::Wick, Top(8.4, 4.6, 5.), 1.2);
     for (int S : {-1, 1})
     {
@@ -833,7 +833,9 @@ void WarRoom(Mesh &M, const Side &F, const Look &How)
     if (How.Grand)
     {
         const V Drums = F(-41., 0., -4.);
-        Lathe(M, Drums, Z, {{6., 0., Hue::Oak}, {8.4, 1., Hue::Gold}, {8.4, 2., Hue::Gold}, {9.4, 7., Hue::Crimson}, {8.6, 12., Hue::Gold}, {8.8, 13., Hue::Gold}, {8., 13.4, Hue::Cream}, {0., 13.6, Hue::Cream}}, 16, .06);
+        const Finish Shell = How.Surface(Hue::Crimson, Grain::Wood), Head = How.Surface(Hue::Cream, Grain::Rawhide);
+        Lathe(M, Drums, Z, {{6., 0., Hue::Oak}, {8.4, 1., Hue::Gold}, {8.4, 2., Hue::Gold}, {9.4, 7., Shell},
+                            {8.6, 12., Hue::Gold}, {8.8, 13., Hue::Gold}, {8., 13.4, Head}, {0., 13.6, Head}}, 16, .06);
     }
     Crate(M, F(41., 0., -6.), 5., 15., 6.);
 }

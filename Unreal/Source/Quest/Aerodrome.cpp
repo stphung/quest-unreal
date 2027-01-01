@@ -7,12 +7,14 @@
 namespace
 {
 using Meadow::Finish;
+using Meadow::Grain;
 using Meadow::Mesh;
 using Meadow::V;
 const V Up(0, 0, 1), Right(0, 1, 0), Near(-1, 0, 0), Isles(0, 25100, 125);
-const Finish Obsidian(0x141935, .68, .23), Blue(0x184d71, .69, .29), Enamel(0x126974, .62, .32),
-    Gold(0xf4ac38, .55, .53), Burnished(0x92512b, .61, .4), Silver(0xc7ddd6, .64, .36),
-    Jade(0x53fbe2, .8, 0, 2), Hot(0xffc558, .74, .11, 1.7), Wine(0xb32232), Stone(0x454056);
+const Finish Obsidian(Grain::Iron, 0x141935), Blue(Grain::WornSteel, 0x184d71),
+    Enamel(Grain::Crystal, 0x126974), Gold(Grain::Gold, 0xf4ac38), Burnished(Grain::Bronze, 0x92512b),
+    Silver(Grain::Steel, 0xc7ddd6), Jade(Grain::Crystal, 0x53fbe2, -1, -1, 2),
+    Hot(Grain::Crystal, 0xffc558, -1, -1, 1.7), Wine(Grain::Crystal, 0xb32232), Stone(Grain::Stone, 0x454056);
 double Unit(double Depth)
 {
     return (1550. + Depth) * tan(19. * UE_DOUBLE_PI / 180.) / 800.;
@@ -28,14 +30,14 @@ void Bird(Mesh &M)
     // leading edge and a hollow brass wheel at each wing bearing.
     M.Loft({{{0, -23, 1}, 3, 4}, {{0, -13, 1}, 9, 10}, {{0, 1, 0}, 12, 13}, {{0, 14, 0}, 8, 9}}, Blue, 16,
            true);
-    M.Oval({0, 1, -4}, {10, 15, 9}, Finish(0xffac31, .61, .26, .64), 16);
+    M.Oval({0, 1, -4}, {10, 15, 9}, Finish(Grain::Bronze, 0xffac31, -1, -1, .64), 16);
     M.Oval({0, 11, 4}, {11, 11, 11}, Burnished, 14);
-    M.Oval({0, 12, 5}, {11.7, 10.4, 9.5}, Finish(0xffbc4a, .57, .34, .54), 16);
+    M.Oval({0, 12, 5}, {11.7, 10.4, 9.5}, Finish(Grain::Bronze, 0xffbc4a, -1, -1, .54), 16);
     M.Oval({0, 11, 4}, {12.5, 10, 6}, Obsidian, 14);
     M.Stem({0, 18, 5}, {0, 29, 1}, 6, .5, Gold, 16);
     M.Stem({0, 18, 0}, {0, 26, 0}, 3, .2, Burnished, 15);
     // Pale inlay keeps the leading edge visible even against the spires.
-    const Finish Inlay(0xffedb2, .68, .12, 1.12);
+    const Finish Inlay(Grain::Crystal, 0xffedb2, -1, -1, 1.12);
     M.Stem({-6, 17, 8}, {-1, 29, 1}, 1.33, .46, Inlay, 10);
     M.Stem({-8, 13, 12}, {-6, -3, 11}, 1.54, .67, Inlay, 11);
     for (int S : {-1, 1})
@@ -65,7 +67,7 @@ void Pinion(Mesh &M)
         M.Stem(P, Q, 5, .3, Obsidian, 11);
         M.Stem(P + Up * 2, Q + Up, 3, .2, J == 3 ? Hot : J == 0 ? Silver : Enamel, 13);
         M.Stem(P + Near * 3, Q + Near * 1.1, 1.36, .3, Gold, 10);
-        M.Stem(P + Near * 3.18 + Up * 2.78, Q + Near * 1.2 + Up, 1.19, .31, Finish(0xffedbd, .72, .25, 1.02),
+        M.Stem(P + Near * 3.18 + Up * 2.78, Q + Near * 1.2 + Up, 1.19, .31, Finish(Grain::Crystal, 0xffedbd, -1, -1, 1.02),
                11);
     }
 }
@@ -78,7 +80,7 @@ void GateSpire(Mesh &M)
     for (int J = 0; J < 10; ++J)
     {
         const double Z = 36 + J * 54;
-        const Finish Tile = Finish(J % 3 == 0 ? 0x383951 : 0x394468, .74, .09);
+        const Finish Tile(Grain::Stone, J % 3 == 0 ? 0x383951 : 0x394468);
         M.Loft({{{0, 0, Z}, 20, 37},
                 {{0, 0, Z + 5}, 22, 38},
                 {{0, 0, Z + 46}, 22, 38},
@@ -110,7 +112,7 @@ void GateSpire(Mesh &M)
         M.Oval({-24 + abs(I) * 2., I * 15., 15}, {3, 3, 3}, Gold, 11);
     M.Block({-26, 0, 23}, {4, 15, 15}, Gold, FRotator(0, 0, 45));
     M.Block({-30, 0, 23}, {3, 11, 11}, Obsidian, FRotator(0, 0, 45));
-    M.Block({-33, 0, 23}, {2, 7, 7}, Finish(0xff5d21, .73, 0, 1.64), FRotator(0, 0, 45));
+    M.Block({-33, 0, 23}, {2, 7, 7}, Finish(Grain::Crystal, 0xff5d21, -1, -1, 1.64), FRotator(0, 0, 45));
 }
 
 // Paint this distant stage once. Project the long folds and sun disc
@@ -170,6 +172,7 @@ void Horizon(Mesh &M)
                               4870. - L * 691. - 201. * T);
             Finish Paint = Blend(StoneDye[L], 0xb18c9a, .43 * T);
             Paint = Blend(Paint, 0xffb880, Snow * Sun * (.54 - .168 * L));
+            Paint = Paint.As(Snow > .5 ? Grain::Snow : Grain::Rock);
             Paint.Glow = .42 - .042 * L;
             return {P, V(-1., Rise * .23, .21 + Fold * .09).GetSafeNormal(),
                     Paint.Shade(.84 + (.21 * Sun + .094 * Fold) * (1. - T))};
@@ -181,8 +184,8 @@ void Horizon(Mesh &M)
 // brass bird. Keep all the distant trim softer than the playable gates.
 void SkyKeep(Mesh &M, V P, double R, double H, bool Belfry)
 {
-    const Finish Wall(0x968191, .94, 0., .26), Tile(0x3a4667, .89, .03, .33),
-        Trim(0xc39a7e, .81, .06, .32), Shadow(0x423a56, .97, 0., .3), Glass(0xffac65, .92, 0., .68);
+    const Finish Wall(Grain::Stone, 0x968191, -1, -1, .26), Tile(Grain::Stone, 0x3a4667, -1, -1, .33),
+        Trim(Grain::Bronze, 0xc39a7e, -1, -1, .32), Shadow(Grain::Stone, 0x423a56, -1, -1, .3), Glass(Grain::Crystal, 0xffac65, -1, -1, .68);
     const V Top = P + Up * H;
     M.Stem(P, Top, R * 1.08, R * .91, Wall, 18);
     for (int S : {-1, 1})
@@ -248,8 +251,8 @@ void Archipelago(Mesh &M, int Subject)
     using Meadow::Terra::Outcrop;
     FRandomStream Land(963 + Subject);
     const double R = Subject == 1 ? 166. : Subject == 2 ? 128. : 191.;
-    const Finish Cliff(0x73627e, .97, 0., .34), Moss(0x628889, .94, 0., .42),
-        Needles(0x446479, .94, 0., .41);
+    const Finish Cliff(Grain::Rock, 0x73627e, -1, -1, .34), Moss(Grain::Leaf, 0x628889, -1, -1, .42),
+        Needles(Grain::Needles, 0x446479, -1, -1, .41);
     // Each floating shelf breaks into vertical seams of basalt. Narrow
     // the lower ends inward and let the sun graze their exposed ridges.
     M.Oval({0., 0., -15.}, {76., .82 * R, 65.}, Cliff, 23, true);
@@ -266,15 +269,15 @@ void Archipelago(Mesh &M, int Subject)
             constexpr double Strata[] = {1., .75, .37, .22, .14, .03, -.14};
             constexpr double Reach[] = {.04, .29, .71, .86, 1., 1.08, .83};
             const double U = Strata[K], B = (J % 11) * 2. * UE_DOUBLE_PI / 11. + A;
-            const double Grain = .5 * (sin(3. * B + A) + cos(5. * B - A));
+            const double Fluting = .5 * (sin(3. * B + A) + cos(5. * B - A));
             const V Out(cos(B), sin(B), 0.);
             const V Core = P * (1. - .51 * U) - Up * (Drop * U);
-            const V Q = Core + (Out + Up * (.19 * Grain + .09 * cos(B))) * (Size * Reach[K]);
-            const double Light = .89 + .19 * Grain + .26 * Out.Y - .29 * U - (K == 3 ? .31 : 0.);
+            const V Q = Core + (Out + Up * (.19 * Fluting + .09 * cos(B))) * (Size * Reach[K]);
+            const double Light = .89 + .19 * Fluting + .26 * Out.Y - .29 * U - (K == 3 ? .31 : 0.);
             const Finish Hue = Meadow::Terra::Blend(StoneHue, 0xb08180, .15 * FMath::Max(0., Out.Y));
             return {Q, (Out - Up * (.17 + .59 * U)).GetSafeNormal(), Hue.Shade(Light)};
         });
-        Outcrop(M, P + Up * 17., {Size, Size * 1.19, 15.}, Moss.Shade(1.03 + .27 * sin(A)), .31);
+        Outcrop(M, P + Up * 17., {Size, Size * 1.19, 15.}, Moss.As(Grain::Rock).Shade(1.03 + .27 * sin(A)), .31);
         if (I % 3)
             Meadow::Terra::Canopy(M, P + V(-16., 0., 25.), {17., 26., 14.}, Moss, .28 * cos(A));
     }
@@ -294,7 +297,7 @@ void Archipelago(Mesh &M, int Subject)
         const V Door = Parapet + Near * 15.;
         for (int I = 0; I < 2; ++I)
         {
-            const Finish Trim = I ? Finish(0x34304b, .97, 0., .22) : Finish(0xc49c86, .96, 0., .29);
+            const Finish Trim = I ? Finish(Grain::Stone, 0x34304b, -1, -1, .22) : Finish(Grain::Stone, 0xc49c86, -1, -1, .29);
             const double W = I ? 10. : 14.;
             const V Axis = Door + Near * I * 3.;
             M.Block(Axis - Up * 8., {2., W, 11.}, Trim);
@@ -304,7 +307,7 @@ void Archipelago(Mesh &M, int Subject)
         {
             const V Buttress = Door + Right * I * 38.;
             M.Block(Buttress, {5., 4., 22.}, Cliff.Shade(1.21));
-            M.Oval(Buttress + Near * 6. + Up * 9., {1., 2., 4.}, Finish(0xffaf69, .95, 0., .73), 9, true);
+            M.Oval(Buttress + Near * 6. + Up * 9., {1., 2., 4.}, Finish(Grain::Crystal, 0xffaf69, -1, -1, .73), 9, true);
         }
         for (int I = -4; I <= 4; ++I)
             M.Block(Parapet + V(-11., I * 14.93, 26.), {4.8, 4.2, 5.}, Cliff.Shade(1.34));
@@ -317,7 +320,7 @@ void Archipelago(Mesh &M, int Subject)
             continue;
         // Keep the kestrel's starting silhouette clear of the treetops.
         const double H = Land.FRandRange(47., 102.) * (Subject == 1 && P.Y < 0. ? .59 : 1.);
-        const Finish Hue = I % 5 == 1 ? Finish(0x956275, .94, 0., .38) : Needles;
+        const Finish Hue = I % 5 == 1 ? Finish(Grain::Needles, 0x956275, -1, -1, .38) : Needles;
         Meadow::Terra::Conifer(M, P, V(0., -.048 * H, H), Hue.Shade(1. + .19 * sin(I)), false, Boughs, 11);
     }
     // Drifting chips of the same rock under each keep. A split keel
@@ -327,7 +330,7 @@ void Archipelago(Mesh &M, int Subject)
         const V P(Land.FRandRange(-47, 35), Land.FRandRange(-R * .83, R * .83), Land.FRandRange(-214, -115));
         const double Size = Land.FRandRange(3, 14);
         M.Stem(P, P - Up * Size * 1.9 + Right * Size * .34, Size, .77, Cliff, 8);
-        M.Stem(P, P + Up * Size * .53, Size, Size * .5, 0x62576c, 8);
+        M.Stem(P, P + Up * Size * .53, Size, Size * .5, Finish(Grain::Rock, 0x62576c), 8);
     }
     for (int I : {-1, 1})
     {
@@ -441,7 +444,7 @@ void AMeadowHUD::FlightScene()
         else
         {
             Built.Block({-36, 0, 23}, {1.5, 7.5, 7.5}, Jade, FRotator(0, 0, 45));
-            Built.Block({-38, -1.5, 25}, {.8, 3, 3}, Finish(0xd8fff1, .83, 0, 1.63), FRotator(0, 0, 45));
+            Built.Block({-38, -1.5, 25}, {.8, 3, 3}, Finish(Grain::Crystal, 0xd8fff1, -1, -1, 1.63), FRotator(0, 0, 45));
         }
         Built.Apply(Part, Surface);
         FlightParts.Add(Part);
@@ -464,3 +467,74 @@ void AMeadowHUD::FlightScene()
             FTransform(FRotator(0, 0, Above ? 0 : 180), AtPixel(Position, Lip), V(.45, 1., 1.) * TowerScale));
     }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Chamber.h"
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestChallengeSurfaces, "Quest.Environment.ChallengeSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestChallengeSurfaces::RunTest(const FString &Parameters)
+{
+    using Meadow::Grain;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    auto Check = [&](const FString &Name, auto Build, std::initializer_list<Grain> Required, bool Detail = true,
+                     bool Sky = false, bool Flames = false) {
+        Mesh Made(Detail);
+        Build(Made);
+        Made.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section))
+            return;
+        TSet<Grain> Found;
+        int32 Wrong = 0, Mixed = 0;
+        const auto &Vertices = Section->ProcVertexBuffer;
+        const auto &Faces = Section->ProcIndexBuffer;
+        for (const auto &P : Vertices)
+        {
+            const Grain Kind = Grain(P.Color.A);
+            Found.Add(Kind);
+            // Only sky, clouds and the moving light at the sconces stay plain.
+            if (Kind == Grain::Painted && ((Sky && P.UV1.X >= .5) ||
+                                           (Flames && FMath::IsNearlyEqual(P.UV1.X, 2.45, .001))))
+                continue;
+            Wrong += Kind >= Grain::Count || P.UV1.Y >= 0. ||
+                     (Meadow::Profile(Kind).Metal > .5f) != (P.UV0.Y > .5);
+        }
+        for (int32 I = 0; I < Faces.Num(); I += 3)
+        {
+            const uint8 Kind = Vertices[Faces[I]].Color.A;
+            Mixed += Vertices[Faces[I + 1]].Color.A != Kind || Vertices[Faces[I + 2]].Color.A != Kind;
+        }
+        TestEqual(Name + TEXT(" valid finishes and metal response"), Wrong, 0);
+        TestEqual(Name + TEXT(" triangles crossing finishes"), Mixed, 0);
+        for (Grain Kind : Required)
+            TestTrue(Name + FString::Printf(TEXT(" finish %d"), int(Kind)), Found.Contains(Kind));
+    };
+    Check(TEXT("Kestrel"), Bird, {Grain::Bronze, Grain::Gold, Grain::Crystal});
+    Check(TEXT("Wing"), Pinion, {Grain::Steel, Grain::Crystal});
+    Check(TEXT("Gate"), GateSpire, {Grain::Bronze, Grain::Stone, Grain::Gold, Grain::Crystal});
+    Check(TEXT("Sunset"), Horizon, {Grain::Painted, Grain::Rock, Grain::Snow}, false, true);
+    for (int I = 0; I < 3; ++I)
+    {
+        Check(FString::Printf(TEXT("Island %d"), I), [I](Mesh &M) { Archipelago(M, I); },
+              {Grain::Rock, Grain::Leaf, Grain::Needles}, false);
+        Check(FString::Printf(TEXT("Crate %d"), I), [I](Mesh &M) { Sanctuary::Crate(M, I); },
+              {Grain::Leather, Grain::Wood, Grain::Iron, Grain::Bronze, Grain::Crystal}, false);
+    }
+    Sanctuary::Chamber Room;
+    Room.Width = Room.Height = 5;
+    Room.Floor.Init(1, 25);
+    Room.Floor[12] = 0;
+    Check(TEXT("Vault"), [&](Mesh &M) { Room.Masonry(M); }, {Grain::Stone, Grain::Iron, Grain::Bronze}, false, false, true);
+    Check(TEXT("Warden"), Sanctuary::Warden,
+          {Grain::Leather, Grain::Steel, Grain::MilledWool, Grain::Feather, Grain::Gold});
+    Check(TEXT("Seal"), Sanctuary::Seal, {Grain::Rune, Grain::Crystal}, false);
+    Check(TEXT("Boot"), Sanctuary::Boot, {Grain::Iron, Grain::Leather});
+    for (int Side : {-1, 1})
+        Check(TEXT("Gauntlet"), [Side](Mesh &M) { Sanctuary::Gauntlet(M, Side); },
+              {Grain::Leather, Grain::Steel, Grain::Bronze});
+    return true;
+}
+#endif

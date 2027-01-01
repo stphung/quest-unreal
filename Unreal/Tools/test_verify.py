@@ -185,7 +185,7 @@ class ResultTests(Scratch):
         surfaces = [(start + done).replace("Fabrics", name)
                     for name in ("SharedSteel", "Survey", "Soulforge", "StoneRelief", "FlurryStream", "ReachStream", "LoomSurfaces",
                                  "DungeonSurfaces", "TombSurfaces",
-                                 "HavenSurfaces", "WinterSurfaces", "SkySurfaces", "ReefSurfaces",
+                                 "HavenSurfaces", "ChallengeSurfaces", "WinterSurfaces", "SkySurfaces", "ReefSurfaces",
                                  "FurnaceSurfaces", "PrismSurfaces", "FractureSurfaces", "Woodland", "GroveSurfaces",
                                  "FishingPier", "Lakeside", "GaleSurfaces", "FishingWater", "FishingScenery")]
         hud = (start + done).replace("Environment.Fabrics", "HUD.MainQuest").replace("Fabrics", "MainQuest")

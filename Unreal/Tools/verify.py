@@ -98,7 +98,7 @@ def session(profile):
 EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "SharedSteel"), ("Environment", "Survey"), ("Environment", "Soulforge"),
                 ("Environment", "StoneRelief"), ("Environment", "FlurryStream"), ("Environment", "ReachStream"),
                 ("Environment", "LoomSurfaces"), ("Environment", "DungeonSurfaces"), ("Environment", "TombSurfaces"),
-                ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"),
+                ("Environment", "ChallengeSurfaces"), ("Environment", "HavenSurfaces"), ("Environment", "WinterSurfaces"),
                 ("Environment", "SkySurfaces"), ("Environment", "ReefSurfaces"),
                 ("Environment", "FurnaceSurfaces"), ("Environment", "PrismSurfaces"), ("Environment", "FractureSurfaces"),
                 ("Environment", "Woodland"), ("Environment", "GroveSurfaces"), ("Environment", "FishingPier"),
