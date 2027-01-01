@@ -107,6 +107,11 @@ def check(game, settings):
     # Other test hosts report the offscreen game as unfocused.
     assert first["frames"][0] == (60 if host.LINUX else 30), first
 
+    # Match display (-1) is a real choice between 120 and Unlimited (0).
+    for direction, limit in ((1, 120), (1, -1), (1, 0), (-1, -1), (-1, 120), (-1, 60)):
+        now = settle(game, step("FrameLimit", direction))
+        assert now["frames"][1:] == (limit, limit), (limit, now)
+
     preview(game, first, step("WindowSize", -1))
     kept = settle(game, "key Enter")
     assert kept["window"] != first["window"], kept
