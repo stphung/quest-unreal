@@ -429,7 +429,7 @@ Run `python3 -B Unreal/Tools/check_strikes.py --contact --figure female` and rep
 
 Use `python3 -B Unreal/Tools/check_travel_support.py` after recording Trail and the death departures. Repeat with `--study` and with `--study --light` to compare the fixed outfit and helmet swap on the same lane. Use `python3 -B Unreal/Tools/check_clearance.py Pond Return --figure female --suit Lancer` for the spear transfer. Review the named take from behind and in profile with [the camera options](Tools/check_clearance.py). The sampled intersections help locate a crossing. Verify the result in motion.
 
-Run `python3 -B Unreal/Tools/check_handoffs.py` to follow the equipped hero through theater holds, Escape and replay. Supply scene names to check a subset. Use [measure_hero_motion.py](Tools/measure_hero_motion.py) for separate warmed field timings before and after a change. Keep each run label unique and collect any Insights trace separately from timing.
+Run `python3 -B Unreal/Tools/check_handoffs.py` to follow the equipped hero through theater holds, Escape and replay. Supply scene names to check a subset. Use [measure_hero_motion.py](Tools/measure_hero_motion.py) for separate warmed field timings before and after a change. Keep each run label unique and collect any Insights trace separately from timing. On Metal, an entire capture can have no RHI draw counts. The report marks those counts unavailable and keeps the measured CPU, GPU, memory and frame costs. Compare only runs with matching draw counter availability.
 
 ### Check Aspen’s travelling coat
 

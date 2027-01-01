@@ -62,6 +62,34 @@ class MotionCost(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cost.measured(bad, [SHOT], "Smooth")
 
+    def test_metal_can_lack_draw_telemetry_for_the_whole_capture(self):
+        metal = log().replace("Aspen RHI ", "Aspen Metal ")
+        unavailable = metal.replace(" 450", " 0")
+        result = cost.measured(unavailable, [SHOT], "Smooth")[SHOT]
+        self.assertIsNone(result["draws"])
+        second = metal.replace("AspenLight", "AspenHeavy")
+        with self.assertRaises(ValueError):
+            cost.measured(unavailable + "\n" + second, [SHOT, "AspenHeavy"], "Smooth")
+        self.assertEqual((result["gpu"], result["rigSections"], result["gearSections"]), (8.75, 18, 14))
+        self.assertEqual(cost.measured(metal, [SHOT], "Smooth")[SHOT]["draws"], 450)
+        for bad in (log().replace(" 450", " 0"), unavailable.replace(" 8.75 ", " 0 "),
+                    unavailable.replace(" 0\n", " 450\n", 1)):
+            with self.assertRaises(ValueError):
+                cost.measured(bad, [SHOT], "Smooth")
+
+    def test_missing_metal_draws_are_labelled_and_frame_budget_still_applies(self):
+        data = study((16, 16, 16))
+        for run in data["runs"]["Smooth"]:
+            run[SHOT].update(rhi="Metal", draws=None)
+        with redirect_stdout(StringIO()) as output:
+            issues = cost.report(data, data)
+        self.assertIn("unavailable", output.getvalue())
+        self.assertEqual(len(issues), 1)
+        self.assertIn("p95 over the 60 fps", issues[0])
+        data["runs"]["Smooth"][1][SHOT]["draws"] = 450
+        with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, "draw"):
+            cost.report(data)
+
     def test_compare_requires_matched_repeated_runs(self):
         base = study()
         hardware = deepcopy(base)
