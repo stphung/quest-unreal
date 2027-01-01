@@ -86,15 +86,20 @@ def measured(text, shots, preset):
     timings = frame_check.TIMING.findall(text)
     if [entry[0] for entry in timings] != list(shots):
         raise ValueError("Missing or repeated timing block")
+    # UE 5.9 Metal can leave GNumDrawCallsRHI unset for the entire run.
+    # Retain the other measurements only for that exact missing signal.
+    missing_draws = (all(cost["rhi"] == "Metal" for cost in costs.values())
+                     and all(row[-1] == 0 for rows in samples.values() for row in rows))
     for name, count, _, mid, tail, worst in timings:
         if int(count) != FRAMES or not 0 < float(mid) <= float(tail) <= float(worst) < math.inf:
             raise ValueError(f"Invalid frame times for {name}")
         game, render, gpu, physical, draws = zip(*samples[name])
         # An unavailable GPU timer is not a zero-cost GPU.
-        if min(median(game), median(render), median(gpu), max(physical), median(draws)) <= 0:
+        draw_count = None if missing_draws else median(draws)
+        if min(median(game), median(render), median(gpu), max(physical)) <= 0 or draw_count == 0:
             raise ValueError(f"Missing CPU, GPU, memory or draw counters for {name}")
         costs[name].update(median=float(mid), p95=float(tail), worst=float(worst), game=median(game),
-                           render=median(render), gpu=median(gpu), peakMiB=max(physical), draws=median(draws))
+                           render=median(render), gpu=median(gpu), peakMiB=max(physical), draws=draw_count)
     return costs
 
 
@@ -150,6 +155,11 @@ def report(after, before=None):
             for key in ("median", "p95", "worst", "game", "render", "gpu", "draws", "peakMiB", "rigSections", "gearSections"):
                 values = [run[shot][key] for run in runs]
                 old = [run[shot][key] for run in control]
+                if key == "draws" and None in values + old:
+                    if runs[0][shot]["rhi"] != "Metal" or any(x is not None for x in values + old):
+                        raise ValueError("Inconsistent draw counters")
+                    print(f"  {key:12} unavailable on Metal")
+                    continue
                 def summary(rows):
                     return f"{median(rows):.2f} [{min(rows):.2f}..{max(rows):.2f}]"
                 print(f"  {key:12} " + (summary(old) + " -> " if old else "") + summary(values))
