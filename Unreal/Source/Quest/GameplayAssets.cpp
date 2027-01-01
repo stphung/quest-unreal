@@ -7,6 +7,10 @@
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
+#if WITH_EDITOR
+#include "AssetCompilingManager.h"
+#include "Engine/StaticMesh.h"
+#endif
 
 namespace QuestAssets
 {
@@ -78,11 +82,22 @@ EState FRequest::State() const
     check(IsInGameThread());
     // StreamableManager deduplicates requests. Resolve by package and object,
     // never by the order in which it happened to return a room's parts.
-    if (Handle && Handle->IsActive())
+    if (Resolved.IsEmpty() && Handle && Handle->IsActive())
         Handle->ForEachLoadedAsset([&](UObject *Asset) {
             if (Asset && Asset->IsA(Required))
                 Resolved.Add(FSoftObjectPath(Asset), Asset);
         });
+#if WITH_EDITOR
+    // In an editor game a package can finish before the mesh. Attaching it
+    // or reading its reference skeleton would block the game thread.
+    for (const auto &Pair : Resolved)
+    {
+        if (auto *Mesh = Cast<UStaticMesh>(Pair.Value); Mesh && Mesh->IsCompiling())
+            return EState::Pending;
+        if (auto *Rig = Cast<USkeletalMesh>(Pair.Value); Rig && Rig->IsCompiling())
+            return EState::Pending;
+    }
+#endif
     Status = EState::Ready;
     for (const auto &Path : Expected)
         if (!Resolved.Contains(Path))
@@ -95,8 +110,7 @@ EState FRequest::State() const
 
 UObject *FRequest::Find(const FSoftObjectPath &Path) const
 {
-    State();
-    return Resolved.FindRef(Path);
+    return State() == EState::Pending ? nullptr : Resolved.FindRef(Path);
 }
 
 UObject *FRequest::At(int32 Index) const
@@ -108,6 +122,15 @@ void FRequest::FinishStartup() const
 {
     if (State() == EState::Pending)
         Handle->WaitUntilComplete();
+#if WITH_EDITOR
+    // Only blocking startup and editor tests use this path. Gameplay polls.
+    if (State() == EState::Pending)
+    {
+        TArray<UObject *> Objects;
+        Resolved.GenerateValueArray(Objects);
+        FAssetCompilingManager::Get().FinishCompilationForObjects(Objects);
+    }
+#endif
     State();
 }
 

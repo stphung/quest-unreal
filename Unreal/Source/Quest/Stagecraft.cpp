@@ -226,7 +226,7 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
         Place.AddToTranslation(Middle);
         Model.Body->SetWorldTransform(Place);
         Model.Body->SetVisibility(true);
-        Kept.Coats.Add(Model.Skin);
+        Kept.Coats.Add(Model.Skin());
         Kept.Parts.Add(Model.Body);
         return Model.Body;
     };

@@ -57,6 +57,7 @@ class FStock
 
   private:
     friend class FHallSet;
+    friend struct FProp;
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FQuestStoneRelief;
 #endif
@@ -67,7 +68,13 @@ class FStock
     };
     TMap<int, FShelf> Shelves;
     TMap<FString, QuestAssets::TRequest<UStaticMesh>> Props;
-    TMap<UStaticMeshComponent *, FString> Bound, Pending;
+    struct FBinding
+    {
+        FString Name;
+        bool Works = false;
+    };
+    TMap<UStaticMeshComponent *, FBinding> Bound;
+    TMap<UStaticMeshComponent *, FString> Pending;
     uint64 Turn = 0;
 };
 
@@ -106,7 +113,7 @@ class FHallSet
 struct FProp
 {
     UStaticMeshComponent *Body = nullptr;
-    UMaterialInstanceDynamic *Skin = nullptr;
+    UMaterialInstanceDynamic *Skin() const;
     // `Works` is for what goes up part by part, or opens from its middle.
     void Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, const TCHAR *Name = nullptr, bool Works = false);
     // A cinematic brings its own material and mesh.

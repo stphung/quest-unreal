@@ -672,7 +672,11 @@ void AMeadowHUD::DeepScene()
                 Hall.Set.Clear();
             for (auto &Part : DeepParts)
                 if (auto *Rig = Cast<USkeletalMeshComponent>(Part))
+                {
+                    Rig->SetAnimInstanceClass(nullptr);
                     Rig->SetSkinnedAssetAndUpdate(nullptr);
+                    Rig->EmptyOverrideMaterials();
+                }
         }
         if (DeepStage)
         {
@@ -725,7 +729,6 @@ void AMeadowHUD::DeepScene()
         S.Deck.Make(S.Stock, Stage, DeepParts, TEXT("DeepDeck"));
         S.Gate.Make(S.Stock, Stage, DeepParts);
         S.Way.Make(S.Stock, Stage, DeepParts, nullptr, true);
-        S.Way.Skin->SetScalarParameterValue(TEXT("Drop"), 0);
         S.Way.Body->SetCastShadow(false);
         for (const TCHAR *Name : {TEXT("DeepCampFar"), TEXT("DeepCampTree"), TEXT("DeepCampGround"), TEXT("DeepCampWinch"), TEXT("DeepCampHearth"), TEXT("DeepCampBooth")})
             S.Camp.AddDefaulted_GetRef().Make(S.Stock, Stage, DeepParts, Name);
@@ -830,6 +833,7 @@ void AMeadowHUD::DeepScene()
     if (Opening)
     {
         AtDeep = true;
+        S.Way.Skin()->SetScalarParameterValue(TEXT("Drop"), 0);
         Daylight(false);
         SwitchSetCamera(DeepCamera);
         S.LastClock = Clock;
@@ -1666,7 +1670,7 @@ void AMeadowHUD::DeepScene()
         S.Way.Body->SetWorldLocation(Middle);
         S.Way.Stage(Wide * 1.02);
         S.Way.Glow(1, Tint(0xffd0f0));
-        S.Way.Skin->SetScalarParameterValue(TEXT("Rim"), Wide < 1 ? 6 : 0);
+        S.Way.Skin()->SetScalarParameterValue(TEXT("Rim"), Wide < 1 ? 6 : 0);
     }
 
     // ── The camp ───────────────────────────────────────────────────────────
@@ -1712,8 +1716,8 @@ void AMeadowHUD::DeepScene()
         }
         auto &Tree = S.Camp[1];
         Tree.Glow(.35 + .32 * Woken, Woken ? Tint(Cores()[Woken - 1].Color) * .6f + FLinearColor(.4f, .11f, .02f) : FLinearColor(1, .27f, .05f));
-        Tree.Skin->SetScalarParameterValue(TEXT("Front"), Climb);
-        Tree.Skin->SetScalarParameterValue(TEXT("Blaze"), 7 * Beat.Front);
+        Tree.Skin()->SetScalarParameterValue(TEXT("Front"), Climb);
+        Tree.Skin()->SetScalarParameterValue(TEXT("Blaze"), 7 * Beat.Front);
         if (Waking && Beat.Front > 0)
             Tree.Glow(.35 + .32 * Woken, Fire);
         // One lantern for every place in the company. Its color is its owner's.
@@ -2662,8 +2666,8 @@ void AMeadowHUD::DeepScene()
         for (auto &One : S.Roots)
         {
             One.Glow(1.4, Beat.Front > 0 ? Fire : FLinearColor(1, .27f, .05f));
-            One.Skin->SetScalarParameterValue(TEXT("Front"), Climb);
-            One.Skin->SetScalarParameterValue(TEXT("Blaze"), 7 * Beat.Front);
+            One.Skin()->SetScalarParameterValue(TEXT("Front"), Climb);
+            One.Skin()->SetScalarParameterValue(TEXT("Blaze"), 7 * Beat.Front);
         }
     }
     Shine(6, Site, 0xffc27a, Candela * 9 * SiteGlow * (1 + .06 * Lap));
