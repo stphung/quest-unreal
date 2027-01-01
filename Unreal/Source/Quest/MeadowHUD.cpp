@@ -133,11 +133,12 @@ bool AMeadowHUD::ShowNotice() const
 
 void AMeadowHUD::DrawHUD()
 {
-    DrewHammerSparks = false;
+    DrawnEffects.Init(false, BoardEffects.Num());
     ON_SCOPE_EXIT
     {
-        if (!DrewHammerSparks && ForgeSparks && ForgeSparks->IsActive())
-            ForgeSparks->DeactivateImmediate();
+        for (int32 I = 0; I < BoardEffects.Num(); ++I)
+            if (!DrawnEffects[I] && BoardEffects[I]->IsActive())
+                BoardEffects[I]->DeactivateImmediate();
     };
     if (!Canvas)
         return;
@@ -361,7 +362,10 @@ void AMeadowHUD::DrawInterface(bool &Unavailable)
                     Trials::Board Window(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001, Page);
                     Window.Sight = DeepSight();
                     if (FCString::Strcmp(Page, TEXT("forge")) == 0)
-                        Window.HammerSparks = [this](int32 Seed, float Age) { return SampleHammer(Seed, Age); };
+                        Window.Particles = [this](Trials::Emitter Kind, int32 Cue, float Age)
+                        {
+                            return SampleBoard(Kind, Cue, Age);
+                        };
                     if (Window.Paint()) return;
                 }
             Challenge = {};

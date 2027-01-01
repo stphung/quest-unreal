@@ -1,0 +1,17 @@
+// Relative to the shaking anvil. Age is normalized to the result duration,
+// which differs between the rising success and falling failure bursts.
+int slot = ExecIndex();
+float i = float(slot);
+float t = saturate(User.BoardAge * 1.46 - .008 * i);
+float band = fmod(i, 5.);
+float x = ((slot & 1) != 0 ? 1. : -1.) * (44. + band * 47.) * t;
+float y = -t * (165. + fmod(i * 37., 313.)) + (User.BoardCue != 0 ? 0. : t * t * 598.);
+float wave = min(t, 1. - t) * 3.14159265;
+float square = wave * wave;
+#include "board_sine.ush"
+float radius = (3. + band) * wave;
+Candidates.SetArrayElem(false, slot, float4(x, y, radius, 1. - t));
+Tail = float3(x, y, 0.);
+Stretch = float3(radius, radius, radius);
+Rotation = float4(0., 0., 0., 1.);
+Dye = slot;

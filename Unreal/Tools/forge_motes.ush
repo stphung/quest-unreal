@@ -1,0 +1,18 @@
+// The board freezes this clock for reduced motion. Preserve the signed
+// remainder when the first mote drifts left of its starting point.
+int slot = ExecIndex();
+float i = float(slot);
+float idle = User.BoardAge;
+float2 phase = frac((float2(idle * .94, idle) + i) / 6.28318530718 + .25);
+float2 wave = 1.57079632679 - abs(phase - .5) * 6.28318530718;
+float2 square = wave * wave;
+#include "board_sine.ush"
+float x = 315.47 * i + 14. * wave.x;
+float y = i * 43. + idle * (13. + fmod(i, 9.) * 6.);
+float2 at = float2(522. + fmod(x, 566.), 724. - fmod(y, 562.));
+float glow = .31 + .11 * wave.y;
+Candidates.SetArrayElem(false, slot, float4(at, 1. + float(slot & 1), glow));
+Tail = float3(at, 0.);
+Stretch = float3(1., 1., 1.);
+Rotation = float4(0., 0., 0., 1.);
+Dye = slot;
