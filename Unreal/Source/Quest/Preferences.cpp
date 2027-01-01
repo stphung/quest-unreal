@@ -43,7 +43,7 @@ struct FStore
 {
     // Detail values belong to the remembered mix, even while a named preset is active.
     TMap<FName, int> Values;
-    bool HasCustom = false, FirstCheck = false, SpatialActive = false;
+    bool HasCustom = false, FirstCheck = false, SpatialActive = false, GenerationPaused = false;
     int Recommendation = Smooth, BudgetFPS = 0;
     TMap<FKey, FKey> Keys; // Only the keys that moved, from the one pressed to its meaning.
     TMap<FString, FString> Applied;
@@ -480,6 +480,8 @@ const TArray<FOption> &Options()
         L.Add(Pick(Resolution, Page, TEXT("World resolution"), 100,
                    {{67, TEXT("67%")}, {83, TEXT("83%")}, {100, TEXT("Native")}},
                    TEXT("Changes the resolution of the world. Menus and text stay sharp.")));
+        if (Read(Cvar::FrameAvailable))
+            L.Last().Choices.Insert(TPair<int, FString>(50, TEXT("50%")), 0);
         L.Add(Pick(Smoothing, Page, TEXT("Anti-aliasing"), 4,
                    {{0, TEXT("Off")}, {1, TEXT("FXAA")}, {2, TEXT("TAA")}, {4, TEXT("TSR")}},
                    TEXT("Reconstructs fine details from recent frames. Try TAA if the game slows down.")));
@@ -493,7 +495,7 @@ const TArray<FOption> &Options()
 #if PLATFORM_MAC
         L.Add(Pick(Generation, Page, TEXT("Frame generation"), 0,
                    {{0, TEXT("Off")}, {1, TEXT("MetalFX 2×")}},
-                   TEXT("Adds frames to 30 fps play. Selects MetalFX and Native, turns Dynamic off. May add input delay or trails.")));
+                   TEXT("Adds frames in the field. Uses MetalFX and VSync with Dynamic off. May add input delay or trails.")));
 #endif
         L.Add(Slide(Sharpness, Page, TEXT("Sharpening"), 55, 0, 100,
                     TEXT("Bring out fine detail. Lower this if bright outlines appear around edges.")));
@@ -759,11 +761,17 @@ FString PresetName(int Choice)
     return TEXT("Native");
 }
 
-// The field camera is constrained to 16:9. With letterboxing its depth
-// and velocity omit the bars, while the final colour includes them.
+// Cap the pair, not just the original frame. Keep fractional limits for
+// displays with odd refresh rates and respect an unlimited player setting.
+static float InterpolationLimit(int Hz, int Limit)
+{
+    const int Output = Limit > 0 ? FMath::Min(Hz, Limit) : Hz;
+    return Output >= 60 ? Output * .5f : 0.f;
+}
+
 static bool FitsGeneration(FIntPoint Size)
 {
-    return Size.X > 0 && Size.X <= 1920 && Size.Y > 0 && Size.Y <= 1080 && Size.X * 9 == Size.Y * 16;
+    return Size.X > 0 && Size.Y > 0 && Size.X <= 3840 && Size.Y <= 2160;
 }
 
 static const TCHAR *GenerationBlock()
@@ -771,10 +779,12 @@ static const TCHAR *GenerationBlock()
     if (!Read(Cvar::FrameAvailable) || !Read(Cvar::MetalAvailable))
         return TEXT("Requires a supported Mac with macOS 26 or later and a live Metal window. If delivery failed, restart to retry.");
     auto &Unreal = UQuestUserSettings::Get();
-    if (Unreal.RefreshRate() != 60)
-        return TEXT("MetalFX frame generation needs a 60 Hz display. Check the refresh rate in macOS.");
-    if (Unreal.IsFullScreen() || Unreal.IsHDREnabled() || !FitsGeneration(ViewSize()))
-        return TEXT("Turn HDR off and choose a 16:9 window up to 1920 × 1080 in Display. Try 1280 × 720.");
+    if (Unreal.RefreshRate() < 60)
+        return TEXT("Choose a refresh rate of at least 60 Hz in macOS.");
+    if (!FitsGeneration(ViewSize()))
+        return TEXT("Frame generation supports up to 3840 × 2160. Try a smaller window.");
+    if (Unreal.IsHDREnabled() && !Unreal.HDRReady())
+        return TEXT("Waiting for this display to switch to HDR. Try turning HDR off in Display.");
     const int Limit = Unreal.ForegroundLimit();
     if (Limit > 0 && Limit < 60)
         return TEXT("Choose a frame rate limit of 60 fps or higher in Display.");
@@ -847,7 +857,7 @@ int Value(FName Name)
     {
         const int Current = Value(Option::Quality) == Custom ? S.Values[Name] : Measure(Name);
         if (Name == Option::Generation && Current &&
-            (S.Values[Option::Smoothing] != MetalFX || S.Values[Option::Resolution] != 100 || S.Values[Option::Target]))
+            (S.Values[Option::Smoothing] != MetalFX || S.Values[Option::Target]))
             return 0;
         if (Name == Option::Smoothing && (Current == MetalFX || Current == MetalSpatial) && !Supported(Name, Current))
             return 4;
@@ -918,10 +928,9 @@ static void MatchGeneration(TMap<FName, int> &Values, FName Edit, int To)
     if (Edit == Generation && To)
     {
         Values.Add(Smoothing, MetalFX);
-        Values.Add(Resolution, 100);
         Values.Add(Target, 0);
     }
-    else if ((Edit == Smoothing && To != MetalFX) || (Edit == Resolution && To != 100) || (Edit == Target && To))
+    else if ((Edit == Smoothing && To != MetalFX) || (Edit == Target && To))
         if (int *Setting = Values.Find(Generation))
             *Setting = 0;
 }
@@ -970,8 +979,14 @@ FString Help(const FOption &O)
     {
         if (const auto *Reason = GenerationBlock())
             return Reason;
+        if (ViewSize().X > 2560 && Value(Option::Resolution) > 50)
+            return TEXT("Try 50% world resolution at 4K. MetalFX adds frames with VSync in the field. Fast motion can leave trails.");
         if (Now)
-            return TEXT("Returns in the field. Menus and boards use regular frames. Changing anti-aliasing, resolution or dynamic target turns it off.");
+        {
+            auto &Settings = UQuestUserSettings::Get();
+            const float Base = InterpolationLimit(Settings.RefreshRate(), Settings.ForegroundLimit());
+            return FString::Printf(TEXT("In the field, render up to %g fps and target %g fps with generated frames. VSync applies during play."), Base, Base * 2.f);
+        }
     }
     if (Name == Option::HDR && !Offered(Name))
         return TEXT("HDR needs a compatible screen and output mode. Enable HDR in your display settings if available.");
@@ -1206,19 +1221,34 @@ void Tick()
 void FollowPlay(bool InField)
 {
     auto &Unreal = UQuestUserSettings::Get();
-    bool Generate = false;
+    float Base = 0.f;
 #if PLATFORM_MAC
-    Generate = InField && !Unreal.IsPreviewing() && FApp::HasFocus() && Value(Option::Generation);
     static auto *Request = IConsoleManager::Get().FindConsoleVariable(Cvar::Generate);
-    if (Request && Request->GetInt() != int(Generate))
-        Request->Set(int(Generate), ECVF_SetByCode);
+    const bool Playing = Request && InField && !Unreal.IsPreviewing() && FApp::HasFocus() && Value(Option::Generation);
+    bool &Paused = Store().GenerationPaused;
+    Paused = Playing && (Paused || Request->GetInt() < 0);
+    const int Hz = Playing && !Paused ? Unreal.RefreshRate() : 0;
+    if (Request && Request->GetInt() != Hz)
+    {
+        // Metal turns display sync off in fullscreen unless Slate asks for
+        // VSync. A tagged override leaves the player's saved choice intact.
+        static const FName Tag(TEXT("QuestInterpolation"));
+        auto *Sync = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+        if (Hz)
+            Sync->Set(1, ECVF_SetByGameOverride, Tag);
+        else
+            Sync->Unset(ECVF_SetByGameOverride, Tag);
+        Request->Set(Hz, ECVF_SetByCode);
+    }
+    if (Hz)
+        Base = InterpolationLimit(Hz, Unreal.ForegroundLimit());
 #endif
-    Unreal.FollowFocus(Generate);
+    Unreal.FollowFocus(Base);
 }
 
 int GeneratedFPS()
 {
-    return PLATFORM_MAC && Read(Cvar::Generate) ? FMath::RoundToInt(Read(Cvar::Generated)) : 0;
+    return PLATFORM_MAC && Read(Cvar::Generate) > 0 ? FMath::RoundToInt(Read(Cvar::Generated)) : 0;
 }
 
 float Volume(ESound Kind)
@@ -1332,16 +1362,25 @@ bool FQuestGraphicsAdvice::RunTest(const FString &Parameters)
 {
     using namespace QuestPreferences;
     TestTrue(TEXT("Native 16:9 window"), FitsGeneration({1440, 810}));
-    TestFalse(TEXT("Letterboxing changes the motion buffer size"), FitsGeneration({1280, 800}));
+    TestTrue(TEXT("Letterboxed field"), FitsGeneration({1280, 800}));
+    TestTrue(TEXT("Mac fullscreen"), FitsGeneration({1470, 923}));
+    TestTrue(TEXT("UHD"), FitsGeneration({3840, 2160}));
+    TestEqual(TEXT("60 Hz unlimited"), InterpolationLimit(60, 0), 30.f);
+    TestEqual(TEXT("120 Hz matching display"), InterpolationLimit(120, 120), 60.f);
+    TestEqual(TEXT("144 Hz unlimited"), InterpolationLimit(144, 0), 72.f);
+    TestEqual(TEXT("High refresh respects cap"), InterpolationLimit(240, 120), 60.f);
+    TestEqual(TEXT("Odd refresh"), InterpolationLimit(75, 0), 37.5f);
+    TestEqual(TEXT("Unknown refresh"), InterpolationLimit(0, 120), 0.f);
+    TestEqual(TEXT("Low limit"), InterpolationLimit(120, 30), 0.f);
     TestFalse(TEXT("No usable window"), FitsGeneration({0, 0}));
-    TestFalse(TEXT("Outside the tested range"), FitsGeneration({2560, 1440}));
+    TestFalse(TEXT("Outside the tested range"), FitsGeneration({5120, 2880}));
     TMap<FName, int> Details{{Option::Generation, 1}, {Option::Smoothing, MetalSpatial},
                              {Option::Resolution, 83}, {Option::Target, 60}};
     MatchGeneration(Details, Option::Generation, 1);
     TestEqual(TEXT("Generation selects temporal MetalFX"), Details[Option::Smoothing], MetalFX);
-    TestEqual(TEXT("Full-size motion vectors"), Details[Option::Resolution], 100);
+    TestEqual(TEXT("Keep the chosen world scale"), Details[Option::Resolution], 83);
     TestEqual(TEXT("Fixed resolution"), Details[Option::Target], 0);
-    for (FName Edit : {Option::Smoothing, Option::Resolution, Option::Target})
+    for (FName Edit : {Option::Smoothing, Option::Target})
     {
         Details[Option::Generation] = 1;
         MatchGeneration(Details, Edit, Edit == Option::Smoothing ? MetalSpatial : 60);

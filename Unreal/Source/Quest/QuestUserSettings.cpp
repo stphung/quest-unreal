@@ -279,7 +279,16 @@ static int CurrentHz()
     {
         const int Hz = FMath::RoundToInt(CGDisplayModeGetRefreshRate(Mode));
         CGDisplayModeRelease(Mode);
-        return Hz;
+        if (Hz > 0)
+            return Hz;
+        // Variable-rate modes can omit a fixed frequency. Use the active
+        // screen's ceiling for pacing, never as a measured delivery rate.
+        return MainThreadReturn<int>(^{
+            for (NSScreen *Candidate in NSScreen.screens)
+                if ([Candidate.deviceDescription[@"NSScreenNumber"] unsignedIntValue] == ID)
+                    return int(Candidate.maximumFramesPerSecond);
+            return 0;
+        });
     }
 #elif PLATFORM_WINDOWS
     MONITORINFOEXW Monitor{};
@@ -317,17 +326,17 @@ float UQuestUserSettings::GetEffectiveFrameRateLimit()
     const float Limit = ForegroundLimit();
     AppliedHz = LastHz;
     Front = FApp::HasFocus();
-    if (Front && Generating)
-        return 30.f;
+    if (Front && InterpolationLimit > 0.f)
+        return InterpolationLimit;
     if (Front || BackgroundFrameLimit <= 0)
         return Limit;
     return Limit > 0.f ? FMath::Min(Limit, float(BackgroundFrameLimit)) : BackgroundFrameLimit;
 }
 
-void UQuestUserSettings::FollowFocus(bool Generate)
+void UQuestUserSettings::FollowFocus(float RenderLimit)
 {
-    const bool Changed = Generating != Generate;
-    Generating = Generate;
+    const bool Changed = InterpolationLimit != RenderLimit;
+    InterpolationLimit = RenderLimit;
     const bool Moved = GetFrameRateLimit() == MatchDisplay && AppliedHz != RefreshRate();
     if (Changed || Moved || (BackgroundFrameLimit > 0 && FApp::HasFocus() != Front))
         SetFrameRateLimitCVar(GetEffectiveFrameRateLimit());

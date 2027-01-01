@@ -19,5 +19,5 @@ struct FCamera
     float VerticalDegrees, DeltaSeconds, NearPlane;
     bool Reset;
 };
-void CaptureInputs(id<MTLCommandBuffer> Buffer, id<MTLTexture> Depth, id<MTLTexture> Motion, FCamera Camera);
+void CaptureInputs(id<MTLCommandBuffer> Buffer, id<MTLTexture> Depth, id<MTLTexture> Motion, FIntPoint Content, FCamera Camera);
 }

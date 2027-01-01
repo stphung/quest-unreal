@@ -10,6 +10,8 @@ public class Quest : ModuleRules
         // An editor build must compile the same units after a Git commit.
         bUseUnity = false;
         PrivateDependencyModuleNames.AddRange(new[] { "AnimationCore", "AnimationWarpingRuntime", "AnimGraphRuntime", "ApplicationCore", "AudioMixer", "AudioModulation", "CinematicCamera", "ImageCore", "LevelSequence", "MovieScene", "MovieSceneTracks", "Niagara", "NiagaraCore", "RHI", "Slate" });
+        if (Target.Platform == UnrealTargetPlatform.Mac)
+            PrivateDependencyModuleNames.Add("Renderer");
         if (Target.bBuildEditor)
             PrivateDependencyModuleNames.AddRange(new[] {
                 "DesktopPlatform", "Sequencer", "NiagaraEditor", "UnrealEd", "MeshDescription", "StaticMeshDescription", "MeshConversion",

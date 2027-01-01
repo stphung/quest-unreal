@@ -37,7 +37,7 @@ class UQuestUserSettings : public UGameUserSettings
 
     // Apply the limit for the background, or lift it, once another app comes or goes.
     static constexpr int MatchDisplay = -1;
-    void FollowFocus(bool Generate);
+    void FollowFocus(float RenderLimit);
     int RefreshRate();
     int ForegroundLimit();
     UPROPERTY(config)
@@ -69,6 +69,6 @@ class UQuestUserSettings : public UGameUserSettings
     bool HasHeadroom = false, ActiveHeadroom = false, HDRTrial = false;
     int LastHz = 0, AppliedHz = 0;
     double RefreshAfter = 0.;
-    bool Generating = false;
+    float InterpolationLimit = 0.f;
     bool Front = true; // What the present frame rate was chosen for.
 };
