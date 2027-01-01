@@ -224,6 +224,12 @@ def heroes(game):
     assert lobby(game)["name"] == ""
     assert "Gamepad_FaceButton_Top" not in bindings(game)
     game.shot("NameGrid")
+    game.send(pad("View"))
+    assert game.frame()["panel"]["accounts"]["import"]
+    game.send(pad("Down"))
+    assert not game.frame()["panel"]["accounts"]["import"]
+    game.send(pad("Up", "B"))
+    assert lobby(game)["page"] == "create" and lobby(game)["name"] == ""
     game.send(["input 0 Xbox Gamepad_FaceButton_Bottom press",
                "input 0 Xbox Gamepad_FaceButton_Bottom repeat",
                "input 0 Xbox Gamepad_FaceButton_Bottom press",
@@ -258,6 +264,11 @@ def heroes(game):
     game.send(pad("Up"))
     choose(game, "Text:d", cancel=True)
     assert lobby(game)["page"] == "heroes"
+    assert bindings(game)["Gamepad_RightTrigger"] == "Text:d"
+    game.send(pad("RT"))
+    assert lobby(game)["page"] == "delete" and lobby(game)["name"] == ""
+    game.send(pad("B"))
+    assert lobby(game)["heroes"][0]["name"] == "Ab"
     choose(game, "Text:r")
     assert lobby(game)["page"] == "rename"
     game.send(pad("A", "Right", "A", "B"))
@@ -268,10 +279,106 @@ def heroes(game):
     print("Controller name entry, figures, roster and Play passed")
 
 
+def settings_navigation(game):
+    """Exercise the selected Settings row before changing any preferences."""
+    def row():
+        return int(bindings(game)["settingsRow"])
+
+    assert row() == 0
+    game.send(pad("Down"))
+    assert row() == 1
+    game.send(pad("Up"))
+    assert row() == 0
+
+    # Allow for variable frame time. A hold must repeat, then stop on release.
+    down = "input 0 Xbox Gamepad_DPad_Down "
+    game.send([down + "press", "wait 0.55", down + "release"])
+    held = row()
+    assert 2 <= held <= 5, held
+    game.send(["wait 0.25"])
+    assert row() == held
+
+    # Turning a page cancels the old row's repeat, even before the D-pad comes up.
+    game.send([down + "press", *pad("RB"), "wait 0.5", down + "release"])
+    audio = targets(game)
+    assert "Menu:Tab:1" in audio and "Menu:Tab:2" not in audio and row() == 0
+    assert bindings(game)["masterVolume"] == "100"
+    game.send(pad("Left"))
+    assert bindings(game)["masterVolume"] == "95"  # Exactly one Slate slider step.
+    game.send(pad("Right"))
+    assert bindings(game)["masterVolume"] == "100"
+    game.send(pad("LB"))
+    assert "Menu:Choose:Quality:3" in targets(game) and row() == 0
+
+    # Enter the diagonal below activation, move down, then drift back to
+    # diagonal before releasing. A new excursion can move down again.
+    x, y = "input 0 Xbox Gamepad_LeftX ", "input 0 Xbox Gamepad_LeftY "
+    game.send([y + "-0.45", x + "0.45"])
+    assert row() == 0
+    game.send([y + "-0.9", x + "0.9", x + "0", y + "0"])
+    assert row() == 1
+    game.send([y + "-1", y + "0"])
+    assert row() == 2
+
+    # The new controller only wakes its prompts. Neither its first press
+    # nor the old controller's still-held direction may move the selection.
+    up = "input 4 DualSense Gamepad_DPad_Up "
+    game.send([down + "press", up + "press", up + "release", "wait 0.5", down + "release"])
+    assert bindings(game)["style"] == "PlayStation" and row() == 3
+    game.send(["input 0 Xbox Gamepad_DPad_Up press", "input 0 Xbox Gamepad_DPad_Up release"])
+    assert bindings(game)["style"] == "Xbox" and row() == 3
+    game.send(pad("Up", "Up", "Up"))
+    assert row() == 0
+
+    # A second controller can take over with the same button still down.
+    other = "input 4 DualSense Gamepad_DPad_Down "
+    game.send([down + "press", other + "press", other + "release", down + "release"])
+    assert bindings(game)["style"] == "PlayStation" and row() == 1
+    # Rolling the stick from one direction to another after waking does
+    # not navigate until it passes through neutral.
+    game.send(["key Up", y + "-1", y + "1", y + "0"])
+    assert bindings(game)["style"] == "Xbox" and row() == 1
+    game.send([y + "1", y + "0"])
+    assert row() == 0
+
+    # A different device can send the same axis value without a neutral
+    # frame between them. Only an actual release clears the wake lock.
+    second = "input 4 DualSense Gamepad_LeftY "
+    game.send([y + "-1", second + "-1", second + "0", y + "0"])
+    assert bindings(game)["style"] == "PlayStation" and row() == 1
+    game.send(pad("Up", "Up"))
+    assert row() == 0
+    game.send([y + "-1", "refocus", "wait 0.2", y + "-1", "wait 0.45", y + "0"])
+    assert row() == 1
+    game.send([y + "-1", *pad("RB"), y + "1", "wait 0.45", y + "0"])
+    assert row() == 0
+    game.send(pad("LB"))
+
+    # Two separate presses can straddle a slow frame without a neutral tick.
+    game.send([down + "press", down + "release Gamepad_DPad_Down press", down + "release"])
+    assert row() == 2
+    game.send(pad("Up", "Up"))
+    assert row() == 0
+
+    # A single input tick can deliver D-pad and stick movement together.
+    game.send([down + "press Gamepad_LeftY -1", down + "release Gamepad_LeftY 0"])
+    assert row() == 1
+    game.send([down + "press", "refocus", "wait 0.55", down + "release"])
+    assert row() == 2
+    game.send([down + "press", "disconnect 0", "wait 0.55"])
+    assert row() == 3 and bindings(game)["style"] == "Keyboard"
+    game.send([down + "press", down + "release"])
+    assert row() == 3 and bindings(game)["style"] == "Xbox"
+    game.send(pad("Up", "Up", "Up"))
+    assert row() == 0
+    print(f"Settings tap, hold to row {held}, release, tabs, stick and controller handoff passed")
+
+
 def settings(game):
     game.send(pad("Menu", "Down", "A"))
     choose(game, "Menu:Page:1")
     assert "Menu:Choose:Quality:3" in targets(game)
+    settings_navigation(game)
     game.send(pad("Left", "Down", "Down", "Right", "Up", "Up", "Right"))
     choose(game, "Menu:Page:-1")
     choose(game, "Menu:Page:-1")
@@ -286,9 +393,21 @@ def settings(game):
     game.shot("PlayStation")
     game.send(pad("Down", "Right"))
     assert bindings(game)["Gamepad_FaceButton_Bottom"] == "Escape"
+    game.send(pad("A"))
+    assert "Menu:Row:" in targets(game) and "settingsRow" not in bindings(game)
+    game.send(pad("B", "RB", "RB", "RB"))
+    assert bindings(game)["style"] == "PlayStation" and "settingsRow" in bindings(game)
     game.send(pad("X"))
     assert bindings(game)["Gamepad_FaceButton_Right"] == "Escape"
     assert bindings(game)["style"] == "Xbox"
+    # Changing the dead zone takes effect on the next excursion.
+    game.send(pad("Down", "Down", *(["Right"] * 5)))
+    y = "input 0 Xbox Gamepad_LeftY "
+    game.send([y + "-0.7", y + "0"])
+    assert bindings(game)["settingsRow"] == "2"
+    game.send([y + "-0.9", y + "0"])
+    assert bindings(game)["settingsRow"] == "3"
+    game.send(pad("X"))
     game.send(pad("B", "B"))
 
 
@@ -310,6 +429,10 @@ def journey(game):
         game.send(["send Debug:Do:" + where, "wait 0.7"])
 
     def sheet():
+        for button, tab in (("X", "Sheet:1"), ("View", "Sheet:2")):
+            game.send(pad(button))
+            assert tab in targets(game)
+            game.send(pad("B"))
         open_page("Text:c")
         game.send(pad("Right"))
         assert "Sheet:1" in targets(game)

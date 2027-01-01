@@ -29,7 +29,7 @@ public class Quest : ModuleRules
         }
         ForceIncludeFiles.Add(Path.Combine(ModuleDirectory, "Compiler.h"));
         PublicDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "InputCore", "Json", "RenderCore", "SlateCore", "ProceduralMeshComponent"
+            "Core", "CoreUObject", "Engine", "EnhancedInput", "InputCore", "Json", "RenderCore", "SlateCore", "ProceduralMeshComponent"
         });
     }
 

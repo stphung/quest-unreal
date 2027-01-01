@@ -7,7 +7,7 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
-#include "GenericPlatform/InputDeviceRegistry.h"
+#include "QuestPlayer.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "UnrealClient.h"
 
@@ -42,13 +42,11 @@ void *Sword(ICursor &Cursor, int Step, bool Over)
     return Handle.GetValue();
 }
 
-QuestControls::FSource Sender(const FInputKeyEventArgs &Args)
+AQuestPlayer *LocalPlayer(UWorld *World)
 {
-    const auto Hardware = FInputDeviceRegistry::FindDescriptor(Args.InputDevice);
-    // Apple identifies the model in the interface name, with a generic "Gamepad" identifier.
-    return {Args.InputDevice, Hardware ? Hardware->InputDeviceName.ToString() + TEXT(" ") +
-                                           Hardware->HardwareDeviceIdentifier.ToString() : FString()};
+    return World ? Cast<AQuestPlayer>(World->GetFirstPlayerController()) : nullptr;
 }
+
 bool IsModifier(FKey K)
 {
     for (const FKey &Held : {EKeys::LeftAlt, EKeys::RightAlt, EKeys::LeftControl, EKeys::RightControl,
@@ -189,8 +187,8 @@ bool UQuestViewport::InputKey(const FInputKeyEventArgs &Args)
     }
     if (Args.Key.IsGamepadKey())
     {
-        Screen.Pad(Args.Key, Args.Event, Sender(Args), Commands);
-        Settle(Before);
+        if (auto *Player = LocalPlayer(GetWorld()))
+            Player->Feed(Args);
         return true;
     }
     return KeyboardKey(Args);
@@ -329,7 +327,6 @@ bool UQuestViewport::InputAxis(const FInputKeyEventArgs &Args)
 {
     if (ViewportConsole && ViewportConsole->ConsoleActive())
         return Super::InputAxis(Args);
-    const int Before = Commands.Num();
     if (Args.Key == EKeys::MouseWheelAxis)
     {
         Follow();
@@ -337,8 +334,8 @@ bool UQuestViewport::InputAxis(const FInputKeyEventArgs &Args)
     }
     if (Args.Key.IsGamepadKey())
     {
-        Screen.Stick(Args.Key, Args.AmountDepressed, Sender(Args), Commands);
-        Settle(Before);
+        if (auto *Player = LocalPlayer(GetWorld()))
+            Player->Feed(Args);
         return true;
     }
     return Super::InputAxis(Args);
@@ -375,12 +372,12 @@ void UQuestViewport::LostFocus(FViewport *Target)
 {
     if (SliderFocused())
         return;
+    Screen.Release(); // Capture held stick axes before Unreal flushes them.
     Super::LostFocus(Target);
     // The releases of these keys go to another window.
     Modifiers.Reset();
     WakeKey = EKeys::Invalid;
     Shift = Printable = Erasing = false;
-    Screen.Release();
     if (!FApp::IsUnattended())
         Commands.Add(TEXT("Menu:Away"));
 }
@@ -393,7 +390,11 @@ void UQuestViewport::ReceivedFocus(FViewport *Target)
 
 void UQuestViewport::DeviceChanged(EInputDeviceConnectionState State, FPlatformUserId, FInputDeviceId Device)
 {
-    if (State == EInputDeviceConnectionState::Disconnected && Screen.Lost(Device))
+    if (State != EInputDeviceConnectionState::Disconnected)
+        return;
+    if (auto *Player = LocalPlayer(GetWorld()))
+        Player->Disconnect(Device);
+    if (Screen.Lost(Device))
     {
         Printable = false;
         Commands.Add(TEXT("Menu:Lost"));

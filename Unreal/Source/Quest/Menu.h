@@ -33,6 +33,7 @@ class FQuestMenu
     bool Contest = false; // A challenge would be lost.
 #if QUEST_DEBUG_MENU
     bool Playtesting = false;
+    int SettingsRow() const { return Row; }
 #endif
 
     bool IsOpen() const

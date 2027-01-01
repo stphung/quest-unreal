@@ -108,7 +108,7 @@ bool FQuestNameEntryTest::RunTest(const FString &Parameters)
     Expect(TEXT("No Option text or held erase outside names"), TEXT(""));
 
     Draw(true);
-    Keys->TryPad(EKeys::Gamepad_FaceButton_Bottom);
+    Keys->Screen.WakePad({});
     Draw(true);
     Key(EKeys::BackSpace, IE_Pressed);
     Draw(true);
@@ -116,7 +116,7 @@ bool FQuestNameEntryTest::RunTest(const FString &Parameters)
     Key(EKeys::BackSpace, IE_Released);
     Expect(TEXT("A wake press cannot erase"), TEXT(""));
 #if PLATFORM_MAC
-    Keys->TryPad(EKeys::Gamepad_FaceButton_Bottom);
+    Keys->Screen.WakePad({});
     Draw(true);
     Key(EKeys::LeftAlt, IE_Pressed);
     Keys->TryKey(EKeys::O, TEXT('ø'));

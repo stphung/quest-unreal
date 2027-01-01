@@ -1,4 +1,5 @@
 #include "Meadow.h"
+#include "QuestPlayer.h"
 #include "HeroMotion.h"
 #include "GameplayAudio.h"
 #include "Stagecraft.h"
@@ -99,6 +100,7 @@ bool AMeadowHUD::BoardCoversWorld() const
 AMeadowGameMode::AMeadowGameMode()
 {
     HUDClass = AMeadowHUD::StaticClass();
+    PlayerControllerClass = AQuestPlayer::StaticClass();
     DefaultPawnClass = nullptr;
 }
 
