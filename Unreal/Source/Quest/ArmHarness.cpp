@@ -5,6 +5,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 namespace Meadow
 {
@@ -258,6 +259,7 @@ FQuat ArmHarness::Swing(const FQuat &Old, const FQuat &New, double Share, const 
 FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQuat Wrist, const FQuat &Chest, double Burden,
                        double ElbowOut, const FVector &ShoulderSlide, double Holds, double Loose, double Guide, bool FinishGrip, double Relax)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_RigArm);
     const FName Upper = Right ? TEXT("SwordArm") : TEXT("GuardArm");
     const FName Lower = Right ? TEXT("Forearm") : TEXT("GuardForearm");
     const FName Palm = Right ? TEXT("Grip") : TEXT("GuardGrip");
@@ -367,6 +369,7 @@ FVector ArmHarness::Place(UPoseableMeshComponent *Rig, const FVector &Target, FQ
     // strapped to the biceps. Take up the slack on a raise, keeping the
     // collar and the last row fixed at their original shares.
     const double Taut = Anatomy::Ease(20., 70., Anatomy::Raised(Arm.Upper));
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_ArmSections);
     Bend(Plate, 5, [&](double Low) {
         Low += Taut * Low * (1. - Low);
         const FQuat Turned = Outward(Anatomy::Lame(Arm.Upper, Rest.Side, Low));

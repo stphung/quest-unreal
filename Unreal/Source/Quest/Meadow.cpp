@@ -2,6 +2,7 @@
 #include "QuestPlayer.h"
 #include "HeroMotion.h"
 #include "GameplayAudio.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Stagecraft.h"
 #include "LegIK.h"
 #if !UE_BUILD_SHIPPING
@@ -435,6 +436,7 @@ void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
 {
     if (Appearance.IsSet() && Appearance.GetValue() == Gear)
         return;
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Equip);
     // A different weapon or body has no previous grip to follow.
     if (!Appearance || Appearance->Body != Gear.Body || Appearance->Weapon.Model != Gear.Weapon.Model)
         Palms.SharedGrip = false;
@@ -709,6 +711,7 @@ USkeletalMeshComponent *AMeadowHUD::StrikeTarget() const
 
 void AMeadowHUD::Pose()
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Pose);
     const bool StillFire = QuestPreferences::ReducedMotion() || (Reviewing && !AnimatedReview && !Studying);
     WorldFire->SetScalarParameterValue(TEXT("BreezeSeconds"), StillFire ? 0.f : Clock);
     CombatPose();
@@ -2407,6 +2410,7 @@ void AMeadowHUD::Review()
     static const bool Measure = FParse::Param(FCommandLine::Get(), TEXT("QuestTiming"));
     if (Measure && Take.IsValid())
     {
+        TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_BenchmarkFrame);
         MeasureFrameTimes();
         return;
     }

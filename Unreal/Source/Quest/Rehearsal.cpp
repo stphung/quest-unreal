@@ -6,6 +6,7 @@
 #endif
 #if !UE_BUILD_SHIPPING
 #include "GripStudy.h"
+#include "VisibleSections.h"
 #include "HeroMotion.h"
 #include "BeastMotion.h"
 #include "NiagaraComponent.h"
@@ -659,6 +660,17 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
            int(Sparks->IsVisible()), int(Sheen->IsVisible()));
 }
 
+// The fitted kit excludes the mannequin and its separate head. Count
+// enabled sections at the predicted LOD. Actual draws come from the RHI.
+int32 AMeadowHUD::GearSections() const
+{
+    int32 Parts = 0;
+    for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, GuardShoulder, OffHand, Vambrace,
+                      Body, Headgear, Sword, Scarf, LeftGlove, RightGlove})
+        Parts += Meadow::VisibleSections::Count(Part.Get());
+    return Parts;
+}
+
 // Measure scene presentation separately from reading back PNGs.
 // The same snapshots, action sequence and warmup are used on every run.
 void AMeadowHUD::MeasureFrameTimes()
@@ -700,17 +712,13 @@ void AMeadowHUD::MeasureFrameTimes()
             int32 Width, Height;
             PlayerOwner->GetViewportSize(Width, Height);
             const auto Value = [](const TCHAR *Name) { return IConsoleManager::Get().FindConsoleVariable(Name)->GetFloat(); };
-            int Parts = 0;
-            for (auto Part : {Legs, LeadShin, RearShin, LeadBoot, RearBoot, Arm, Shoulder, GuardShoulder, OffHand, Vambrace,
-                              Body, Headgear, Sword, Scarf, LeftGlove, RightGlove})
-                if (Part->IsVisible())
-                    Parts += Part->GetNumSections();
-            const auto &LOD = Mannequin->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
+            const int32 Parts = GearSections();
+            const int32 Rig = Meadow::VisibleSections::Count(Mannequin.Get());
             const FString &Label = Shots[ShotIndex - 1];
             UE_LOG(LogTemp, Display, TEXT("Quest cost %s %s %s %d %d %.2f %.0f %.0f %.0f %d %d"),
                    *Label, Appearance->Body == Meadow::Figure::Aspen ? TEXT("Aspen") : TEXT("Rowan"),
                    GDynamicRHI->GetName(), Width, Height, Value(TEXT("r.ScreenPercentage")), Value(TEXT("r.AntiAliasingMethod")),
-                   Value(TEXT("r.VSync")), Value(TEXT("t.MaxFPS")), LOD.RenderSections.Num(), Parts);
+                   Value(TEXT("r.VSync")), Value(TEXT("t.MaxFPS")), Rig, Parts);
             for (int I = 0; I < Work.Num(); ++I)
             {
                 const auto &Sample = Work[I];

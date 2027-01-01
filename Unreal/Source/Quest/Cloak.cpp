@@ -1,6 +1,7 @@
 #include "Cloak.h"
 #include "Meadow.h"
 #include "Preferences.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Components/PoseableMeshComponent.h"
 
 namespace Meadow
@@ -116,6 +117,7 @@ void Cloak::Tailor(const Outfit &Gear, UProceduralMeshComponent *Cape, const UPr
 
 void Cloak::Follow(const Cloth::Wearer &Body, const Cloth::Air &Wind)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Cloth);
     if (New)
         Fabric.Settle(Body, Wind);
     else
@@ -196,6 +198,7 @@ void Cloak::Draw(UProceduralMeshComponent *Part) const
 {
     if (Fabric.Panels.empty() || !Dye.Num())
         return;
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_CapeSections);
     const Cloth::Frame Home = To(Part->GetComponentTransform());
     TArray<FVector> Points, Normals;
     TArray<FProcMeshTangent> Tangents;
@@ -307,6 +310,7 @@ void Cloak::Draw(UProceduralMeshComponent *Part) const
 // here is read from the placed parts, so a scene only has to pose the hero.
 void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Cape);
 #if !UE_BUILD_SHIPPING
     const double Began = FPlatformTime::Seconds();
 #endif
@@ -356,7 +360,10 @@ void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
     }
     Cape.Follow(Wearer, Wind);
     // The skin and the rigid pieces change in the same picture.
-    HeroRig->RefreshBoneTransforms();
+    {
+        TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_RigRefresh);
+        HeroRig->RefreshBoneTransforms();
+    }
     Scarf->SetWorldTransform(Body->GetComponentTransform());
     Cape.Draw(Scarf);
 #if !UE_BUILD_SHIPPING
