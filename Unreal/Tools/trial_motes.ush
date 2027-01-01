@@ -1,0 +1,19 @@
+// Use hundredths of a pixel for the initial placement so large slots
+// don't lose precision before wrapping into the 1600 x 900 board.
+int slot = ExecIndex();
+float i = float(slot);
+float idle = User.BoardAge;
+float x = fmod(i * 28373. + 2600., 160000.) * .01;
+float y = fmod(i * 19788. + 93300., 90000.) * .01 - fmod(idle * (2. + fmod(i, 7.)), 900.);
+if (y < 0.) y += 900.;
+// Each whole 900s cycle adds frac(900 * 1.8 / tau) turns to the flicker.
+float phase = frac(frac(float(User.BoardCue) * .831007809) + (idle * 1.8 + 9. * i) / 6.28318530718 + .25);
+float wave = 1.57079632679 - abs(phase - .5) * 6.28318530718;
+float square = wave * wave;
+#include "board_sine.ush"
+float radius = .7 + fmod(i, 4.) * .26;
+Candidates.SetArrayElem(false, slot, float4(x, y, radius, .17 + .13 * wave));
+Tail = float3(x, y, 0.);
+Stretch = float3(radius, radius, radius);
+Rotation = float4(0., 0., 0., 1.);
+Dye = slot;

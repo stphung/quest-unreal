@@ -149,6 +149,7 @@ class ContentTests(Folder):
             manifest = self.root / f"logs/Manifest_UFSFiles_{machine.platform}.txt"
             complete = manifest.read_text()
             for asset in ["NS_ForgeSparks", "NS_ForgeMotes", "NS_ForgeStars", "NS_LanternStars",
+                          "NS_TrialMotes", "NS_VictoryStars", "NS_ReceiptStars",
                           "NS_Impact", *(f"SM_Chip{i}" for i in range(6)),
                           "NS_Embers", "SM_Ember0", "SM_Ember1", "NS_Cinder", *(f"SM_Cinder{i}" for i in range(3)),
                           "NS_Plumes", "SM_Plume0", "SM_Plume1",

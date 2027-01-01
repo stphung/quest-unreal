@@ -735,6 +735,9 @@ void Build()
     BuildBurst(Burst::Board, TEXT("NS_ForgeMotes"), TEXT("Tools/forge_motes.ush"), 77, nullptr, {});
     BuildBurst(Burst::Board, TEXT("NS_ForgeStars"), TEXT("Tools/forge_stars.ush"), 52, nullptr, {});
     BuildBurst(Burst::Board, TEXT("NS_LanternStars"), TEXT("Tools/lantern_stars.ush"), 9, nullptr, {});
+    BuildBurst(Burst::Board, TEXT("NS_TrialMotes"), TEXT("Tools/trial_motes.ush"), 95, nullptr, {});
+    BuildBurst(Burst::Board, TEXT("NS_VictoryStars"), TEXT("Tools/victory_stars.ush"), 29, nullptr, {});
+    BuildBurst(Burst::Board, TEXT("NS_ReceiptStars"), TEXT("Tools/receipt_stars.ush"), 8, nullptr, {});
     BuildBurst(Burst::Board, TEXT("NS_ForgeSparks"), TEXT("Tools/forge_sparks.ush"), 76, nullptr, {});
     BuildBurst(Burst::Impact, TEXT("NS_Impact"), TEXT("Tools/impact.ush"), 22, TEXT("SM_Chip"), Chips);
     BuildBurst(Burst::Embers, TEXT("NS_Embers"), TEXT("Tools/embers.ush"), 74, TEXT("SM_Ember"), Embers);
