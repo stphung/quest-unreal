@@ -114,10 +114,12 @@ void Target(Mesh &M, const Look &How, V P, double Heading, double Size, double T
         const double A = I * 2.4 + P.Y, R = Size * (.12 + .2 * I);
         const V Hit = Face(cos(A) * R, sin(A) * R, 2.), Nock = Hit + Face.Out * 13. + Face.Over * Vary(I + P.Y, 4.) + Z * (3. + I);
         M.Stem(Hit, Nock, .34, .34, Hue::Pale, 5);
+        const Finish Fletching = How.Surface(I % 2 ? Red : White, Grain::Feather);
         for (int K = 0; K < 3; ++K)
         {
             const V Vane = Face.Over * cos(K * 2.1) + Z * sin(K * 2.1);
-            M.Quad(Nock, Nock - Face.Out * 4., Nock - Face.Out * 3.6 + Vane * 1.4, Nock + Vane * 1.4 + Face.Out, I % 2 ? Red : White, Vane ^ Face.Out);
+            M.Quad(Nock, Nock - Face.Out * 4., Nock - Face.Out * 3.6 + Vane * 1.4,
+                   Nock + Vane * 1.4 + Face.Out, Fletching, Vane ^ Face.Out);
         }
     }
 }
@@ -482,6 +484,7 @@ void Armory(Mesh &M, const Side &F, const Look &How)
         Keep.Wall = 44.;
         Keep.Rise = 27.;
         Keep.Rock = Plan.Rock;
+        Keep.Roof = Plan.Roof;
         Keep.Trim = How.Trim;
         Keep.Key = 15.;
         const Drum Wall = Raise(M, F.At(-28., 0., -17.), Keep);
@@ -1440,10 +1443,13 @@ void Vault(Mesh &M, const Side &F, const Look &How)
     M.Block(Seat(0., Tall - 1., 0.), {Deep_ * .9, Half * .9, 1.}, Rock.Shade(.6));
     // A low copper dome with a gem that never goes dark.
     const V Dome = Seat(0., Tall, 0.);
+    const Finish Copper = How.Surface(Hue::Teal, Grain::Bronze);
     M.Patch(33, 9, [&](int I, int J) -> Mesh::PatchSample {
         const double A = (I % 32) * Turn / 32., E = J / 8. * UE_DOUBLE_PI * .5;
         const V N(cos(A) * cos(E), sin(A) * cos(E), sin(E));
-        return {Dome + N * V(17., 21., 15.), (N / V(17., 21., 15.)).GetSafeNormal(), Hue::Teal.Shade((I % 4 == 0 ? .68 : 1.) * (.75 + .5 * sin(E)))};
+        const V Radius(17., 21., 15.);
+        return {Dome + N * Radius, (N / Radius).GetSafeNormal(),
+                Copper.Shade((I % 4 == 0 ? .68 : 1.) * (.75 + .5 * sin(E)))};
     });
     for (int I = 0; I < 8; ++I)
     {

@@ -63,7 +63,7 @@ Unreal Data Validation follows the shared finish function through both `M_Meadow
 
 Use the shared [Haven palette](Source/Quest/HavenKit.h) for the village. Keep the discovery sequence on its approved finishes. The ground uses `M_Meadow` and the buildings use `M_Vision`. Align wooden beams, posts and seats along the full length of the piece, including the cut faces. The test checks UV3.x against the beam axis on tilted examples.
 
-Treat a palette colour as a dye. Crimson, cream and teal start as linen for banners. Give the same colours a wood profile on doors, shutter braces, gates and fences. Follow the roof finish through the backing and each course. The Bedroom uses the fibrous Bark profile for thatch. Check the plans as well as the built tiers.
+Treat a palette colour as a dye. Crimson, cream and teal start as linen for banners. Give the same colours a wood profile on doors, shutter braces, gates and fences. Use Feather on arrow vanes and Bronze on the Vault’s teal copper dome. Follow the roof finish through the backing and each course, including the stone cap on the Armory turret. The Bedroom uses the fibrous Bark profile for thatch. Check the plans as well as the built tiers.
 
 Keep the firs on the village ground section with Bark and Needles. Within two and a half tree heights of a room, use the narrower, forked boughs from [Woodland](Source/Quest/Woodland.cpp). Choose the shape when planting so it stays fixed through a camera turn. Check the flag above the Training Yard and the left edge of the Hearthstone doorway from the side. Distant stands keep the simpler silhouette.
 
