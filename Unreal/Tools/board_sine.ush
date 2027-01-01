@@ -1,0 +1,5 @@
+// Niagara CPU sine on ARM can put a mote on the wrong side of a wrap.
+// Callers fold wave into [-pi/2, pi/2] and supply its square, scalar or
+// vector. The sine series through degree 11 has truncation error < 6e-8.
+wave = wave * (1. - square * (1./6. - square * (1./120. - square * (1./5040.
+              - square * (1./362880. - square / 39916800.)))));

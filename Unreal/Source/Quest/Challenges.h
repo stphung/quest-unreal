@@ -103,6 +103,7 @@ struct Memory
 bool DrawsBackdrop(const FString &Kind);
 // Quest's story ends with layer 30. A line for the places after it.
 FString Uncharted(int Layer);
+enum class Emitter { ForgeSparks, ForgeMotes, ForgeStars, Count };
 class Board;
 void SlotSign(Board &B, P O, int Id, C Ink, double W);
 class Board
@@ -126,7 +127,8 @@ class Board
     C Accent;
     // Where the picture behind the Deep put its people and places.
     const FDeepSight *Sight = nullptr;
-    TFunction<TArray<FVector4>(int32, float)> HammerSparks;
+    // Niagara supplies geometry at the board's clock. Canvas keeps draw order and clipping.
+    TFunction<TArray<FVector4>(Emitter, int32, float)> Particles;
     Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,
           double TickDuration, const TCHAR *Section = nullptr);
     bool Paint();

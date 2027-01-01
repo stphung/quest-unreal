@@ -119,12 +119,13 @@ void Firelight(Board &B, const View &Anim, bool Good, bool Bad)
         C Edge = Good ? Sea : Fire;
         const bool Flash = Anim->GetBoolField(TEXT("flash"));
         B.Light(Q, 459, 355, A(Edge, .22 + (Flash ? .18 : .0)));
-        for (int I = 0; I < 52; I++)
+        if (!B.Particles)
+            return;
+        const auto Stars = B.Particles(Emitter::ForgeStars, Good ? 1 : 0, float(S));
+        for (int I = 0; I < Stars.Num(); ++I)
         {
-            double T = FMath::Clamp(S * 1.46 - .008 * I, 0., 1.);
-            P At = Q + P((I % 2 ? 1 : -1) * (44 + I % 5 * 47) * T,
-                         -T * (165. + (I * 37) % 313) + (Good ? 0. : T * T * 598.));
-            B.Star(At, (3 + I % 5) * sin(T * Tau * .5), A(I % 3 ? Edge : Sun, 1. - T));
+            const auto &Star = Stars[I];
+            B.Star(Q + P(Star.X, Star.Y), Star.Z, A(I % 3 ? Edge : Sun, Star.W));
         }
         return;
     }
@@ -140,9 +141,9 @@ void Firelight(Board &B, const View &Anim, bool Good, bool Bad)
     const double Time = (SparkAge + Age + .33) * TickMs * .001;
     // Keep the existing Canvas layer, clip, coverage and paint. Niagara
     // supplies paired endpoints and brush sizes for this exact cue.
-    if (!B.HammerSparks)
+    if (!B.Particles)
         return;
-    const auto Marks = B.HammerSparks(int(Tick - SparkAge) * 3413, float(Time));
+    const auto Marks = B.Particles(Emitter::ForgeSparks, int(Tick - SparkAge) * 3413, float(Time));
     for (int I = 0; I + 1 < Marks.Num(); I += 2)
     {
         const auto &Line = Marks[I], &Brush = Marks[I + 1];
@@ -179,12 +180,16 @@ void Board::Forge()
     Fade(0, 0, 1600, 178, Night, A(Coal, .04));
     Fade(0, 687, 1600, 178, A(Night, 0), Night);
     Box(0, 861, 1600, 39, Night);
-    for (int I = 0; I < 77; I++)
+    if (Particles)
     {
-        P At(522 + FMath::Fmod(315.47 * I + 14 * sin(Idle * .94 + I), 566.),
-             724. - FMath::Fmod(I * 43. + Idle * (13. + I % 9 * 6), 562.));
-        Light(At, 7, 9, A(Furnace, .31 + .11 * sin(Idle + I)));
-        Disc(At, 1. + I % 2, A(I % 2 ? Sun : Fire, .75), 8);
+        const auto Motes = Particles(Emitter::ForgeMotes, 0, float(Idle));
+        for (int I = 0; I < Motes.Num(); ++I)
+        {
+            const auto &Mote = Motes[I];
+            const P At(Mote.X, Mote.Y);
+            Light(At, 7, 9, A(Furnace, Mote.W));
+            Disc(At, Mote.Z, A(I % 2 ? Sun : Fire, .75), 8);
+        }
     }
     Text(TEXT("EQUIPMENT    /    ENHANCEMENT"), 71, 44, 15, Furnace, false, true, 482, 142);
     Text(TEXT("The Soulforge"), 68, 88, 40, Ivory);

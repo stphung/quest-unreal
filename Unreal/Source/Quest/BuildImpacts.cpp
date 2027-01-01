@@ -42,7 +42,7 @@ bool Save(UObject *A)
     return UPackage::SavePackage(P, A, *Path, Args);
 }
 
-enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir, DeepEvents, DeepBreak, DeepRise, DeepGateway, Whitecaps, GaleRain, Forge };
+enum class Burst { Impact, Embers, Cinder, Plumes, Prism, Wind, Lightning, Origin, Strands, Spray, Earth, Pollen, Drift, Crystals, Flock, Shore, Vents, DeepAir, DeepEvents, DeepBreak, DeepRise, DeepGateway, Whitecaps, GaleRain, Board };
 
 UStaticMesh *PaintedMesh(FString Name, Meadow::Mesh &Shape, UMaterial *Paint)
 {
@@ -201,7 +201,7 @@ UEdGraphPin &Input(Call *Node, FString InputName, Ty Type)
 }
 FNiagaraVariable SceneArray(Burst Kind)
 {
-    if (Kind == Burst::Forge)
+    if (Kind == Burst::Board)
         return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.CanvasMarks"));
     if (Kind == Burst::DeepEvents || Kind == Burst::DeepRise || Kind == Burst::DeepGateway)
         return FNiagaraVariable(Ty(UNiagaraDataInterfaceArrayFloat4::StaticClass()), TEXT("User.DeepSources"));
@@ -246,7 +246,7 @@ bool Flight(UNiagaraNodeOutput &Output, const FString &Code, UNiagaraNodeInput *
     Node->Signature.Inputs.Emplace(Ty::GetParameterMapDef(), TEXT("Map"));
     if (Samples)
         Node->Signature.Inputs.Emplace(Samples->Input.GetType(), TEXT("Samples"));
-    const bool LiveArray = Kind == Burst::Forge || Kind == Burst::Drift || Kind == Burst::Crystals || Kind == Burst::Shore ||
+    const bool LiveArray = Kind == Burst::Board || Kind == Burst::Drift || Kind == Burst::Crystals || Kind == Burst::Shore ||
                            Kind == Burst::Vents || Kind == Burst::DeepEvents || Kind == Burst::DeepRise || Kind == Burst::DeepGateway;
     if (LiveArray)
         Node->Signature.Inputs.Emplace(SceneArray(Kind).GetType(), TEXT("Candidates"));
@@ -359,7 +359,7 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     if (!FFileHelper::LoadFileToString(Code, *(FPaths::ProjectDir() / Source)))
         return;
     // Inline shared Niagara code at build time. Cooked systems need no source files.
-    for (const TCHAR *File : {TEXT("draw_four.ush"), TEXT("drift_wind.ush")})
+    for (const TCHAR *File : {TEXT("draw_four.ush"), TEXT("drift_wind.ush"), TEXT("board_sine.ush")})
     {
         const FString Include = FString::Printf(TEXT("#include \"%s\""), File);
         if (!Code.Contains(Include))
@@ -457,13 +457,13 @@ void BuildBurst(Burst Kind, const FString &Name, const TCHAR *Source, int Count,
     SpawnCount.DefaultValue = FString::FromInt(Count);
     auto &Params = Sys->GetExposedParameters();
     UNiagaraNodeInput *Samples = nullptr;
-    if (Kind == Burst::Forge)
+    if (Kind == Burst::Board)
     {
         // No world renderer. The CPU graph writes the current frame directly
         // to the board's draw buffer so Canvas can preserve painter order.
         Params.AddParameter(SceneArray(Kind));
-        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.StrikeSeed")));
-        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.StrikeAge")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetIntDef(), TEXT("User.BoardCue")));
+        Params.AddParameter(FNiagaraVariable(Ty::GetFloatDef(), TEXT("User.BoardAge")));
     }
     else if (Kind == Burst::DeepAir || Kind == Burst::DeepEvents || Kind == Burst::DeepBreak || Kind == Burst::DeepRise || Kind == Burst::DeepGateway)
     {
@@ -732,7 +732,9 @@ void Build()
     BuildBurst(Burst::DeepEvents, TEXT("NS_DeepEvents"), TEXT("Tools/deep_events.ush"), 0, nullptr, {});
     BuildBurst(Burst::DeepAir, TEXT("NS_DeepAir"), TEXT("Tools/deep_air.ush"), 64 + 16 + 11 + 5, nullptr, {});
     BuildBurst(Burst::Spray, TEXT("NS_Spray"), TEXT("Tools/spray.ush"), 37 + 2 * 31, TEXT("SM_Spray"), Spray);
-    BuildBurst(Burst::Forge, TEXT("NS_ForgeSparks"), TEXT("Tools/forge_sparks.ush"), 76, nullptr, {});
+    BuildBurst(Burst::Board, TEXT("NS_ForgeMotes"), TEXT("Tools/forge_motes.ush"), 77, nullptr, {});
+    BuildBurst(Burst::Board, TEXT("NS_ForgeStars"), TEXT("Tools/forge_stars.ush"), 52, nullptr, {});
+    BuildBurst(Burst::Board, TEXT("NS_ForgeSparks"), TEXT("Tools/forge_sparks.ush"), 76, nullptr, {});
     BuildBurst(Burst::Impact, TEXT("NS_Impact"), TEXT("Tools/impact.ush"), 22, TEXT("SM_Chip"), Chips);
     BuildBurst(Burst::Embers, TEXT("NS_Embers"), TEXT("Tools/embers.ush"), 74, TEXT("SM_Ember"), Embers);
     BuildBurst(Burst::Cinder, TEXT("NS_Cinder"), TEXT("Tools/cinder.ush"), 5 + 2, TEXT("SM_Cinder"), Cinder);

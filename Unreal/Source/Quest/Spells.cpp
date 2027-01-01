@@ -2080,19 +2080,21 @@ bool AMeadowHUD::CheckSpray()
 }
 #endif
 
-TArray<FVector4> AMeadowHUD::SampleHammer(int32 Seed, float Age)
+TArray<FVector4> AMeadowHUD::SampleBoard(Trials::Emitter Kind, int32 Cue, float Age)
 {
-    DrewHammerSparks = true;
-    bool HasAge = false, HasSeed = false;
-    const float Previous = ForgeSparks->GetVariableFloat(TEXT("User.StrikeAge"), HasAge);
-    const int32 PreviousSeed = ForgeSparks->GetVariableInt(TEXT("User.StrikeSeed"), HasSeed);
-    if (!ForgeSparks->IsActive() || !HasAge || !HasSeed || Previous != Age || PreviousSeed != Seed)
+    const int32 Index = int32(Kind);
+    DrawnEffects[Index] = true;
+    auto *FX = BoardEffects[Index].Get();
+    bool HasAge = false, HasCue = false;
+    const float Previous = FX->GetVariableFloat(TEXT("User.BoardAge"), HasAge);
+    const int32 PreviousCue = FX->GetVariableInt(TEXT("User.BoardCue"), HasCue);
+    if (!FX->IsActive() || !HasAge || !HasCue || Previous != Age || PreviousCue != Cue)
     {
-        ForgeSparks->SetVariableInt(TEXT("User.StrikeSeed"), Seed);
-        ForgeSparks->SetVariableFloat(TEXT("User.StrikeAge"), Age);
-        AdvanceBurst(ForgeSparks, HasAge && Age < Previous);
+        FX->SetVariableInt(TEXT("User.BoardCue"), Cue);
+        FX->SetVariableFloat(TEXT("User.BoardAge"), Age);
+        AdvanceBurst(FX, HasAge && Age < Previous);
     }
-    return UNiagaraDataInterfaceArrayFunctionLibrary::GetNiagaraArrayVector4(ForgeSparks, TEXT("User.CanvasMarks"));
+    return UNiagaraDataInterfaceArrayFunctionLibrary::GetNiagaraArrayVector4(FX, TEXT("User.CanvasMarks"));
 }
 
 bool AMeadowHUD::PrepareImpacts()
@@ -2101,6 +2103,8 @@ bool AMeadowHUD::PrepareImpacts()
     QuestAssets::TRequest<UNiagaraSystem> Impacts;
     TArray<FSoftObjectPath> Paths;
     const int32 HammerIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeSparks.NS_ForgeSparks"));
+    const int32 MotesIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeMotes.NS_ForgeMotes"));
+    const int32 StarsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeStars.NS_ForgeStars"));
     const int32 SystemIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
     const int32 DefeatIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
     const int32 CinderIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
@@ -2128,6 +2132,8 @@ bool AMeadowHUD::PrepareImpacts()
     Impacts.Start(MoveTemp(Paths), TEXT("Quest.Impacts"));
     Impacts.FinishStartup();
     auto *Hammer = Impacts.Get(HammerIndex);
+    auto *Motes = Impacts.Get(MotesIndex);
+    auto *Stars = Impacts.Get(StarsIndex);
     auto *System = Impacts.Get(SystemIndex);
     auto *Defeat = Impacts.Get(DefeatIndex);
     auto *Cinder = Impacts.Get(CinderIndex);
@@ -2153,8 +2159,8 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Spray = Impacts.Get(SprayIndex);
     auto *Earth = Impacts.Get(EarthIndex);
     auto *Smoke = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Smoke.M_Smoke"));
-    if (!Hammer || !Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
-        !Field || !Drifting || !ShoreSystem || !Vents || !Streaks || !Foam ||
+    if (!Hammer || !Motes || !Stars || !Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism ||
+        !Wind || !Lightning || !Origin || !Threads || !Field || !Drifting || !ShoreSystem || !Vents || !Streaks || !Foam ||
         !Below || !Events || !Fracture || !Climbing || !GateLights || !Flock || !Crystals || !Spray)
     {
         UE_LOG(LogTemp, Error, TEXT("Missing Niagara particles. Rebuild Quest art."));
@@ -2162,6 +2168,8 @@ bool AMeadowHUD::PrepareImpacts()
     }
 #if WITH_EDITOR
     Hammer->WaitForCompilationComplete();
+    Motes->WaitForCompilationComplete();
+    Stars->WaitForCompilationComplete();
     System->WaitForCompilationComplete();
     Defeat->WaitForCompilationComplete();
     Cinder->WaitForCompilationComplete();
@@ -2204,10 +2212,20 @@ bool AMeadowHUD::PrepareImpacts()
         FX->PrecachePSOs();
         return FX;
     };
-    ForgeSparks = Prepare(Hammer, nullptr, 1000);
-    TArray<FVector4> HammerMarks;
-    HammerMarks.SetNumZeroed(76 * 2);
-    UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(ForgeSparks, TEXT("User.CanvasMarks"), HammerMarks);
+    using Trials::Emitter;
+    BoardEffects.SetNum(int32(Emitter::Count));
+    DrawnEffects.Init(false, BoardEffects.Num());
+    auto PrepareBoard = [&](Emitter Kind, UNiagaraSystem *Asset, int32 Size)
+    {
+        auto *FX = Prepare(Asset, nullptr, 1000);
+        TArray<FVector4> Marks;
+        Marks.SetNumZeroed(Size);
+        UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(FX, TEXT("User.CanvasMarks"), Marks);
+        BoardEffects[int32(Kind)] = FX;
+    };
+    PrepareBoard(Emitter::ForgeSparks, Hammer, 76 * 2);
+    PrepareBoard(Emitter::ForgeMotes, Motes, 77);
+    PrepareBoard(Emitter::ForgeStars, Stars, 52);
     Chips = Prepare(System, Sparks, 220);
     CounterChips = Prepare(System, CounterSparks, 220);
     CinderTrail = Prepare(Cinder, nullptr, 1000);
@@ -2272,13 +2290,14 @@ bool AMeadowHUD::PrepareImpacts()
             }
             return Count;
         };
-        const auto First = SampleHammer(14 * 3413, .033f);
-        const auto Later = SampleHammer(14 * 3413, .433f);
-        const auto Second = SampleHammer(30 * 3413, .433f);
-        const auto Clear = SampleHammer(30 * 3413, 1.033f);
-        const auto Again = SampleHammer(14 * 3413, .033f);
+        auto *ForgeSparks = BoardEffects[int32(Emitter::ForgeSparks)].Get();
+        const auto First = SampleBoard(Emitter::ForgeSparks, 14 * 3413, .033f);
+        const auto Later = SampleBoard(Emitter::ForgeSparks, 14 * 3413, .433f);
+        const auto Second = SampleBoard(Emitter::ForgeSparks, 30 * 3413, .433f);
+        const auto Clear = SampleBoard(Emitter::ForgeSparks, 30 * 3413, 1.033f);
+        const auto Again = SampleBoard(Emitter::ForgeSparks, 14 * 3413, .033f);
         ForgeSparks->DeactivateImmediate();
-        const auto Reopened = SampleHammer(14 * 3413, .033f);
+        const auto Reopened = SampleBoard(Emitter::ForgeSparks, 14 * 3413, .033f);
         ForgeSparks->DeactivateImmediate();
         if (Live(First) != 76 || Live(Later) != 50 || Live(Second) != 57 || Live(Clear) != 0 ||
             !First[0].Equals(FVector4(-47.614, -11., -50.247, -16.959), .02) ||
@@ -2292,6 +2311,32 @@ bool AMeadowHUD::PrepareImpacts()
                    First.IsValidIndex(0) ? *First[0].ToString() : TEXT("missing"),
                    Later.IsValidIndex(2) ? *Later[2].ToString() : TEXT("missing"),
                    Later.IsValidIndex(3) ? Later[3].X : -1., First == Again, First == Reopened, ForgeSparks->IsActive());
+            return false;
+        }
+
+        // The idle clock can freeze independently of the outcome. Check both
+        // arcs at the same progress, then seek back and clear the last star.
+        const auto Still = SampleBoard(Emitter::ForgeMotes, 0, 0.f);
+        const auto Drift = SampleBoard(Emitter::ForgeMotes, 0, 4.f);
+        // A small sine error here sends slot 70 to X=1088 instead of 522.
+        const auto Wrapped = SampleBoard(Emitter::ForgeMotes, 0, 51.8f);
+        const auto Frozen = SampleBoard(Emitter::ForgeMotes, 0, 0.f);
+        const auto Rise = SampleBoard(Emitter::ForgeStars, 1, .25f);
+        const auto Fall = SampleBoard(Emitter::ForgeStars, 0, .25f);
+        const auto End = SampleBoard(Emitter::ForgeStars, 0, 1.f);
+        const auto Replay = SampleBoard(Emitter::ForgeStars, 1, .25f);
+        BoardEffects[int32(Emitter::ForgeMotes)]->DeactivateImmediate();
+        BoardEffects[int32(Emitter::ForgeStars)]->DeactivateImmediate();
+        if (Still.Num() != 77 || Drift.Num() != 77 || Still != Frozen ||
+            !Still[76].Equals(FVector4(733.646, 266., 1., .37227), .02) ||
+            !Drift[0].Equals(FVector4(513.884, 672., 1., .22675), .02) ||
+            Wrapped.Num() != 77 || FMath::Abs(Wrapped[70].X - 522.00446) > .02 ||
+            Rise.Num() != 52 || Fall.Num() != 52 || End.Num() != 52 || Rise != Replay ||
+            !Rise[0].Equals(FVector4(-16.06, -60.225, 2.7342, .635), .002) ||
+            !Fall[0].Equals(FVector4(-16.06, 19.44355, 2.7342, .635), .002) ||
+            End.ContainsByPredicate([](const FVector4 &Mark) { return Mark.ContainsNaN() || Mark.W != 0.; }))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Forge mote drift, reduced motion or result star trajectory mismatch"));
             return false;
         }
     }
