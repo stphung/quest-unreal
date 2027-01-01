@@ -379,7 +379,15 @@ def settings(game):
     choose(game, "Menu:Page:1")
     assert "Menu:Choose:Quality:3" in targets(game)
     settings_navigation(game)
-    game.send(pad("Left", "Down", "Down", "Right", "Up", "Up", "Right"))
+    game.send(pad("Down", "Down"))
+    assert int(bindings(game)["settingsRow"]) == 2
+    choose(game, "Enter")
+    game.send(pad("Right"))
+    comparison = targets(game)
+    assert "Menu:Choose:Quality:5" in comparison and "Menu:Tab:0" not in comparison, comparison
+    game.send(pad("B"))
+    assert int(bindings(game)["settingsRow"]) == 2
+    game.send(pad("Up", "Up", "Left", "Down", "Down", "Down", "Right", "Up", "Up", "Up", "Right"))
     choose(game, "Menu:Page:-1")
     choose(game, "Menu:Page:-1")
     assert "Menu:Set:FilterStrength" not in targets(game)

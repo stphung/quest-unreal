@@ -10,7 +10,8 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Frame rate limit | 30, 60, 120, Match display or Unlimited. Starts at 60 fps. | Match display follows the active screen’s refresh rate, falling back to 60 fps if unknown. VSync is independent. [Minecraft’s energy study](https://learn.microsoft.com/en-us/gaming/sustainability/case-studies/case-studies-minecraft) found that limits save real power. |
 | Limit in the background | 30 fps at first | The clock and the rewards keep full speed. |
 | VSync, brightness, performance | Off, FPS or Detailed for the counter. Detailed shows the engine’s smoothed frame time and approximate world resolution. | Standard on PC. |
-| Graphics preset | Low, Medium, High or Custom | One choice covers every area and live scene. Changing a detail starts Custom from the current picture. |
+| HDR output | Off by default. Available on a compatible Mac display with extended range enabled. | Try for 15 seconds, then keep for this session or restore SDR. |
+| Graphics preset | Low, Medium, High, Ultra or Custom | One choice covers every area and live scene. Changing a detail starts Custom from the current picture. |
 | World resolution | 67%, 83% or Native | Only the 3D scene changes resolution. Text stays sharp. Native uses the full window resolution when the dynamic target is off. |
 | Dynamic target | Off, 30, 60 or 120 fps | [Unreal dynamic resolution](https://dev.epicgames.com/documentation/unreal-engine/dynamic-resolution-in-unreal-engine) varies the world resolution from 50% up to the selected resolution. The foreground limit caps the target. A busy CPU can still slow the game. |
 | Sharpening | 0–100% | Raise this to emphasize edges, or lower it to avoid bright outlines. Changing resolution leaves this slider alone. |
@@ -32,6 +33,12 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 
 **Sound effects** includes the Journey chime, boss entrances and the first welcome to a new land, which combines wind and a short musical phrase. **Films** controls the complete soundtrack of a story scene, including its music. In the [gameplay audio trial](https://github.com/stphung/quest-unreal/issues/13), **Music** controls the gameplay score and **Sound effects** also covers ambience, menu navigation, actions and challenges. A slider preview plays on its own, without a second menu click.
 
+## HDR on Mac
+
+Open **Display → HDR output**. If you see **SDR only**, check that the display supports HDR and that macOS has enabled it. Quest checks the active display’s [potential extended range](https://developer.apple.com/documentation/appkit/nsscreen/maximumpotentialextendeddynamicrangecolorcomponentvalue) and Unreal’s output support. It leaves the system setting alone. Offscreen games stay in SDR.
+
+Keep the preview within 15 seconds. Escape, focus loss during the trial, an unsupported output or switching monitors brings back SDR. The next launch starts in SDR too. While HDR is active, match **Peak brightness** to the display. [Unreal’s HDR output](https://dev.epicgames.com/documentation/en-us/unreal-engine/high-dynamic-range-display-output-in-unreal-engine) uses a fixed 203-nit paper white on this Metal path. Changing the peak leaves SDR brightness alone. Physical HDR checks and Windows integration are tracked in [#490](https://github.com/stphung/quest-unreal/issues/490) and [#525](https://github.com/stphung/quest-unreal/issues/525).
+
 ## Graphics choices
 
 | Preset | Resolution and sharpening | Anti-aliasing | Lighting | Ray tracing | Shadows | Reflections |
@@ -39,6 +46,11 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Low | 67%, 80% | TAA | Low | Off | Low | Off |
 | Medium | 83%, 65% | TAA | Low | Off | Medium | Standard |
 | High | 100%, 55% | TSR | High | Auto when supported. Off for players on a Mac | High when supported, otherwise Medium | Standard |
+| Ultra | 100%, 55% | TSR | High | Same as High | Same as High | High |
+
+**Ultra** adds Lumen reflections at native world resolution. Try it near polished surfaces or water. It is never recommended automatically. Like High, it respects the current device’s ray tracing and shadow limits.
+
+**Compare presets** keeps the scene playing. Click a preset or use Left and Right on the keyboard or controller. Watch the rendered FPS, frame time in milliseconds and world resolution. Allow a few seconds for the readings to settle. Choose **Keep** to save, or **Restore** to return. Losing focus or waiting 30 seconds after the last selection also restores the original. A saved Custom mix stays available.
 
 First launch saves Medium before running Unreal’s [hardware benchmark](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UGameUserSettings/RunHardwareBenchmark). A failed or interrupted check leaves a usable setting. Quest calls the underlying scalability benchmark directly to avoid changing Unreal’s saved quality groups. It discounts GPU results above 1920 × 1080 in proportion to drawable pixels. The lower of Unreal’s shadow and global illumination tiers selects Low below engine High, Medium at engine High and High at Epic. When hardware rays are available, automatic High also requires at least 10 GiB of dedicated video memory. That conservative cutoff leaves headroom for ray tracing, which the synthetic benchmark does not measure. High remains selectable on smaller cards. This is an estimate for a 60 fps target. Calibrate it with sustained game measurements on each platform. **Check my system** runs the hardware check again. From the field it first measures the current scene using [Unreal’s frame timing data](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/IPerformanceDataConsumer). The hero continues playing. Compare the same encounter at the same window size and frame limit. The result describes what happened on screen, including movement, combat and effects present during the sample. A quiet field cannot predict a crowded battle.
 

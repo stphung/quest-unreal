@@ -1,11 +1,14 @@
 #include "QuestUserSettings.h"
 #include "Engine/Engine.h"
+#include "HDRHelper.h"
+#include "DynamicRHI.h"
 #include "Engine/GameEngine.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GenericPlatform/GenericApplication.h"
 #if PLATFORM_MAC
 #include <CoreGraphics/CGDirectDisplay.h>
+#include "Mac/CocoaThread.h"
 #elif PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -65,8 +68,101 @@ double UQuestUserSettings::PreviewLeft() const
     return IsPreviewing() ? FMath::Max(0., PreviewEnds - FPlatformTime::Seconds()) : 0.;
 }
 
+// Metal reports RHI support even on an SDR monitor. Resolve the active
+// display through the same viewport Unreal uses for its window mode.
+static const FMonitorInfo *CurrentScreen()
+{
+    const auto *View = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+    if (!View || !FSlateApplication::IsInitialized())
+        return nullptr;
+    const auto &Screens = FSlateApplication::Get().GetCachedDisplayMetricsByRef().MonitorInfo;
+    const int Index = View->GetCurrentMonitorIndex();
+    return Screens.IsValidIndex(Index) ? &Screens[Index] : nullptr;
+}
+
+static bool DisplaySupportsHDR(const FMonitorInfo &Screen)
+{
+#if PLATFORM_MAC
+    // UE 5.9 Metal does not implement RHIGetDisplaysInformation. Query the
+    // potential headroom before enabling extended range on the Metal layer.
+    const auto ID = static_cast<CGDirectDisplayID>(reinterpret_cast<UPTRINT>(Screen.NativeHandle));
+    return MainThreadReturn<bool>(^{
+        for (NSScreen *Candidate in NSScreen.screens)
+            if ([Candidate.deviceDescription[@"NSScreenNumber"] unsignedIntValue] == ID)
+                return Candidate.maximumPotentialExtendedDynamicRangeColorComponentValue > 1.;
+        return false;
+    });
+#else
+    FDisplayInformationArray Displays;
+    RHIGetDisplaysInformation(Displays);
+    const auto &Rect = Screen.DisplayRect;
+    for (const auto &Display : Displays)
+        if (Display.DesktopCoordinates == FIntRect(Rect.Left, Rect.Top, Rect.Right, Rect.Bottom))
+            return Display.bHDRSupported;
+    return false;
+#endif
+}
+
+bool UQuestUserSettings::CanUseHDR()
+{
+    if (!IsHDRAllowed() || !SupportsHDRDisplayOutput() || !FApp::CanEverRender() ||
+        FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")))
+        return false;
+    const auto *Screen = CurrentScreen();
+    if (!Screen || !Screen->NativeHandle)
+        return false;
+    const double Now = FPlatformTime::Seconds();
+    if (Screen->NativeHandle != LastScreen || Now >= ProbeAfter)
+    {
+        LastScreen = Screen->NativeHandle;
+        HasHeadroom = DisplaySupportsHDR(*Screen);
+        ProbeAfter = Now + 1.;
+    }
+    return HasHeadroom;
+}
+
+bool UQuestUserSettings::HDRReady() const
+{
+    const auto *View = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+    return View && View->GetSceneHDREnabled() && ::IsHDREnabled();
+}
+
+void UQuestUserSettings::PreviewHDR(bool Enable)
+{
+    if (Enable && (IsPreviewing() || !CanUseHDR()))
+        return;
+    if (HDRTrial)
+        PreviewEnds = 0.;
+    SetHDREnabled(Enable);
+    HDRTrial = Enable && IsHDREnabled();
+    HDRScreen = HDRTrial ? LastScreen : nullptr;
+    if (HDRTrial)
+    {
+        const double Now = FPlatformTime::Seconds();
+        PreviewEnds = Now + PreviewSeconds;
+        OutputDeadline = Now + 3.;
+    }
+}
+
+void UQuestUserSettings::FollowHDR()
+{
+    if (!IsHDREnabled())
+        return;
+    if (!CanUseHDR() || LastScreen != HDRScreen || (HDRTrial && !FApp::HasFocus()) ||
+        (!HDRReady() && FPlatformTime::Seconds() >= OutputDeadline))
+        PreviewHDR(false);
+}
+
 void UQuestUserSettings::Keep()
 {
+    if (HDRTrial)
+    {
+        if (!HDRReady() || PreviewLeft() <= 0. || !CanUseHDR() || HDRScreen != LastScreen)
+            return;
+        HDRTrial = false;
+        PreviewEnds = 0.;
+        return;
+    }
     PreviewEnds = 0.;
     ConfirmVideoMode();
 }
@@ -75,6 +171,11 @@ void UQuestUserSettings::Revert()
 {
     if (!IsPreviewing())
         return;
+    if (HDRTrial)
+    {
+        PreviewHDR(false);
+        return;
+    }
     RevertVideoMode();
     WindowSize = LastConfirmedWindowSize;
     PreviewEnds = 0.;
@@ -124,7 +225,10 @@ void UQuestUserSettings::SaveSettings()
 {
     if (!Persists())
         return;
-    if (!IsPreviewing())
+    // Unreal reads this switch before it knows the active screen. Keep
+    // calibration, but start each session in SDR until the player opts in.
+    const TGuardValue<bool> SDR(bUseHDRDisplayOutput, false);
+    if (!IsPreviewing() || HDRTrial)
     {
         Super::SaveSettings();
         return;
@@ -144,15 +248,11 @@ void UQuestUserSettings::SaveSettings()
 // possible rates, not the current one. A missing rate is common offscreen.
 static int CurrentHz()
 {
-    const auto *View = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
-    if (!View || !FSlateApplication::IsInitialized())
-        return 0;
-    const auto &Screens = FSlateApplication::Get().GetCachedDisplayMetricsByRef().MonitorInfo;
-    const int Index = View->GetCurrentMonitorIndex();
-    if (!Screens.IsValidIndex(Index) || !Screens[Index].NativeHandle)
+    const auto *Screen = CurrentScreen();
+    if (!Screen || !Screen->NativeHandle)
         return 0;
 #if PLATFORM_MAC
-    const auto ID = static_cast<CGDirectDisplayID>(reinterpret_cast<UPTRINT>(Screens[Index].NativeHandle));
+    const auto ID = static_cast<CGDirectDisplayID>(reinterpret_cast<UPTRINT>(Screen->NativeHandle));
     if (CGDisplayModeRef Mode = CGDisplayCopyDisplayMode(ID))
     {
         const int Hz = FMath::RoundToInt(CGDisplayModeGetRefreshRate(Mode));
@@ -164,7 +264,7 @@ static int CurrentHz()
     Monitor.cbSize = sizeof(Monitor);
     DEVMODEW Mode{};
     Mode.dmSize = sizeof(Mode);
-    if (GetMonitorInfoW(static_cast<HMONITOR>(Screens[Index].NativeHandle), &Monitor) &&
+    if (GetMonitorInfoW(static_cast<HMONITOR>(Screen->NativeHandle), &Monitor) &&
         EnumDisplaySettingsW(Monitor.szDevice, ENUM_CURRENT_SETTINGS, &Mode) && Mode.dmDisplayFrequency > 1)
         return int(Mode.dmDisplayFrequency);
 #endif

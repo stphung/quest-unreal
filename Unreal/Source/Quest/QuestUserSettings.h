@@ -27,6 +27,11 @@ class UQuestUserSettings : public UGameUserSettings
     void Open(bool Full, FIntPoint Size);
     bool IsPreviewing() const { return PreviewEnds > 0.; }
     double PreviewLeft() const;
+    bool CanUseHDR();
+    void PreviewHDR(bool Enable);
+    bool TestingHDR() const { return HDRTrial; }
+    bool HDRReady() const;
+    void FollowHDR();
     void Keep();
     void Revert();
 
@@ -59,6 +64,9 @@ class UQuestUserSettings : public UGameUserSettings
     FIntPoint Fit(FIntPoint Size) const;
     void Show(bool Full, FIntPoint Size);
     double PreviewEnds = 0.;
+    double ProbeAfter = 0., OutputDeadline = 0.;
+    void *LastScreen = nullptr, *HDRScreen = nullptr;
+    bool HasHeadroom = false, HDRTrial = false;
     int LastHz = 0, AppliedHz = 0;
     double RefreshAfter = 0.;
     bool Front = true; // What the present frame rate was chosen for.

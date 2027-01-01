@@ -35,7 +35,8 @@ enum EQuality
     Smooth,
     Native, // Preserve the old full-quality capture recipe and saved ID.
     Custom,
-    High
+    High,
+    Ultra
 };
 
 struct FStore
@@ -47,7 +48,7 @@ struct FStore
     TMap<FKey, FKey> Keys; // Only the keys that moved, from the one pressed to its meaning.
     TMap<FString, FString> Applied;
     // A launch can ask for a quality without changing the player's choice.
-    TOptional<int> ThisLaunch;
+    TOptional<int> ThisLaunch, Preview;
     TMap<FString, TArray<FString>> Memories;
 };
 FStore &Store()
@@ -70,11 +71,18 @@ FIntPoint Unpack(int Size)
 bool IsUnreals(FName Name)
 {
     using namespace Option;
-    return Name == Window || Name == Size || Name == Frames || Name == Away || Name == Sync;
+    return Name == Window || Name == Size || Name == Frames || Name == Away || Name == Sync ||
+           Name == HDR || Name == Peak || Name == White;
 }
 int Ask(FName Name)
 {
     const auto &Unreal = UQuestUserSettings::Get();
+    if (Name == Option::HDR)
+        return Unreal.IsHDREnabled();
+    if (Name == Option::Peak)
+        return Unreal.GetMaximumHDRDisplayNits();
+    if (Name == Option::White)
+        return FMath::RoundToInt(Unreal.GetHDRPaperWhiteNits());
     if (Name == Option::Window)
         return Unreal.IsFullScreen();
     if (Name == Option::Size)
@@ -86,7 +94,16 @@ int Ask(FName Name)
 void Tell(FName Name, int To)
 {
     auto &Unreal = UQuestUserSettings::Get();
-    if (Name == Option::Window)
+    if (Name == Option::HDR)
+        Unreal.PreviewHDR(To != 0);
+    else if (Name == Option::Peak)
+    {
+        Unreal.SetHDRCalibrationUsed(true);
+        Unreal.SetMaximumHDRDisplayNits(To);
+    }
+    else if (Name == Option::White)
+        Unreal.SetHDRPaperWhiteNits(float(To));
+    else if (Name == Option::Window)
         Unreal.Preview(To != 0, Unreal.GetWindowSize());
     else if (Name == Option::Size)
         Unreal.Preview(false, Unpack(To));
@@ -165,7 +182,7 @@ const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiA
 bool IsDetail(FName Name)
 {
     return Name == Option::Lamps ||
-           (Find(Name).Page == EPage::Graphics && Name != Option::Quality && Name != Option::CheckSystem);
+           (Find(Name).Page == EPage::Graphics && Name != Option::Quality && Find(Name).Kind != EKind::Action);
 }
 
 double Read(const TCHAR *Variable)
@@ -328,7 +345,7 @@ void Apply(FName Name)
                                                        S.Values[Option::Strength], true, false);
     }
     else if (Name == Option::Brightness)
-        GEngine->DisplayGamma = 2.2f * S.Values[Name] * .01f;
+        GEngine->DisplayGamma = Value(Option::HDR) ? 2.2f : 2.2f * S.Values[Name] * .01f;
     else if (Name == Option::Hush)
         FApp::SetUnfocusedVolumeMultiplier(S.Values[Name] ? 0.f : 1.f);
 }
@@ -427,12 +444,25 @@ const TArray<FOption> &Options()
                    {{0, TEXT("Off")}, {1, TEXT("FPS")}, {2, TEXT("Detailed")}},
                    TEXT("Detailed adds frame time in milliseconds and the approximate world resolution. Lower frame times feel smoother.")));
 
+        L.Add(Pick(HDR, Page, TEXT("HDR output"), 0, Switch,
+                   TEXT("Try brighter highlights on this display. Confirm within 15 seconds. Each launch starts in SDR.")));
+        L.Add(Pick(Peak, Page, TEXT("Peak brightness"), 1000,
+                   {{400, TEXT("400 nits")}, {600, TEXT("600 nits")}, {1000, TEXT("1000 nits")},
+                    {1500, TEXT("1500 nits")}, {2000, TEXT("2000 nits")}},
+                   TEXT("Match the peak brightness of your HDR display. Lower it if bright areas lose detail.")));
+        L.Add(Pick(White, Page, TEXT("Paper white"), 203,
+                   {{100, TEXT("100 nits")}, {150, TEXT("150 nits")}, {203, TEXT("203 nits")}, {250, TEXT("250 nits")}},
+                   TEXT("Set the brightness of ordinary white surfaces and text. Leave room for highlights.")));
+
         Page = EPage::Graphics;
         L.Add(Pick(Quality, Page, TEXT("Graphics preset"), Smooth,
-                   {{Performance, TEXT("Low")}, {Smooth, TEXT("Medium")}, {High, TEXT("High")}, {Custom, TEXT("Custom")}},
+                   {{Performance, TEXT("Low")}, {Smooth, TEXT("Medium")}, {High, TEXT("High")},
+                    {Ultra, TEXT("Ultra")}, {Custom, TEXT("Custom")}},
                    TEXT("Choose a preset or adjust any row to start a Custom mix.")));
         L.Add({Option::CheckSystem, Page, EKind::Action, TEXT("Check my system"),
                TEXT("In the field, sample 10 seconds of play before the hardware check. Elsewhere, check hardware only. You decide whether to apply it.")});
+        L.Add({Option::Compare, Page, EKind::Action, TEXT("Compare presets"),
+               TEXT("Try presets in the current scene and watch frame time. Play continues. Keep a choice or go back without saving.")});
         L.Add(Pick(Resolution, Page, TEXT("World resolution"), 100,
                    {{67, TEXT("67%")}, {83, TEXT("83%")}, {100, TEXT("Native")}},
                    TEXT("Changes the resolution of the world. Menus and text stay sharp.")));
@@ -754,6 +784,8 @@ void Rewrite(const FString &Subject, const TArray<FString> &Lines)
 int Value(FName Name)
 {
     const FStore &S = Store();
+    if (Name == Option::Quality && S.Preview)
+        return *S.Preview;
     if (Name == Option::Quality && S.ThisLaunch)
         return *S.ThisLaunch;
     if (IsUnreals(Name))
@@ -799,6 +831,17 @@ FString Shown(const FOption &O)
 
 bool Offered(FName Name)
 {
+    if (Name == Option::HDR)
+        return Value(Name) || UQuestUserSettings::Get().CanUseHDR();
+    if (Name == Option::Peak || Name == Option::White)
+    {
+        // Without per-display RHI metadata Metal fixes paper white at 203 nits.
+        if (Name == Option::White && PLATFORM_MAC)
+            return false;
+        return Value(Option::HDR);
+    }
+    if (Name == Option::Brightness)
+        return !Value(Option::HDR);
     if (Name == Option::Hardware || Name == Option::Target)
         return Supported(Name, 1);
     return Name != Option::Size || !Value(Option::Window);
@@ -846,9 +889,15 @@ FString Help(const FOption &O)
             return TEXT("Keeps lighting costs down while improving detail and shadows. Adjust any row to start a Custom mix.");
         if (Now == High)
             return TEXT("Prioritizes detail, lighting and shadows. Standard reflections leave more time for the rest of the scene.");
+        if (Now == Ultra)
+            return TEXT("Adds Lumen reflections beyond the screen at native resolution. Watch frame time on water and polished metal.");
         if (Now == Custom)
             return TEXT("Edit any row. Try a preset and choose Custom again to get your edits back.");
     }
+    if (Name == Option::HDR && !Offered(Name))
+        return TEXT("HDR needs a compatible screen and output mode. Enable HDR in your display settings if available.");
+    if (Name == Option::Peak && PLATFORM_MAC)
+        return TEXT("Match the peak to your display. Metal keeps paper white at 203 nits. SDR brightness is saved separately.");
     if (Name == Option::Hardware && !Offered(Name))
         return IsRayTracingAllowed() ?
                    TEXT("Ray tracing is disabled on Mac due to compatibility issues. Lighting still works without it.") :
@@ -882,6 +931,35 @@ FString Help(const FOption &O)
                Now == 2 ? TEXT("Protan is a red–green option. Try it if reds are hard to tell apart.") :
                           TEXT("Tritan is a blue–yellow option. Compare the marks and adjust the strength.");
     return O.Help;
+}
+
+FOption ComparisonChoices()
+{
+    FOption Presets = Find(Option::Quality);
+    if (!Store().HasCustom && Store().Values.FindRef(Option::Quality) != Custom)
+        Presets.Choices.RemoveAll([](const auto &Choice) { return Choice.Key == Custom; });
+    return Presets;
+}
+
+void PreviewPreset(int Choice)
+{
+    if (Choice == Value(Option::Quality) || !Allowed(ComparisonChoices(), Choice))
+        return;
+    Store().Preview = Choice;
+    ApplyGraphics();
+}
+
+void EndComparison(bool Keep)
+{
+    auto &Preview = Store().Preview;
+    if (!Preview)
+        return;
+    const int Choice = *Preview;
+    Preview.Reset();
+    if (Keep && Choice != Value(Option::Quality))
+        Change(Option::Quality, Choice);
+    else
+        ApplyGraphics();
 }
 
 bool ReplacesCustom(FName Name, int To)
@@ -922,7 +1000,11 @@ void Change(FName Name, int To)
         S.Values[Option::Quality] = Custom;
     }
     if (IsUnreals(Name))
+    {
         Tell(Name, To);
+        if (Name == Option::HDR)
+            Apply(Option::Brightness);
+    }
     else
     {
         S.Values[Name] = To;
@@ -1002,6 +1084,7 @@ void KeepWindow()
 void RestoreWindow()
 {
     UQuestUserSettings::Get().Revert();
+    Apply(Option::Brightness);
     Save();
 }
 
@@ -1022,6 +1105,12 @@ void Tick()
     auto &Unreal = UQuestUserSettings::Get();
     if (Unreal.IsPreviewing() && Unreal.PreviewLeft() <= 0.)
         RestoreWindow();
+    if (Unreal.IsHDREnabled())
+    {
+        Unreal.FollowHDR();
+        if (!Unreal.IsHDREnabled())
+            Apply(Option::Brightness);
+    }
     Unreal.FollowFocus();
     if ((S.BudgetFPS && S.BudgetFPS != RenderTarget()) ||
         (!S.BudgetFPS && S.Values[Option::Target] && Value(Option::Target)))

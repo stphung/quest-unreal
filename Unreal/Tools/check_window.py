@@ -154,6 +154,7 @@ def check_earlier(game, settings):
     now = settle(game)
     assert now["window"] == (WINDOWED, 1440, 810), now
     assert now["screen"][0] == 76, now
+    assert now["hdr"] == (0, 0, 0), now  # Offscreen rendering has no physical output.
     assert now["frames"] == (120, 120, 120) and now["sync"] == (1, 1, 1), now
     # Migrate a pre-preset Custom image and keep it while a named preset is active.
     open_display(game)
@@ -172,7 +173,7 @@ def check_earlier(game, settings):
     game.start(False, [], settings)
     # Low was selected above. Its scale changes, but the window, frame
     # limits, sync and monitor must survive the restart unchanged.
-    expected = dict(now, screen=(67, now["screen"][1]))
+    expected = dict(now, screen=(67, now["screen"][1]), preset=(0, 0))
     restarted = settle(game)
     assert restarted == expected, (restarted, expected)
     open_display(game)
@@ -180,6 +181,22 @@ def check_earlier(game, settings):
     restored = settings.read_text(encoding="utf-8").split("[Quest.Preferences]")[1].split("[")[0].splitlines()
     for entry in ("Quality=3", "ResolutionScale=76", "Sharpening=73", "DepthOfField=0"):
         assert entry in restored, (entry, restored)
+    # Compare from the migrated Custom mix. Only Keep may change the file.
+    game.send(["press Menu:Row:2", "key Left"])
+    previewed = display(game)
+    assert previewed["preset"] == (5, 2) and previewed["screen"][0] == 100, previewed
+    assert "Quality=3" in settings.read_text(encoding="utf-8").splitlines()
+    game.send(["key Escape"])
+    assert display(game)["screen"][0] == 76
+    game.send(["press Menu:Row:2", "press Menu:Choose:Quality:5", "key Enter"])
+    assert "Quality=5" in settings.read_text(encoding="utf-8").splitlines()
+    game.send(["press Menu:Row:2", "key Left"])
+    assert display(game)["preset"] == (4, 1)
+    # An unattended viewport suppresses native focus loss. Send its menu command.
+    game.send(["send Menu:Away", "wait 0.3"])
+    assert display(game)["preset"] == (5, 2)
+    game.send(["press Menu:Choose:Quality:3"])
+    assert display(game)["screen"][0] == 76
     game.send(["press Menu:Choose:Quality:1", "press Menu:Choose:AntiAliasing:1", "key Enter", "wait 0.3"])
     replaced = settings.read_text(encoding="utf-8").split("[Quest.Preferences]")[1].split("[")[0].splitlines()
     for entry in ("Quality=3", "AntiAliasing=1", "ResolutionScale=83", "Sharpening=65", "DepthOfField=0"):

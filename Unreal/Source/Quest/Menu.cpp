@@ -1,4 +1,5 @@
 #include "Menu.h"
+#include "QuestUserSettings.h"
 #include "ChartCreation.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -7,6 +8,9 @@
 #include "GameplayAudio.h"
 #include "Misc/ScopeExit.h"
 
+extern ENGINE_API float GAverageFPS;
+extern ENGINE_API float GAverageMS;
+
 using namespace Trials;
 using namespace QuestPreferences;
 using QuestControls::FScreen;
@@ -14,6 +18,7 @@ using QuestControls::FTarget;
 
 namespace
 {
+constexpr double CompareSeconds = 30.;
 constexpr double Left = 897., Width = 636.;
 
 // Native handles can send many snapped values during one drag. Keep
@@ -118,6 +123,11 @@ void FQuestMenu::StopSample()
 
 void FQuestMenu::CancelCheck()
 {
+    if (Comparing())
+    {
+        EndComparison(false);
+        Page = EPage::Settings;
+    }
     if (Page == EPage::Checking)
     {
         StopSample();
@@ -127,7 +137,7 @@ void FQuestMenu::CancelCheck()
 
 void FQuestMenu::Open(EPage First)
 {
-    StopSample();
+    CancelCheck();
     Page = First;
     Quit = EQuit::Hidden;
     Item = Row = Key = 0;
@@ -137,14 +147,14 @@ void FQuestMenu::Open(EPage First)
 
 void FQuestMenu::Close()
 {
-    StopSample();
+    CancelCheck();
     Page = EPage::Closed;
     Listening = false;
 }
 
 void FQuestMenu::ShowSettings(QuestPreferences::EPage At, int Selected)
 {
-    StopSample();
+    CancelCheck();
     Page = EPage::Settings;
     Section = At;
     Row = Selected;
@@ -170,7 +180,8 @@ TArray<const FOption *> FQuestMenu::Rows() const
 {
     TArray<const FOption *> List;
     for (const FOption &O : Options())
-        if (O.Page == Section && (O.Name != Option::Strength || Value(Option::Vision)))
+        if (O.Page == Section && (O.Name != Option::Strength || Value(Option::Vision)) &&
+            ((O.Name != Option::Peak && O.Name != Option::White && O.Name != Option::Brightness) || Offered(O.Name)))
             List.Add(&O);
     return List;
 }
@@ -309,6 +320,29 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
         if (Command.Equals(TEXT("Text:r"), ESearchCase::IgnoreCase))
             ResetKeys();
     }
+    else if (Comparing())
+    {
+        if (Back || Go)
+        {
+            EndComparison(Go && FPlatformTime::Seconds() < CompareUntil);
+            Page = EPage::Settings;
+        }
+        else if (Across || (Own && Verb == TEXT("Choose") && Words.Num() == 4 && Words[2] == TEXT("Quality")))
+        {
+            const int Was = Value(Option::Quality);
+            if (Across)
+            {
+                const auto Presets = ComparisonChoices();
+                const int Index = Presets.Choices.IndexOfByPredicate([Was](const auto &Choice) { return Choice.Key == Was; });
+                const int Count = Presets.Choices.Num();
+                PreviewPreset(Presets.Choices[(FMath::Max(Index, 0) + Across + Count) % Count].Key);
+            }
+            else
+                PreviewPreset(FCString::Atoi(*Words[3]));
+            Changed = Was != Value(Option::Quality);
+            CompareUntil = FPlatformTime::Seconds() + CompareSeconds;
+        }
+    }
     else if (Page == EPage::Checking)
     {
         if (Back)
@@ -399,6 +433,12 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
                 CheckReady = false;
                 Page = EPage::Checking;
             }
+            else if (Name == Option::Compare)
+            {
+                OriginalPreset = PresetName(Value(Option::Quality));
+                CompareUntil = FPlatformTime::Seconds() + CompareSeconds;
+                Page = EPage::Comparing;
+            }
             else if (Name == Option::Chime)
             {
                 Preview = true;
@@ -465,6 +505,8 @@ void FQuestMenu::DrawGame(Board &B)
 
 void FQuestMenu::CheckAfterDrawing()
 {
+    if (Comparing() && (FPlatformTime::Seconds() >= CompareUntil || (!FApp::IsUnattended() && !FApp::HasFocus())))
+        CancelCheck();
     // The synchronous benchmark needs the game thread. Paint the status first.
     if (Page == EPage::Checking && CheckReady)
     {
@@ -569,14 +611,16 @@ void DrawPreset(Board &B, int Index, int &Row, const FOption &O)
         DrawChoices(B, O, 911, 222, 608, 49, Index, Row);
         return;
     }
-    B.Text(TEXT("Recommended  ·  ") + PresetName(Recommended()), 917, 300, 19, Sea, false, true, 321);
-    const auto Touch = B.Touch(Zone(1250, 277, 268, 45, TEXT("Menu:Row:1")));
+    if (Index == 1)
+        B.Text(TEXT("Recommended  ·  ") + PresetName(Recommended()), 917, 300, 18, Sea, false, true, 222);
+    const double X = Index == 1 ? 1238. : 1430.;
+    const auto Touch = B.Touch(Zone(X - 92, 277, 184, 45, FString::Printf(TEXT("Menu:Row:%d"), Index)));
     if (Touch.Over && FScreen::Painting()->Pointing())
         Row = Index;
     if (Row == Index)
-        B.Focus({1384, 300}, 265, 42, Sun);
-    B.Text(O.Label, 1384, 300, 19, Row == Index ? Ivory : Sun, true, true, 252);
-    B.Line(1277, 315, 1491, 315, Sun, 1.);
+        B.Focus({X, 300}, 184, 42, Sun);
+    B.Text(O.Label, X, 300, 18, Row == Index ? Ivory : Sun, true, true, 174);
+    B.Line(X - 81, 315, X + 81, 315, Sun, 1.);
 }
 
 void DrawSample(Board &B, bool Mono)
@@ -642,17 +686,17 @@ void FQuestMenu::DrawSettings(Board &B)
     Row = FMath::Clamp(Row, 0, List.Num() - 1);
     if (Section == QuestPreferences::EPage::Display)
         B.Text(ScreenSummary(), 1215, 174, 18, Sea, true, true, Width);
-    const double Spacing = Graphics ? 360. / (List.Num() - 2) : FMath::Min(62., 510. / List.Num());
+    const double Spacing = Graphics ? 360. / (List.Num() - 3) : FMath::Min(62., 510. / List.Num());
     const double Height = Spacing - 6.;
     for (int I = 0; I < List.Num(); ++I)
     {
         const FOption &O = *List[I];
-        if (Graphics && I < 2)
+        if (Graphics && I < 3)
         {
             DrawPreset(B, I, Row, O);
             continue;
         }
-        const double Y = Graphics ? 342. + (I - 2) * Spacing : 195. + I * Spacing, Mid = Y + Height * .5;
+        const double Y = Graphics ? 342. + (I - 3) * Spacing : 195. + I * Spacing, Mid = Y + Height * .5;
         const bool Here = Row == I, On = Offered(O.Name);
         const C Hue = Here ? Sun : Mute;
         QuestEnamel::Ribbon(B, Left, Y, Width, Height, Hue, Here);
@@ -696,7 +740,7 @@ void FQuestMenu::DrawSettings(Board &B)
             B.Text(Shown(O), 1486, Mid, 20, Ink, true, true, 74);
             continue;
         }
-        B.Text(Shown(O), 1364, Mid, 21, Ink, true, true, 226);
+        B.Text(O.Name == Option::HDR && !On ? TEXT("SDR only") : Shown(O), 1364, Mid, 21, Ink, true, true, 226);
         if (On)
             for (int Side : {-1, 1})
             {
@@ -712,7 +756,8 @@ void FQuestMenu::DrawSettings(Board &B)
     B.Wrap(Help(*List[Row]), 899, 735, 19, Ivory, 632, 25);
     if (Graphics)
     {
-        QuestEnamel::Prompts(B, Row == 1 ? TEXT("[Enter]  Check      [R]  Use recommended      [Esc]  Back") :
+        QuestEnamel::Prompts(B, Row == 2 ? TEXT("[Enter]  Compare      [R]  Use recommended      [Esc]  Back") :
+                             Row == 1 ? TEXT("[Enter]  Check      [R]  Use recommended      [Esc]  Back") :
                              TEXT("[←  →]  Change      [R]  Use recommended      [Esc]  Back"), Left, 842, 20, Ivory, false, Width);
     }
     else
@@ -783,6 +828,21 @@ void FQuestMenu::DrawQuit(Board &B)
 
 void FQuestMenu::Draw(Board &B)
 {
+    if (Comparing())
+    {
+        B.Fade(408, 713, 784, 175, Dye(0x20374a), Night);
+        B.Frame(408, 713, 784, 175);
+        const FString Timing = GAverageFPS >= .5f ?
+            FString::Printf(TEXT("%.1f fps   ·   %.1f ms   ·   World %d%%"), GAverageFPS, GAverageMS, LiveScale()) :
+            FString(TEXT("Measuring frames…"));
+        B.Text(Timing, 438, 742, 20, Ivory, false, true, 372);
+        const int Seconds = FMath::Max(0, FMath::CeilToInt32(CompareUntil - FPlatformTime::Seconds()));
+        B.Text(FString::Printf(TEXT("Back to %s in %d s"), *OriginalPreset, Seconds), 984, 742, 19, Sea, true, true, 348);
+        DrawChoices(B, ComparisonChoices(), 434, 769, 732, 45, Row, Row);
+        QuestEnamel::Prompts(B, TEXT("[←  →]  Preview      [Enter]  Keep      [Esc]  Restore"), 800, 851, 20, Ivory, true, 730);
+        B.Flush();
+        return;
+    }
     B.Box(832, 0, 768, 900, Night);
     B.Box(0, 0, 832, 900, A(Night, Page == EPage::Settings ? .0 : .22));
     QuestEnamel::Page(B, 832, Page == EPage::Settings ? 81 : 200, 806);
@@ -821,10 +881,14 @@ void FQuestMenu::DrawTrial(Board &B)
     B.Box(0, 0, 1600, 900, A(Coal, .66));
     B.Fade(455, 300, 690, 300, Dye(0x20374a), Dye(0x101624));
     B.Frame(455, 300, 690, 300);
-    B.Text(TEXT("Keep this window?"), 800, 372, 38, Ivory, true, true, 600);
-    B.Text(FString::Printf(TEXT("The previous one returns in %d seconds."), FMath::CeilToInt32(TrialLeft())), 800, 440, 22,
-           Mute, true, false, 610);
-    QuestEnamel::Prompts(B, TEXT("[Enter]  Keep      [Esc]  Restore"), 800, 527, 22, Ivory, true, 610);
+    const auto &Settings = UQuestUserSettings::Get();
+    const bool HDR = Settings.TestingHDR();
+    const bool Ready = !HDR || Settings.HDRReady();
+    B.Text(!HDR ? TEXT("Keep this window?") : Ready ? TEXT("Keep HDR for this session?") : TEXT("Checking HDR…"),
+           800, 372, 38, Ivory, true, true, 600);
+    B.Text(FString::Printf(TEXT("%s returns in %d seconds."), HDR ? TEXT("SDR") : TEXT("The previous window"),
+                           FMath::CeilToInt32(TrialLeft())), 800, 440, 22, Mute, true, false, 610);
+    QuestEnamel::Prompts(B, Ready ? TEXT("[Enter]  Keep      [Esc]  Restore") : TEXT("[Esc]  Restore"), 800, 527, 22, Ivory, true, 610);
     B.Flush();
 }
 

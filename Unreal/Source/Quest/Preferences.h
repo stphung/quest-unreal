@@ -37,8 +37,8 @@ namespace Option
 {
 inline const FName Window(TEXT("Window")), Size(TEXT("WindowSize")), Sync(TEXT("VSync")),
     Frames(TEXT("FrameLimit")), Away(TEXT("BackgroundFrameLimit")), Brightness(TEXT("Brightness")),
-    Counter(TEXT("ShowFrameRate"));
-inline const FName CheckSystem(TEXT("CheckSystem")), Quality(TEXT("Quality")),
+    Counter(TEXT("ShowFrameRate")), HDR(TEXT("HDROutput")), Peak(TEXT("HDRPeak")), White(TEXT("PaperWhite"));
+inline const FName CheckSystem(TEXT("CheckSystem")), Quality(TEXT("Quality")), Compare(TEXT("Compare")),
     Resolution(TEXT("ResolutionScale")), Target(TEXT("DynamicTarget")), Smoothing(TEXT("AntiAliasing")),
     Lighting(TEXT("Lighting")), Hardware(TEXT("HardwareLumen")), Lamps(TEXT("MegaLights")),
     Shadows(TEXT("Shadows")), Reflections(TEXT("Reflections")),
@@ -76,6 +76,10 @@ FString ScreenSummary();
 int Recommended();
 FString CustomBadge();
 FString PresetName(int Choice);
+// A live comparison never writes a preset until the player accepts it.
+FOption ComparisonChoices();
+void PreviewPreset(int Choice);
+void EndComparison(bool Keep);
 bool ReplacesCustom(FName Name, int To);
 bool Supported(FName Name, int To);
 // What the row says in place of its choices when it is not offered.

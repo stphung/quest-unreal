@@ -15,6 +15,7 @@ class FQuestMenu
         Game,
         Settings,
         Checking,
+        Comparing,
         ConfirmGraphics,
         Keyboard,
         Quit
@@ -88,6 +89,9 @@ class FQuestMenu
     FString Refused;
     FName PendingOption;
     int PendingValue = 0;
+    bool Comparing() const { return Page == EPage::Comparing; }
+    double CompareUntil = 0.;
+    FString OriginalPreset;
     double NextSliderTick = 0.;
     bool Monochrome = false, CheckReady = false;
 
