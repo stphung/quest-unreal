@@ -28,6 +28,81 @@
 #include "ShaderCompiler.h"
 #endif
 
+namespace
+{
+// Both the belt and weapon tests need the final visible skin. A wrist vertex
+// influenced by both chains contributes to both clearance measurements.
+struct FSupportArm
+{
+    using Surface = Meadow::GripStudy::Surface;
+    Surface Palm, Cuff, Shoulder;
+
+    FSupportArm(USkeletalMeshComponent *Mesh, const FTransform &Space)
+    {
+        const int32 Level = Mesh->GetPredictedLODLevel();
+        const auto *Asset = Mesh->GetSkinnedAsset();
+        const auto *Render = Asset ? Asset->GetResourceForRendering() : nullptr;
+        if (!Render || !Render->LODRenderData.IsValidIndex(Level) || !Mesh->IsVisible() || Mesh->bHiddenInGame)
+            return;
+        const auto &LOD = Render->LODRenderData[Level];
+        const auto *Index = LOD.MultiSizeIndexContainer.GetIndexBuffer();
+        auto *Weights = Mesh->GetSkinWeightBuffer(Level);
+        const int32 Wrist = Mesh->GetBoneIndex(TEXT("hand_l"));
+        const int32 Elbow = Mesh->GetBoneIndex(TEXT("lowerarm_l"));
+        const int32 Upper = Mesh->GetBoneIndex(TEXT("upperarm_l"));
+        if (!Weights || !Index || Wrist == INDEX_NONE || Elbow == INDEX_NONE || Upper == INDEX_NONE)
+            return;
+        enum { Hand = 1, Forearm = 2, Biceps = 4 };
+        const auto &Rig = Asset->GetRefSkeleton();
+        TArray<uint8, TInlineAllocator<96>> Areas;
+        for (int32 I = 0; I < Rig.GetNum(); ++I)
+            Areas.Add(I == Wrist || Rig.BoneIsChildOf(I, Wrist) ? Hand :
+                      I == Elbow || Rig.BoneIsChildOf(I, Elbow) ? Forearm :
+                      I == Upper || Rig.BoneIsChildOf(I, Upper) ? Biceps : 0);
+
+        const FTransform Relative = Mesh->GetComponentTransform().GetRelativeTransform(Space);
+        TArray<FMatrix44f> Matrices;
+        Mesh->GetCurrentRefToLocalMatrices(Matrices, Level);
+        TArray<uint8> Mask;
+        TArray<FVector> Points;
+        for (const auto &Section : LOD.RenderSections)
+        {
+            if (!Section.IsValid() || !Mesh->IsMaterialSectionShown(Section.MaterialIndex, Level))
+                continue;
+            Mask.Reset();
+            Mask.AddZeroed(Section.NumVertices);
+            Points.SetNumUninitialized(Section.NumVertices);
+            for (uint32 N = 0; N < Section.NumVertices; ++N)
+            {
+                const uint32 I = Section.BaseVertexIndex + N;
+                for (uint32 J = 0; J < Weights->GetMaxBoneInfluences() && Weights->GetBoneWeight(I, J); ++J)
+                    Mask[N] |= Areas[Section.BoneMap[Weights->GetBoneIndex(I, J)]];
+                if (Mask[N])
+                {
+                    const FVector Local(USkinnedMeshComponent::GetSkinnedVertexPosition(Mesh, I, LOD, *Weights, Matrices));
+                    Points[N] = Relative.TransformPosition(Local);
+                }
+            }
+            for (uint32 I = Section.BaseIndex; I < Section.BaseIndex + Section.NumTriangles * 3; I += 3)
+            {
+                const uint32 A = Index->Get(I) - Section.BaseVertexIndex;
+                const uint32 B = Index->Get(I + 1) - Section.BaseVertexIndex;
+                const uint32 C = Index->Get(I + 2) - Section.BaseVertexIndex;
+                if (!Mask[A] || !Mask[B] || !Mask[C])
+                    continue;
+                const uint8 Part = Mask[A] | Mask[B] | Mask[C];
+                if (Part & Hand)
+                    Palm.Add(Points[A], Points[B], Points[C]);
+                if (Part & Forearm)
+                    Cuff.Add(Points[A], Points[B], Points[C]);
+                if (Part & Biceps)
+                    Shoulder.Add(Points[A], Points[B], Points[C]);
+            }
+        }
+    }
+};
+} // namespace
+
 // Capture the solved world-space positions without a frame readback.
 // The check consumes the same tick recordings as the visible rehearsals.
 void AMeadowHUD::TraceJourney(int Frame)
@@ -53,9 +128,8 @@ void AMeadowHUD::TraceJourney(int Frame)
     if (Travel < 1 && Appearance && Appearance->Weapon.Is(TEXT("Spear")) &&
         ((LastScene.Z == 1 && !OnLocation) || (FromScene.Z == 1 && OnLocation)))
     {
-        // Keep the original visor clearance and check the new near eye too.
-        // Use the animated Focus control and the sculpted iris, both
-        // projected through the actual camera at the reference 1600px width.
+        // Project the helmet mark and the actual skinned eye surfaces of
+        // the visible head through the same lens at the reference 1600px width.
         const auto Lens = RoadCamera->GetActorTransform().Inverse();
         const double Focal = 800. / FMath::Tan(FMath::DegreesToRadians(
                                     RoadCamera->GetCameraComponent()->FieldOfView * .5));
@@ -63,10 +137,6 @@ void AMeadowHUD::TraceJourney(int Frame)
             const FVector Point = Lens.TransformPosition(World);
             return FVector2D(Point.Y, Point.Z) * (Focal / Point.X);
         };
-        const auto &Face = Meadow::Build(Appearance->Body);
-        const auto Visor = Project(Headgear->GetComponentTransform().TransformPosition(Face.Visor));
-        const auto Eye = Project(HeroRig->GetBoneLocationByName(TEXT("Focus"), EBoneSpaces::WorldSpace) +
-                                 Headgear->GetComponentQuat().RotateVector(Face.Iris));
         const auto Steel = Sword->GetComponentTransform();
         const auto Tip = Project(Steel.TransformPosition(Meadow::LanceAxis * Meadow::LanceTip));
         const auto Butt = Project(Steel.GetLocation());
@@ -75,7 +145,34 @@ void AMeadowHUD::TraceJourney(int Frame)
             const auto U = FMath::Clamp(((Mark - Butt) | Blade) / FMath::Max(1., Blade.SizeSquared()), 0., 1.);
             return (Mark - (Butt + U * Blade)).Size();
         };
-        UE_LOG(LogTemp, Display, TEXT("Quest visor %d %.2f"), Frame, FMath::Min(Gap(Visor), Gap(Eye)));
+        const int Level = HeroHead->GetPredictedLODLevel();
+        const int Iris = HeroHead->GetMaterialIndex(TEXT("Iris"));
+        const auto *Data = HeroHead->GetSkinnedAsset()->GetResourceForRendering();
+        double Eye = MAX_dbl;
+        if (Data && Data->LODRenderData.IsValidIndex(Level) && Iris != INDEX_NONE &&
+            HeroHead->IsVisible() && !HeroHead->bHiddenInGame && HeroHead->IsMaterialSectionShown(Iris, Level))
+        {
+            const auto &LOD = Data->LODRenderData[Level];
+            if (auto *Weights = HeroHead->GetSkinWeightBuffer(Level))
+                for (const auto &Section : LOD.RenderSections)
+                    if (Section.IsValid() && Section.MaterialIndex == Iris)
+                        for (uint32 I = Section.BaseVertexIndex; I < Section.BaseVertexIndex + Section.NumVertices; ++I)
+                        {
+                            const FVector P(USkinnedMeshComponent::GetSkinnedVertexPosition(HeroHead, I, LOD, *Weights));
+                            Eye = FMath::Min(Eye, Gap(Project(HeroHead->GetComponentTransform().TransformPosition(P))));
+                        }
+        }
+        if (Eye == MAX_dbl)
+        {
+            UE_LOG(LogTemp, Error, TEXT("Missing visible Iris section at frame %d"), Frame);
+            Eye = 0.;
+        }
+        if (Headgear->IsVisible() && !Headgear->bHiddenInGame)
+        {
+            const auto &Face = Meadow::Build(Appearance->Body);
+            Eye = FMath::Min(Eye, Gap(Project(Headgear->GetComponentTransform().TransformPosition(Face.Visor))));
+        }
+        UE_LOG(LogTemp, Display, TEXT("Quest visor %d %.2f"), Frame, Eye);
     }
     if (Sheet)
         UE_LOG(LogTemp, Display, TEXT("Quest read book %d %d %d"), Frame, SheetPage, Reels.Num());
@@ -104,7 +201,7 @@ void AMeadowHUD::TraceJourney(int Frame)
     const FVector Lead = Foot(true), Rear = Foot(false);
     // The graph moves the pelvis inside the mesh. Measure the same visible
     // landmark on both sides of a transition, including attack windup.
-    const FVector Root = HeroRig->GetBoneLocationByName(TEXT("Pelvis"), EBoneSpaces::WorldSpace);
+    const FVector Root = Mannequin->GetBoneLocation(TEXT("pelvis"));
     const double Drift = GroundPart->GetComponentLocation().Size() +
                          VistaPart->GetComponentLocation().Size() + MistPart->GetComponentLocation().Size();
     const double Leaf = DoorLeft && DoorLeft->IsVisible() ? DoorLeft->GetComponentRotation().Yaw : 0;
@@ -164,46 +261,31 @@ void AMeadowHUD::TraceJourney(int Frame)
                 return FMath::Max3(V.Size2D() - 33., 122. - V.Z, V.Z - 143.);
             };
             double Palm = 1000., Cuff = 1000.;
-            // Both bare and equipped hands are posed in the procedural palm mesh.
-            auto MeasurePart = [&](UProceduralMeshComponent *Part, double &Nearest) {
-                if (!Part)
-                    return;
-                const auto &World = Part->GetComponentTransform();
-                for (int32 S = 0; S < Part->GetNumSections(); ++S)
-                    if (const auto *Section = Part->GetProcMeshSection(S))
-                        for (const auto &Vertex : Section->ProcVertexBuffer)
-                            Nearest = FMath::Min(Nearest, BeltGap(World.TransformPosition(Vertex.Position)));
-            };
-            MeasurePart(LeftGlove, Palm);
-            if (HeroRig->IsMaterialSectionShown(Meadow::BareHands, 0))
+            if (Palms.Bare)
             {
-                // Only the bare forearms share the skinned material.
-                const auto &LOD = HeroRig->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
-                auto &Weights = *HeroRig->GetSkinWeightBuffer(0);
-                const int32 Elbow = HeroRig->GetBoneIndex(TEXT("GuardForearm"));
-                const int32 Twist = HeroRig->GetBoneIndex(TEXT("ForearmTwistL"));
-                for (const auto &Section : LOD.RenderSections)
-                {
-                    if (Section.MaterialIndex != Meadow::BareHands)
-                        continue;
-                    for (uint32 I = Section.BaseVertexIndex; I < Section.BaseVertexIndex + Section.NumVertices; ++I)
-                    {
-                        bool ArmVertex = false;
-                        for (uint32 J = 0; J < Weights.GetMaxBoneInfluences() && Weights.GetBoneWeight(I, J); ++J)
-                        {
-                            const int32 Bone = Section.BoneMap[Weights.GetBoneIndex(I, J)];
-                            ArmVertex |= Bone == Elbow || Bone == Twist;
-                        }
-                        if (!ArmVertex)
-                            continue;
-                        const FVector Local(USkinnedMeshComponent::GetSkinnedVertexPosition(HeroRig, I, LOD, Weights));
-                        const double Clearance = BeltGap(HeroRig->GetComponentTransform().TransformPosition(Local));
-                        Cuff = FMath::Min(Cuff, Clearance);
-                    }
-                }
+                const FSupportArm Skin(Mannequin, FTransform::Identity);
+                const auto Measure = [&](const Meadow::GripStudy::Surface &Part, double &Nearest) {
+                    for (const auto &Face : Part.Faces)
+                        for (const auto &Point : Face.P)
+                            Nearest = FMath::Min(Nearest, BeltGap(Point));
+                };
+                Measure(Skin.Palm, Palm);
+                Measure(Skin.Cuff, Cuff);
             }
             else
+            {
+                auto MeasurePart = [&](UProceduralMeshComponent *Part, double &Nearest) {
+                    if (!Part || !Part->IsVisible() || Part->bHiddenInGame)
+                        return;
+                    const auto &World = Part->GetComponentTransform();
+                    for (int32 S = 0; S < Part->GetNumSections(); ++S)
+                        if (const auto *Section = Part->GetProcMeshSection(S); Section && Section->bSectionVisible)
+                            for (const auto &Vertex : Section->ProcVertexBuffer)
+                                Nearest = FMath::Min(Nearest, BeltGap(World.TransformPosition(Vertex.Position)));
+                };
+                MeasurePart(LeftGlove, Palm);
                 MeasurePart(OffHand, Cuff);
+            }
             UE_LOG(LogTemp, Display, TEXT("Quest belt %d %.3f %.3f"), Frame, Palm, Cuff);
         }
         const FVector Rod = RodPart->GetComponentLocation();
@@ -325,17 +407,17 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const auto Pose = Sword->GetComponentTransform();
     const FVector Tip = Pose.TransformPosition(Local);
     const FVector Grip = Pose.GetLocation();
-    const FVector Support = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
+    const FTransform Shown = VisibleSupportGrip();
+    const FVector Support = Shown.GetLocation();
     const FVector Direction = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const double Spacing = FMath::Clamp((Grip - Support) | Direction, Meadow::MinGreatswordSpacing, Meadow::GreatswordSpacing);
     const auto OffGrip = Spear ? FVector::CrossProduct(Support - Grip, Direction).Size()
                         : Long ? FVector::Distance(Support, Grip - Direction * Spacing) : 0.;
-    // Sample the same rendered hand in a live encounter and in the fixed-rate
-    // rehearsal. The glove includes the fingers even on the starter outfit.
+    // Use the same visible hand in live encounters and in fixed-rate rehearsals.
     static const bool AuditOffHand = FParse::Param(FCommandLine::Get(), TEXT("QuestOffHandAudit"));
     if (AuditOffHand)
     {
-        if (!Sword->IsVisible() || !LeftGlove->IsVisible() || !LeftGlove->GetNumSections())
+        if (!Sword->IsVisible() || Sword->bHiddenInGame)
             return;
         // Verify the posed opponent at contact. A Dive label alone does
         // not show that the off hand followed a different encounter.
@@ -346,25 +428,52 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
                 UE_LOG(LogTemp, Display, TEXT("Quest guard mark %s %d %.3f %.3f %.3f"),
                        *Name, Frame, Mark.X, Mark.Y, Mark.Z);
             }
-        const FQuat Palm = LeftGlove->GetComponentQuat();
-        const FVector Delta = LeftGlove->GetComponentLocation() - Grip;
-        const double Bend = FMath::RadiansToDegrees(FMath::Acos(GuardSide.ForearmInHand.GetSafeNormal().Y));
-        // A closed supporting palm must touch the shaft. For a free hand
-        // check the entire weapon, including the pommel, against actual faces.
+        double SwordBend = -1., HiltOffset = -1.;
+        if (Palms.Bare)
+        {
+            // Measure the visible hand independently of the weapon target.
+            const FVector Wrist = Mannequin->GetBoneLocation(TEXT("hand_r"));
+            const FVector Arm = Wrist - Mannequin->GetBoneLocation(TEXT("lowerarm_r"));
+            const FVector Hand = Mannequin->GetBoneLocation(TEXT("middle_01_r")) - Wrist;
+            const auto *Player = CastChecked<UHeroMotion>(Mannequin->GetAnimInstance());
+            const FVector Center = Mannequin->GetComponentTransform().TransformPosition(Player->Palm(true).GetLocation());
+            SwordBend = FMath::RadiansToDegrees(FMath::Acos(Arm.GetSafeNormal() | Hand.GetSafeNormal()));
+            HiltOffset = FVector::Distance(Grip, Center);
+        }
+        const FQuat Palm = Shown.GetRotation();
+        const FVector Delta = Support - Grip;
+        const FVector Axis = Palms.Bare ? Palm.UnrotateVector(Mannequin->GetBoneLocation(TEXT("hand_l")) -
+                                                               Mannequin->GetBoneLocation(TEXT("lowerarm_l"))) :
+                                          GuardSide.ForearmInHand;
+        const double Bend = FMath::RadiansToDegrees(FMath::Acos(Axis.GetSafeNormal().Y));
+        // Gloves replace the mannequin hand and cuff. Armor independently
+        // replaces the shoulder. A hidden component cannot certify contact.
+        TOptional<FSupportArm> Skin;
+        const bool BareShoulder = !Appearance->Armor.Worn();
+        if (Palms.Bare || BareShoulder)
+            Skin.Emplace(Mannequin, Pose);
         TOptional<Meadow::GripStudy::Surface> Steel;
-        const auto Crosses = [&](UProceduralMeshComponent *Part) {
-            if (!Part->IsVisible() || !Part->GetNumSections() || !Part->Bounds.GetBox().Intersect(Sword->Bounds.GetBox()))
+        const auto Crosses = [&](UProceduralMeshComponent *Part, const Meadow::GripStudy::Surface *Bare) {
+            if (Bare ? !Bare->Bounds.IsValid : !Part->IsVisible() || Part->bHiddenInGame || !Part->GetNumSections())
+            {
+                UE_LOG(LogTemp, Error, TEXT("Missing visible arm surface at frame %d"), Frame);
+                return true;
+            }
+            if (!Bare && !Part->Bounds.GetBox().Intersect(Sword->Bounds.GetBox()))
                 return false;
             if (!Steel)
                 Steel.Emplace(Sword.Get(), Pose);
-            return Steel->Touches(Meadow::GripStudy::Surface(Part, Pose));
+            return Bare ? Steel->Touches(*Bare) : Steel->Touches(Meadow::GripStudy::Surface(Part, Pose));
         };
+        const bool HandHit = !Long && !Spear && Crosses(LeftGlove, Palms.Bare ? &Skin->Palm : nullptr);
+        const bool CuffHit = Crosses(OffHand, Palms.Bare ? &Skin->Cuff : nullptr);
+        const bool ShoulderHit = Crosses(GuardShoulder, BareShoulder ? &Skin->Shoulder : nullptr);
         UE_LOG(LogTemp, Display,
-               TEXT("Quest offhand %s %d %s %s %d %.5f %.5f %.7f %.7f %.7f %.7f %.3f %.3f %.3f %d %d %d"),
+               TEXT("Quest offhand %s %d %s %s %d %.5f %.5f %.7f %.7f %.7f %.7f %.3f %.3f %.3f %.3f %.3f %d %d %d"),
                *Name, Frame, Appearance->Body == Meadow::Figure::Aspen ? TEXT("Aspen") : TEXT("Rowan"),
                Piece.Worn() ? *Piece.Model : TEXT("Starter"), Gesture.Played ? int(Gesture.Move) : -1, Clock, HitTime,
                Palm.X, Palm.Y, Palm.Z, Palm.W, Bend, Delta | Direction, (Delta ^ Direction).Size(),
-               int(!Long && !Spear && Crosses(LeftGlove)), int(Crosses(OffHand)), int(Crosses(GuardShoulder)));
+               SwordBend, HiltOffset, int(HandHit), int(CuffHit), int(ShoulderHit));
         return;
     }
     static const bool CheckGrip = FParse::Param(FCommandLine::Get(), TEXT("QuestGripContact"));
@@ -452,13 +561,14 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector Foot = LeadBoot->GetComponentTransform().TransformPosition(Hero().Ankle(true) * FVector(1, 1, 0) - FVector(0, 10 * Hero().Foot, 0));
     // A planted montage moves the pelvis inside a stationary component.
     // Read the joints after the graph and the equipment fit have both run.
-    const FVector Center = HeroRig->GetBoneLocation(TEXT("Pelvis"));
+    const auto *MotionPlayer = CastChecked<UHeroMotion>(Mannequin->GetAnimInstance());
+    const FVector Center = MotionPlayer->Landmark(TEXT("pelvis"));
     if (Long)
     {
-        const FVector Front = HeroRig->GetBoneLocation(TEXT("LeadCalf"));
-        const FVector Back = HeroRig->GetBoneLocation(TEXT("RearCalf"));
-        const FVector A = HeroRig->GetBoneLocation(TEXT("LeadFoot"));
-        const FVector B = HeroRig->GetBoneLocation(TEXT("RearFoot"));
+        const FVector Front = Mannequin->GetBoneLocation(TEXT("calf_l"));
+        const FVector Back = Mannequin->GetBoneLocation(TEXT("calf_r"));
+        const FVector A = MotionPlayer->Landmark(TEXT("LeadFoot"));
+        const FVector B = MotionPlayer->Landmark(TEXT("RearFoot"));
         UE_LOG(LogTemp, Display, TEXT("Quest stance %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f"),
                *Name, Frame, Front.X, Front.Y, Front.Z, Back.X, Back.Y, Back.Z, A.X, A.Y, A.Z, B.X, B.Y, B.Z);
     }
@@ -470,18 +580,18 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         for (const auto &Vertex : Section->ProcVertexBuffer)
             Metal = FMath::Min(Metal, Pose.TransformPosition(FVector(Vertex.Position)).Z);
     const FVector Toe = RearBoot->GetComponentTransform().TransformPosition(Hero().Ankle(false) * FVector(1, 1, 0) + FVector(0, 34 * Hero().Foot, 0));
-    const FVector ShoulderAt = HeroRig->GetBoneLocation(TEXT("SwordArm"));
+    const FVector ShoulderAt = MotionPlayer->Landmark(TEXT("SwordArm"));
     // Verify the actual leading edge of the fitted weapon, not merely an
     // animation curve. Local Y is the bevel across a sword and the bit of an axe.
     const FVector Bevel = Pose.GetRotation().GetRightVector();
     const FVector AxisAt = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const FVector Across = FVector::CrossProduct(AxisAt, Bevel);
-    const FVector RearPalm = HeroRig->GetBoneLocation(TEXT("GuardGrip"));
+    const FVector RearPalm = VisibleSupportGrip().GetLocation();
     if (Long && FParse::Param(FCommandLine::Get(), TEXT("QuestMotionAudit")))
     {
         if (Frame == 0 && !CheckLegPlacement(WalkBuild))
             UE_LOG(LogTemp, Error, TEXT("Quest leg placement failed for %s"), *Name);
-        const auto *Player = Cast<UHeroMotion>(MotionRig->GetAnimInstance());
+        const auto *Player = Cast<UHeroMotion>(Mannequin->GetAnimInstance());
         const double Along = FMath::Clamp((Grip - RearPalm) | Direction,
                                            Meadow::MinGreatswordSpacing, Meadow::GreatswordSpacing);
         const double Slip = FVector::Distance(RearPalm, Grip - Along * Direction);
@@ -513,8 +623,8 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
                        Paw.Y, Paw.Z, Muzzle.Y, Muzzle.Z, int(Visible), Burst.Y, Burst.Z);
             }
         }
-        const FVector A = HeroRig->GetBoneLocation(TEXT("LeadFoot"));
-        const FVector B = HeroRig->GetBoneLocation(TEXT("RearFoot"));
+        const FVector A = MotionPlayer->Landmark(TEXT("LeadFoot"));
+        const FVector B = MotionPlayer->Landmark(TEXT("RearFoot"));
         if (Name.EndsWith(TEXT("Block")) && Player)
             UE_LOG(LogTemp, Display, TEXT("Quest deflection %s %d %.5f"), *Name, Frame,
                    Player->Montage_GetPosition(Player->GetCurrentActiveMontage()));
@@ -524,10 +634,10 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     }
     // Inspect the silhouette independent of the blade arc. Work in the
     // plane of the field camera, where a depth-only turn is easy to miss.
-    const FVector Crown = HeroRig->GetBoneLocation(TEXT("Head"));
-    const FVector Ribs = HeroRig->GetBoneLocation(TEXT("Chest"));
-    const FVector Opposite = HeroRig->GetBoneLocation(TEXT("GuardArm"));
-    const FVector Elbow = HeroRig->GetBoneLocation(TEXT("Forearm"));
+    const FVector Crown = MotionPlayer->Landmark(TEXT("Head"));
+    const FVector Ribs = MotionPlayer->Landmark(TEXT("Chest"));
+    const FVector Opposite = MotionPlayer->Landmark(TEXT("GuardArm"));
+    const FVector Elbow = MotionPlayer->Landmark(TEXT("Forearm"));
     UE_LOG(LogTemp, Display, TEXT("Quest weight %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f"),
            *Name, Frame, Crown.Y, Crown.Z, Ribs.Y, Ribs.Z, Opposite.X, Opposite.Y, Opposite.Z,
            Elbow.X, Elbow.Y, Elbow.Z);
@@ -542,7 +652,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
            TEXT("Quest gesture %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %d %d"),
            *Name, Frame, HitTime, Center.Y, Center.Z, Body->GetComponentRotation().Yaw,
            Legs->GetComponentRotation().Yaw, Foot.Y, Foot.Z, Grip.Y, Grip.Z,
-           FVector::Distance(Grip,HeroRig->GetBoneLocation(TEXT("Grip"))), OffGrip, Tip.X, Tip.Y, Tip.Z, Hit.X, Hit.Y, Hit.Z,
+           FVector::Distance(Grip,(Palms.Bare ? MotionPlayer->Landmark(TEXT("Grip")) : RightGlove->GetComponentLocation())), OffGrip, Tip.X, Tip.Y, Tip.Z, Hit.X, Hit.Y, Hit.Z,
            int(Sparks->IsVisible()), int(Sheen->IsVisible()));
 }
 
@@ -592,7 +702,7 @@ void AMeadowHUD::MeasureFrameTimes()
                               Body, Headgear, Sword, Scarf, LeftGlove, RightGlove})
                 if (Part->IsVisible())
                     Parts += Part->GetNumSections();
-            const auto &LOD = HeroRig->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
+            const auto &LOD = Mannequin->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
             const FString &Label = Shots[ShotIndex - 1];
             UE_LOG(LogTemp, Display, TEXT("Quest cost %s %s %s %d %d %.2f %.0f %.0f %.0f %d %d"),
                    *Label, Appearance->Body == Meadow::Figure::Aspen ? TEXT("Aspen") : TEXT("Rowan"),
@@ -642,7 +752,7 @@ void AMeadowHUD::MeasureFrameTimes()
             return;
         }
         if (Phase == 132 && (!BeastRig->IsVisible() || !Appearance->Weapon.Is(TEXT("Greatsword")) ||
-                             !MotionRig->GetAnimInstance() || !MotionRig->GetAnimInstance()->IsAnyMontagePlaying()))
+                             !Mannequin->GetAnimInstance() || !Mannequin->GetAnimInstance()->IsAnyMontagePlaying()))
             UE_LOG(LogTemp, Error, TEXT("Missing active greatsword montage or opponent in %s"), *Shots[ShotIndex]);
     }
 }

@@ -91,9 +91,9 @@ On level ground, the largest frame-to-frame displacement of a bearing sole point
 
 ## What the walk does now
 
-Regular road travel feeds distance into [the native animation graph](Source/Quest/HeroMotion.cpp). Quinn's retargeted loop covers two strides. The graph blends it with guard and plays a greatsword cut or thrust in the montage slot. Contact comes from the queued game cue, including a held impact frame. The animation never sends an attack or changes its result.
+Regular road travel feeds distance into [the native animation graph](Source/Quest/HeroMotion.cpp). Quinn's shared mannequin loop covers two strides. The graph blends it with guard and plays a greatsword cleave, rise, crosscut or thrust in the montage slot. Contact comes from the queued game cue, including a held impact frame. The animation never sends an attack or changes its result.
 
-On the road, Stride Warping fits the loop to the crossing. Foot Placement receives the component travel removed from the in-place clip. It locks and releases the boots and adjusts the pelvis. Two Bone IK resolves those goals on the imported thigh and calf chains. Keep moving-target reach and the handoff to a winding-up strike inside that solve. The visible mesh copies the result. A route or strike audit checks the pelvis, spine, chest and both legs after fitting the hands, clothes and equipment.
+On the road, Stride Warping fits the loop to the crossing. Foot Placement receives the component travel removed from the in-place clip. It locks and releases the foot goals and adjusts the pelvis. Unreal Leg IK uses the separate mannequin IK feet to solve the visible legs. The graph runs on the equipped body. Measure its real ankles and palms after fitting the weapon and clothes.
 
 The staged hill and stairs supply heights through a function. They have no walkable collision for Foot Placement to trace. These scenes, the pier, room passages and actions outside the montage set still supply their own contacts to Two Bone IK. Revert the scoped motion change and rebuild the editor and generated art to roll back. The following measurements describe the staged walker.
 

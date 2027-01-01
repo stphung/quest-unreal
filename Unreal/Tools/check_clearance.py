@@ -95,8 +95,8 @@ def visor_gap(text, count):
 
 def inspect(text, figure, suit, action, start, count):
     """Reject incomplete runs, even if the only lost row was a crossing."""
-    if has_presentation_error(text) or "Quest clearance controls passed" not in text:
-        raise ValueError("Missing crossing controls or Unreal reported an error")
+    if has_presentation_error(text) or "Quest clearance controls passed, visible heads" not in text:
+        raise ValueError("Missing visible-head controls or Unreal reported an error")
     body = "Aspen" if figure == "female" else "Rowan"
     frames, pairs = {}, {}
     for line in text.splitlines():
@@ -111,15 +111,19 @@ def inspect(text, figure, suit, action, start, count):
                     not math.isfinite(clock) or not 0 <= latch <= 1 or continuous not in ("0", "1")):
                 raise ValueError(f"Invalid or duplicate frame {line}")
             parts = {name for name, size in zip(PARTS, sizes) if size}
-            required = {"cape"}
-            if figure == "female":
+            # FitMannequin hides shells on bare heroes and both heroes' locks
+            # under closed helmets. The arm exercise can put the weapon away.
+            outfit = WARDROBE[suit]
+            required = {"cape", "helmet", "bracer", "cuff", "shoulder", "farshoulder"} if outfit else set()
+            if not outfit or outfit[2] == "Crown":
                 required.add("hair")
             if action != "Arms" or 252 <= n <= 312:
                 required.add("weapon")
-            if WARDROBE[suit]:
-                required.update(("helmet", "bracer", "cuff", "shoulder", "farshoulder"))
             if required - parts:
                 raise ValueError(f"Frame {n} missing surfaces {sorted(required - parts)}")
+            hidden = parts - required - {"weapon"}
+            if hidden:
+                raise ValueError(f"Frame {n} sampled hidden surfaces {sorted(hidden)}")
             frames[n] = (clock, bool(int(continuous)), latch, parts)
         elif "Quest fit pair " in line:
             raw, pair, sweep, steps, first, worst, depth, x, y, z = line.partition("Quest fit pair ")[2].split()

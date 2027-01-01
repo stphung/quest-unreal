@@ -148,11 +148,11 @@ class FPreview final : public FGCObject
             Look->Settings.VignetteIntensity = Out.Light.Vignette;
         }
         Leaves->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
-        FHeroStep Step{FTransform(FRotator(0, Out.Hero.Facing().Rotator().Yaw, 0), Out.Hero.Feet), float(Out.Hero.Steps), float(Out.Hero.Walk),
-                       float(Actor::StepLength), Meadow::Build(Meadow::Figure::Rowan).Foot, V::ZeroVector, {}};
+        FHeroStep Step{FTransform(FRotator(0, Out.Hero.Facing().Rotator().Yaw, 0), Out.Hero.Feet, FVector(UHeroMotion::ScaleFor(false))), float(Out.Hero.Steps), float(Out.Hero.Walk),
+                       float(Actor::StepLength), V::ZeroVector, {}};
         CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Advance(Step, T, -1.f, {}, 0., 0.);
         // The stand-in has no weapon. Its place is known all the same.
-        Scene->Posed([this](FName Name) { return Hero->GetBoneLocation(Name); }, FTransform(Out.Hero.Steel, Out.Hero.Hilt));
+        Scene->Posed([this](FName Name) { return CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Landmark(Name); }, FTransform(Out.Hero.Steel, Out.Hero.Hilt));
         if (Recapture > 0 && --Recapture == 0)
             Rig.Sky->RecaptureSky();
         GEditor->RedrawLevelEditingViewports();
@@ -215,12 +215,10 @@ class FPreview final : public FGCObject
         Hero->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         Hero->RegisterComponent();
         Hero->SetComponentTickEnabled(false);
-        Hero->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Figures/Rowan.Rowan")));
-        auto *Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Meadow.M_Meadow"));
-        for (int Slot = 0; Slot < Hero->GetNumMaterials(); ++Slot)
-            Hero->SetMaterial(Slot, Paint);
+        Hero->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr,
+            TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple")));
         Hero->SetAnimInstanceClass(UHeroMotion::StaticClass());
-        CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Bind(false);
+        CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Bind();
         Recapture = 6;
         UE_LOG(LogTemp, Display, TEXT("Quest scene preview is up with %d parts"), Parts.Num());
     }

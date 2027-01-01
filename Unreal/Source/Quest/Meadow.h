@@ -504,8 +504,10 @@ class AMeadowHUD : public AHUD
     Bestiary::Form Shape;
     double BeastPhase = 0;
     double EnemyMark = 162, EnemyFront = 100, GuardZ = 98;
+    FVector BootMark[2] = {};
+    double BootAt[2] = {};
     void Footfalls(double Walk, const FQuat &Hips, const Rowan::Weight &Action,
-                   const class UHeroMotion *Playback);
+                   const class UHeroMotion *Playback, struct FHeroIK &Goals);
     // The walk itself. See Paces.cpp.
     Gait::Body WalkBuild;
     Gait::Walker Walker;
@@ -536,7 +538,6 @@ class AMeadowHUD : public AHUD
     Rowan::Phrase Gesture;
     Rowan::GreatswordAim GreatAim;
     TOptional<Meadow::Reaching> LedHands; // Hands that a study leads. Nothing in the game does.
-    bool Poised = false; // A hero shown at rest, with the weight on one leg.
     Rowan::Watch Attention;
     FString Sequence;
     FString PolePhase;
@@ -569,11 +570,13 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> HeroMeshes;
     const Meadow::Physique &Hero() const;
     Trials::View RosterPreview;
-    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> Mannequin;
+    UPROPERTY() TObjectPtr<class USkeletalMeshComponent> Mannequin;
     UPROPERTY() TObjectPtr<class USkeletalMeshComponent> HeroHead;
-    TSharedPtr<struct FQuestMannequinPose> MannequinPose;
     void FitMannequin(const Meadow::Outfit &Gear);
-    void PoseMannequin();
+    void FinishMannequin(const struct FHeroIK &Goals);
+#if !UE_BUILD_SHIPPING
+    FTransform VisibleSupportGrip() const;
+#endif
     void Dress();
     Meadow::Outfit Loadout() const;
     void Wear(const Meadow::Outfit &Gear);
@@ -586,7 +589,6 @@ class AMeadowHUD : public AHUD
     Meadow::ArmHarness SwordSide, GuardSide; // Both arms, and the armor strapped to them.
     Meadow::ArmHarness::Hands Palms; // Where the wrists are. Sculpted hands set it as their fingers move.
     void DrapeCloak(const Cloth::Sling &Strap = Cloth::Sling());
-    UPROPERTY() TObjectPtr<class USkeletalMeshComponent> MotionRig;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> HeroRig;
     UPROPERTY() TObjectPtr<class USkeletalMeshComponent> BeastRig;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> EnemyShade;

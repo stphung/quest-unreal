@@ -9,9 +9,21 @@ struct FHeroStep
 {
     FTransform Route;
     float Strides, Weight, Stride;
-    double Sole;
     FVector Handoff;
     TOptional<FTransform> RearPivot;
+    bool Idle = false, Portrait = false;
+};
+
+// Goals are expressed in centimetres about the standing mark, before the
+// route transform. A missing goal leaves that chain in the animation.
+struct FHeroIK
+{
+    TOptional<FTransform> Pelvis, Feet[2], Hands[2];
+    FQuat Spine = FQuat::Identity, Chest = FQuat::Identity;
+    TOptional<FQuat> Look;
+    double Hold[2] = {};
+    double SwordGrip = 0.;
+    double Rest = 0.;
 };
 
 // Quest's combat clock can hold, skip, or cancel a frame. The slot follows that clock.
@@ -22,10 +34,14 @@ class UHeroMotion : public UAnimInstance
     GENERATED_BODY()
 
   public:
-    void Bind(bool Aspen);
+    void Bind();
+    void Dress(bool Armor, bool Gloves, bool Boots);
+    void Constrain(const FHeroIK &Goals);
+    static double ScaleFor(bool Aspen) { return Aspen ? 1.194 : 1.245; }
+    FTransform Helmet(const FVector &Pivot, double Size, double Scale) const;
+    FTransform Palm(bool Right) const;
+    FVector Landmark(FName Bone) const;
     void Advance(const FHeroStep &Step, double Now, float Swing, const Rowan::Phrase &Gesture, double Extension, double Meet);
-    void Apply(class UPoseableMeshComponent *Body, const FVector &Origin) const;
-    void Settle(UPoseableMeshComponent *Body, double Now) const;
     FVector Point(FName Bone) const;
     FQuat Turn(FName Bone) const;
     FVector GripAxis(Rowan::Stroke Move) const { return Axes[int32(Move)]; }
@@ -42,5 +58,5 @@ class UHeroMotion : public UAnimInstance
     TArray<float> Contacts;
     TArray<FVector> Axes;
     TArray<FTransform> Rest;
-    TArray<int32> Fitted;
+    FTransform Grips[2];
 };

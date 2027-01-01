@@ -421,7 +421,7 @@ Each hand on `Cinema::Actor` accepts `Relax`, `Open`, `Reach`, `Spread`, `Point`
 
 ### Check live hands and the fitted weapon
 
-Run `python3 -B Unreal/Tools/check_offhand.py` after building. It plays disposable starter heroes on both rigs, then checks the eight outfits on a shared thrust, dive, interruption and absent cue. Inspect the printed guard angle and palm turns around frames 21 and 22. Use `--live --weapon all` for a complete thrust with each weapon, or `--controlled` to repeat the rehearsals. Check the reported target movement on a dive. Film the measured cues with `python3 -B Unreal/Tools/clip.py --study offhand --smooth OffHandReview_female OffHandReview_male`. These private movies go to `Saved/Clips`.
+Run `python3 -B Unreal/Tools/check_offhand.py` after building. It plays disposable starter heroes on both rigs, then checks the eight outfits on a shared thrust, dive, interruption and absent cue. For the bare starter, check both wrists and the distance from the visible sword palm to the hilt. A centered hilt can still fold the wrist. Inspect the guard angle and the palm turns around frames 21 and 22. Use `--live --weapon all` for a complete thrust with each weapon, or `--controlled` to repeat the rehearsals. Check the reported target movement on a dive. Film the measured cues with `python3 -B Unreal/Tools/clip.py --study offhand --smooth OffHandReview_female OffHandReview_male`. These private movies go to `Saved/Clips`.
 
 Run `python3 -B Unreal/Tools/check_hero_motion.py` to check the retargeted cleave, rising cut, crosscut and thrust on both heroes. Each should reach the moving opponent at the same QuestCore cue. Check interruptions, a skipped windup and the reversal on a block. The fitted cutting edge must continue through the hit within eight degrees of its plane. Compare the actual tip at frames 22, 23 and 24 in `Saved/ArtReview/MotionCut.log`, `MotionRise.log` and `MotionCross.log`. A stationary tip or a reversal can look correct in a single frame. Check the thrust for point contact.
 
@@ -445,14 +445,14 @@ After a change to the hips or trousers, rebuild with `./Unreal/play.sh --build` 
 
 ### Check the cloaks
 
-[Cloth.h](Source/Quest/Cloth.h) moves the cape, the scarf ends and Aspen’s long hair. [Cloak.cpp](Source/Quest/Cloak.cpp) cuts them to fit the outfit and draws them.
+[Cloth.h](Source/Quest/Cloth.h) moves the cape and scarf ends. [Cloak.cpp](Source/Quest/Cloak.cpp) cuts them to fit the outfit and draws them. The visible hair follows the head mesh on [Quinn or Manny](Source/Quest/HeroMannequin.cpp).
 
 ```sh
 python3 -B Unreal/Tools/check_cloth.py
 python3 -B Unreal/Tools/clip.py Motion --clean --smooth
 ```
 
-The first check takes seconds and is part of `make check`. It fails when a cape stands still, buzzes, tears, goes into the body, or does not start calm after a pause or a jump. It also compares the wind on the cloaks with the wind in the grass from [breeze.ush](Tools/breeze.ush), so change both together. Then watch a clip. Look at the folds, the hem against the legs and the hair on the cape.
+The first check takes seconds and is part of `make check`. It fails when a cape stands still, buzzes, tears, goes into the body, or does not start calm after a pause or a jump. It also compares the wind on the cloaks with the wind in the grass from [breeze.ush](Tools/breeze.ush), so change both together. Then watch a clip. Check the folds and the hem against the legs. With armor on and the helmet off, watch for hair passing through the cape or the slung weapon.
 
 Add `-QuestCloak` to any run of the game to get one line in its log, with how far the cape swayed, its distance from the body and its cost. `playtest.py start -- -QuestCloak` does so for a live game.
 

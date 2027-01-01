@@ -50,7 +50,7 @@ USAGES = {
     '/Game/M_Company.M_Company': ('MATUSAGE_SKELETAL_MESH',),
 }
 HEROES = tuple(f'/Game/Figures/{name}.{name}' for name in sorted(landmarks.HEROES))
-# Bones named by HeroMotion.cpp and Meadow.cpp. Some must hang from one joint.
+# The equipment meshes still have their own attachment bones.
 HERO_BONES = dict(landmarks.HERO_PARENTS, Root=None, Blink='Head')
 # People who act in a scene but never fight. Depths.cpp poses their joints by name.
 PEOPLE = ('/Game/Figures/Captain.Captain',)
@@ -60,9 +60,13 @@ PERSON_BONES = dict(Pelvis=None, Spine='Pelvis', Chest='Spine', Neck='Chest', He
                     SkirtFL='Pelvis', SkirtBL='Pelvis', SkirtFR='Pelvis', SkirtBR='Pelvis')
 # Forward aims anyone else, and strikes and hits use the other two.
 FIGURE_BONES = dict(Forward=None, Impact=None, Body=None)
-# HeroMotion.cpp matches steps and contacts to these lengths, in frames at 30 Hz.
+# Both heroes play the same full poses. Lengths exclude the last key at 30 Hz.
+MESHES = '/Game/Characters/Mannequins/Meshes'
+MANNEQUIN = MESHES + '/SK_Mannequin.SK_Mannequin'
 CLIPS = dict(Walk=45, Idle=227, Guard=1, Cut=69, Rise=69, Cross=69, Thrust=69)
 QUADRUPEDS = ('FieldBoar', 'GrassHare')
+MOTIONS = {f'Hero{action}': action for action in CLIPS}
+MOTIONS.update({f'{rig}Strike': 'Strike' for rig in QUADRUPEDS})
 CHARGE_BONES = ('Root', 'Body', 'Forward', 'Spine', 'Head', 'Impact', 'EarNear', 'EarFar',
                 *(leg + side + joint for leg in ('Front', 'Hind') for side in ('Near', 'Far')
                   for joint in ('', 'Shin', 'Foot')))
@@ -405,32 +409,56 @@ def figure_warnings(mesh):
         yield f'has {count} material slots where one is enough. Review its Blender materials'
 
 
+def mannequin_bones(fixes):
+    # SK_Mannequin also includes joints absent from the two Simple meshes.
+    # Check the bones actually driven in play, including the hands and IK targets.
+    editor = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
+    required = set()
+    for body in ('Quinn', 'Manny'):
+        path = f'{MESHES}/SKM_{body}_Simple'
+        mesh = ue.load_asset(path)
+        if not isinstance(mesh, ue.SkeletalMesh):
+            fixes.append(f'cannot check the missing mesh {path}')
+            continue
+        skeleton = mesh.get_editor_property('skeleton')
+        if not skeleton or skeleton.get_path_name() != MANNEQUIN:
+            fixes.append(f'{path} must use {MANNEQUIN}')
+        bones = {str(bone.name) for bone in editor.list_bones(mesh)}
+        if len(bones) != 89:
+            fixes.append(f'{path} has {len(bones)} bones instead of 89')
+        required.update(bones)
+    return required
+
+
 def clip_errors(clip):
     name = clip.get_name()
-    hero = next((path for path in HEROES if name.startswith(path.rsplit('.', 1)[1])), None)
-    action = name[len(hero.rsplit('.', 1)[1]):] if hero else ''
-    lengths = CLIPS
-    bones = HERO_BONES
-    if name.removesuffix('Strike') in QUADRUPEDS and name.endswith('Strike'):
-        rig = name.removesuffix('Strike')
-        hero = f'/Game/Figures/{rig}.{rig}'
-        action, lengths, bones = 'Strike', {'Strike': 30}, CHARGE_BONES
-    if action not in lengths:
-        yield f'is not one of the hero clips {sorted(CLIPS)}. Add its length to the rule or remove it'
+    action = MOTIONS.get(name)
+    if not action:
+        yield f'is not a shared hero or quadruped clip. Expected one of {sorted(MOTIONS)}'
         return
     library = ue.AnimationLibrary
     skeleton = clip.get_editor_property('skeleton')
-    wanted = hero.replace('.', '_Skeleton.') + '_Skeleton'
     fixes = []
+    if action == 'Strike':
+        rig = name.removesuffix('Strike')
+        wanted = f'/Game/Figures/{rig}_Skeleton.{rig}_Skeleton'
+        length, bones = 30, CHARGE_BONES
+    else:
+        wanted = MANNEQUIN
+        length, bones = CLIPS[action], mannequin_bones(fixes)
+        if clip.get_editor_property('additive_anim_type') != ue.AdditiveAnimationType.AAT_NONE:
+            fixes.append('needs a full, non-additive pose')
     if not skeleton or skeleton.get_path_name() != wanted:
         fixes.append(f"uses the skeleton {skeleton.get_path_name() if skeleton else 'nothing'} instead of {wanted}")
     frames, seconds = library.get_num_frames(clip), library.get_sequence_length(clip)
+    markers = library.get_animation_sync_markers(clip)
+    timed = math.isfinite(seconds) and abs(seconds - frames / 30) <= .001
     # Quinn and the relaxed sample cover two and four complete strides.
     if action == 'Walk':
-        sides = [str(m.marker_name).upper() for m in library.get_animation_sync_markers(clip)
+        sides = [str(m.marker_name).upper() for m in markers
                  if str(m.marker_name).upper() in ('L', 'R')]
-        strides = {45: 2, 123: 4}.get(frames)
-        if not strides or abs(seconds - frames / 30) > .001 or ''.join(sides) not in ('LR' * strides, 'RL' * strides):
+        strides = {length: 2, 123: 4}.get(frames)
+        if not strides or not timed or ''.join(sides) not in ('LR' * strides, 'RL' * strides):
             fixes.append('needs alternating L/R markers for every stride at 30 Hz')
         if frames == 123:
             curves = library.get_animation_curve_names(clip, ue.RawCurveTrackTypes.RCT_FLOAT)
@@ -438,21 +466,25 @@ def clip_errors(clip):
             if missing:
                 fixes.append(f"lost sample curves {', '.join(missing)}")
     elif action == 'Idle':
-        if frames not in (lengths[action], 300) or abs(seconds - frames / 30) > .001:
+        if frames not in (length, 300) or not timed:
             fixes.append('needs the Manny or relaxed idle at 30 Hz')
-        if (clip.get_editor_property('additive_anim_type') != ue.AdditiveAnimationType.AAT_LOCAL_SPACE_BASE
-                or clip.get_editor_property('ref_pose_type') != ue.AdditiveBasePoseType.ABPT_LOCAL_ANIM_FRAME
-                or clip.get_editor_property('ref_frame_index') != 0):
-            fixes.append('needs local additive movement relative to its own frame zero')
-    elif frames != lengths[action] or abs(seconds - lengths[action] / 30) > .001:
-        fixes.append(f'lasts {frames} frames and {seconds:.3f} s instead of {lengths[action]} frames at 30 Hz')
+    elif frames != length or not timed:
+        fixes.append(f'lasts {frames} frames and {seconds:.3f} s instead of {length} frames at 30 Hz')
     if action not in ('Guard', 'Idle'):
         cue = 'LeadHeel' if action == 'Walk' else 'Contact'
-        times = [m.time for m in library.get_animation_sync_markers(clip) if str(m.marker_name).casefold() == cue.casefold()]
+        times = [m.time for m in markers if str(m.marker_name).casefold() == cue.casefold()]
         if len(times) != 1 or not (0 <= times[0] < seconds) or (action != 'Walk' and times[0] == 0):
             fixes.append(f'needs one valid {cue} sync marker')
+        elif action == 'Walk':
+            left = [m.time for m in markers if str(m.marker_name).upper() == 'L']
+            if left and not abs(times[0] - min(left)) <= .001:
+                fixes.append('needs LeadHeel at the first L marker')
         elif action == 'Strike' and abs(times[0] - 12 / 30) > .001:
             fixes.append('needs Contact at the strike apex on frame 12')
+        elif action != 'Strike':
+            contact = 36 if action == 'Thrust' else 34
+            if abs(times[0] - contact / 30) > .001:
+                fixes.append(f'needs Contact on frame {contact}')
     if library.is_root_motion_enabled(clip):
         fixes.append('moves its root, which would add to the route')
     missing = absent(bones, library.get_animation_track_names(clip))
@@ -659,6 +691,11 @@ def require(root='/Game', models=None, *, batch=24):
     """
     start = time.monotonic()
     names = packages(root)
+    motion = root == '/Game/Motion'
+    if motion:
+        lost = sorted({f'{root}/{name}' for name in MOTIONS} - set(names))
+        if lost:
+            raise RuntimeError(f"No package for {', '.join(lost)}")
     if models is not None:
         made = {name: name.rsplit('/', 1)[1].removesuffix('_Skeleton') for name in names}
         lost = sorted(set(models) - set(made.values()))
@@ -668,9 +705,12 @@ def require(root='/Game', models=None, *, batch=24):
                  or not name.startswith(('/Game/Deep/', '/Game/Figures/', '/Game/Legends/'))]
     if not names:
         raise RuntimeError(f'Nothing to validate in {root}')
-    report = validate(names, root, batch=batch, detailed=False)
+    report = validate(names, root, batch=batch, detailed=motion)
     faults = [' '.join(entry['errors']) or f'{name} returned no result'
               for name, entry in report.items() if not entry['valid']]
+    if motion:
+        faults.extend(f'QuestMotionValidator did not check {name}' for name, entry in report.items()
+                      if entry['valid'] and 'QuestMotionValidator' not in entry['validators'])
     if faults:
         raise RuntimeError(f'{len(faults)} of {len(report)} imported assets failed validation\n' + '\n'.join(faults))
     ue.log(f'Quest validated {len(report)} imported assets in {time.monotonic() - start:.1f} s')

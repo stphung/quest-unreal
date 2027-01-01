@@ -16,7 +16,7 @@ struct Physique
     FVector RearKnee, LeadKnee, RearAnkle, LeadAnkle;
     double Foot;                     // Length of the sole beside Rowan's.
     double Lid;                      // Travel of the upper eyelid.
-    bool LongHair, Contrapposto;
+    bool LongHair;
     FVector Visor, Iris;             // The near rim of a helm, and the near eye from Focus.
     double Girth;                    // How wide a cloak and the limbs under it are beside Rowan's.
 

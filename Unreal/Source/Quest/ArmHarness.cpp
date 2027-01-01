@@ -191,8 +191,6 @@ void ArmHarness::Wear(bool IsRight, UProceduralMeshComponent *Over, UProceduralM
     Rest.Shoulder = Resting(Right ? TEXT("SwordArm") : TEXT("GuardArm"));
     Rest.Elbow = Resting(Right ? TEXT("Forearm") : TEXT("GuardForearm"));
     Rest.Hand = Resting(Right ? TEXT("Grip") : TEXT("GuardGrip"));
-    // Bare hands are sculpted around their own wrists. A glove points along the arm.
-    Bare = Rig->IsMaterialSectionShown(BareHands, 0);
     Rest.Heel = Resting(Right ? TEXT("ForearmTwistR") : TEXT("ForearmTwistL")) - Rest.Hand;
     Shape = &Build;
     Root = Resting(Right ? TEXT("ClavicleR") : TEXT("ClavicleL"));
@@ -219,7 +217,7 @@ Anatomy::Rest ArmHarness::Drawn(double Size) const
 Vec ArmHarness::Fingers() const
 {
     const bool Wristed = !(Right ? Shape->Right : Shape->Left).IsZero();
-    return Bare && !Wristed ? Anatomy::Unit(Rest.Heel * -1.) : Vec{0, 1, 0};
+    return Shape->Bare && !Wristed ? Anatomy::Unit(Rest.Heel * -1.) : Vec{0, 1, 0};
 }
 
 ArmHarness::Trial ArmHarness::Try(const FVector &Way, const FQuat &Wrist, const FQuat &Chest, double Burden, double ElbowOut,

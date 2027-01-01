@@ -13,6 +13,8 @@ import deep_set
 
 INIT = Path(__file__).resolve().parents[1] / "Content/Python/init_unreal.py"
 CVAR = "AssetReferencingPolicy.CheckForMissingHardRefs 1"
+MOTION_PACKAGES = {f'/Game/Motion/Hero{action}' for action in ('Walk', 'Idle', 'Guard', 'Cut', 'Rise', 'Cross', 'Thrust')}
+MOTION_PACKAGES.update(('/Game/Motion/FieldBoarStrike', '/Game/Motion/GrassHareStrike'))
 
 
 class Asset:
@@ -194,8 +196,7 @@ def fake_unreal():
         get_scalar_parameter_names=named("scalars"), get_vector_parameter_names=named("vectors"),
         has_material_usage=lambda asset, usage: usage in asset.usages)
     unreal.RawCurveTrackTypes = SimpleNamespace(RCT_FLOAT=0)
-    unreal.AdditiveAnimationType = SimpleNamespace(AAT_LOCAL_SPACE_BASE=1)
-    unreal.AdditiveBasePoseType = SimpleNamespace(ABPT_LOCAL_ANIM_FRAME=4)
+    unreal.AdditiveAnimationType = constants('AAT_NONE AAT_LOCAL_SPACE_BASE AAT_ROTATION_OFFSET_MESH_SPACE')
     unreal.AnimationLibrary = SimpleNamespace(
         get_animation_curve_names=lambda clip, kind: clip.curves,
         get_num_frames=named("frames"), get_sequence_length=named("seconds"),
@@ -674,22 +675,34 @@ class FigureTest(RuleTest):
 
 
 class MotionTest(RuleTest):
-    def clip(self, name='AspenCut', frames=69, seconds=2.3, rooted=False, rig='Aspen', without=None):
-        path = f'/Game/Figures/{rig}_Skeleton.{rig}_Skeleton'
-        cue = 'LeadHeel' if name.endswith('Walk') else 'Contact'
-        markers = [SimpleNamespace(marker_name=cue, time=seconds / 2)]
+    def setUp(self):
+        super().setUp()
+        folder = '/Game/Characters/Mannequins/Meshes'
+        self.skeleton = Asset(folder + '/SK_Mannequin')
+        tracks = 'root pelvis spine_05 head hand_l hand_r foot_l foot_r ik_foot_root ik_foot_l ik_foot_r'.split()
+        self.tracks = tracks + [f'joint_{i}' for i in range(89 - len(tracks))]
+        self.meshes = {f'{folder}/SKM_{body}_Simple': SkeletalMesh(
+            f'{folder}/SKM_{body}_Simple', skeleton=self.skeleton,
+            bones=[SimpleNamespace(name=name) for name in self.tracks]) for body in ('Quinn', 'Manny')}
+        self.unreal.load_asset = self.meshes.get
+
+    def clip(self, name='HeroCut', frames=69, seconds=2.3, rooted=False, rig='SK_Mannequin', without=None):
+        skeleton = self.skeleton if rig == 'SK_Mannequin' else Asset(f'/Game/Figures/{rig}_Skeleton') if rig else None
+        markers = []
         if name.endswith('Walk'):
+            markers.append(SimpleNamespace(marker_name='LeadHeel', time=0.))
             markers += [SimpleNamespace(marker_name=side, time=i * .35) for i, side in enumerate('LR' * (4 if frames == 123 else 2))]
-        return AnimSequence(name, frames=frames, seconds=seconds, rooted=rooted, markers=[] if name.endswith('Idle') else markers,
-                            additive_anim_type=1, ref_pose_type=4, ref_frame_index=0,
+        elif not name.endswith(('Idle', 'Guard')):
+            contact = 15 if name.endswith('Strike') else 36 if name == 'HeroThrust' else 34
+            markers.append(SimpleNamespace(marker_name='Contact', time=contact / 30))
+        return AnimSequence(name, frames=frames, seconds=seconds, rooted=rooted, markers=markers,
+                            additive_anim_type=self.unreal.AdditiveAnimationType.AAT_NONE,
                             curves=['contact_l', 'contact_r', 'movedata_speed', 'phase', 'enable_warping'],
-                            tracks=[bone.lower() for bone in self.rules.HERO_BONES if bone != without],
-                            skeleton=SimpleNamespace(get_path_name=lambda: path) if rig else None)
+                            tracks=[bone.upper() for bone in self.tracks if bone != without], skeleton=skeleton)
 
     def test_clips_match_the_lengths_that_the_game_times(self):
-        for hero in ('Aspen', 'Rowan'):
-            for action, frames in self.rules.CLIPS.items():
-                self.check_asset(self.clip(hero + action, frames, frames / 30, rig=hero))
+        for action, frames in self.rules.CLIPS.items():
+            self.check_asset(self.clip('Hero' + action, frames, frames / 30))
         self.check_asset(self.clip(frames=40, seconds=40 / 30), '40 frames', 'instead of 69 frames at 30 Hz')
         self.check_asset(self.clip(seconds=69 / 24), 'instead of 69 frames at 30 Hz')
 
@@ -698,33 +711,53 @@ class MotionTest(RuleTest):
             clip = self.clip()
             clip.markers = [SimpleNamespace(marker_name='Contact', time=t) for t in times]
             self.check_asset(clip, 'one valid Contact')
-        clip = self.clip('AspenWalk', frames=45, seconds=1.5)
+        for action, frame in [('Cut', 34), ('Rise', 34), ('Cross', 34), ('Thrust', 36)]:
+            clip = self.clip('Hero' + action)
+            clip.markers[0].time = (frame + 1) / 30
+            self.check_asset(clip, f'Contact on frame {frame}')
+        clip = self.clip('HeroWalk', frames=45, seconds=1.5)
+        clip.markers[0].time = .7
+        self.check_asset(clip, 'first L marker')
         clip.markers[0].marker_name = 'Contact'
         self.check_asset(clip, 'one valid LeadHeel')
 
     def test_walk_uses_source_strides_and_preserves_sample_curves(self):
-        clip = self.clip('AspenWalk', frames=123, seconds=4.1)
+        clip = self.clip('HeroWalk', frames=123, seconds=4.1)
         self.check_asset(clip)
         clip.curves.remove('phase')
         self.check_asset(clip, 'lost sample curves phase')
         clip.markers.pop()
         self.check_asset(clip, 'alternating L/R')
 
-    def test_idle_is_relative_to_its_first_frame_without_contact_markers(self):
-        for hero in ('Aspen', 'Rowan'):
-            self.check_asset(self.clip(hero + 'Idle', 300, 10, rig=hero))
-        self.check_asset(self.clip('AspenIdle', 300, 9), 'idle at 30 Hz')
-        self.check_asset(self.clip('AspenIdle', 45, 1.5), 'idle at 30 Hz')
-        for field, value in [('additive_anim_type', 0), ('ref_pose_type', 1), ('ref_frame_index', 1)]:
-            clip = self.clip('AspenIdle', 227, 227 / 30)
-            setattr(clip, field, value)
-            self.check_asset(clip, 'local additive movement relative to its own frame zero')
+    def test_idle_and_all_shared_actions_play_full_poses(self):
+        self.check_asset(self.clip('HeroIdle', 300, 10))
+        for frames, seconds in ((300, 9), (45, 1.5), (227, float('nan'))):
+            self.check_asset(self.clip('HeroIdle', frames, seconds), 'idle at 30 Hz')
+        for action, frames in self.rules.CLIPS.items():
+            clip = self.clip('Hero' + action, frames, frames / 30)
+            for kind in ('AAT_LOCAL_SPACE_BASE', 'AAT_ROTATION_OFFSET_MESH_SPACE'):
+                clip.additive_anim_type = getattr(self.unreal.AdditiveAnimationType, kind)
+                self.check_asset(clip, 'non-additive')
 
     def test_rig_root_and_tracks(self):
-        self.check_asset(self.clip(rig='Rowan'), 'Rowan_Skeleton', 'instead of /Game/Figures/Aspen_Skeleton')
+        for hero in ('Aspen', 'Rowan'):
+            self.check_asset(self.clip(rig=hero), hero + '_Skeleton', 'instead of ' + self.skeleton.get_path_name())
         self.check_asset(self.clip(rig=None), 'the skeleton nothing')
         self.check_asset(self.clip(rooted=True), 'moves its root')
-        self.check_asset(self.clip(without='Grip'), 'no track for Grip', 'bake_motion.py')
+        for bone in ('root', 'hand_l', 'foot_r', 'ik_foot_root', 'ik_foot_l', 'ik_foot_r'):
+            self.check_asset(self.clip(without=bone), 'no track for ' + bone, 'bake_motion.py')
+
+    def test_both_visible_meshes_must_work_with_the_same_tracks(self):
+        for path, mesh in list(self.meshes.items()):
+            self.meshes.pop(path)
+            self.check_asset(self.clip(), 'missing mesh ' + path)
+            self.meshes[path] = mesh
+            with patch.object(mesh, 'skeleton', None):
+                self.check_asset(self.clip(), path + ' must use ' + self.skeleton.get_path_name())
+            with patch.object(mesh, 'bones', []):
+                self.check_asset(self.clip(), path + ' has 0 bones')
+            with patch.object(mesh.bones[-1], 'name', 'unexpected_joint'):
+                self.check_asset(self.clip(), 'no track for unexpected_joint')
 
     def test_quadrupeds_use_their_own_bind_pose_and_strike_apex(self):
         for rig in self.rules.QUADRUPEDS:
@@ -737,9 +770,9 @@ class MotionTest(RuleTest):
             self.check_asset(clip, 'no track for FrontNearFoot')
         self.check_asset(self.clip('GrassHareStrike'), 'instead of /Game/Figures/GrassHare_Skeleton')
 
-    def test_an_unknown_clip_needs_a_length(self):
-        self.check_asset(self.clip('AspenJump'), 'not one of the hero clips')
-        self.check_asset(self.clip('GoblinCut'), 'not one of the hero clips')
+    def test_per_hero_and_unknown_clips_cannot_replace_shared_assets(self):
+        for name in ('AspenCut', 'RowanWalk', 'HeroJump', 'GoblinCut'):
+            self.check_asset(self.clip(name), 'not a shared hero or quadruped clip')
 
 
 class SceneTest(RuleTest):
@@ -822,6 +855,17 @@ class GateTest(RuleTest):
                          ['/Game/Figures/Aspen'])
         report = self.unreal.log.call_args.args[0]
         self.assertIn('validated 1 imported assets', report)
+
+    def test_motion_import_needs_all_nine_sequences_and_their_rule(self):
+        files = {name: name.removeprefix('/Game/') + '.uasset' for name in MOTION_PACKAGES}
+        outcomes = {name: ('VALID', [], {'QuestMotionValidator': 1}) for name in files}
+        self.assertEqual(set(self.run_gate(files.values(), outcomes, '/Game/Motion')), MOTION_PACKAGES)
+        for missing in ('/Game/Motion/HeroGuard', '/Game/Motion/GrassHareStrike'):
+            with self.assertRaisesRegex(RuntimeError, 'No package for ' + missing):
+                self.run_gate([p for name, p in files.items() if name != missing], outcomes, '/Game/Motion')
+        outcomes['/Game/Motion/HeroIdle'] = self.valid
+        with self.assertRaisesRegex(RuntimeError, 'QuestMotionValidator did not check /Game/Motion/HeroIdle'):
+            self.run_gate(files.values(), outcomes, '/Game/Motion')
 
     def test_an_audit_attributes_only_rules_that_checked_each_asset(self):
         outcomes = {'/Game/M_A': (*self.valid, ['extra slot']), '/Game/M_B': ('VALID', [], {'QuestSceneryValidator': 1})}
@@ -951,6 +995,9 @@ class ReportTest(unittest.TestCase):
 
     def test_every_built_asset_has_a_rule_or_only_the_reference_check(self):
         wanted = check_assets.expected()
+        self.assertEqual({name for name in wanted if name.startswith('/Game/Motion/')}, MOTION_PACKAGES)
+        for name in MOTION_PACKAGES:
+            self.assertEqual(wanted[name], {check_assets.REFERENCES, 'QuestMotionValidator'})
         self.assertIn('QuestFigureValidator', wanted['/Game/Legends/StormLeviathan'])
         self.assertIn('QuestEffectValidator', wanted['/Game/M_Flame'])
         # Manny's second material uses both the normal and the bent normal.

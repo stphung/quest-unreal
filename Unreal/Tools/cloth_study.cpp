@@ -64,7 +64,7 @@ Wearer Stand(const Stance &S)
     return W;
 }
 
-Fabric Cut(bool Mane)
+Fabric Cut()
 {
     Fabric F;
     F.Torso.Clear(80, 215);
@@ -85,12 +85,6 @@ Fabric Cut(bool Mane)
         return Vec{S * (38.f + 44.f * T), 0, -145.f * T};
     });
     F.Weave(1, 13, {F.Torso.Knot({-7, -5, 184})}, 4.4f, [](int, int J) { return Vec{0, 0, -115.f * J / 12.f}; });
-    if (Mane)
-    {
-        F.Weave(1, 7, {Vec{0, -20, 184}}, .4f, [](int, int J) { return Vec{0, 0, -8.f * J}; });
-        F.Panels.back().Over = 2.5f;
-        F.Panels.back().Grip = 7;
-    }
     return F;
 }
 
@@ -127,7 +121,7 @@ struct Scene
     double Now = 40;
     float Rate = 60;
 
-    explicit Scene(bool Mane = false, bool Calm = false) : Cloth(Cut(Mane))
+    explicit Scene(bool Calm = false) : Cloth(Cut())
     {
         Wind.Calm = Calm;
         Wind.Seconds = Now;
@@ -201,7 +195,7 @@ int main(int Count, char **Words)
     // The scarf must emerge from the collar, even when the cape
     // billows well clear of the back.
     {
-        const Fabric Cape = Cut(false);
+        const Fabric Cape = Cut();
         const Vec Knot = Cape.Panels[1].Seam[0];
         const float Gap = Cape.Torso.At(Knot.X, Knot.Z) - Knot.Y;
         Expect(Gap <= 0 && Gap >= -4, "scarf", "distance from collar to ribbon, cm", Gap);
@@ -220,13 +214,13 @@ int main(int Count, char **Words)
         Expect(Gap > 5.f, "sling", "inside or outside forearm separation, cm", Gap);
     }
 
-    // Catch a loose hem, scarf and hair between the hero and a slung
-    // weapon. Try both shoulder widths through a complete stride.
+    // Check the hem and scarf against a slung weapon. Try both shoulder
+    // widths through a complete stride.
     for (const Sling &Strap : {Sling(1.f, 1), Sling(13.6f / 29.f, 1),
                                Sling(24.f / 29.f, 1, 0, true), Sling(13.6f / 29.f, 1, 0, true),
                                Sling(24.f / 29.f, 1, 194.f), Sling(13.6f / 29.f, 1, 181.5f)})
     {
-        Fabric Cape = Cut(true);
+        Fabric Cape = Cut();
         float Worst = 0;
         for (int I = 0; I < 150; ++I)
         {
@@ -254,7 +248,7 @@ int main(int Count, char **Words)
     for (float Rate : {30.f, 60.f, 144.f})
     {
         const std::string Case = "standing at " + std::to_string(int(Rate)) + " pictures a second";
-        Scene S(true);
+        Scene S;
         S.Rate = Rate;
         Watch All;
         for (int Part = 0; Part < 5; ++Part)
@@ -275,14 +269,14 @@ int main(int Count, char **Words)
         std::printf("%-38s sway %5.1f cm\n", Case.c_str(), All.Sway());
     }
     {
-        Scene S(true, true);
+        Scene S(true);
         const Watch W = S.Play(16, Still);
         Sane("reduced motion", W);
         Expect(W.Sway() < .4f * Lively, "reduced motion", "the cape is not much calmer, sway in cm", W.Sway());
         std::printf("%-38s sway %5.1f cm\n", "reduced motion", W.Sway());
     }
     {
-        Scene S(true);
+        Scene S;
         S.Play(2, Walk);
         const Watch W = S.Play(6, [&](float T) { return Walk(T + 2); });
         Sane("walking", W);
@@ -296,7 +290,7 @@ int main(int Count, char **Words)
     }
     {
         // Half a turn on the spot. The hem comes round after the shoulders.
-        Scene S(true);
+        Scene S;
         const Watch W = S.Play(1.2f, [](float T) { return Stance{{}, Pi * Ease(T / .8f), 0, 0}; });
         Sane("turning", W, true);
         Expect(S.Cloth.Restarts == 0, "turning", "the cape reset during the pivot", S.Cloth.Restarts);
@@ -308,7 +302,7 @@ int main(int Count, char **Words)
     }
     {
         // Twenty strikes, each a coil, a drop over the front foot and back up.
-        Scene S(true);
+        Scene S;
         const Watch W = S.Play(20, [](float T) {
             const float P = std::fmod(T, 1.f), Hit = Ease((P - .3f) / .12f) * (1 - Ease((P - .6f) / .3f));
             return Stance{{0, 40 * Hit, -14 * Hit}, .7f * Ease(P / .25f) * (1 - Ease((P - .3f) / .12f)), .95f * Hit, 0};
@@ -319,7 +313,7 @@ int main(int Count, char **Words)
     }
     {
         // Down on one knee, bowed, and up again.
-        Scene S(true);
+        Scene S;
         Sane("kneeling", S.Play(8, [](float T) {
             const float Down = Ease(T / 1.5f) * (1 - Ease((T - 6) / 1.5f));
             return Stance{{0, 0, -48 * Down}, 0, .5f * Down, 0};
@@ -336,7 +330,7 @@ int main(int Count, char **Words)
     };
     for (const auto &B : Breaks)
     {
-        Scene S(true);
+        Scene S;
         S.Play(3, Walk);
         Stance There;
         There.At = Walk(3).At + B.Jump;
@@ -359,7 +353,7 @@ int main(int Count, char **Words)
     {
         // On retreat the hero is still bent forward and walking when the
         // dungeon gives way to the road, almost in place but facing back.
-        Scene S(true);
+        Scene S;
         S.Rate = Rate;
         S.Play(1, Walk);
         const Stance Exit{{0, 126, 0}, Pi - .07f, .25f, 5.8f};
@@ -378,7 +372,7 @@ int main(int Count, char **Words)
     {
         // A scene can put the hero far below the road, out of its picture.
         // The second time a floor presses all of the cloth flat.
-        Fabric Cape = Cut(true);
+        Fabric Cape = Cut();
         Wearer Body = Stand({{-9000, 61000, -20000}});
         Body.Floor = Pressed ? -9999.f : Wearer().Floor;
         Air Wind;
@@ -398,7 +392,7 @@ int main(int Count, char **Words)
     }
     {
         // A held picture. Moving the hero by hand takes the cape along.
-        Scene S(true);
+        Scene S;
         S.Play(2, Walk);
         const Wearer A = Stand(Walk(2));
         Stance Moved = Walk(2);
@@ -414,7 +408,7 @@ int main(int Count, char **Words)
     }
     {
         // A film is rendered twice, and must match itself.
-        Scene A(true), B(true);
+        Scene A, B;
         A.Play(4, Walk);
         B.Play(4, Walk);
         float Off = 0;
@@ -423,7 +417,7 @@ int main(int Count, char **Words)
         Expect(Off == 0, "the same steps twice", "the cape differs, cm", Off);
     }
     {
-        Scene S(true);
+        Scene S;
         const auto Began = std::chrono::steady_clock::now();
         S.Play(10, Walk);
         const double Spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();

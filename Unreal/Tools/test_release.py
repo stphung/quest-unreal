@@ -257,10 +257,10 @@ class ContentTests(Folder):
         game = self.game(release.WINDOWS)
         log = self.root / f"logs/Manifest_UFSFiles_{release.WINDOWS.platform}.txt"
         lines = log.read_text(encoding="utf-8-sig").splitlines()
-        missing = "Quest/Content/Motion/AspenCut.uasset"
+        missing = "Quest/Content/Motion/HeroCut.uasset"
         self.assertTrue(any(missing in line for line in lines))
         self.manifest([line.split("\t")[0] for line in lines if missing not in line])
-        self.refuses("AspenCut", release.check_contents, *game)
+        self.refuses("HeroCut", release.check_contents, *game)
 
     def test_private_folders_are_found_in_either_encoding_and_across_reads(self):
         home = str(Path.home())

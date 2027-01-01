@@ -6,29 +6,45 @@ import unittest
 import check_clearance as study
 
 
-def fixture(aspen=True):
+def fixture(aspen=True, hair=True, bare=False):
     # Uneven steps on either side of the turn, followed by a fresh drape.
-    lines = ["Quest clearance controls passed, corner step 0.250 cm, contact 0.010 cm"]
+    lines = ["Quest clearance controls passed, visible heads, corner step 0.250 cm, contact 0.010 cm"]
     for n, (clock, sweep) in enumerate(((8., 0), (8.05, 1), (8.058, 1), (8.07, 0)), 43):
         body = "Aspen" if aspen else "Rowan"
-        lines.append(f"Quest fit frame {n} {body} {clock} {sweep} 1 {98 if aspen else 0} 54 10 3 42 5 29 29")
+        sizes = [98 if hair else 0, 0 if bare else 54, 10, *([0] * 5 if bare else [3, 42, 5, 29, 29])]
+        lines.append(f"Quest fit frame {n} {body} {clock} {sweep} 1 " + " ".join(map(str, sizes)))
         if n in (44, 45):
             lines.append(f"Quest route {n - 43} .2 0 0 0 0 1" + " 0" * 18)
             lines.append(f"Quest visor {n - 43} 24.00")
         for pair in study.PAIRS:
-            if aspen or not pair.startswith("hair-"):
+            if all(sizes[study.PARTS.index(name)] for name in pair.split("-")):
                 lines.append(f"Quest fit pair {n} {pair} {sweep} 4 2 0 0 0 0 0")
     return "\n".join(lines)
 
 
 class Clearance(unittest.TestCase):
-    def read(self, text, figure="female"):
+    def read(self, text, figure="female", suit="Lancer"):
         with redirect_stdout(StringIO()):
-            return study.inspect(text, figure, "Lancer", "Pond", 43, 4)
+            return study.inspect(text, figure, suit, "Pond", 43, 4)
 
     def test_near_miss_and_shared_cape(self):
         self.assertEqual(self.read(fixture()), [])
         self.assertEqual(self.read(fixture(False), "male"), [])
+
+    def test_visible_heads_and_gear_only(self):
+        for figure in ("female", "male"):
+            aspen = figure == "female"
+            covered = fixture(aspen, hair=False)
+            self.assertEqual(self.read(covered, figure, "Legendary"), [])
+            self.assertEqual(self.read(fixture(aspen, bare=True), figure, "Bare"), [])
+            with self.assertRaisesRegex(ValueError, "missing surfaces.*hair"):
+                self.read(covered, figure)
+            with self.assertRaisesRegex(ValueError, "hidden surfaces.*hair"):
+                self.read(fixture(aspen), figure, "Legendary")
+            with self.assertRaisesRegex(ValueError, "hidden surfaces.*cape"):
+                self.read(fixture(aspen), figure, "Bare")
+        with self.assertRaisesRegex(ValueError, "visible-head controls"):
+            self.read(fixture().replace(", visible heads", ""))
 
     def test_transient_then_deeper_crossing_on_reversal(self):
         text = fixture().replace("44 hair-cape 1 4 2 0 0 0 0 0", "44 hair-cape 1 4 .25 .5 .06 3 4 5")

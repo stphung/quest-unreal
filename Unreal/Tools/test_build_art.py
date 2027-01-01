@@ -480,6 +480,20 @@ class CacheTests(unittest.TestCase):
         self.assertEqual((self.root / "Art/Preserved" / self.stage.name / model).read_bytes(), edit)
         self.assertEqual(art.plan(self.steps, art.load_manifest(), full=True), ({}, set()))
 
+    def test_shared_motion_retires_only_the_known_old_packages(self):
+        retired = Path("Content/Motion/RowanWalk.uasset")
+        other = Path("Content/Motion/RowanWaltz.uasset")
+        shared = Path("Content/Motion/HeroWalk.uasset")
+        self.write(self.root, retired)
+        self.write(self.root, other)
+        self.write(self.stage, shared)
+        step = art.Recipe("Motion", "same", (shared,))
+        art.publish(self.stage, [step], {"Motion": {shared}}, {}, set())
+        self.assertFalse((self.root / retired).exists())
+        self.assertEqual((self.root / "Art/Preserved" / self.stage.name / retired).read_bytes(), PACKAGE)
+        self.assertTrue((self.root / other).is_file())
+        self.assertTrue((self.root / shared).is_file())
+
     def test_concurrent_checks_finish_before_installing_any_package(self):
         previous = self.install()
         paths = self.steps[0].outputs

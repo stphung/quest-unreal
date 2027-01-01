@@ -39,18 +39,19 @@ def main():
     root = build_art.ROOT
     studies = root / "Saved/MotionStudies"
     studies.mkdir(parents=True, exist_ok=True)
-    # Keep the game copy for matched playtests. Staged source packages and
-    # the experimental plugin never enter the project used for playback.
+    # Keep the installed heads, mannequin bodies and garment fitting assets.
+    # Only movement packages are replaced during the private study.
     review = Path(tempfile.mkdtemp(prefix="Review-", dir=studies))
     print(f"Private motion study in {review}", flush=True)
     build_art.staging_project(review)
+    excluded = {root / "Content/Motion"}
     shutil.copytree(root / "Content", review / "Content", dirs_exist_ok=True,
-                    ignore=lambda path, names: {"Motion"} if Path(path) == root / "Content" else set())
+                    ignore=lambda path, names: {name for name in names if Path(path) / name in excluded})
     with tempfile.TemporaryDirectory(prefix="Bake-", dir=studies) as folder:
         stage = Path(folder)
         build_art.staging_project(stage)
         build_motion.bake_tracks(stage, root, review, build_art.TOOLS, build_art.packages, build_art.editor,
-                          cut=args.cut, sample=args.sample)
+                                 cut=args.cut, sample=args.sample)
         for package in build_motion.TRACKS:
             (review / package).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(stage / package, review / package)

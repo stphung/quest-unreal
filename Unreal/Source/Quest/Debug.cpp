@@ -1,4 +1,5 @@
 #include "Debug.h"
+#include "HeroMotion.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -469,10 +470,10 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
         {
             // The roster turns the whole hero towards the camera. Measure
             // forward in the hips' frame, independent of that turn and the gaze.
-            const auto Space = EBoneSpaces::WorldSpace;
-            const FVector Hips = HUD.HeroRig->GetBoneLocationByName(TEXT("Pelvis"), Space);
+            const auto *Motion = CastChecked<UHeroMotion>(HUD.Mannequin->GetAnimInstance());
+            const FVector Hips = Motion->Landmark(TEXT("pelvis"));
             const FVector Ahead = FVector::VectorPlaneProject(HUD.Legs->GetRightVector(), FVector::UpVector).GetSafeNormal();
-            const auto Offset = [&](FName Joint) { return Ahead | (HUD.HeroRig->GetBoneLocationByName(Joint, Space) - Hips); };
+            const auto Offset = [&](FName Joint) { return Ahead | (Motion->Landmark(Joint) - Hips); };
             if (FParse::Param(FCommandLine::Get(), TEXT("QuestSceneAudit")) && HUD.Appearance)
             {
                 const auto &Kit = HUD.Appearance.GetValue();
@@ -487,7 +488,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
                 for (const TCHAR *Name : {TEXT("Pelvis"), TEXT("Chest"), TEXT("Head"), TEXT("Grip"),
                                           TEXT("GuardGrip"), TEXT("LeadFoot"), TEXT("RearFoot")})
                 {
-                    const FVector P = HUD.HeroRig->GetBoneLocationByName(Name, Space);
+                    const FVector P = Motion->Landmark(Name);
                     Lines.Add(FString::Printf(TEXT("joint %s %.3f %.3f %.3f"), Name, P.X, P.Y, P.Z));
                 }
             }

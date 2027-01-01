@@ -164,11 +164,9 @@ bool UQuestGameplayAssets::Prime()
                                  TEXT("M_Sea"), TEXT("M_Vision"), TEXT("M_Spume"), TEXT("M_Trail"), TEXT("M_Smoke")})
         Add(UMaterialInterface::StaticClass(), TEXT("/Game"), Surface);
     for (const TCHAR *Hero : {TEXT("Rowan"), TEXT("Aspen")})
-    {
         Add(USkeletalMesh::StaticClass(), TEXT("/Game/Figures"), Hero);
-        for (const TCHAR *Action : {TEXT("Guard"), TEXT("Walk"), TEXT("Idle"), TEXT("Cut"), TEXT("Rise"), TEXT("Cross"), TEXT("Thrust")})
-            Add(UAnimSequence::StaticClass(), TEXT("/Game/Motion"), *(FString(Hero) + Action));
-    }
+    for (const TCHAR *Action : {TEXT("Guard"), TEXT("Walk"), TEXT("Idle"), TEXT("Cut"), TEXT("Rise"), TEXT("Cross"), TEXT("Thrust")})
+        Add(UAnimSequence::StaticClass(), TEXT("/Game/Motion"), *(FString(TEXT("Hero")) + Action));
     for (const TCHAR *Strike : {TEXT("FieldBoarStrike"), TEXT("GrassHareStrike")})
         Add(UAnimSequence::StaticClass(), TEXT("/Game/Motion"), Strike);
     const int32 FirstBody = Paths.Num();

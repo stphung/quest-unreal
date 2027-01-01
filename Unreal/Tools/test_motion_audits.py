@@ -5,10 +5,19 @@ import unittest
 from check_handoffs import sample
 from check_hero_motion import reversed_at_contact
 from check_roster import idle_motion
-from check_strikes import planted_transfer
+from check_strikes import lost_spear_grips, planted_transfer
 
 
 class TransferTests(unittest.TestCase):
+    def test_guide_on_axis_can_still_reverse_behind_the_spear_hand(self):
+        # The bevel and side make a slanted shaft with direction (.6, 0, .8).
+        def pose(frame, distance):
+            return SimpleNamespace(frame=frame, bevel=(0, 1, 0), side=(-.8, 0, .6),
+                                   grip=(10, 20, 30), guard_grip=(10+.6*distance, 20, 30+.8*distance))
+
+        track = [pose(i, d) for i, d in enumerate((46, 17, -27, 0, 88, 34))]
+        self.assertEqual(lost_spear_grips(track), [(1, 17), (2, -27), (3, 0), (4, 88)])
+
     def test_block_must_take_over_and_reverse_on_the_hit(self):
         positions = dict.fromkeys(range(90), 0.)
         positions[10] = .8

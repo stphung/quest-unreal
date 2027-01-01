@@ -32,6 +32,8 @@ class Sample:
     bend: float
     along: float
     radial: float
+    sword_bend: float
+    grip_error: float
     intersections: tuple
 
 
@@ -49,11 +51,13 @@ def read(text, hero, expected, live):
             continue  # An equip or loot change can interrupt the sequence.
         values = tuple(map(float, data))
         rotation = values[2:6]
-        if (weapon != expected[name] or len(values) != 12 or not all(map(math.isfinite, values))
+        if (weapon != expected[name] or int(stroke) not in range(-1, len(strikes.STROKES))
+                or len(values) != 14 or not all(map(math.isfinite, values))
                 or abs(math.hypot(*rotation) - 1) > .001 or not 0 <= values[6] <= 180 or values[8] < 0
-                or not set(values[9:]) <= {0, 1}):
+                or (values[9:11] != (-1., -1.) and not (0 <= values[9] <= 180 and values[10] >= 0))
+                or not set(values[11:]) <= {0, 1}):
             raise ValueError(f"Invalid off-hand measurement in {line}")
-        cases[name].append(Sample(int(frame), int(stroke), *values[:2], rotation, *values[6:9], values[9:]))
+        cases[name].append(Sample(int(frame), int(stroke), *values[:2], rotation, *values[6:11], values[11:]))
     return cases
 
 
@@ -86,15 +90,39 @@ def live_drive(rows):
     return None
 
 
+def live_gaps(rows, weapon):
+    """Use the same evidence requirements while recording and after shutdown."""
+    if live_drive(rows) is None:
+        yield "continuous Drive windup, contact and recovery"
+    # The free palm snapped at .267 to .333 s in a rising cut. Both spear
+    # guides reversed while sweeping across the body, before impact.
+    if weapon in ("Sword", "Axe", "Mace"):
+        stroke, start, end = "ReturnCut", .25, .35
+    elif weapon == "Spear":
+        stroke, start, end = "Crosscut", .15, .38
+    else:
+        return
+    move = strikes.STROKES.index(stroke)
+    active = False
+    for i, row in enumerate(rows):
+        if (row.stroke != move or i == 0 or not adjacent(rows[i - 1], row)
+                or not 0 < row.cue - rows[i - 1].cue <= .034):
+            active = False
+        if row.stroke == move and 0 <= row.cue <= start:
+            active = True
+        if active and row.cue >= end:
+            return
+    yield f"continuous {stroke} from {start} through {end} s"
+
+
 def check(text, hero, expected, live):
     faults = []
     for name, rows in read(text, hero, expected, live).items():
         weapon = expected[name]
         label = f"{hero} live {weapon}" if live else f"{hero} {name}"
         if live:
-            drive = live_drive(rows)
-            if drive is None:
-                raise ValueError(f"{label} missing continuous Drive windup, contact and recovery")
+            # Report collisions or wrist failures even on an interrupted run.
+            faults.extend(f"{label} missing {gap}" for gap in live_gaps(rows, weapon))
         else:
             if ([r.frame for r in rows] != list(range(90)) or
                     any(abs(b.clock - a.clock - 1 / 30) > .00002 for a, b in zip(rows, rows[1:]))):
@@ -106,6 +134,21 @@ def check(text, hero, expected, live):
                 cue = 100 if r.frame < 11 else max(0., .38 + (r.frame - 23) / 30)
                 if r.stroke != DRIVE or abs(r.cue - cue) > .00002:
                     raise ValueError(f"{label} wrong thrust cue at frame {r.frame}")
+        # Adjacent-frame turns cannot detect a hand held at an unnatural
+        # angle throughout guard. Bare uses the visible mannequin wrist.
+        if rows and weapon == "Starter" and (live or name.startswith("Bare")):
+            if any(r.sword_bend < 0 for r in rows):
+                faults.append(f"{label} missing visible grip")
+            sword = max(rows, key=lambda r: r.sword_bend)
+            gap = max(rows, key=lambda r: r.grip_error)
+            print(f"{label} peak sword wrist bend {sword.sword_bend:.1f} degrees, hilt offset {gap.grip_error:.2f} cm")
+            if sword.sword_bend > 45.:
+                faults.append(f"{label} frame {sword.frame} sword wrist bent {sword.sword_bend:.1f} degrees")
+            if gap.grip_error > .15:
+                faults.append(f"{label} frame {gap.frame} hilt offset {gap.grip_error:.2f} cm")
+            worst = max(rows, key=lambda r: r.bend)
+            if worst.bend > 45.:
+                faults.append(f"{label} frame {worst.frame} free wrist bent {worst.bend:.1f} degrees")
         for r in rows:
             for hit, part in zip(r.intersections, ("palm", "cuff", "shoulder")):
                 if hit:
@@ -116,12 +159,18 @@ def check(text, hero, expected, live):
                 faults.append(f"{label} frame {r.frame} lost forward grip")
             if weapon not in ("Spear", "Greatsword") and math.hypot(r.along, r.radial) <= 22:
                 faults.append(f"{label} frame {r.frame} free hand too close to hilt")
-        angles = [(turn(a, b), a.frame, b.frame) for a, b in zip(rows, rows[1:]) if adjacent(a, b)]
-        peak, start, end = max(angles, key=lambda angle: angle[0])
+        angles = [(turn(a, b), a, b) for a, b in zip(rows, rows[1:]) if adjacent(a, b)]
+        if not angles:
+            faults.append(f"{label} no adjacent hand samples")
+            continue
+        peak, a, b = max(angles, key=lambda angle: angle[0])
+        start, end = a.frame, b.frame
         if peak > check_arms.LIMITS["wrist"][0]:
-            faults.append(f"{label} palm turned {peak:.1f} degrees at frames {start} to {end}")
+            stroke = strikes.STROKES[b.stroke] if b.stroke >= 0 else "guard"
+            faults.append(f"{label} palm turned {peak:.1f} degrees at frames {start} to {end}"
+                          f" ({stroke}, {a.cue:.3f} to {b.cue:.3f} s)")
         if live:
-            detail = f", initial bend {rows[0].bend:.1f}, {len(angles)} adjacent pairs, Drive frames {drive}"
+            detail = f", initial bend {rows[0].bend:.1f}, {len(angles)} adjacent pairs, Drive frames {live_drive(rows)}"
         else:
             window = " / ".join(f"{turn(rows[i], rows[i + 1]):.1f}" for i in (20, 21, 22))
             detail = f", guard bend {rows[10].bend:.1f}, turns 20-21 / 21-22 / 22-23 = {window}"
@@ -147,6 +196,14 @@ def encounter(figure, hero, weapon):
         # The starter typically thrusts second. Other grips can leave
         # Drive until the fourth attack in Rowan::Sequence::Next.
         log = game.send(["wait 9" if weapon == "Starter" else "wait 15"]) / "game.log"
+        # A defeated opponent can disappear just before contact. Allow two
+        # more four-strike phrases in the same log, preserving all failures.
+        for _ in range(2):
+            text = log.read_text(errors="replace").rpartition("\n")[0]
+            rows = read(text, hero, {hero: weapon}, live=True)[hero]
+            if not any(live_gaps(rows, weapon)):
+                break
+            game.send(["wait 7"])
     finally:
         game.stop()
     check(log.read_text(errors="replace"), hero, {hero: weapon}, live=True)

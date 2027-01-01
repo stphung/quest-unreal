@@ -2,24 +2,17 @@
 #include "Meadow.h"
 #include "Preferences.h"
 #include "Components/PoseableMeshComponent.h"
-#if !UE_BUILD_SHIPPING
-#include "ClearanceStudy.h"
-#endif
 
 namespace Meadow
 {
 namespace
 {
 using Cloth::Vec;
-constexpr int Wide = 25, Long = 19, Tail = 13, Strand = 7;
+constexpr int Wide = 25, Long = 19, Tail = 13;
 
 Vec To(const FVector &P)
 {
     return {float(P.X), float(P.Y), float(P.Z)};
-}
-FVector From(const Vec &P)
-{
-    return FVector(P.X, P.Y, P.Z);
 }
 Cloth::Frame To(const FTransform &T)
 {
@@ -113,14 +106,6 @@ void Cloak::Tailor(const Outfit &Gear, UProceduralMeshComponent *Cape, const UPr
         const std::vector<Vec> Knot{Fabric.Torso.Knot(To(FVector(X, Body.Cape.Y, Z)))};
         Fabric.Weave(1, Tail, Knot, K ? 3.6f : 4.4f, [&](int, int J) { return Vec{0, 0, float(-Reach * J / (Tail - 1.))}; });
     }
-    Hair = -1;
-    if (Body.LongHair)
-    {
-        Hair = int(Fabric.Panels.size());
-        Fabric.Weave(1, Strand, {Vec{0, -16.4f, 184}}, .4f, [](int, int J) { return Vec{0, 0, float(-Mane * J / (Strand - 1.))}; });
-        Fabric.Panels[Hair].Over = 2.5f;
-        Fabric.Panels[Hair].Grip = 7;
-    }
     Dye.Reset();
     if (auto *Section = Cape->GetProcMeshSection(0))
         for (const FProcMeshVertex &Vertex : Section->ProcVertexBuffer)
@@ -129,17 +114,15 @@ void Cloak::Tailor(const Outfit &Gear, UProceduralMeshComponent *Cape, const UPr
     Due.Reset();
 }
 
-void Cloak::Follow(double Clock, const Cloth::Wearer &Body, Cloth::Air Wind, const Vec &Nape)
+void Cloak::Follow(const Cloth::Wearer &Body, const Cloth::Air &Wind)
 {
-    if (Hair >= 0)
-        Fabric.Panels[Hair].Seam[0] = Body.Chest.In(Nape);
     if (New)
         Fabric.Settle(Body, Wind);
     else
-        Fabric.Step(Due.Get(Clock - Seen), Body, Wind);
+        Fabric.Step(Due.Get(Wind.Seconds - Seen), Body, Wind);
     New = false;
     Due.Reset();
-    Seen = Clock;
+    Seen = Wind.Seconds;
 }
 
 #if !UE_BUILD_SHIPPING
@@ -148,7 +131,8 @@ void Cloak::Examine(const Cloth::Wearer &Body, double Milliseconds)
     if (Fabric.Panels.empty())
         return;
     const Cloth::Panel &P = Fabric.Panels[0];
-    Corner.Add(From(Body.Chest.In(Fabric.Points[P.At(P.Columns / 4, P.Rows - 1)])));
+    const Vec At = Body.Chest.In(Fabric.Points[P.At(P.Columns / 4, P.Rows - 1)]);
+    Corner.Emplace(At.X, At.Y, At.Z);
     Deepest = FMath::Max(Deepest, Fabric.Depth(Body));
     Spent += Milliseconds;
 }
@@ -172,15 +156,6 @@ void Cloak::Report() const
         UE_LOG(LogTemp, Error, TEXT("Quest cloak went %.1f cm into the hero"), Deepest);
 }
 #endif
-
-Vec Cloak::Lock(double Below) const
-{
-    const Curve C(Below / Mane * (Strand - 1), Strand);
-    Vec Sum;
-    for (int K = 0; K < 4; ++K)
-        Sum += Fabric.Points[Fabric.Panels[Hair].At(0, C.At[K])] * C.By[K];
-    return Sum;
-}
 
 // The folds that are too fine for the grid. They deepen where the cloth is
 // pressed together, open where it is pulled wide, and wander down to the hem.
@@ -232,7 +207,7 @@ void Cloak::Draw(UProceduralMeshComponent *Part) const
     const auto Turned = [&](const Vec &V) { return FVector(Dot(V, Home.X), Dot(V, Home.Y), Dot(V, Home.Z)); };
     TArray<Vec> Fine, Bands, Soft;
     TArray<float> Shades;
-    for (int N = 0; N < (Hair < 0 ? int(Fabric.Panels.size()) : Hair); ++N)
+    for (int N = 0; N < int(Fabric.Panels.size()); ++N)
     {
         const Cloth::Panel &P = Fabric.Panels[N];
         const int Columns = N ? CapePattern::SilkColumns : CapePattern::Columns, Rows = N ? CapePattern::SilkRows : CapePattern::Rows;
@@ -379,29 +354,7 @@ void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
         Wind.Shelter = float(Staged->Gale);
         Wind.Gust = Meadow::To(Staged->Gust);
     }
-    const bool Mane = Hero().LongHair;
-    Cape.Follow(Swaying(), Wearer, Wind, Mane ? Joint(TEXT("Hair2")) : Cloth::Vec());
-    if (Mane)
-    {
-        // Point the two loose lengths of the hair down its strand.
-        FVector Down, Above = HeroRig->GetBoneLocationByName(TEXT("Hair2"), Space) - HeroRig->GetBoneLocationByName(TEXT("Hair1"), Space);
-        double Below = 0;
-        for (const TCHAR *Length : {TEXT("Hair2"), TEXT("Hair3")})
-        {
-            FTransform Bone = HeroRig->GetBoneTransformByName(Length, Space);
-            if (!Below)
-                Down = Bone.InverseTransformVectorNoScale(HeroRig->GetBoneLocationByName(TEXT("Hair3"), Space) - Bone.GetLocation());
-            Below += Down.Size() + (Below ? 2. : 0.);
-            FVector Aim = Meadow::From(Cape.Lock(FMath::Min(Below, Meadow::Cloak::Mane))) - Bone.GetLocation();
-            // In a drop it streams out level. It never stands on end.
-            Aim.Z = FMath::Min(Aim.Z, -1. - .15 * Aim.Size2D());
-            // A thick head of hair bends in a curve and never in a crease.
-            const FQuat Bend = FQuat::FindBetweenVectors(Above, Aim);
-            Above = Aim = FQuat::Slerp(FQuat::Identity, Bend, FMath::Min(1., FMath::DegreesToRadians(38.) / FMath::Max(Bend.GetAngle(), .01))) * Above;
-            Bone.SetRotation(FQuat::FindBetweenVectors(Bone.TransformVectorNoScale(Down), Aim) * Bone.GetRotation());
-            HeroRig->SetBoneTransformByName(Length, Bone, Space);
-        }
-    }
+    Cape.Follow(Wearer, Wind);
     // The skin and the rigid pieces change in the same picture.
     HeroRig->RefreshBoneTransforms();
     Scarf->SetWorldTransform(Body->GetComponentTransform());
@@ -410,14 +363,6 @@ void AMeadowHUD::DrapeCloak(const Cloth::Sling &Strap)
     static const bool Examined = FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) || FParse::Param(FCommandLine::Get(), TEXT("QuestCloak"));
     if (Examined)
         Cape.Examine(Wearer, (FPlatformTime::Seconds() - Began) * 1000.);
-    static const bool CheckFit = FParse::Param(FCommandLine::Get(), TEXT("QuestClearance"));
-    if (CheckFit && Reviewing && Appearance && ReviewFrame > 0)
-    {
-        static ClearanceStudy::Study Fitting;
-        Fitting.Trace(ReviewFrame, Swaying(), Cape.Threads().Restarts, *Appearance, Strap.Weight, HeroRig, Scarf,
-                      LedHands && LedHands->Armed <= .5 ? nullptr : Sword.Get(), Headgear,
-                      Vambrace, OffHand, Shoulder, GuardShoulder);
-    }
 #endif
 #if QUEST_DEBUG_MENU
     LookClose();

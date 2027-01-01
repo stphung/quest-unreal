@@ -369,7 +369,7 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         const auto &Cloth = Section->ProcVertexBuffer;
         constexpr int PanelSize = CapePattern::Columns * CapePattern::Rows;
         const int Total = PanelSize + Cut.Silks * CapePattern::SilkColumns * CapePattern::SilkRows;
-        if (!TestEqual(TEXT("One vertex per solver point"), Cloth.Num(), Total))
+        if (!TestEqual(TEXT("One vertex per pattern point"), Cloth.Num(), Total))
             return false;
         bool Correct = true;
         for (int I = 0; I < Total; ++I)
@@ -382,6 +382,20 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         }
         TestTrue(TEXT("Wool panel and linen tails follow the original flat cut"), Correct);
         TestTrue(TEXT("Hem is pressed more than the middle"), Cloth[PanelSize - 1].UV0.X < Cloth[PanelSize / 2].UV0.X);
+        for (Figure Body : {Figure::Rowan, Figure::Aspen})
+        {
+            Outfit Gear;
+            Gear.Body = Body;
+            Gear.Armor = Armor;
+            Traveler Hero(Gear);
+            Hero.Chest.Apply(Live, nullptr);
+            Hero.Legs.Apply(Reference, nullptr);
+            Cloak Drape;
+            const Tunic::Allowance Lining(Hero.Skirt.Get(), Live, Reference);
+            Drape.Tailor(Gear, Part, Live, Reference);
+            TestEqual(TEXT("Only the cape and its scarf ends are simulated"),
+                      int32(Drape.Threads().Panels.size()), 1 + Cut.Silks);
+        }
     }
     for (bool Armored : {false, true})
     {

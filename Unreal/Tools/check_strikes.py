@@ -247,6 +247,16 @@ def spacing(p):
     return sum(d * (g - h) for d, g, h in zip(axis, p.grip, p.guard_grip)) / math.hypot(*axis)
 
 
+def lost_spear_grips(poses):
+    """Radial distance alone also passes a palm behind the main grip."""
+    faults = []
+    for pose in poses:
+        along = -spacing(pose)  # A spear's guide is forward, the greatsword's is behind.
+        if not 18 <= along <= 87:
+            faults.append((pose.frame, round(along, 2)))
+    return faults
+
+
 MAX_EDGE_DEGREES = 8
 
 
@@ -326,6 +336,10 @@ def check(takes, verbose):
                     # The axes and bone locations in the log are rounded to four places.
                     if min(separation) < 17.99 or max(separation) > 21.01:
                         problems.append((name, move, "rear hand outside winding", min(separation), max(separation)))
+                elif label == "Spear":
+                    lost = lost_spear_grips(poses)
+                    if lost:
+                        problems.append((name, move, "lost forward grip (frame, cm)", lost))
                 # A mace has radial flanges and a thrust presents the point.
                 # The axe hooks even in the fourth slot. The spear sweeps once.
                 cutting = (label == "Axe" or label == "Spear" and move == "Crosscut" or

@@ -2,8 +2,9 @@
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import build_motion as motion
 import check_hero_motion
@@ -22,6 +23,66 @@ class MotionSources(unittest.TestCase):
                 self.assertEqual((record["skeleton"], record["frames"], record["fps"]), ("soma_neutral", 70, 30))
 
 
+class SharedBake(unittest.TestCase):
+    def setUp(self):
+        self.engine = MagicMock()
+        with patch.dict("sys.modules", unreal=self.engine):
+            import bake_motion
+        self.bake = bake_motion
+        self.mesh = SimpleNamespace(skeleton=object(), get_name=lambda: "SKM_Quinn_Simple")
+        self.clip = MagicMock()
+        self.engine.AnimationLibrary.get_num_frames.return_value = 2
+
+    def test_native_clips_bypass_ik_retargeting(self):
+        self.clip.get_editor_property.return_value = self.mesh.skeleton
+        self.bake.POSE.get_anim_pose_at_frame.side_effect = lambda clip, frame, opts: frame
+        self.assertEqual(self.bake.frames(self.mesh, None, self.clip), [0, 1, 2])
+        self.engine.AnimPoseEvaluationOptions.return_value.set_editor_property.assert_not_called()
+        self.bake.EVAL.retarget_frames.assert_not_called()
+
+    def test_refuse_mesh_indices_before_editing_a_full_skeleton(self):
+        self.clip.get_editor_property.return_value = self.mesh.skeleton
+        with patch.object(self.bake.POSE, "get_bone_names", side_effect=(range(89), range(161))):
+            with self.assertRaisesRegex(RuntimeError, "complete Skeleton"):
+                self.bake.frames(self.mesh, None, self.clip)
+        self.bake.EVAL.retarget_frames.assert_not_called()
+
+    def test_incompatible_clip_requires_a_matching_route_and_all_frames(self):
+        source = SimpleNamespace(skeleton=object())
+        route = object()
+        with self.assertRaisesRegex(RuntimeError, "Unexpected source skeleton"):
+            self.bake.frames(self.mesh, source, self.clip, route)
+        self.clip.get_editor_property.return_value = source.skeleton
+        with self.assertRaisesRegex(RuntimeError, "Unexpected source skeleton"):
+            self.bake.frames(self.mesh, source, self.clip)
+        self.bake.EVAL.retarget_frames.return_value = [0, 1]
+        with self.assertRaisesRegex(RuntimeError, "Incomplete retarget"):
+            self.bake.frames(self.mesh, source, self.clip, route)
+        self.bake.EVAL.retarget_frames.return_value = [0, 1, 2]
+        self.assertEqual(self.bake.frames(self.mesh, source, self.clip, route), [0, 1, 2])
+
+    def test_gait_uses_the_first_stock_left_marker_and_full_idle(self):
+        lib = self.engine.AnimationLibrary
+        lib.get_animation_sync_markers.return_value = [
+            SimpleNamespace(marker_name=side, time=time) for side, time in (("L", .9), ("R", .1), ("L", .3))]
+        self.engine.load_asset.return_value = self.clip
+        self.clip.get_editor_property.return_value = self.mesh.skeleton
+        manny = SimpleNamespace(skeleton=self.mesh.skeleton)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(self.bake, "save") as save, \
+                patch.object(self.bake, "effectors", side_effect=lambda p: p), patch.object(self.bake, "move") as move:
+            poses = list(range(3))
+            self.bake.POSE.get_anim_pose_at_frame.side_effect = lambda clip, frame, opts: poses[frame]
+            self.bake.locomotion(Path(tmp) / "Tools", self.mesh, manny, None)
+            self.assertEqual([c.args[:2] for c in move.call_args_list], [(i, "root") for i in poses])
+            walk, idle = save.call_args_list
+            self.assertEqual(walk.args[1], "HeroWalk")
+            self.assertEqual(walk.args[3:], (("LeadHeel", .3), self.clip))
+            self.assertEqual(idle.args, (manny, "HeroIdle", poses))
+            lib.get_animation_sync_markers.return_value = []
+            with self.assertRaisesRegex(RuntimeError, "Missing left foot"):
+                self.bake.locomotion(Path(tmp) / "Tools", self.mesh, manny, None)
+
+
 class MotionStudy(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -33,6 +94,8 @@ class MotionStudy(unittest.TestCase):
         self.relaxed = self.sample / "Content/Characters/UEFN_Mannequin"
         for path in (self.quinn / "Anims/Unarmed/Walk/MF_Unarmed_Walk_Fwd.uasset",
                      self.quinn / "Anims/Unarmed/MM_Idle.uasset",
+                     self.quinn / "Meshes/SK_Mannequin.uasset",
+                     self.quinn / "Meshes/SKM_Quinn_Simple.uasset",
                      self.quinn / "Meshes/SKM_Manny_Simple.uasset",
                      self.relaxed / "Animations/Walk/M_Relaxed_Walk_Loop_F.uasset",
                      self.relaxed / "Animations/Idle/M_Relaxed_Stand_Idle_Loop.uasset",
@@ -53,8 +116,15 @@ class MotionStudy(unittest.TestCase):
             flags.extend(args)
             (project / "Tools/motion.complete").touch()
 
+        requested = []
+
+        def packages(name):
+            requested.append(name)
+            return ()
+
         with patch.object(motion.host, "ENGINE", self.engine), patch.object(motion.host, "free_port", return_value=8888):
-            motion.bake_tracks(stage, self.root, self.root, self.root, lambda _: (), editor, **options)
+            motion.bake_tracks(stage, self.root, self.root, self.root, packages, editor, **options)
+        self.assertCountEqual(requested, ("FieldBoar", "GrassHare"))
         return stage, flags
 
     def test_publish_only_runtime_mannequins_and_both_heads(self):
@@ -66,6 +136,17 @@ class MotionStudy(unittest.TestCase):
             self.assertIn(Path(f"Content/{hero}/Heads/SK_{head}Head.uasset"), files)
             self.assertIn(Path(f"Content/{hero}/Heads/MI_{body}_Collar01.uasset"), files)
         self.assertFalse(any("Anims" in p.parts for p in files))
+
+    def test_one_sequence_per_action_serves_both_heroes(self):
+        names = ("HeroWalk", "HeroIdle", "HeroGuard", "HeroCut", "HeroRise", "HeroCross", "HeroThrust",
+                 "FieldBoarStrike", "GrassHareStrike")
+        self.assertCountEqual(motion.TRACKS, [Path(f"Content/Motion/{name}.uasset") for name in names])
+        self.assertEqual(set(motion.TRACKS), {p for p in motion.MOTION if p.parent == Path("Content/Motion")})
+
+    def test_private_study_also_requires_the_shared_skeleton(self):
+        (self.quinn / "Meshes/SK_Mannequin.uasset").unlink()
+        with self.assertRaisesRegex(RuntimeError, "SK_Mannequin"):
+            self.bake("study", sample=self.sample)
 
     def test_head_build_prefers_fresh_gallery_and_reuses_cached_gallery(self):
         gallery = Path("Art/Sculpt/Meadow.blend")
@@ -85,6 +166,7 @@ class MotionStudy(unittest.TestCase):
         private.write_text(json.dumps(take))
         study, plugins = self.bake("study", sample=self.sample, cut=private)
         self.assertTrue((study / "Content/Characters/UEFN_Mannequin").is_dir())
+        self.assertTrue((study / motion.MANNEQUIN / "Meshes/SK_Mannequin.uasset").is_file())
         self.assertEqual((study / "Tools/Cleave.json").read_bytes(), private.read_bytes())
         self.assertIn("-EnablePlugins=IKRig,Kimodo,AnimGenOffline,PoseSearch", plugins)
         game, plugins = self.bake("game")
@@ -100,9 +182,7 @@ class MotionStudy(unittest.TestCase):
         self.assertIn("-EnablePlugins=IKRig,Kimodo,AnimGenOffline", plugins)
         self.assertTrue(any(flag.endswith("bRunPipInstallOnStartup=False") for flag in plugins))
 
-    def test_both_roster_clips_are_built_from_the_requested_source(self):
-        for hero in motion.HEROES:
-            self.assertIn(Path("Content/Motion") / (hero + "Idle.uasset"), motion.MOTION)
+    def test_shared_roster_idle_requires_the_requested_source(self):
         (self.relaxed / "Animations/Idle/M_Relaxed_Stand_Idle_Loop.uasset").unlink()
         with self.assertRaisesRegex(RuntimeError, "relaxed idle"):
             self.bake("missing_sample", sample=self.sample)

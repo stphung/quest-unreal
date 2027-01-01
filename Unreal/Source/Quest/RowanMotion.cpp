@@ -415,12 +415,7 @@ Key Direct(double T, const Weapon &Kit)
 Key Waiting(const Weapon &Kit, Guard Stance)
 {
     Key K{0., {-38, 43, 128}, 46, 3, 1, 22, 0, 0, {30, 39, 156}};
-    if (Kit.Short)
-    {
-        K.Hilt = {-38, 47, 119};
-        K.Blade = 77;
-    }
-    else if (Kit.Axe)
+    if (Kit.Axe)
     {
         K.Hilt = {-39, 33, 124};
         K.Blade = 27;
@@ -553,7 +548,12 @@ Key Strike(double Time, const Weapon &Kit, const Phrase &Action, bool MidCut)
         const bool Over = !Across && !Lunge && (!Upstroke || Kit.Axe);
         // The strike keys already pull the free palm back past the belt.
         // Keep lateral clearance without doubling that pull through the elbow.
-        K.Free += FVector(24., 0., 23.) * Chamber + FVector(Across ? 31. : 26., 0., Across ? 33. : -1.) * Pass;
+        // Sweep already raises and lowers the free hand. Keep clearance through
+        // the turn instead of doubling its fall as the chamber releases.
+        if (Upstroke && !Kit.Short)
+            K.Free.X += 26. * Pulse(.034, .176, .492, .742);
+        else
+            K.Free += FVector(24., 0., 23.) * Chamber + FVector(Across ? 31. : 26., 0., Across ? 33. : -1.) * Pass;
         K.Hilt += FVector(Across ? -17. : -19., Lunge || Across ? -21. : -8.,
                           Over ? 16. : Across ? 24. : Lunge ? 12. : -6.) * Chamber;
         K.Twist += (Across ? 10. : 7.) * Chamber;
@@ -614,7 +614,9 @@ Key Strike(double Time, const Weapon &Kit, const Phrase &Action, bool MidCut)
         const double Rake = Pulse(.412, .49, .545, .699);
         K.Blade += (Kit.TwoHands() ? 20. : 28.) * Rake;
         K.Yaw += (Kit.TwoHands() ? 12. : 26.) * Rake;
-        K.Yaw += (Kit.TwoHands() ? 22. : 36.) * Chamber;
+        // A spear's guide hand is forward. Wind in the opposite direction
+        // to keep the butt outside the supporting shoulder.
+        K.Yaw += (Kit.Spear ? -22. : Kit.Great ? 22. : 36.) * Chamber;
         K.Hilt.Z += 12. * Chamber;
         if (Kit.TwoHands())
             K.Hilt.Y += 21 * RunOn;

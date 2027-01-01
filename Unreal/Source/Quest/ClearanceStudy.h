@@ -6,7 +6,7 @@
 #include "Async/ParallelFor.h"
 #include "Cloak.h"
 #include "MeadowMesh.h"
-#include "Components/PoseableMeshComponent.h"
+#include "Components/SkinnedMeshComponent.h"
 #include "Engine/SkinnedAsset.h"
 #include "Math/GenericOctree.h"
 #include "Rendering/SkeletalMeshRenderData.h"
@@ -158,7 +158,7 @@ struct Surface
 
     void Read(UProceduralMeshComponent *Part, const FTransform &Chest, int Limit = MAX_int32)
     {
-        if (!Part || !Part->IsVisible())
+        if (!Part || !Part->IsVisible() || Part->bHiddenInGame)
             return;
         const FProcMeshSection *Section = Part->GetProcMeshSection(0);
         if (!Section || !Section->bSectionVisible)
@@ -176,55 +176,36 @@ struct Surface
                 Add(Points[Index[I]], Points[Index[I + 1]], Points[Index[I + 2]]);
     }
 
-    // The exported locks share the head material. Identify triangles by the
-    // imported influences, then skin all three corners, including mixed roots.
-    void Locks(UPoseableMeshComponent *Rig, const FTransform &Chest)
+    // HeroHead follows the mannequin. Its Locks and Pins sections are hidden
+    // under closed helmets. The old hair bones belong to the hidden driver.
+    void Locks(USkinnedMeshComponent *Head, int Level, const FTransform &Chest)
     {
-        const auto *Asset = Rig->GetSkinnedAsset();
+        const auto *Asset = Head->GetSkinnedAsset();
         const auto *Resource = Asset ? Asset->GetResourceForRendering() : nullptr;
-        if (!Resource || !Resource->LODRenderData.Num())
+        if (!Resource || !Resource->LODRenderData.IsValidIndex(Level))
             return;
-        const auto &LOD = Resource->LODRenderData[0];
-        auto *Weights = Rig->GetSkinWeightBuffer(0);
+        const int Hair = Head->GetMaterialIndex(TEXT("Locks")), Pins = Head->GetMaterialIndex(TEXT("Pins"));
+        const auto &LOD = Resource->LODRenderData[Level];
+        auto *Weights = Head->GetSkinWeightBuffer(Level);
         const auto *Index = LOD.MultiSizeIndexContainer.GetIndexBuffer();
-        const int One = Rig->GetBoneIndex(TEXT("Hair1")), Two = Rig->GetBoneIndex(TEXT("Hair2")), Three = Rig->GetBoneIndex(TEXT("Hair3"));
-        if (!Weights || !Index || One < 0 || Two < 0 || Three < 0)
+        if (!Weights || !Index || Hair == INDEX_NONE)
             return;
-        TArray<FMatrix44f> Matrices;
-        Rig->CacheRefToLocalMatrices(Matrices);
-        const FTransform Relative = Rig->GetComponentTransform().GetRelativeTransform(Chest);
-        TBitArray<> Hair(false, LOD.GetNumVertices()), Done(false, LOD.GetNumVertices());
+        const FTransform Relative = Head->GetComponentTransform().GetRelativeTransform(Chest);
         TArray<FVector> Points;
-        Points.SetNumUninitialized(LOD.GetNumVertices());
-        const auto Point = [&](uint32 I) {
-            if (!Done[I])
-            {
-                const FVector P(USkinnedMeshComponent::GetSkinnedVertexPosition(Rig, I, LOD, *Weights, Matrices));
-                Points[I] = Relative.TransformPosition(P);
-                Done[I] = true;
-            }
-            return Points[I];
-        };
         for (const auto &Section : LOD.RenderSections)
         {
-            if (!Rig->IsMaterialSectionShown(Section.MaterialIndex, 0))
+            const int Slot = Section.MaterialIndex;
+            if ((Slot != Hair && Slot != Pins) || !Section.IsValid() || !Head->IsMaterialSectionShown(Slot, Level))
                 continue;
-            for (uint32 I = Section.BaseVertexIndex; I < Section.BaseVertexIndex + Section.NumVertices; ++I)
-                for (uint32 J = 0; J < Weights->GetMaxBoneInfluences() && Weights->GetBoneWeight(I, J); ++J)
-                {
-                    const int Bone = Section.BoneMap[Weights->GetBoneIndex(I, J)];
-                    if (Bone == One || Bone == Two || Bone == Three)
-                    {
-                        Hair[I] = true;
-                        break;
-                    }
-                }
-            for (uint32 I = Section.BaseIndex; I < Section.BaseIndex + Section.NumTriangles * 3; I += 3)
+            Points.SetNumUninitialized(Section.NumVertices);
+            for (uint32 I = 0; I < Section.NumVertices; ++I)
             {
-                const uint32 A = Index->Get(I), B = Index->Get(I + 1), C = Index->Get(I + 2);
-                if (Hair[A] || Hair[B] || Hair[C])
-                    Add(Point(A), Point(B), Point(C));
+                const FVector P(USkinnedMeshComponent::GetSkinnedVertexPosition(Head, Section.BaseVertexIndex + I, LOD, *Weights));
+                Points[I] = Relative.TransformPosition(P);
             }
+            const auto Point = [&](uint32 I) { return Points[Index->Get(I) - Section.BaseVertexIndex]; };
+            for (uint32 I = Section.BaseIndex; I < Section.BaseIndex + Section.NumTriangles * 3; I += 3)
+                Add(Point(I), Point(I + 1), Point(I + 2));
         }
     }
 };
@@ -307,9 +288,9 @@ inline bool Trial()
 
 struct Frame
 {
-    int Number = -1, Restarts = 0;
+    int Number = -1, Restarts = 0, Level = INDEX_NONE;
     double Clock = 0.;
-    TWeakObjectPtr<UPoseableMeshComponent> Rig;
+    TWeakObjectPtr<USkinnedMeshComponent> Rig;
     Meadow::Outfit Worn;
     Surface Hair, Cape, Weapon, Helmet, Bracer, Cuff, Shoulder, FarShoulder;
 };
@@ -319,7 +300,7 @@ struct Study
     Frame Last;
 
     void Trace(int Number, double Clock, int Restarts, const Meadow::Outfit &Gear, float Stowed,
-               UPoseableMeshComponent *Rig, UProceduralMeshComponent *Cape, UProceduralMeshComponent *Weapon,
+               USkinnedMeshComponent *Rig, UProceduralMeshComponent *Cape, UProceduralMeshComponent *Weapon,
                UProceduralMeshComponent *Helmet, UProceduralMeshComponent *Bracer, UProceduralMeshComponent *Cuff,
                UProceduralMeshComponent *Shoulder, UProceduralMeshComponent *FarShoulder)
     {
@@ -331,7 +312,7 @@ struct Study
             }
             else
             {
-                UE_LOG(LogTemp, Display, TEXT("Quest clearance controls passed, corner step %.3f cm, contact %.3f cm"), Step, Contact);
+                UE_LOG(LogTemp, Display, TEXT("Quest clearance controls passed, visible heads, corner step %.3f cm, contact %.3f cm"), Step, Contact);
             }
         }
         // The exercise freezes the world clock, advancing only the hands.
@@ -340,13 +321,18 @@ struct Study
         Now.Number = Number;
         Now.Clock = Arms ? double(Number) / Meadow::ArmStudy::Rate : Clock;
         Now.Restarts = Restarts;
+        if (!Rig || !Rig->IsVisible() || Rig->bHiddenInGame || !Rig->LeaderPoseComponent.IsValid())
+        {
+            UE_LOG(LogTemp, Error, TEXT("Quest clearance lost the visible head or its leader"));
+            return;
+        }
         Now.Rig = Rig;
+        Now.Level = Rig->GetPredictedLODLevel();
         Now.Worn = Gear;
         FTransform Chest = Cape->GetComponentTransform();
         Chest.SetScale3D(FVector::OneVector);
         const bool Aspen = Gear.Body == Meadow::Figure::Aspen;
-        if (Aspen)
-            Now.Hair.Locks(Rig, Chest);
+        Now.Hair.Locks(Rig, Now.Level, Chest);
         // The trailing scarf ribbons follow the main panel. Keep separate
         // scarf contacts (#53) out of the cape test.
         Now.Cape.Read(Cape, Chest, Meadow::CapePattern::Columns * Meadow::CapePattern::Rows);
@@ -360,8 +346,9 @@ struct Study
             Now.FarShoulder.Read(FarShoulder, Chest);
         }
         const double Elapsed = Now.Clock - Last.Clock;
-        const bool Continuous = Last.Rig.Get() == Rig && Last.Number + 1 == Number && Last.Worn == Gear &&
-                                Last.Restarts == Restarts && Elapsed > 0. && Elapsed <= Cloth::Fabric::Hitch;
+        const bool Continuous = Last.Rig.Get() == Rig && Last.Level == Now.Level && Last.Number + 1 == Number &&
+                                Last.Worn == Gear && Last.Restarts == Restarts && Elapsed > 0. &&
+                                Elapsed <= Cloth::Fabric::Hitch;
         UE_LOG(LogTemp, Display, TEXT("Quest fit frame %d %s %.6f %d %.4f %d %d %d %d %d %d %d %d"),
                Number, Aspen ? TEXT("Aspen") : TEXT("Rowan"), Now.Clock, int(Continuous), Stowed,
                Now.Hair.Faces.Num(), Now.Cape.Faces.Num(), Now.Weapon.Faces.Num(), Now.Helmet.Faces.Num(),
