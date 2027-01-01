@@ -187,7 +187,6 @@ void Banner(Mesh &M, V P, double Half, double Fall, Hall H, Finish Silk, bool Ta
         const double Dye = .89 + .22 * Pleat(Q, T * Length(Q) / Fall) - .16 * T;
         return {P + R * (Half * Q) - U * (Length(Q) * T), F, Silk.Shade(Dye)};
     });
-    M.WrapGrain(First, Across + 1, Down + 1);
 
     // Rounded welts and a fine inner line. Both meet at the mitre
     // even on a forked tail. The two sides are cut on the straight grain.
@@ -196,14 +195,16 @@ void Banner(Mesh &M, V P, double Half, double Fall, Hall H, Finish Silk, bool Ta
         for (int Side : {-1, 1})
         {
             const double Q = Side * Limit;
-            const int32 Start = M.FirstVertex();
             M.Patch(7, Down + 1, [&](int I, int J) -> Mesh::PatchSample {
                 const double A = (I - 3.) * .5;
                 const V N = F * cos(A) + R * sin(A);
                 const V Edge = P + R * (Half * Q) - U * ((Length(Q) - Inset) * J / Down);
                 return {Edge + F * .42 + N * Width, N, Yarn};
+            }, [&](int I, int, V Point, Grain) {
+                // Run the warp down this open strip. The rounded edge spans
+                // three radians and needn't fit a whole repeat across it.
+                return V(0., (I - 3.) * .5 * Width, Point.Z - P.Z);
             });
-            M.WrapGrain(Start, 7, Down + 1);
         }
         const int32 Start = M.FirstVertex();
         M.Patch(Across + 1, 7, [&](int I, int J) -> Mesh::PatchSample {
@@ -986,6 +987,45 @@ bool FQuestDungeonSurfaces::RunTest(const FString &Parameters)
         for (Grain Role : Required)
             TestTrue(FString::Printf(TEXT("%s carries finish %d"), *Name, int32(Role)), Found.Contains(Role));
     };
+
+    // The flat cut keeps its width and drop through the pleats. Inspect
+    // each rounded strip on its own, away from the skirt and crest.
+    auto CheckBanner = [&](Hall H, double Half, double Fall, bool Tabard) {
+        Mesh Banner(false);
+        const Grain Fabric = H == Hall::Throne ? Grain::CutVelvet : Grain::Satin;
+        QuestRooms::Banner(Banner, {201., 521., 265.}, Half, Fall, H, Finish(Fabric, 0x0a3940), Tabard);
+        Banner.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        constexpr int32 Rows = 29, Columns = 65, Strip = 7 * Rows, Border = 2 * Strip + Columns * 7;
+        if (!TestNotNull(TEXT("Banner section"), Section) ||
+            !TestTrue(TEXT("Banner and two borders"), Section->ProcVertexBuffer.Num() >= Columns * Rows + 2 * Border))
+            return;
+        const auto *Panel = Section->ProcVertexBuffer.GetData();
+        TestTrue(TEXT("The warp follows the drop at the full cut width"),
+                 FMath::Abs(Panel[Columns - 1].UV2.Y - Panel[0].UV2.Y - 2. * Half) < .001 &&
+                 FMath::Abs(Panel[Columns - 1].UV3.X - Panel[0].UV3.X) < .001 &&
+                 Panel[0].UV3.X - Panel[(Rows - 1) * Columns].UV3.X > Fall * .8);
+        int32 Wrong = 0;
+        for (int Line : {0, 1})
+            for (int Side : {0, 1})
+            {
+                const double Width = Line ? .76 : (Tabard ? 2.4 : 1.58);
+                const auto *Start = Panel + Columns * Rows + Line * Border + Side * Strip;
+                for (int K = 0; K < Strip; ++K)
+                {
+                    const auto &P = Start[K];
+                    Wrong += Grain(P.Color.A) != (Line ? Grain::Satin : Grain::Braid) || P.UV0.Y != 0. ||
+                             FMath::Abs(P.UV1.Y + (Line ? 15. : 11.2)) > .001 ||
+                             FMath::Abs(P.UV2.Y - Start[0].UV2.Y - (K % 7) * .5 * Width) > .001 ||
+                             FMath::Abs(P.UV3.X - Start[K / 7 * 7].UV3.X) > .001;
+                }
+                Wrong += FMath::Abs(Start[Strip - 7].UV3.X - Start[0].UV3.X) < Fall * .8;
+            }
+        TestEqual(TEXT("Upright braid and satin grain, scale and drop"), Wrong, 0);
+    };
+    CheckBanner(Hall::Entrance, 34., 128., false);
+    CheckBanner(Hall::Throne, 51., 183., false);
+    CheckBanner(Hall::Guardian, 95., 153., true);
 
     Mesh Floor(false), Mist(false), Gate(false), Mask(false), Lid(false);
     Backdrop(Floor, Vista, Mist, 20, 1, false, true, 0, FString());
