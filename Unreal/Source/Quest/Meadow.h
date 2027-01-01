@@ -302,7 +302,11 @@ class AMeadowHUD : public AHUD
     TSharedPtr<FJsonObject> Take;
     TArray<FString> Shots;
     int32 ReviewFrame = 0;
+    void FinishAudit();
 #if WITH_EDITOR
+    bool StartAudit(FString &TakeName);
+    int32 AuditIndex = INDEX_NONE;
+    bool MoreAudits = false;
     FDelegateHandle CaptureHandle;
     TFuture<bool> WritingStill;
     FString StillPath;

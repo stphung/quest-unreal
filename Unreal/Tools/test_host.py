@@ -34,6 +34,114 @@ def scripts():
 
 
 class HostTests(unittest.TestCase):
+    def test_cache_launch_requires_this_sponsor_and_the_default_local_service(self):
+        with TemporaryDirectory() as folder, mock.patch.multiple(host, MAC=True, ENGINE=Path(folder)), \
+                mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(subprocess, "run") as launch:
+            root = Path(folder)
+            log = root / "ZenLaunch.log"
+            (root / "Quest.uproject").touch()
+            launcher = root / "Binaries/Mac/ZenLaunch"
+            launcher.parent.mkdir(parents=True)
+            env = host.home(root)
+            self.assertFalse(host.sponsor_zen(root, log, env))
+            launcher.touch()
+            for key, value in (("QUEST_SHARE_ZEN", "0"), ("UE_ZenDataPath", "custom"),
+                               ("UE-ZenSubprocessDataPath", "custom"), ("UE-LocalDataCachePath", "custom")):
+                with mock.patch.dict(os.environ, {key: value}):
+                    self.assertFalse(host.sponsor_zen(root, log, env))
+            with mock.patch.object(host, "MAC", False):
+                self.assertFalse(host.sponsor_zen(root, log, env))
+            launch.assert_not_called()
+
+            pid = os.getpid()
+            ready = "Unreal Zen Storage Server HTTP service at http://[::1]:8558 status: OK!."
+            owner = f"ZenServer is now running with sponsor ids [{pid}]."
+            for report, ok in ((ready + "\n" + owner, True), (ready, False), (owner, False),
+                               (ready + owner.replace(str(pid), "0"), False), (ready.replace("8558", "9000") + owner, False)):
+                def write(cmd, *, stdout, **kwargs):
+                    self.assertEqual(cmd[:3], [launcher, root / "Quest.uproject", f"-SponsorProcessID={pid}"])
+                    self.assertTrue(kwargs["check"])
+                    stdout.write(report)
+                launch.side_effect = write
+                self.assertEqual(host.sponsor_zen(root, log, env), ok)
+            for failure in (OSError(), subprocess.CalledProcessError(1, []), subprocess.TimeoutExpired([], 20)):
+                launch.side_effect = failure
+                self.assertFalse(host.sponsor_zen(root, log, env))
+
+    def test_a_game_rechecks_its_sponsored_cache_and_can_revert_to_auto_launch(self):
+        root = Path("current")
+        with mock.patch.object(host, "MAC", True), mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch("http.client.HTTPConnection") as connect:
+            connection = connect.return_value
+            self.assertNotIn("-NoZenAutoLaunch", host.game_worker(root))
+            os.environ["QUEST_CHECK_ZEN"] = str(root / "Quest.uproject")
+            self.assertNotIn("-NoZenAutoLaunch", host.game_worker(Path("other")))
+            connect.assert_not_called()
+            for status in (200, 503):
+                connection.getresponse.return_value.status = status
+                self.assertEqual("-NoZenAutoLaunch" in host.game_worker(root), status == 200)
+                connection.request.assert_called_with("GET", "/health/ready")
+            connection.request.side_effect = OSError("not running")
+            self.assertNotIn("-NoZenAutoLaunch", host.game_worker(root))
+            self.assertEqual(connection.close.call_count, 3)
+
+    def test_playtest_directory_watch_closes_resources_even_if_registration_fails(self):
+        with mock.patch.object(host, "MAC", True), mock.patch.object(host, "select") as events, \
+                mock.patch.object(os, "open", return_value=7), mock.patch.object(os, "close") as close:
+            queue = events.kqueue.return_value
+            with host.watch_writes("folder") as wait:
+                wait(.02)
+            self.assertEqual(queue.control.call_args_list,
+                             [mock.call([events.kevent.return_value], 0, 0), mock.call(None, 1, .02)])
+            close.assert_called_once_with(7)
+            queue.close.assert_called_once_with()
+            queue.control.side_effect = OSError("unsupported filesystem")
+            with host.watch_writes("folder") as wait:
+                self.assertIsNone(wait)
+            self.assertEqual(queue.close.call_count, 2)
+            self.assertEqual(close.call_count, 2)
+
+    def test_study_cache_keeps_custom_compilers_and_other_platforms_unchanged(self):
+        with TemporaryDirectory() as folder, mock.patch.dict(os.environ), mock.patch.object(host, "MAC", True):
+            os.environ.pop("CXX", None)
+            os.environ.pop("QUEST_CLANG_CACHE", None)
+            os.environ["QUEST_COMPILER_CACHE"] = folder
+            path = Path(folder) / "Clang"
+            self.assertEqual(host.clang_cache(), {"QUEST_CLANG_CACHE": str(path)})
+            self.assertTrue(path.is_dir())
+            with mock.patch.object(host, "MAC", False):
+                self.assertFalse(host.clang_cache())
+            for env in ({"CXX": "my-compiler"}, {"QUEST_CLANG_CACHE": "0"}):
+                with mock.patch.dict(os.environ, env):
+                    self.assertFalse(host.clang_cache())
+            with mock.patch.object(Path, "mkdir", side_effect=PermissionError):
+                self.assertFalse(host.clang_cache())
+
+    def test_studies_link_new_executables_and_fall_back_to_plain_compilation(self):
+        with TemporaryDirectory() as folder, mock.patch.dict(os.environ), mock.patch.object(host, "MAC", True), \
+                mock.patch("subprocess.run") as run:
+            os.environ.pop("CXX", None)
+            root = Path(folder).resolve()
+            output, source = root / "example", root / "example.cpp"
+            os.environ["QUEST_CLANG_CACHE"] = str(root / "Clang")
+            run.return_value = subprocess.CompletedProcess([], 0, stderr=b"")
+            self.assertEqual(host.compile_cpp(source, output, "-Werror"), host.program(output))
+            cached = run.call_args[0][0]
+            self.assertIn("-fcache-compile-job", cached)
+            self.assertIn("-fdepscan=inline", cached)
+            self.assertIn("-Werror", cached)
+            self.assertEqual(cached[-3:], [str(source), "-o", str(host.program(output))])
+            run.reset_mock()
+            run.return_value = subprocess.CompletedProcess([], 1, stderr=b"unsupported option")
+            host.compile_cpp(source, output, "-Werror")
+            self.assertEqual(run.call_count, 2)
+            plain = run.call_args[0][0]
+            self.assertEqual(plain, [cached[0], *cached[cached.index("-std=c++17"):]])
+            self.assertTrue(run.call_args[1]["check"])
+            run.side_effect = [run.return_value, subprocess.CalledProcessError(1, plain)]
+            with self.assertRaises(subprocess.CalledProcessError):
+                host.compile_cpp(source, output, "-Werror")
+
     @unittest.skipIf(host.WINDOWS, "The Mac editor uses Unix object files")
     def test_quick_saves_expire_only_the_affected_mac_objects(self):
         with TemporaryDirectory() as folder:

@@ -77,6 +77,22 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(passed, out)
         self.assertIn("Ran 6 tests", out)
 
+    def test_long_modules_start_early_without_splitting_or_losing_groups(self):
+        class Short(unittest.TestCase):
+            pass
+
+        class Long(unittest.TestCase):
+            __module__ = "another_module"
+
+            @classmethod
+            def setUpClass(cls):
+                pass
+
+        suite = [Short(), *[Long() for _ in range(run_tests.SHARED + 1)]]
+        spans = list(run_tests.groups(suite))
+        self.assertEqual(list(run_tests.work_order(suite, 1)), spans)
+        self.assertEqual(list(run_tests.work_order(suite, 3)), [*spans[1:], spans[0]])
+
     def test_groups_cover_the_whole_suite_once(self):
         tests = run_tests.discover(run_tests.TOOLS, "test_*.py")
         spans = list(run_tests.groups(tests))

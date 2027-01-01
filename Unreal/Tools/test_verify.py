@@ -1,5 +1,6 @@
 """Watch the checker fail. Uses scratch repositories, no build, network access or player data."""
 import _thread
+from concurrent.futures import Future
 import contextlib
 from dataclasses import replace
 import importlib.util
@@ -196,6 +197,9 @@ class ResultTests(Scratch):
         clearance = (start + done).replace("Environment.Fabrics", "Motion.Clearance").replace("Fabrics", "Clearance")
         required = surfaces + audio + graphics + scenes + [streaming, clearance]
         others = "".join(required) + hud
+        # Keep a real process and log per case. A successful fixture only
+        # has to print a literal string, so it needn't start an interpreter.
+        printf = None if host.WINDOWS else shutil.which("printf")
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
             (others + start + done, 0, "PASS"),
@@ -214,7 +218,8 @@ class ResultTests(Scratch):
             (start + done + others, 1, "FAIL"),
         ):
             with self.subTest(output=output, code=code):
-                command = (sys.executable, "-c", f"print({output!r}); raise SystemExit({code})")
+                command = ((printf, "%s\n", output) if printf and not code else
+                           (sys.executable, "-S", "-c", f"print({output!r}); raise SystemExit({code})"))
                 child = replace(check, command=command, needs=(), after=())
                 self.assertEqual(self.results(child)[2][check.name][0], expected)
 
@@ -239,8 +244,8 @@ class ResultTests(Scratch):
                   script("dependent", "", after=("short",)))
         started = []
 
-        def run(check, earlier, start_after):
-            self.assertIsNone(start_after)
+        def run(check, earlier, start_after, slots):
+            self.assertFalse(start_after)
             started.append(check.name)
             self.assertEqual([task.result().name for task in earlier], list(check.after))
             return verify.Result(check.name, verify.PASS, "")
@@ -298,6 +303,457 @@ class ResultTests(Scratch):
                 patch.object(host, "capacity", return_value=host.Capacity(8, 12, 8)), \
                 patch.object(verify, "execute", observe):
             self.assertEqual(self.results(*checks)[0], 0)
+
+    def test_fitting_studies_can_finish_during_build_smoke_and_validation(self):
+        with patch.object(host, "MAC", True), patch.object(host, "capacity") as capacity, \
+                patch.dict(os.environ, QUEST_BLENDER_JOBS="4", QUEST_ENGINE_WORKERS="2", QUEST_HEADLESS_GAMES="2"):
+            capacity.return_value = host.Capacity(12, 24, 13)
+            with verify.turn(script("surface", "", heavy=True)), verify.turn(script("rowan-surface", "", heavy=True)):
+                for name in ("compile", "smoke", "assets", "fabric-pattern"):
+                    self.assertTrue(verify.can_start(name))
+                for name in ("replay", "controller", "scenes", "hero-motion", "arms", "departures"):
+                    self.assertFalse(verify.can_start(name))
+                with verify.turn(script("assets", "", heavy=True)):
+                    self.assertTrue(verify.can_start("fabric-pattern"))
+                    self.assertFalse(verify.can_start("smoke"))
+                    with patch.dict(os.environ, QUEST_HEADLESS_GAMES="1"):
+                        self.assertFalse(verify.can_start("fabric-pattern"))
+                with patch.dict(os.environ, QUEST_BLENDER_JOBS="2"):
+                    self.assertFalse(verify.can_start("compile"))
+                with patch.dict(os.environ, QUEST_ENGINE_WORKERS="1"):
+                    self.assertFalse(verify.can_start("smoke"))
+                capacity.return_value = host.Capacity(12, 24, 11)
+                self.assertFalse(verify.can_start("smoke"))
+
+    def test_both_validators_can_start_while_rust_and_both_fittings_finish(self):
+        checks = [script("replay-frames", "", heavy=True), script("release", "", heavy=True),
+                  script("compile", "", heavy=True), script("smoke", "", heavy=True, after=("compile", "release")),
+                  script("assets", "", heavy=True, after=("smoke",)),
+                  script("fabric-pattern", "", heavy=True, after=("compile",)),
+                  script("surface", "", heavy=True), script("rowan-surface", "", heavy=True)]
+
+        def observe(check, log):
+            log.write_text(check.name)
+            # Exercise the busy host case. With an idle host the routes
+            # can legitimately go first with their own worker budget.
+            if check.name == "surface":
+                fitting.set()
+            if check.name == "smoke":
+                self.assertTrue(fitting.wait(5))
+            if check.name == "replay-frames":
+                self.assertTrue({"compile", "release"} <= completed)
+            if check.name in verify.BACKGROUND | verify.HEADLESS_EDITORS | {"departures"}:
+                together.wait()
+            completed.add(check.name)
+            return [], check.name, ()
+
+        with patch.object(host, "MAC", True), patch.object(host, "capacity", return_value=host.Capacity(12, 24, 14)), \
+                patch.dict(os.environ, QUEST_ENGINE_WORKERS="2", QUEST_HEADLESS_GAMES="2"), \
+                patch.object(verify, "execute", observe):
+            for count in (5, 6):
+                with self.subTest(count=count):
+                    os.environ["QUEST_BLENDER_JOBS"] = str(count)
+                    if count == 6:
+                        del os.environ["QUEST_HEADLESS_GAMES"]
+                        checks.append(script("departures", "", heavy=True, after=("smoke",)))
+                    fitting = threading.Event()
+                    together = threading.Barrier(count, timeout=5)
+                    completed = set()
+                    self.assertEqual(self.results(*checks)[0], 0)
+
+    def test_arm_game_can_use_a_freed_fitting_slot_with_both_validators(self):
+        with patch.object(host, "MAC", True), patch.object(host, "capacity") as capacity, patch.dict(os.environ):
+            os.environ.pop("QUEST_HEADLESS_GAMES", None)
+            os.environ["QUEST_ENGINE_WORKERS"] = os.environ["QUEST_REPLAY_WORKERS"] = "1"
+            os.environ["QUEST_BLENDER_JOBS"] = "5"
+            capacity.return_value = host.Capacity(12, 24, 16)
+
+            def arms():
+                return next(c for c in verify.schedule_run(REGISTRY, {}) if c.name == "arms")
+
+            self.assertFalse(arms().partner)
+            os.environ["QUEST_ENGINE_WORKERS"] = "2"
+            self.assertEqual((arms().partner, arms().start_after), ("assets", ("replay-frames",)))
+            with patch.dict(os.environ, QUEST_HEADLESS_GAMES="2"):
+                self.assertFalse(arms().partner)
+            with patch.dict(os.environ, QUEST_REPLAY_WORKERS="2"):
+                self.assertEqual(arms().partner, "assets")
+            with patch.object(verify, "active_heavy", {"assets", "fabric-pattern", "surface"}) as active:
+                self.assertTrue(verify.can_start("arms", "assets"))
+                for other in ("replay-frames", "rowan-surface", "smoke", "replay"):
+                    active.add(other)
+                    self.assertFalse(verify.can_start("arms", "assets"))
+                    active.remove(other)
+                capacity.return_value = host.Capacity(12, 24, 8)
+                self.assertFalse(verify.can_start("arms", "assets"))
+                capacity.return_value = host.Capacity(12, 24, 10)
+                active.remove("assets")
+                self.assertFalse(verify.can_start("arms", "assets"))
+
+    def test_departures_can_share_validation_before_the_take_is_ready(self):
+        with patch.object(host, "MAC", True), patch.object(host, "capacity") as capacity, patch.dict(os.environ):
+            os.environ.pop("QUEST_HEADLESS_GAMES", None)
+            os.environ.update(QUEST_ENGINE_WORKERS="2", QUEST_REPLAY_WORKERS="1", QUEST_BLENDER_JOBS="6")
+            capacity.return_value = host.Capacity(12, 24, 16)
+
+            def route():
+                return next(c for c in verify.schedule_run(REGISTRY, {}) if c.name == "departures")
+
+            self.assertEqual((route().partner, route().start_after), ("assets", ()))
+            with verify.turn(route()) as alone:
+                self.assertFalse(alone.partner)
+            for key, value, partner in (("QUEST_HEADLESS_GAMES", "1", ""), ("QUEST_ENGINE_WORKERS", "1", ""),
+                                        ("QUEST_REPLAY_WORKERS", "2", "assets")):
+                with patch.dict(os.environ, {key: value}):
+                    self.assertEqual(route().partner, partner)
+            with patch.object(verify, "active_heavy", verify.HEADLESS_EDITORS | verify.BACKGROUND) as active:
+                self.assertTrue(verify.can_start("departures", "assets"))
+                with patch.dict(os.environ, QUEST_BLENDER_JOBS="5"):
+                    self.assertFalse(verify.can_start("departures", "assets"))
+                capacity.return_value = host.Capacity(12, 24, 11)
+                self.assertFalse(verify.can_start("departures", "assets"))
+                active.difference_update({"replay-frames", "rowan-surface"})
+                active.add("departures")
+                self.assertTrue(verify.can_start("arms", "assets"))
+                active.remove("assets")
+                self.assertFalse(verify.can_start("arms", "assets"))
+            # A quick smoke can unblock both validators before a fitting or
+            # the Rust test process gets its first turn.
+            capacity.return_value = host.Capacity(12, 24, 16)
+            with patch.object(verify, "active_heavy", verify.HEADLESS_EDITORS | {"departures"}):
+                for name in verify.BACKGROUND:
+                    self.assertTrue(verify.can_start(name))
+                self.assertFalse(verify.can_start("smoke"))
+
+    def test_frame_preparation_keeps_a_thread_override_and_runs_even_if_the_editor_did_not_build(self):
+        probe = "import os; print(os.environ['RUST_TEST_THREADS'])"
+        with patch.object(host, "MAC", True), patch.object(host, "capacity", return_value=host.Capacity(12, 24, 14)), \
+                patch.dict(os.environ, QUEST_ENGINE_WORKERS="2", QUEST_BLENDER_JOBS="5"):
+            os.environ.pop("RUST_TEST_THREADS", None)
+            for limit in ("4", "3"):
+                checks = [script("replay-frames", probe, heavy=True, expect=limit), script("release", ""),
+                          script("compile", "raise SystemExit(1)"), script("smoke", "", after=("compile", "release"))]
+                status, _, results = self.results(*checks)
+                self.assertEqual(status, 1)
+                self.assertEqual(results["replay-frames"], ("PASS", limit))
+                self.assertEqual(results["smoke"][0], "SKIP")
+                os.environ["RUST_TEST_THREADS"] = "3"
+            self.assertFalse(next(verify.schedule(checks[:1])).prepare_during_smoke)
+            with patch.dict(os.environ, QUEST_ENGINE_WORKERS="1"):
+                self.assertFalse(any(c.prepare_during_smoke for c in verify.schedule(checks)))
+
+    def test_a_single_rehearsal_can_follow_a_failed_partner_without_blocking_the_other_game(self):
+        probe = "import os; assert os.environ['QUEST_CHECK_USER_DIR']; print(os.environ['QUEST_HEADLESS_GAMES'])"
+        execute = verify.execute
+        with patch.object(host, "MAC", True), patch.object(host, "capacity", return_value=host.Capacity(12, 24, 14)), \
+                patch.dict(os.environ, QUEST_ENGINE_WORKERS="2"), patch.object(verify, "find", return_value=True):
+            os.environ.pop("QUEST_HEADLESS_GAMES", None)
+            for slow, quick, next_up in (("hero-motion", "controller", "departures"), ("roster", "quit", "arms")):
+                checks = [script(next_up, probe, heavy=True, needs=("art",), expect="1"),
+                          script(slow, "", heavy=True), script(quick, "", heavy=True)]
+                together = threading.Barrier(2, timeout=5)
+                done = threading.Event()
+
+                def observe(check, log):
+                    if check.name == next_up:
+                        try:
+                            self.assertEqual(verify.active_heavy, {slow, next_up})
+                            return execute(check, log)
+                        finally:
+                            done.set()
+                    log.write_text(check.name)
+                    together.wait()
+                    if check.name == slow:
+                        self.assertTrue(done.wait(5))
+                        return [], check.name, ()
+                    return ["failed"], "", ()
+
+                with patch.object(verify, "execute", observe):
+                    status, _, results = self.results(*checks)
+                self.assertEqual(status, 1)
+                self.assertEqual(results[next_up], ("PASS", "1"))
+                self.assertEqual(results[slow][0], "PASS")
+                self.assertEqual(results[quick][0], "FAIL")
+                first = next(c for c in verify.schedule(checks) if c.name == next_up)
+                with verify.turn(first) as alone:
+                    self.assertFalse(alone.partner)
+                with patch.dict(os.environ, QUEST_HEADLESS_GAMES="2"):
+                    self.assertEqual(verify.game_groups({slow, quick, next_up}), [(slow, quick)])
+
+    def test_only_the_replay_inherits_the_render_worker_limit(self):
+        probe = "import os; print(os.environ.get('QUEST_REPLAY_WORKERS', 'unset'))"
+        with patch.dict(os.environ), patch.object(verify, "find", return_value=True):
+            os.environ.pop("QUEST_REPLAY_WORKERS", None)
+            os.environ.pop("QUEST_ENGINE_WORKERS", None)
+            for options, limit in (({}, "1"), ({"QUEST_ENGINE_WORKERS": "2"}, "2"),
+                                   ({"QUEST_ENGINE_WORKERS": "2", "QUEST_REPLAY_WORKERS": "1"}, "1"),
+                                   ({"QUEST_REPLAY_WORKERS": "2"}, "2")):
+                checks = [script("replay", probe, needs=("art",), expect=limit),
+                          script("hero-motion", probe, needs=("art",), expect="unset")]
+                with patch.dict(os.environ, options):
+                    self.assertEqual(self.results(*checks)[0], 0)
+
+    def test_pair_only_selected_games_on_capable_macs_by_default(self):
+        names = {"scenes", "window", "quit"}
+        expected = [("scenes", "window")]
+        with patch.object(host, "capacity") as capacity, patch.dict(os.environ), patch.object(host, "MAC", True):
+            os.environ.pop("QUEST_ENGINE_WORKERS", None)
+            capacity.return_value = host.Capacity(12, 24, 14)
+            self.assertEqual(verify.game_groups(names), expected)
+            self.assertFalse(verify.game_groups({"window"}))
+            with patch.object(host, "MAC", False):
+                self.assertFalse(verify.game_groups(names))
+            with patch.dict(os.environ, QUEST_ENGINE_WORKERS="1"):
+                self.assertFalse(verify.game_groups(names))
+            for limits in (host.Capacity(10, 24, 18), host.Capacity(12, 16, 13), host.Capacity(12, 24, 11)):
+                capacity.return_value = limits
+                self.assertFalse(verify.game_groups(names))
+                with patch.dict(os.environ, QUEST_ENGINE_WORKERS="2"):
+                    self.assertEqual(verify.game_groups(names), expected if limits.available >= 12 else [])
+
+    def test_preparation_and_both_replay_modes_schedule_each_game_once(self):
+        engine = [c for c in REGISTRY if c.tier == "engine"]
+        games = {"window", "roster", "quit", "scenes", "controller", "hero-motion", "replay"}
+        setup = {c.name for c in engine if c.heavy and c.name not in games}
+        with patch.object(host, "capacity") as capacity, patch.object(host, "MAC", True), patch.dict(os.environ):
+            os.environ.update(QUEST_ENGINE_WORKERS="2", QUEST_BLENDER_JOBS="6")
+            os.environ.pop("QUEST_HEADLESS_GAMES", None)
+            # Use the actual memory reading after validation and after a standalone replay.
+            for workers, start, ready, after, plan in (
+                ("2", 16, 16, 13, "after-replay"), ("1", 14, 16, 16, "with-replay"),
+                ("1", 16, 14, 13, "after-replay"), ("1", 16, 10, 10, ""), ("2", 15, 15, 11, ""),
+            ):
+                os.environ["QUEST_REPLAY_WORKERS"] = workers
+                capacity.return_value = host.Capacity(12, 24, start)
+                order = {}
+
+                def complete(pool, check, earlier, start_after, slots):
+                    self.assertTrue(set(check.after + check.start_after) <= order.keys(), check)
+                    self.assertNotIn(check.name, order)
+                    if check.name in games:
+                        self.assertFalse(setup - order.keys(), check.name)
+                    order[check.name] = check
+                    if setup <= order.keys():
+                        capacity.return_value = host.Capacity(12, 24, after if "replay" in order else ready)
+                    future = Future()
+                    future.set_result(verify.Result(check.name, verify.PASS, ""))
+                    return future
+
+                with patch.multiple(verify, submit=complete, disk_inputs=Mock(), record=Mock()), \
+                        patch.object(host, "sponsor_zen", return_value=True) as sponsor:
+                    self.assertEqual(self.call(verify.verify, "engine", engine)[0], 0)
+                self.assertEqual(set(order), {c.name for c in engine})
+                self.assertEqual(sponsor.call_count, int(bool(plan)))
+                self.assertEqual({name for name, check in order.items() if check.shared_zen},
+                                 {name for name in games if order[name].partner in verify.GAME_QUEUES})
+                for name in games:
+                    expected = "" if name == "replay" and plan != "with-replay" else plan
+                    self.assertEqual(order[name].partner, expected, (workers, ready, after, name))
+                for name in verify.HEADLESS_GAMES:
+                    self.assertEqual(order[name].partner, "assets")
+
+    def test_only_a_full_selection_with_enough_room_can_pair_with_replay(self):
+        names = {"hero-motion", "controller", "scenes", "window", "replay", "roster", "quit"}
+        with patch.object(host, "capacity", return_value=host.Capacity(12, 24, 16)), \
+                patch.object(host, "MAC", True), patch.dict(os.environ, QUEST_ENGINE_WORKERS="2", QUEST_REPLAY_WORKERS="1"):
+            for absent in names:
+                checks = [script(n, "", heavy=True) for n in names - {absent}]
+                self.assertFalse(any(c.partner in verify.GAME_QUEUES for c in verify.schedule_run(checks, {})))
+            for env in ({"QUEST_ENGINE_WORKERS": "1"}, {"QUEST_BLENDER_JOBS": "4"}):
+                with patch.dict(os.environ, env):
+                    checks = [script(n, "", heavy=True) for n in names]
+                    self.assertFalse(any(c.partner in verify.GAME_QUEUES for c in verify.schedule_run(checks, {})))
+
+    def test_only_window_can_boot_while_both_validators_and_arm_fittings_finish(self):
+        engine = [c for c in REGISTRY if c.tier == "engine"]
+        tail = {"assets", "fabric-pattern", "arms"}
+        with patch.object(host, "capacity") as capacity, patch.object(host, "MAC", True), patch.dict(os.environ):
+            os.environ.update(QUEST_ENGINE_WORKERS="2", QUEST_BLENDER_JOBS="6")
+            for start, available, renderers, running, recover, early in (
+                (16, 10, "1", tail, False, True), (14, 10, "1", tail, False, True),
+                (11, 10, "1", tail, False, False), (16, 9, "1", tail, False, False),
+                (14, 9, "1", tail, True, True), (16, 10, "2", tail, False, False),
+                (16, 10, "1", tail - {"arms"}, False, False),
+            ):
+                capacity.return_value = host.Capacity(12, 24, start)
+                os.environ["QUEST_REPLAY_WORKERS"] = renderers
+                order, futures = {}, {}
+
+                def finish(name):
+                    if name in tail:
+                        self.assertEqual("window" in order, early)
+                    verify.active_heavy.discard(name)
+                    capacity.return_value = host.Capacity(12, 24, available if verify.active_heavy else 16)
+
+                def advance(seconds):
+                    self.assertEqual(wait.call_count, 1)
+                    self.assertEqual(seconds, 1)
+                    self.assertEqual(verify.active_heavy, tail)
+                    if recover:
+                        capacity.return_value = host.Capacity(12, 24, 10)
+                    else:
+                        verify.active_heavy.remove("arms")
+
+                with patch.object(verify, "active_heavy", running.copy()), patch.object(verify, "finished", finish), \
+                        patch.object(verify.heavy, "wait", side_effect=advance) as wait:
+                    for check in verify.schedule_run(engine, futures):
+                        self.assertNotIn(check.name, order)
+                        order[check.name] = check
+                        futures[check.name] = check.name
+                    self.assertEqual(wait.call_count, int(available < 10))
+                self.assertEqual(set(order), {c.name for c in engine})
+                self.assertEqual(list(order).index("window") < list(order).index("replay"), early)
+                if early:
+                    self.assertEqual(order["roster"].start_after, ("window",))
+            capacity.return_value = host.Capacity(12, 24, 10)
+            with patch.object(verify, "active_heavy", tail):
+                self.assertTrue(verify.can_start("window", "with-replay"))
+                for other in ("roster", "controller", "scenes", "replay", "quit", "hero-motion"):
+                    self.assertFalse(verify.can_start(other, "with-replay"))
+                with patch.dict(os.environ, QUEST_BLENDER_JOBS="3"):
+                    self.assertFalse(verify.can_start("window", "with-replay"))
+
+    def test_queues_share_only_across_rows_with_room_and_never_with_a_third_game(self):
+        with patch.object(host, "capacity") as capacity:
+            for plan, queues in verify.GAME_QUEUES.items():
+                for row, other in zip(queues, reversed(queues)):
+                    for name in row:
+                        minimum = 12 if name == row[0] else 9
+                        for used in (*row, *other, "arms", "assets", "smoke", "compile"):
+                            pair = used in other and {name, used} != {"replay", "hero-motion"}
+                            for free in (8, 9, 11, 12):
+                                early = name == "window" and plan == "with-replay" and used in verify.VALIDATION_TAIL
+                                capacity.return_value = host.Capacity(12, 24, free)
+                                with patch.object(verify, "active_heavy", {used}):
+                                    self.assertEqual(verify.can_start(name, plan), (pair and free >= minimum) or (early and free >= 10),
+                                                     (name, plan, used, free))
+                                with patch.object(verify, "active_heavy", {used, "surface"}):
+                                    self.assertFalse(verify.can_start(name, plan))
+            capacity.return_value = host.Capacity(7, 24, 18)
+            with patch.object(verify, "active_heavy", {"roster"}):
+                self.assertFalse(verify.can_start("quit", "with-replay"))
+
+    def test_waiting_game_rechecks_when_memory_recovers_before_the_renderer_exits(self):
+        renderer = script("replay", "", heavy=True)
+        game = script("roster", "", heavy=True, partner="with-replay")
+        samples = [host.Capacity(12, 24, free) for free in (8.9, 9.1)]
+        with verify.turn(renderer), patch.object(host, "capacity", side_effect=samples), \
+                patch.object(verify.heavy, "wait") as wait:
+            with verify.turn(game):
+                self.assertEqual(verify.active_heavy, {"roster", "replay"})
+            wait.assert_called_once_with(1)
+
+    def test_either_renderer_count_keeps_both_queues_moving_after_failure(self):
+        names = ("hero-motion", "replay", "controller", "scenes", "roster", "quit", "window")
+        checks = [script(name, "", heavy=True, after=("replay",) if name in ("controller", "scenes") else ())
+                  for name in names]
+        # Each gate holds both checks inside execute until their partner arrives.
+        # With two renderers the whole replay must finish before either queue starts.
+        for workers, pairs in (
+                ("1", (("replay", "window"), ("quit", "roster"), ("scenes", "controller"))),
+                ("2", (("scenes", "window"), ("roster", "hero-motion"), ("controller", "quit")))):
+            gates = {}
+            for pair in pairs:
+                meet = threading.Barrier(2, timeout=5)
+                for name in pair:
+                    gates[name] = meet
+            order = []
+
+            def observe(check, log):
+                name = check.name
+                log.write_text(name)
+                order.append(name)
+                if workers == "2" and name == "replay":
+                    self.assertEqual(verify.active_heavy, {"replay"})
+                if name in gates:
+                    gates[name].wait()
+                self.assertLessEqual(len(verify.active_heavy), 2)
+                return (["failed"] if name in ("window", "controller") else []), name, ()
+
+            with patch.object(host, "MAC", True), patch.object(host, "capacity", return_value=host.Capacity(12, 24, 16)), \
+                    patch.dict(os.environ, QUEST_ENGINE_WORKERS="2", QUEST_REPLAY_WORKERS=workers, QUEST_BLENDER_JOBS="6"), \
+                    patch.object(verify, "execute", observe):
+                code, _, results = self.results(*checks)
+            self.assertEqual(code, 1)
+            self.assertCountEqual(order, names)
+            self.assertLess(order.index("replay"), order.index("hero-motion"))
+            for name, (status, _) in results.items():
+                self.assertEqual(status, "FAIL" if name in ("window", "controller") else "PASS")
+
+    def test_failed_replay_only_skips_checks_that_read_it(self):
+        names = ("hero-motion", "replay", "controller", "scenes", "roster", "quit", "window")
+        checks = [script(name, "", heavy=True, after=("replay",) if name in ("controller", "scenes") else ())
+                  for name in names]
+
+        def fail_replay(check, log):
+            log.write_text(check.name)
+            return (["failed"] if check.name == "replay" else []), check.name, ()
+
+        for workers in ("1", "2"):
+            with patch.object(host, "MAC", True), patch.object(host, "capacity", return_value=host.Capacity(12, 24, 16)), \
+                    patch.dict(os.environ, QUEST_ENGINE_WORKERS="2", QUEST_REPLAY_WORKERS=workers, QUEST_BLENDER_JOBS="6"), \
+                    patch.object(verify, "execute", fail_replay):
+                code, _, results = self.results(*checks)
+            self.assertEqual(code, 1)
+            self.assertEqual([results[n][0] for n in names], ["PASS", "FAIL", "SKIP", "SKIP", "PASS", "PASS", "PASS"])
+
+    def test_only_two_games_share_a_turn_and_only_with_room(self):
+        with patch.object(host, "capacity") as capacity, patch.dict(os.environ, QUEST_ENGINE_WORKERS="2"):
+            capacity.return_value = host.Capacity(8, 24, 12)
+            checks = {c.name: c for c in verify.schedule(REGISTRY) if c.heavy}
+            for name, partner in (("controller", "hero-motion"), ("roster", "quit"), ("window", "scenes")):
+                capacity.return_value = host.Capacity(8, 24, 12)
+                with verify.turn(checks[name]):
+                    for other, check in checks.items():
+                        if other != name:
+                            self.assertEqual(verify.can_start(other, check.partner), other == partner, other)
+                    with verify.turn(checks[partner]):
+                        self.assertFalse(verify.can_start("quit", "roster"))
+                    for limits in (host.Capacity(7, 24, 18), host.Capacity(12, 24, 11)):
+                        capacity.return_value = limits
+                        self.assertFalse(verify.can_start(partner, checks[partner].partner))
+        with patch.dict(os.environ, QUEST_ENGINE_WORKERS="3"), self.assertRaisesRegex(SystemExit, "QUEST_ENGINE_WORKERS"):
+            self.call(verify.verify, "test", [script("window", "", "engine")])
+
+    def test_waiting_for_replay_does_not_invent_a_dependency(self):
+        checks = [script("replay", "raise SystemExit(1)", heavy=True),
+                  script("hero-motion", "", heavy=True), script("window", "", heavy=True),
+                  script("controller", "", heavy=True, after=("replay",)),
+                  script("scenes", "", heavy=True, after=("replay",))]
+        with patch.dict(os.environ, QUEST_ENGINE_WORKERS="2"), \
+                patch.object(host, "capacity", return_value=host.Capacity(12, 24, 14)):
+            status, _, results = self.results(*checks)
+        self.assertEqual(status, 1)
+        self.assertEqual([results[c.name][0] for c in checks], ["FAIL", "PASS", "PASS", "SKIP", "SKIP"])
+
+    def test_overlapping_games_have_private_directories_and_independent_results(self):
+        probe = """import os, pathlib, sys, time
+home = pathlib.Path(os.environ['QUEST_CHECK_USER_DIR'])
+assert home == pathlib.Path(os.environ['HOME']).resolve()
+assert all(pathlib.Path(os.environ[key]).resolve() == home for key in ('TMP', 'TEMP', 'TMPDIR'))
+name, partner = sys.argv[1:]
+print(home, flush=True)
+pathlib.Path(name).touch()
+end = time.monotonic() + 5
+while not pathlib.Path(partner).exists():
+    assert time.monotonic() < end
+    time.sleep(.01)
+sys.exit(int(name == 'window'))
+"""
+        checks = []
+        for name, partner in (("scenes", "window"), ("window", "scenes")):
+            check = script(name, probe, heavy=True, needs=("art",))
+            checks.append(replace(check, command=(*check.command, name, partner)))
+        with patch.dict(os.environ, QUEST_ENGINE_WORKERS="2", QUEST_CHECK_USER_DIR="/personal"), \
+                patch.object(host, "capacity", return_value=host.Capacity(12, 24, 14)), \
+                patch.object(verify, "find", return_value=True):
+            status, _, results = self.results(*checks)
+        self.assertEqual(status, 1)
+        self.assertEqual(results["scenes"][0], "PASS")
+        self.assertEqual(results["window"], ("FAIL", "exit status 1"))
+        homes = {Path((verify.LOGS / f"{c.name}.log").read_text().strip()) for c in checks}
+        self.assertEqual(len(homes), 2)
+        self.assertFalse(any(home.exists() for home in homes))
 
     def test_replay_needs_a_fresh_private_take_even_after_failure(self):
         record = """import pathlib, sys
@@ -392,7 +848,7 @@ with path.open("x") as stream:
         pool = Mock()
         pool.submit.side_effect = KeyboardInterrupt
         with self.assertRaises(KeyboardInterrupt):
-            verify.submit(pool, script("one", ""), [], None)
+            verify.submit(pool, script("one", ""), [], [], threading.Semaphore(1))
         # The executor already queued this callback when registration was interrupted.
         with patch.object(verify, "run") as run:
             pool.submit.call_args.args[0]()
@@ -454,7 +910,8 @@ zen = pathlib.Path(os.getenv('UE_ZenDataPath', home / '.config/Epic/UnrealEngine
 print(json.dumps([str(home), tempfile.gettempdir(), str(zen), os.environ['UE_CmdLineArgs']]))
 """, needs=("unreal",))
         with patch.dict(os.environ):
-            for key in ("TMPDIR", "TEMP", "TMP", "UE_ZenDataPath", "UE_ZenSubprocessDataPath", "UE_LocalDataCachePath"):
+            for key in ("TMPDIR", "TEMP", "TMP", "UE_ZenDataPath", "UE_ZenSubprocessDataPath", "UE_LocalDataCachePath",
+                        "UE-ZenDataPath", "UE-ZenSubprocessDataPath", "UE-LocalDataCachePath"):
                 os.environ.pop(key, None)
             usage.return_value.free = 10 * 2**30
             homes = set()
@@ -661,6 +1118,27 @@ class SmokeTests(SupervisedCheck):
 
 
 class RegistryTests(unittest.TestCase):
+    def test_core_can_use_more_slots_only_when_both_suites_are_present_and_the_editor_is_absent(self):
+        core = verify.tier("core")
+        for mac, cpus, total, free, slots in ((True, 12, 24, 12, 6), (True, 8, 24, 12, 4),
+                                             (True, 12, 16, 12, 4), (True, 12, 24, 11, 4), (False, 12, 24, 16, 4)):
+            with patch.object(host, "MAC", mac), patch.object(host, "capacity", return_value=host.Capacity(cpus, total, free)):
+                self.assertEqual(verify.worker_limit(core), slots)
+                self.assertEqual(verify.worker_limit(verify.tier("fast")), 4)
+                self.assertEqual(verify.worker_limit([c for c in core if c.name != "tools"]), 4)
+                self.assertEqual(verify.worker_limit([*core, verify.by_name("compile")]), 4)
+
+    def test_large_macs_can_give_python_more_workers_without_rust(self):
+        tools = verify.by_name("tools")
+        for mac, cpus, jobs in ((True, 12, 9), (True, 32, 16), (True, 8, None), (False, 12, None)):
+            with patch.object(host, "MAC", mac), patch.object(host, "logical_cpus", return_value=cpus):
+                expected = (*tools.command, "--jobs", str(jobs)) if jobs else tools.command
+                self.assertEqual(next(verify.schedule([tools])).command, expected)
+                _, paired = verify.schedule([verify.by_name("tests"), tools])
+                self.assertEqual(paired, tools)
+                explicit = replace(tools, command=(*tools.command, "--jobs", "1"))
+                self.assertEqual(next(verify.schedule([explicit])), explicit)
+
     def test_rust_shares_cpus_only_with_the_tools_suite_and_respects_overrides(self):
         rust = verify.by_name("tests")
         both = (rust, verify.by_name("tools"))

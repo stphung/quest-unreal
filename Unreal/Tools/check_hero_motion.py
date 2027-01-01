@@ -1,10 +1,10 @@
 """Exercise the live AnimInstance, fitted grips and animated targets in the editor."""
+import argparse
 from copy import deepcopy
 import json
 import math
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 
 import bridge
@@ -12,6 +12,7 @@ import check_strikes
 from editor_log import has_presentation_error
 import frame_check
 import host
+import review_batch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -192,7 +193,7 @@ def check_stowed(shots):
 
 def outfits():
     for key in tuple(os.environ):
-        if key.startswith("QUEST_"):
+        if key.startswith("QUEST_") and key not in ("QUEST_CHECK_PROJECT", "QUEST_CHECK_ZEN"):
             del os.environ[key]
     lib = bridge.load(release=True)
     session = lib.quest_start()
@@ -211,32 +212,33 @@ def pace():
     return ["-UseFixedTimeStep", "-FPS=30", "-QuestQuality=Smooth"]
 
 
-def rehearse(project, shots):
+def rehearse(project, shots, *, batch=False):
     folder = project / "Saved/ArtReview"
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json", dir=folder, delete=False) as take:
         json.dump(shots, take)
     path = Path(take.name)
+    flags = ["-RenderOffscreen", "-windowed", "-ResX=960", "-ResY=540", "-ForceRes",
+             "-QuestStudy", "-QuestForms", "-QuestStrikeAudit", "-QuestMotionAudit", *pace()]
+    records = [(path, folder / f"Motion{name}.log") for name in ("Cut", "Rise", "Cross", "Thrust")]
     try:
-        for move, name in enumerate(("Cut", "Rise", "Cross", "Thrust")):
-            log = folder / f"Motion{name}.log"
-            with log.open("w") as stream:
-                subprocess.run([host.EDITOR, project / "Quest.uproject", "-game", "-RenderOffscreen", "-unattended",
-                                "-NoSplash", "-NoSound", "-NoP4", "-stdout", "-FullStdOutLogOutput",
-                                "-windowed", "-ResX=960", "-ResY=540", "-ForceRes",
-                                "-QuestReview", "-QuestStudy", "-QuestForms", "-QuestStrikeAudit", "-QuestMotionAudit",
-                                "-QuestTake=" + path.stem, f"-QuestStroke={move}", *pace(),
-                                f"-ModelContextProtocolPort={host.free_port()}"], cwd=project, stdout=stream,
-                               stderr=subprocess.STDOUT, check=True, timeout=300)
-            check(log, shots)
+        if batch:
+            review_batch.run(project, records, flags, host.free_port(), 300)
+        for move, record in enumerate(records):
+            if not batch:
+                review_batch.run(project, [record], [*flags, f"-QuestStroke={move}"], host.free_port(), 300)
+            check(record[1], shots)
     finally:
         path.unlink()
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--batch", action="store_true", help="reload the map between strokes in one game process")
+    args = parser.parse_args()
     shots = outfits()
     check_stowed(shots)
-    rehearse(ROOT, shots)
+    rehearse(ROOT, shots, batch=args.batch)
     for move in ("Cut", "Rise", "Cross"):
         for name, angle in edges(ROOT / f"Saved/ArtReview/Motion{move}.log", shots).items():
             if angle > check_strikes.MAX_EDGE_DEGREES:

@@ -10,6 +10,7 @@ import ctypes
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import socket
 import subprocess
@@ -310,12 +311,38 @@ def program(path):
     return Path(path).with_suffix(".exe") if WINDOWS else Path(path)
 
 
+def clang_cache():
+    """Let Clang reuse object code for the local checks, with a fresh link every time."""
+    if not MAC or os.environ.get("CXX") or os.environ.get("QUEST_CLANG_CACHE") == "0":
+        return {}
+    folder = compiler_cache() / "Clang"
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        return {}
+    return {"QUEST_CLANG_CACHE": str(folder)}
+
+
 def compile_cpp(source, output, *options):
     """Compile a C++ file, and any more named in the options, into a program and return where it is."""
     output = program(output)
     # Windows would have fopen replaced with a function of its own.
     options = [*options, "-D_CRT_SECURE_NO_WARNINGS"] if WINDOWS else options
-    subprocess.run([COMPILER, "-std=c++17", "-O2", *options, str(source), "-o", str(output)], check=True)
+    args = ["-std=c++17", "-O2", *options, str(source), "-o", str(output)]
+    cache = os.environ.get("QUEST_CLANG_CACHE")
+    if MAC and cache and Path(cache).is_absolute() and not os.environ.get("CXX"):
+        # The wind, pose and film checks create a new output directory on
+        # every run. Clang scans the actual headers, including the ones
+        # extracted into this temporary folder, before looking up an object.
+        flags = ["-fdepscan=inline", f"-fdepscan-prefix-map={output.parent}=/quest-study",
+                 "-Xclang", "-fcas-path", "-Xclang", cache, "-Xclang", "-fcache-compile-job"]
+        attempt = subprocess.run([COMPILER, *flags, *args], stderr=subprocess.PIPE)
+        if not attempt.returncode:
+            if attempt.stderr:
+                sys.stderr.write(attempt.stderr.decode(errors="replace"))
+            return output
+        # Older compilers and unusable caches still get the ordinary build.
+    subprocess.run([COMPILER, *args], check=True)
     return output
 
 
@@ -332,6 +359,96 @@ def blender(script, *options, scene=None):
 def home(folder):
     """The settings that move a program's home folder."""
     return {"HOME": str(folder), "USERPROFILE": str(folder)} if WINDOWS else {"HOME": str(folder)}
+
+
+@contextmanager
+def watch_writes(folder):
+    """Wake on a new playtest answer. The caller still checks the file and its deadline."""
+    if not MAC or not hasattr(select, "kqueue"):
+        yield None
+        return
+    with ExitStack() as cleanup:
+        try:
+            fd = os.open(folder, os.O_RDONLY)
+            cleanup.callback(os.close, fd)
+            queue = select.kqueue()
+            cleanup.callback(queue.close)
+            event = select.kevent(fd, filter=select.KQ_FILTER_VNODE, flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
+                                  fflags=select.KQ_NOTE_WRITE)
+            queue.control([event], 0, 0)
+        except OSError:
+            yield None
+            return
+        yield lambda seconds: queue.control(None, 1, seconds)
+
+
+def sponsor_zen(project, log, env):
+    """Ask Unreal to keep its ordinary local cache alive until this verifier exits."""
+    launcher = ENGINE / "Binaries/Mac/ZenLaunch"
+    if (not MAC or os.environ.get("QUEST_SHARE_ZEN") == "0" or custom_zen_path()
+            or not launcher.is_file() or not (project / "Quest.uproject").is_file()):
+        return False
+    pid = os.getpid()
+    command = [launcher, project / "Quest.uproject", f"-SponsorProcessID={pid}", "-unattended", "-stdout",
+               "-FullStdOutLogOutput", "-NoSplash", "-NoP4", f"-abslog={Path(env['HOME']) / 'ZenLaunch.log'}"]
+    try:
+        with log.open("w") as stream:
+            subprocess.run(command, cwd=project, env=env, stdin=subprocess.DEVNULL, stdout=stream,
+                           stderr=subprocess.STDOUT, check=True, timeout=30)
+        text = log.read_text(errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return False
+    # A successful readiness probe alone says nothing about who owns the
+    # server. Without our sponsorship it can disappear as the last game exits.
+    return (f"ZenServer is now running with sponsor ids [{pid}]." in text
+            and "Unreal Zen Storage Server HTTP service at http://[::1]:8558 status: OK!" in text)
+
+
+def zen_ready():
+    """If the sponsored service has gone away, let Unreal launch it normally."""
+    import http.client
+    connection = http.client.HTTPConnection("::1", 8558, timeout=1)
+    try:
+        connection.request("GET", "/health/ready")
+        return connection.getresponse().status == 200
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def game_worker(project, folder=None, *, save_settings=False):
+    """Start a test game, optionally with its own Unreal Saved and Intermediate."""
+    # init_unreal.py registers editor validators. Keep Python on in smoke and
+    # the editor itself. These offscreen -game processes don't run validators.
+    args = ["-DisablePython"] if MAC else []
+    if MAC and os.environ.get("QUEST_CHECK_ZEN") == str(project / "Quest.uproject") and zen_ready():
+        args.append("-NoZenAutoLaunch")
+    if folder is None:
+        return args
+    # Multiprocess also prevents startup from cleaning other shader jobs.
+    # Only the live viewport tests need to save their own configuration.
+    args += [f"-UserDir={folder.as_posix()}", "-ForceUseProjectForEngineSavedDir",
+             "-Multiprocess", "-NoAssetRegistryCacheWrite",
+             f"-AssetRegistryCacheRootFolder={(project / 'Intermediate').as_posix()}"]
+    if save_settings:
+        args.append("-MultiprocessSaveConfig")
+    return args
+
+
+def review_worker(project, *recordings):
+    """Read fresh takes from private Saved while validation owns the registry."""
+    directory = os.environ.get("QUEST_CHECK_USER_DIR")
+    if os.environ.get("QUEST_CHECK_PROJECT") != str(project / "Quest.uproject"):
+        return []
+    if not directory:
+        return game_worker(project)
+    home = Path(directory)
+    folder = home / "Saved/ArtReview"
+    folder.mkdir(parents=True, exist_ok=True)
+    for recording in recordings:
+        shutil.copyfile(recording, folder / recording.name)
+    return game_worker(project, home)
 
 
 def remove_check_home(folder, editor):
@@ -450,7 +567,8 @@ def memory_folder(size=2**30):
 
 def custom_zen_path():
     """Whether this build redirects the editor's local data cache."""
-    return any(os.environ.get(key) for key in ("UE_ZenDataPath", "UE_ZenSubprocessDataPath", "UE_LocalDataCachePath"))
+    return any(os.environ.get(prefix + name) for prefix in ("UE_", "UE-")
+               for name in ("ZenDataPath", "ZenSubprocessDataPath", "LocalDataCachePath"))
 
 
 def apart(zen=None):
@@ -590,7 +708,7 @@ def capacity():
 def headless_games(count):
     """How many games without a picture can run at once. Each keeps several processors busy and can need 5 GiB.
 
-    Only for rehearsals that draw nothing and wait for no clock. A check that does either needs the computer alone.
+    Only for rehearsals that draw nothing and wait for no clock. The checker budgets viewport games separately.
     """
     machine = capacity()
     return machine.limit("QUEST_HEADLESS_GAMES", min(count, machine.available // 5), threads=4)

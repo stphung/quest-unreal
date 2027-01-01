@@ -56,6 +56,17 @@ def groups(tests):
         start = end
 
 
+def work_order(tests, jobs):
+    """Start the largest modules early. Retain discovery order within each module and in serial runs."""
+    spans = groups(tests)
+    if jobs == 1:
+        return spans
+    # The last modules include slow subprocess and git tests. Distribute
+    # those while there are enough smaller groups to fill any gaps.
+    counts = Counter(type(test).__module__ for test in tests)
+    return sorted(spans, key=lambda pair: -counts[type(tests[pair[0]]).__module__])
+
+
 class Recorder(unittest.TestResult):
     """Keep what crosses to the parent process. Tests and exceptions may not."""
 
@@ -103,7 +114,7 @@ def run_all(folder=TOOLS, pattern="test_*.py", jobs=1, slowest=10):
     started, seconds, problems, skipped = [], [], [], []
     # Forking a process that has threads can hang it, and Windows has no fork.
     with ProcessPoolExecutor(jobs, multiprocessing.get_context("spawn"), load, (folder, pattern)) as pool:
-        futures = {pool.submit(run, start, names[start:end]): names[start:end] for start, end in groups(tests)}
+        futures = {pool.submit(run, start, names[start:end]): names[start:end] for start, end in work_order(tests, jobs)}
         for future in as_completed(futures):
             try:
                 result = future.result()

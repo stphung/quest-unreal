@@ -27,6 +27,7 @@ import bridge
 from check_strikes import WARDROBE, wardrobe
 from editor_log import has_presentation_error
 import host
+import review_batch
 
 ROOT = Path(__file__).resolve().parents[1]
 TAKES, LOGS = ROOT / "Saved/ArtReview", ROOT / "Saved/Playtests"
@@ -101,11 +102,19 @@ def check_grips(lines, figure):
     return faults
 
 
-def measure(figure, suits, reuse):
+def exercise(figures, suits):
+    records = []
+    for figure in figures:
+        take = TAKES / f"Arms_{figure}.json"
+        take.write_text(json.dumps(suits[figure]))
+        records.append((take, LOGS / f"Arms-{figure}.log"))
+    flags = ["-QuestStudy", "-QuestForms", "-QuestArms", "-windowed", "-ResX=640", "-ResY=360",
+             "-nullrhi", "-QuestArmAudit", "-ExecCmds=t.MaxFPS 0"]
+    review_batch.run(ROOT, records, flags, host.free_port(), 1200)
+
+
+def measure(figure):
     log = LOGS / f"Arms-{figure}.log"
-    if not reuse:
-        (TAKES / f"Arms_{figure}.json").write_text(json.dumps(suits))
-        unreal(f"Arms_{figure}", log, "-nullrhi", "-QuestArmAudit", "-ExecCmds=t.MaxFPS 0")
     found = defaultdict(dict)
     coats = set(WARDROBE) if figure == "female" else set()
     backs = set(WARDROBE) if figure == "male" else set()
@@ -241,6 +250,7 @@ def main():
     mode.add_argument("--film", metavar="FOLDER", type=Path)
     mode.add_argument("--still", type=int, metavar="FRAME", help="hold one pose at 30 fps and save stills in Saved/ArtReview/Arms")
     parser.add_argument("--height", type=int, default=720, choices=(720, 900, 1080))
+    mode.add_argument("--batch", action="store_true", help="reload the map between heroes when limited to one game")
     parser.add_argument("--figure", choices=FIGURES, action="append", help="one hero only")
     parser.add_argument("--outfit", choices=WARDROBE, nargs="+", help="use the actual exercise outfits and weapons")
     parser.add_argument("--view", choices=VIEWS, nargs="+", help="capture only these camera angles")
@@ -261,12 +271,18 @@ def main():
                           args.still, args.outfit, args.view or VIEWS)
         return
     faults = []
-    # The exercise counts frames and draws nothing, so both heroes can do it at once.
-    with ThreadPoolExecutor(host.headless_games(len(figures))) as pool:
-        measured = pool.map(lambda figure: measure(figure, suits and suits[figure], args.logs), figures)
-        for figure, (found, grips) in zip(figures, measured):
-            faults.extend(judge(figure, found))
-            faults.extend(grips)
+    if not args.logs:
+        workers = host.headless_games(len(figures))
+        if args.batch and workers == 1:
+            exercise(figures, suits)
+        else:
+            # Two independent games still finish sooner when both can start at once.
+            with ThreadPoolExecutor(workers) as pool:
+                list(pool.map(lambda figure: exercise([figure], suits), figures))
+    for figure in figures:
+        found, grips = measure(figure)
+        faults.extend(judge(figure, found))
+        faults.extend(grips)
     if faults:
         raise SystemExit("\n".join(["", *faults, f"{len(faults)} faults"]))
     print(f"\nThe armor stayed on both arms in {len(figures) * len(WARDROBE)} fittings")
