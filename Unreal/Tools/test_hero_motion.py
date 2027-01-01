@@ -69,9 +69,10 @@ class Rehearsal(unittest.TestCase):
         with TemporaryDirectory() as folder, mock.patch.object(check_hero_motion, "check"), \
                 mock.patch.object(check_hero_motion.subprocess, "run") as run:
             check_hero_motion.rehearse(Path(folder), {})
-        self.assertEqual(2, run.call_count)
-        for call in run.call_args_list:
+        self.assertEqual(4, run.call_count)
+        for move, call in enumerate(run.call_args_list):
             command = call[0][0]
+            self.assertIn(f"-QuestStroke={move}", command)
             self.assertLessEqual({"-UseFixedTimeStep", "-FPS=30", "-RenderOffscreen"}, set(command))
             settings = [part for part in command if str(part).startswith("-ExecCmds=")]
             self.assertEqual(1, len(settings))
