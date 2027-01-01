@@ -201,8 +201,6 @@ void FScreen::End()
     ListActions();
     Assign();
     Spent = Waking = PadBlocked = false;
-    if (!RepeatWay.IsEmpty() && !Holds(RepeatWay))
-        RepeatWay.Reset();
 }
 
 FTouch FScreen::Add(const FTarget &Target)
@@ -290,7 +288,7 @@ void FScreen::ListActions()
     if (Choices != Next)
     {
         if (Selected != INDEX_NONE)
-            RepeatWay.Reset();
+            OnCancelNavigation.ExecuteIfBound();
         Selected = INDEX_NONE;
         Choices = MoveTemp(Next);
     }
@@ -653,54 +651,17 @@ bool FScreen::WakePad(const FSource &From)
     return Wake(true);
 }
 
-void FScreen::Direction(const FString &Heading, FKey Button, TArray<FString> &Out)
+bool FScreen::Accept(FKey Key, const FString &Heading, TArray<FString> &Out)
 {
-    Move(Heading, Out);
-    RepeatButton = Button;
-    RepeatWay = Holds(Heading) ? Heading : FString();
-    RepeatAt = FPlatformTime::Seconds() + .36;
-}
-
-bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FString> &Out)
-{
-    if (!Key.IsGamepadKey())
+    if (PadBlocked)
         return false;
-    // The engine turns the stick into buttons at a quarter of its travel.
-    // Stick() reads the real position instead.
-    for (const FKey &Virtual : {EKeys::Gamepad_LeftStick_Up, EKeys::Gamepad_LeftStick_Down, EKeys::Gamepad_LeftStick_Left,
-                                EKeys::Gamepad_LeftStick_Right, EKeys::Gamepad_RightStick_Up, EKeys::Gamepad_RightStick_Down,
-                                EKeys::Gamepad_RightStick_Left, EKeys::Gamepad_RightStick_Right})
-        if (Key == Virtual)
-            return true;
-    if (Event == IE_Released && From.Device == PadDevice)
-    {
-        Pressed.Remove(Key);
-        if (Key == RepeatButton)
-            RepeatWay.Reset();
-    }
-    // The D-pad and stick share one repeat clock. Native repeats can
-    // arrive after a disconnect or after another device took over.
-    if (Event != IE_Pressed)
-        return true;
-    const bool Woke = WakePad(From);
-    if (Pressed.Contains(Key))
-        return true;
-    Pressed.Add(Key);
-    if (Woke || PadBlocked)
-        return true;
-    const FString Heading = Key == EKeys::Gamepad_DPad_Up      ? Up
-                            : Key == EKeys::Gamepad_DPad_Down  ? Down
-                            : Key == EKeys::Gamepad_DPad_Left  ? Left
-                            : Key == EKeys::Gamepad_DPad_Right ? Right
-                                                               : FString();
     if (!Heading.IsEmpty())
     {
-        Direction(Heading, Key, Out);
-        return true;
+        Move(Heading, Out);
+        return !PadBlocked && Holds(Heading);
     }
-    RepeatWay.Reset();
     if (TooSoon())
-        return true;
+        return false;
     if (Selected != INDEX_NONE || (!Choices.IsEmpty() && Key == Confirm()))
     {
         PadBlocked = true;
@@ -711,17 +672,17 @@ bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FStri
                 Selected = DigitLast >= DigitFirst ? Chosen - DigitFirst : 0;
                 Assign();
                 OnFocusMoved.ExecuteIfBound();
-                return true;
+                return false;
             }
             Fire(Choices[Selected].Press, Out);
         }
         else if (Key != Back())
-            return true;
+            return false;
         else
             OnFocusMoved.ExecuteIfBound();
         Selected = INDEX_NONE;
         Assign();
-        return true;
+        return false;
     }
     if (const FString *Press = ByButton.Find(Key))
     {
@@ -745,51 +706,11 @@ bool FScreen::Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FStri
         PadBlocked = true;
         Fire(TEXT("Menu:Start"), Out);
     }
-    return true;
-}
-
-bool FScreen::Stick(FKey Axis, double Amount, const FSource &From, TArray<FString> &Out)
-{
-    if (Axis != EKeys::Gamepad_LeftX && Axis != EKeys::Gamepad_LeftY)
-        return Axis.IsGamepadKey();
-    FStick &Stick = Sticks.FindOrAdd(From.Device);
-    FVector2D &Pos = Stick.Position;
-    (Axis == EKeys::Gamepad_LeftX ? Pos.X : Pos.Y) = Amount;
-    const double Rest = QuestPreferences::Value(QuestPreferences::Option::Stick) * .01, Reach = FMath::Min(Rest + .2, .9);
-    const double Strong = FMath::Max(FMath::Abs(Pos.X), FMath::Abs(Pos.Y));
-    const double Weak = FMath::Min(FMath::Abs(Pos.X), FMath::Abs(Pos.Y));
-    if (Strong < Rest)
-    {
-        Stick.UntilNeutral = false;
-        if (From.Device == PadDevice)
-        {
-            StickWay.Reset();
-            if (!RepeatButton.IsValid())
-                RepeatWay.Reset();
-        }
-    }
-    // A diagonal keeps the direction it had, so it cannot flicker between two.
-    else if (!Stick.UntilNeutral && Strong >= Reach && Strong > Weak * 1.25)
-    {
-        const FString Heading = Way({Pos.X, -Pos.Y});
-        if (WakePad(From) || PadBlocked)
-            Stick.UntilNeutral = true;
-        else if (Heading != StickWay)
-        {
-            StickWay = Heading;
-            Direction(Heading, EKeys::Invalid, Out);
-        }
-    }
-    return true;
+    return false;
 }
 
 void FScreen::Tick(double Now, TArray<FString> &Out)
 {
-    if (!RepeatWay.IsEmpty() && Now >= RepeatAt && UsesController && Out.IsEmpty())
-    {
-        RepeatAt = Now + .1;
-        Move(RepeatWay, Out);
-    }
     if (FMath::Abs(WheelStored) >= 1. && Now - WheelAt >= .035)
     {
         Out.Add(WheelStored > 0. ? Up : Down);
@@ -800,21 +721,16 @@ void FScreen::Tick(double Now, TArray<FString> &Out)
 
 void FScreen::Release()
 {
+    OnCancelNavigation.ExecuteIfBound();
     Held.Reset();
     WheelStored = 0.;
     Selected = INDEX_NONE;
     GiveUp = false;
     Assign();
-    Pressed.Reset();
-    RepeatWay.Reset();
-    StickWay.Reset();
-    if (auto *Stick = Sticks.Find(PadDevice))
-        Stick->UntilNeutral |= Stick->Position.GetAbsMax() >= QuestPreferences::Value(QuestPreferences::Option::Stick) * .01;
 }
 
 bool FScreen::Lost(FInputDeviceId Device)
 {
-    Sticks.Remove(Device);
     if (Device != PadDevice)
         return false;
     PadDevice = INPUTDEVICEID_NONE;

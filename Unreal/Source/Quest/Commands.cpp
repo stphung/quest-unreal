@@ -418,7 +418,7 @@ void AMeadowHUD::ReviewControls()
     Run.Frame->TryGetStringField(TEXT("reviewMenu"), Name);
     Keys->TryPoint({-50, -50});
     if (Pad)
-        Keys->TryPad(EKeys::Gamepad_LeftThumbstick);
+        Keys->Screen.WakePad({});
     if (Run.Frame->TryGetArrayField(TEXT("reviewPoint"), Place) && Place->Num() == 2)
         Keys->TryPoint({(*Place)[0]->AsNumber(), (*Place)[1]->AsNumber()});
     GameMenu.Close();

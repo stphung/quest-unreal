@@ -102,6 +102,7 @@ class FScreen
     int Selection() const { return Selected; }
     // Only focus that moves locally, without sending a command to Quest.
     FSimpleDelegate OnFocusMoved;
+    FSimpleDelegate OnCancelNavigation;
     void DirectPlay() { Direct = true; }
     bool ForfeitSelected() const { return GiveUp; }
     bool AtForfeit() const { return Peril; }
@@ -201,8 +202,9 @@ class FScreen
     bool Mouse(FKey Key, EInputEvent Event, TArray<FString> &Out);
     void Point(FVector2D To, bool Real = true);
     bool Wheel(double Amount);
-    bool Pad(FKey Key, EInputEvent Event, const FSource &From, TArray<FString> &Out);
-    bool Stick(FKey Axis, double Amount, const FSource &From, TArray<FString> &Out);
+    bool WakePad(const FSource &From);
+    // Returns true when this action can repeat on the current screen.
+    bool Accept(FKey Key, const FString &Heading, TArray<FString> &Out);
     // A key that moves the focus instead of reaching Quest.
     bool Travel(const FString &KeyName, TArray<FString> &Out);
     bool Holds(const FString &Heading) const;
@@ -230,16 +232,7 @@ class FScreen
     TOptional<FTarget> Hovered, Held;
     FVector2D Origin = FVector2D::ZeroVector, Pixel = {-1, -1}, HeldAt = FVector2D::ZeroVector;
     double Scale = 1., WheelStored = 0., WheelAt = -1., PointedAt = -100.;
-    struct FStick
-    {
-        FVector2D Position = FVector2D::ZeroVector;
-        bool UntilNeutral = false;
-    };
-    TMap<FInputDeviceId, FStick> Sticks;
-    TSet<FKey> Pressed;
-    FKey RepeatButton;
-    double RepeatAt = 0.;
-    FString Clicked, StickWay, RepeatWay, RingAt, PageBack, PageNext;
+    FString Clicked, RingAt, PageBack, PageNext;
     bool Waking = false, PadBlocked = false;
     FInputDeviceId PadDevice = INPUTDEVICEID_NONE;
     bool Muted = false, Peril = false, Scrolls = false, Typing = false, WasTyping = false, Spent = false;
@@ -260,8 +253,6 @@ class FScreen
     void ListActions();
     void Fire(const FString &Press, TArray<FString> &Out);
     bool Wake(bool ByPad);
-    bool WakePad(const FSource &From);
-    void Direction(const FString &Heading, FKey Button, TArray<FString> &Out);
     // One press per picture. A pile of presses after a stall would otherwise
     // land on buttons that nobody has seen. A game of moments is exempt.
     bool TooSoon() const;

@@ -628,7 +628,7 @@ static bool CheckPointer()
             return false;
         Test.Release();
         Test.Point(Test.ToPixel({450, 346}), false);
-        Test.Pad(EKeys::Gamepad_FaceButton_Bottom, IE_Pressed, {}, Presses);
+        Test.WakePad({});
         if (Test.Cursor() != EMouseCursor::None)
             return false;
         Test.Point(Test.ToPixel({450, 346}) + FVector2D(1, 1));

@@ -128,6 +128,7 @@ class UQuestViewport : public UGameViewportClient
 
   private:
     friend class SQuestSlider;
+    friend class AQuestPlayer;
     TSharedPtr<class SCanvas> SliderCanvas;
     TArray<TSharedPtr<class SQuestSlider>> Sliders;
     void SyncSliders();

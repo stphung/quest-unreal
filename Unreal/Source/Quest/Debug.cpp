@@ -267,10 +267,17 @@ void FQuestDebug::Follow(UQuestViewport &Keys, const AMeadowHUD &HUD)
     // One order to a frame, so that each acts on what the last one showed.
     if (Orders.Num())
     {
+        auto Gamepad = [](const FString &Order) { return Order.StartsWith(TEXT("pad ")) || Order.StartsWith(TEXT("input ")); };
+        const bool Pad = Gamepad(Orders[0]);
         Fault = Obey(Orders[0], Keys, HUD);
         if (!Fault.IsEmpty())
             Fault = Orders[0] + TEXT(": ") + Fault;
         Orders.RemoveAt(0);
+        // The local player consumes pad input next tick, just before this
+        // driver runs. Let the HUD apply it before inspecting or disconnecting.
+        // Consecutive pad samples still reach consecutive input ticks.
+        if (Pad && Fault.IsEmpty() && (Orders.IsEmpty() || !Gamepad(Orders[0])))
+            Orders.Insert(TEXT("wait 0"), 0);
     }
     if (!Fault.IsEmpty())
         Orders.Reset();
@@ -311,13 +318,15 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     else if (Verb == TEXT("disconnect"))
         Keys.DeviceChanged(EInputDeviceConnectionState::Disconnected, PLATFORMUSERID_NONE,
                            FInputDeviceId::CreateFromInternalId(int(Number(0))));
-    else if (Verb == TEXT("input") && Words.Num() == 4)
+    else if (Verb == TEXT("refocus"))
+    {
+        Keys.LostFocus(Keys.Viewport);
+        Keys.ReceivedFocus(Keys.Viewport);
+    }
+    else if (Verb == TEXT("input") && Words.Num() >= 4 && Words.Num() % 2 == 0)
     {
         // Give the viewport the same generic hardware ID and specific
         // interface name that Apple's controller driver reports.
-        const FKey Key(*Words[2]);
-        if (!Key.IsGamepadKey())
-            return TEXT("Expected a controller key");
         FInputDeviceDescriptor Source;
         Source.HardwareDeviceHandle = FInputDeviceId::CreateFromInternalId(int(Number(0)));
         Source.InputDeviceName = FName(*Words[1]);
@@ -325,21 +334,33 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
         const auto Device = Source.HardwareDeviceHandle;
         static const TMap<FString, EInputEvent> Events = {
             {TEXT("press"), IE_Pressed}, {TEXT("repeat"), IE_Repeat}, {TEXT("release"), IE_Released}};
-        const auto *Event = Events.Find(Words[3]);
-        if (!Event && !Words[3].IsNumeric())
-            return TEXT("Expected press, release, repeat or an axis value");
-        FInputDeviceRegistry::SetSimulatedDescriptor(Device, Source);
-        if (!Event)
-            Keys.InputAxis(FInputKeyEventArgs(Keys.Viewport, Device, Key, float(Number(3)), 0.f, 1, FPlatformTime::Cycles64()));
-        else
-            Keys.InputKey(FInputKeyEventArgs(Keys.Viewport, Device, Key, *Event, FPlatformTime::Cycles64()));
-        FInputDeviceRegistry::ClearSimulatedDescriptor(Device);
+        // Multiple key/value pairs in one order reach the same input tick.
+        for (int I = 2; I < Words.Num(); I += 2)
+        {
+            const FKey Key(*Words[I]);
+            if (!Key.IsGamepadKey())
+                return TEXT("Expected a controller key");
+            const auto *Event = Events.Find(Words[I + 1]);
+            if (!Event && !Words[I + 1].IsNumeric())
+                return TEXT("Expected press, release, repeat or an axis value");
+            FInputDeviceRegistry::SetSimulatedDescriptor(Device, Source);
+            if (!Event)
+                Keys.InputAxis(FInputKeyEventArgs(Keys.Viewport, Device, Key, float(Number(I + 1)), 0.f, 1, FPlatformTime::Cycles64()));
+            else
+                Keys.InputKey(FInputKeyEventArgs(Keys.Viewport, Device, Key, *Event, FPlatformTime::Cycles64()));
+            FInputDeviceRegistry::ClearSimulatedDescriptor(Device);
+        }
     }
     else if (Verb == TEXT("buttons"))
     {
         TArray<FString> Lines;
         Lines.Add(!Keys.Screen.Controller() ? TEXT("style Keyboard")
                   : Keys.Screen.PlayStation() ? TEXT("style PlayStation") : TEXT("style Xbox"));
+        if (HUD.GameMenu.ShowsSettings())
+        {
+            Lines.Add(FString::Printf(TEXT("settingsRow %d"), HUD.GameMenu.SettingsRow()));
+            Lines.Add(FString::Printf(TEXT("masterVolume %d"), QuestPreferences::Value(QuestPreferences::Option::Master)));
+        }
         for (const auto &[Button, Press] : Keys.Screen.Presses())
             Lines.Add(Button.ToString() + TEXT(" ") + Press.Replace(TEXT("\n"), TEXT(" + ")));
         int Index = 0;
