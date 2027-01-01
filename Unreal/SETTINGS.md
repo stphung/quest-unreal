@@ -12,7 +12,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | VSync, brightness, performance | Off, FPS or Detailed for the counter. Detailed shows the engine’s smoothed frame time and approximate world resolution. | Standard on PC. |
 | HDR output | Off by default. Available on a compatible Mac display with extended range enabled. | Try for 15 seconds, then keep for this session or restore SDR. |
 | Graphics preset | Low, Medium, High, Ultra or Custom | One choice covers every area and live scene. Changing a detail starts Custom from the current picture. |
-| World resolution | 67%, 83% or Native | Only the 3D scene changes resolution. Text stays sharp. Native uses the full window resolution when the dynamic target is off. |
+| World resolution | 67%, 83% or Native, plus 50% on Macs with frame generation | Only the 3D scene changes resolution. Text stays sharp. Native uses the full window resolution when the dynamic target is off. |
 | Dynamic target | Off, 30, 60 or 120 fps | [Unreal dynamic resolution](https://dev.epicgames.com/documentation/unreal-engine/dynamic-resolution-in-unreal-engine) varies the world resolution from 50% up to the selected resolution. The foreground limit caps the target. A busy CPU can still slow the game. |
 | Sharpening | 0–100% | Raise this to emphasize edges, or lower it to avoid bright outlines. Changing resolution leaves this slider alone. |
 | Anti-aliasing | Off, FXAA, TAA, TSR, plus MetalFX and Spatial on supported Macs | [TSR](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) and MetalFX use recent frames to reconstruct detail. Try 83% first. [MetalFX Spatial](https://developer.apple.com/documentation/metalfx/mtlfxspatialscaler) enlarges one frame after TAA. Try it at 67% or 83% in SDR. At native size only TAA runs. Both Apple modes work with a dynamic target and fall back to TSR if unavailable. |
@@ -32,13 +32,22 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 
 ## Try MetalFX frame generation
 
-Use a supported Mac running macOS 26 or later. Choose a 60 Hz screen, a 16:9 window up to 1920 × 1080, HDR off, and a frame limit of 60 or higher, Match display or Unlimited. In **Graphics**, choose **Frame generation → MetalFX 2×**. It takes effect on returning to the field. No restart is required.
+Use a supported Mac running macOS 26 or later and a display running at 60 Hz or faster. Windowed and borderless fullscreen work up to 3840 × 2160, including letterboxed views. For HDR, turn on **Display → HDR output** and keep the preview. The game verifies extended range on the current screen. HDR starts off each launch.
 
-This creates a Custom mix with MetalFX temporal anti-aliasing, Native world resolution and Dynamic target off. Changing any of those three settings disables generation. Switching to a preset suspends it until you restore Custom. Turning generation off leaves those three choices in place.
+In **Graphics**, select **Frame generation → MetalFX 2×**. It takes effect on returning to the field. Quest selects MetalFX temporal anti-aliasing, turns Dynamic target off and keeps the current world resolution. Try 83% on the built-in screen or 50% at 4K. The HUD stays at output resolution. Changing to another anti-aliasing method or enabling a dynamic target turns off generation. A named preset suspends the Custom mix until you restore it.
 
-In the field Quest renders up to 30 frames each second and asks MetalFX to fill the gaps. Try this when the game can hold 30 fps but struggles to reach 60. If it already runs smoothly at 60, leave generation off for faster input. Fast motion can leave trails. Menus, timed boards, display previews and background play use ordinary rendering and their usual limits.
+**Display → Frame rate limit** caps the target including generated images. Choose **Match display** to follow the current screen. For variable refresh with no fixed rate reported, the Mac uses the screen’s maximum as its target. A limit below 60 disables generation.
 
-Choose **Display → Performance → Detailed** to see rendered frames and, when available, generated images confirmed by the display each second. Frame time refers to rendered frames. The Mac counter cannot measure a combined display rate. If MetalFX fails or stops reporting presentations, the normal limit returns. Restart the game to retry after a provider failure.
+| Screen | Frame rate limit | Render cap in the field | Target with generation |
+| --- | --- | --- | --- |
+| 60 Hz | 120 fps | 30 fps | 60 fps |
+| 120 Hz | 60 fps | 30 fps | 60 fps |
+| 120 Hz | Match display | 60 fps | 120 fps |
+| 144 Hz | Unlimited | 72 fps | 144 fps |
+
+These are targets. The Mac may run slower, especially at 4K. [Physical high-refresh testing](https://github.com/stphung/quest-unreal/issues/608) remains separate. Try generation when the game can sustain half the target. If regular rendering is already smooth, leave generation off for faster input. Fast motion can leave trails.
+
+Generation temporarily uses VSync. Menus, timed boards, display previews and background play restore the usual settings. **Display → Performance → Detailed** shows rendered FPS and the rate of generated images confirmed by the display. Frame time refers to rendering. Quest cannot measure a combined display rate. After four seconds without confirmations, Quest restores normal rendering. Lower world resolution and return to the field to retry. A MetalFX device or encoding failure requires a restart.
 
 ## Audio
 

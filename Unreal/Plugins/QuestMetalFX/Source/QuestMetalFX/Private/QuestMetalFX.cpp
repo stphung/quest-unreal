@@ -189,8 +189,7 @@ class FUpscaler final : public ITemporalUpscaler
                         S.motionVectorScaleX = S.motionVectorScaleY = 1.f;
                         S.preExposure = Exposure;
                         [S encodeToCommandBuffer:Buffer];
-                        if (Content == History->OutputSize)
-                            Frames::CaptureInputs(Buffer, Depth, Motion, Camera);
+                        Frames::CaptureInputs(Buffer, Depth, Motion, Content, Camera);
                         if (First)
                             [Buffer addCompletedHandler:^(id<MTLCommandBuffer> Completed) {
                                 if (Completed.status == MTLCommandBufferStatusCompleted)

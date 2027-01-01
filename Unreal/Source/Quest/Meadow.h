@@ -94,6 +94,9 @@ class UQuestViewport : public UGameViewportClient
   public:
     virtual void Init(FWorldContext &Context, UGameInstance *Game, bool NewAudio) override;
     virtual void Draw(FViewport *Viewport, FCanvas *SceneCanvas) override;
+#if PLATFORM_MAC
+    virtual bool ProcessScreenShots(FViewport *Target) override;
+#endif
     virtual bool InputKey(const FInputKeyEventArgs &Args) override;
     virtual bool InputChar(FViewport *Source, int32 Id, TCHAR Ch) override;
     virtual bool InputAxis(const FInputKeyEventArgs &Args) override;
