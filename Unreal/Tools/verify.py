@@ -99,7 +99,8 @@ EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "SharedSteel"), ("En
                 ("Scenes", "Sequencer"), ("Scenes", "Preview"), ("Scenes", "Owners"),
                 ("Scenes", "Road"), ("Scenes", "Deep"), ("HUD", "MainQuest"),
                 ("Audio", "FieldEvents"), ("Audio", "Interface"), ("Audio", "Score"), ("Audio", "Mix"),
-                ("Audio", "SliderCue"), ("Graphics", "Recommendation"), ("Graphics", "Sample"), ("Assets", "Streaming"))
+                ("Audio", "SliderCue"), ("Graphics", "Recommendation"), ("Graphics", "Sample"),
+                ("Graphics", "Output"), ("Assets", "Streaming"))
 
 # The only list of checks. To add one, add an entry here.
 CHECKS = (

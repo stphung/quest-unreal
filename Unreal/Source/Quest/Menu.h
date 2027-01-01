@@ -97,6 +97,7 @@ class FQuestMenu
 
     TSharedPtr<class FQuestSceneCheck> Sample;
     FString Measurement;
+    void StartSample();
     void StopSample();
 
     TArray<EItem> Items() const;

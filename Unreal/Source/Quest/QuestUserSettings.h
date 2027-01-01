@@ -66,7 +66,7 @@ class UQuestUserSettings : public UGameUserSettings
     double PreviewEnds = 0.;
     double ProbeAfter = 0., OutputDeadline = 0.;
     void *LastScreen = nullptr, *HDRScreen = nullptr;
-    bool HasHeadroom = false, HDRTrial = false;
+    bool HasHeadroom = false, ActiveHeadroom = false, HDRTrial = false;
     int LastHz = 0, AppliedHz = 0;
     double RefreshAfter = 0.;
     bool Front = true; // What the present frame rate was chosen for.

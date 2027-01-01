@@ -173,7 +173,7 @@ def check_earlier(game, settings):
     game.start(False, [], settings)
     # Low was selected above. Its scale changes, but the window, frame
     # limits, sync and monitor must survive the restart unchanged.
-    expected = dict(now, screen=(67, now["screen"][1]), preset=(0, 0))
+    expected = dict(now, screen=(67, now["screen"][1]), preset=(0, 0), render=(0, 0, 0, now["render"][3]))
     restarted = settle(game)
     assert restarted == expected, (restarted, expected)
     open_display(game)
@@ -233,49 +233,69 @@ def check_earlier(game, settings):
 
 
 def check_metal(game, settings):
-    """The same Custom file must work when the Mac provider is absent."""
-    def available():
+    """Probe each provider independently and keep the same Custom mix without the plugin."""
+    def choices():
         open_display(game)
         file = game.home / "targets.txt"
         game.send(["press Menu:Tab:1", f"targets {file}"])
-        return "Menu:Choose:AntiAliasing:5" in file.read_text()
+        return file.read_text()
 
-    def rendered():
+    def rendered(method, label):
         log = Path(game.running()["folder"]) / "game.log"
         game.send(["wait 1"])
         text = log.read_text(errors="replace")
-        assert "Quest MetalFX completed first frame after reset" in text, log
-        assert "Quest MetalFX unavailable" not in text, log
-        assert display(game)["smoothing"] == (5,)
+        assert f"{label} completed first frame" in text, log
+        assert f"{label} unavailable" not in text, log
+        assert display(game)["smoothing"] == (method,)
+        return log
 
-    if not available():
-        print("MetalFX unavailable on this Mac, keeping Unreal reconstruction")
-        return
-    game.send(["press Menu:Choose:AntiAliasing:5"])
-    rendered()
-    game.send(["press Menu:Choose:Quality:1"])
-    assert display(game)["smoothing"] == (2,)
-    game.send(["press Menu:Choose:Quality:3"])
-    rendered()
+    # Exercise the player compatibility hold at launch as well as after restoring.
+    player = ["-ExecCmds=Quest.PlayerRays 1"]
+    targets = choices()
+    for method, label in ((5, "Quest MetalFX"), (6, "Quest MetalFX spatial")):
+        target = f"Menu:Choose:AntiAliasing:{method}"
+        if target not in targets:
+            print(label, "unavailable on this Mac, keeping Unreal reconstruction")
+            continue
+        game.send([f"press {target}"])
+        rendered(method, label)
+        game.send(["press Menu:Choose:Quality:1"])
+        assert display(game)["smoothing"] == (2,)
+        game.send(["press Menu:Choose:Quality:3"])
+        rendered(method, label)
+        close(game)
+        assert f"AntiAliasing={method}" in settings.read_text().splitlines()
+        game.start(False, player + ["-DisablePlugins=QuestMetalFX"], settings)
+        assert target not in choices()
+        assert display(game)["smoothing"] == (4,)
+        close(game)
+        game.start(False, player, settings)
+        log = rendered(method, label)
+        # A camera cut can discard temporal history on every held frame.
+        game.send(["film Haven 2", "wait 2"], timeout=300)
+        held = log.read_text(errors="replace")
+        assert "Quest scene Haven set up" in held, log
+        game.send(["wait 1", "key Escape", "wait-scene"])
+        later = log.read_text(errors="replace")
+        marker = "Quest MetalFX temporal scaler" if method == 5 else f"{label} completed first frame"
+        assert later.count(marker) == held.count(marker), log
+        assert f"{label} unavailable" not in later, log
+        print(label, "rendered, fell back to TSR without the plugin and returned after restart")
+        targets = choices()
+
+    # Suppress virtual shadows only inside this disposable process.
+    game.send(["tune Quest.PlayerRays 1", "press Menu:Choose:Quality:1",
+               "tune r.Shadow.Virtual.ProjectEnabled 0", "press Menu:Choose:Quality:4",
+               "press Menu:Row:2", "key Right"])
+    assert display(game)["render"][:3] == (0, 0, 1)
+    game.send(["key Escape"])
+    assert display(game)["render"][:3] == (0, 0, 2)
+    game.send(["press Menu:Row:2", "key Right", "key Enter"])
     close(game)
-    assert "AntiAliasing=5" in settings.read_text().splitlines()
-    game.start(False, ["-DisablePlugins=QuestMetalFX"], settings)
-    assert not available()
-    assert display(game)["smoothing"] == (4,)
-    close(game)
-    game.start(False, [], settings)
-    rendered()
-    # A held shot can discard history on every frame. Reset image data
-    # without creating another scaler for the same output size.
-    log = Path(game.running()["folder"]) / "game.log"
-    game.send(["film Haven 2", "wait 2"], timeout=300)
-    held = log.read_text(errors="replace")
-    assert "Quest scene Haven set up" in held, log
-    game.send(["wait 1", "key Escape", "wait-scene"])
-    later = log.read_text(errors="replace")
-    assert later.count("Quest MetalFX temporal scaler") == held.count("Quest MetalFX temporal scaler"), log
-    assert "Quest MetalFX unavailable" not in later, log
-    print("MetalFX rendered, fell back to TSR without the plugin and returned after restart")
+    game.start(False, player, settings)
+    kept = display(game)
+    assert kept["preset"] == (5, 2) and kept["render"][::2] == (0, 1), kept
+    print("High and Ultra retained the Mac ray tracing hold through shadow fallback and restart")
 
 
 deck = ROOT / "Saved/Playtests"

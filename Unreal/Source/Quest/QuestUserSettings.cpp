@@ -80,17 +80,26 @@ static const FMonitorInfo *CurrentScreen()
     return Screens.IsValidIndex(Index) ? &Screens[Index] : nullptr;
 }
 
-static bool DisplaySupportsHDR(const FMonitorInfo &Screen)
+// EDR potential is enough to start a trial. Require current headroom
+// before accepting it, once the window has actually entered HDR.
+struct FQuestDisplayRange
+{
+    bool Potential;
+    bool Active;
+};
+
+static FQuestDisplayRange DisplayRange(const FMonitorInfo &Screen)
 {
 #if PLATFORM_MAC
     // UE 5.9 Metal does not implement RHIGetDisplaysInformation. Query the
     // potential headroom before enabling extended range on the Metal layer.
     const auto ID = static_cast<CGDirectDisplayID>(reinterpret_cast<UPTRINT>(Screen.NativeHandle));
-    return MainThreadReturn<bool>(^{
+    return MainThreadReturn<FQuestDisplayRange>(^{
         for (NSScreen *Candidate in NSScreen.screens)
             if ([Candidate.deviceDescription[@"NSScreenNumber"] unsignedIntValue] == ID)
-                return Candidate.maximumPotentialExtendedDynamicRangeColorComponentValue > 1.;
-        return false;
+                return FQuestDisplayRange{Candidate.maximumPotentialExtendedDynamicRangeColorComponentValue > 1.,
+                                          Candidate.maximumExtendedDynamicRangeColorComponentValue > 1.};
+        return FQuestDisplayRange{};
     });
 #else
     FDisplayInformationArray Displays;
@@ -98,8 +107,8 @@ static bool DisplaySupportsHDR(const FMonitorInfo &Screen)
     const auto &Rect = Screen.DisplayRect;
     for (const auto &Display : Displays)
         if (Display.DesktopCoordinates == FIntRect(Rect.Left, Rect.Top, Rect.Right, Rect.Bottom))
-            return Display.bHDRSupported;
-    return false;
+            return {Display.bHDRSupported, Display.bHDRSupported};
+    return {};
 #endif
 }
 
@@ -115,16 +124,28 @@ bool UQuestUserSettings::CanUseHDR()
     if (Screen->NativeHandle != LastScreen || Now >= ProbeAfter)
     {
         LastScreen = Screen->NativeHandle;
-        HasHeadroom = DisplaySupportsHDR(*Screen);
+        const auto Range = DisplayRange(*Screen);
+        HasHeadroom = Range.Potential;
+        ActiveHeadroom = Range.Active;
         ProbeAfter = Now + 1.;
     }
     return HasHeadroom;
 }
 
+static bool HasHDROutput(bool ActiveHeadroom, bool SceneHDR, bool OutputHDR, EDisplayOutputFormat Format)
+{
+    if (!ActiveHeadroom || !SceneHDR || !OutputHDR)
+        return false;
+    return Format == EDisplayOutputFormat::HDR_ACES_1000nit_ST2084 ||
+           Format == EDisplayOutputFormat::HDR_ACES_2000nit_ST2084 ||
+           Format == EDisplayOutputFormat::HDR_ACES_1000nit_ScRGB ||
+           Format == EDisplayOutputFormat::HDR_ACES_2000nit_ScRGB;
+}
+
 bool UQuestUserSettings::HDRReady() const
 {
     const auto *View = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
-    return View && View->GetSceneHDREnabled() && ::IsHDREnabled();
+    return View && HasHDROutput(ActiveHeadroom, View->GetSceneHDREnabled(), ::IsHDREnabled(), View->GetDisplayOutputFormat());
 }
 
 void UQuestUserSettings::PreviewHDR(bool Enable)
@@ -133,6 +154,7 @@ void UQuestUserSettings::PreviewHDR(bool Enable)
         return;
     if (HDRTrial)
         PreviewEnds = 0.;
+    ProbeAfter = 0.;
     SetHDREnabled(Enable);
     HDRTrial = Enable && IsHDREnabled();
     HDRScreen = HDRTrial ? LastScreen : nullptr;
@@ -140,7 +162,7 @@ void UQuestUserSettings::PreviewHDR(bool Enable)
     {
         const double Now = FPlatformTime::Seconds();
         PreviewEnds = Now + PreviewSeconds;
-        OutputDeadline = Now + 3.;
+        OutputDeadline = Now + 5.;
     }
 }
 
@@ -157,7 +179,7 @@ void UQuestUserSettings::Keep()
 {
     if (HDRTrial)
     {
-        if (!HDRReady() || PreviewLeft() <= 0. || !CanUseHDR() || HDRScreen != LastScreen)
+        if (!CanUseHDR() || HDRScreen != LastScreen || !HDRReady() || PreviewLeft() <= 0.)
             return;
         HDRTrial = false;
         PreviewEnds = 0.;
@@ -306,3 +328,23 @@ void UQuestUserSettings::FollowFocus()
     if (Moved || (BackgroundFrameLimit > 0 && FApp::HasFocus() != Front))
         SetFrameRateLimitCVar(GetEffectiveFrameRateLimit());
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestGraphicsOutput, "Quest.Graphics.Output",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestGraphicsOutput::RunTest(const FString &Parameters)
+{
+    using Format = EDisplayOutputFormat;
+    const auto Extended = Format::HDR_ACES_1000nit_ScRGB;
+    TestFalse(TEXT("Potential headroom alone"), HasHDROutput(false, true, true, Extended));
+    TestFalse(TEXT("Waiting for the scene"), HasHDROutput(true, false, true, Extended));
+    TestFalse(TEXT("Output disabled"), HasHDROutput(true, true, false, Extended));
+    TestFalse(TEXT("Still in SDR"), HasHDROutput(true, true, true, Format::SDR_sRGB));
+    TestFalse(TEXT("Linear capture"), HasHDROutput(true, true, true, Format::HDR_LinearEXR));
+    TestTrue(TEXT("Active scRGB"), HasHDROutput(true, true, true, Extended));
+    TestTrue(TEXT("Active PQ"), HasHDROutput(true, true, true, Format::HDR_ACES_2000nit_ST2084));
+    return true;
+}
+#endif
