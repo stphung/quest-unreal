@@ -128,7 +128,7 @@ def main():
             assert f"Quest scene {name} set up" in log.read_text(errors="replace"), f"{name} was not up when its moment was"
             if name in CONTACTS:
                 hold_contact(game, name)
-            game.send(["key Escape", "wait 2"])
+            game.send(["key Escape", "wait-scene"])
     finally:
         game.stop()
     print(f"Held a moment of {len(names)} scenes: {', '.join(names)}")

@@ -44,6 +44,29 @@ class ResponseDeadlineTests(unittest.TestCase):
         self.assertAlmostEqual(.18, self.now)
         self.assertEqual(1, self.read.call_count)
 
+    def test_fast_response_is_read_before_the_next_long_poll(self):
+        self.arrival = .016
+        self.read.side_effect = [b""]
+        self.game.send(["frame frame.json"])
+        self.assertLess(self.now, .05)
+
+    def test_batches_follow_other_writers_and_restart_at_zero_in_a_new_drive(self):
+        self.read.side_effect = [b""] * 3
+        (self.folder / "0.out").touch()
+        self.game.send(["first"])
+        (self.folder / "1.in").write_text("other")
+        (self.folder / "2.out").touch()
+        with mock.patch.object(Path, "glob", side_effect=AssertionError("rescanned the drive")):
+            self.game.send(["third"])
+        self.assertEqual((self.folder / "1.in").read_text(), "other")
+        self.assertEqual((self.folder / "2.in").read_text(), "third\n")
+        next_drive = self.folder / "next"
+        next_drive.mkdir()
+        (next_drive / "0.out").touch()
+        self.game.running.return_value = {"folder": str(next_drive)}
+        self.game.send(["restart"])
+        self.assertEqual((next_drive / "0.in").read_text(), "restart\n")
+
     def test_transient_lock_recovers_within_deadline(self):
         (self.folder / "0.out").touch()
         self.read.side_effect = [PermissionError(), PermissionError(), b""]

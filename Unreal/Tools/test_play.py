@@ -207,6 +207,25 @@ class PlayTest(unittest.TestCase):
         self.assertNotIn("-windowed", named)
         self.assertNotIn("-ResX", named)
 
+    def test_verified_launches_reuse_only_their_own_prerequisites(self):
+        project = str(self.root / "Unreal/Quest.uproject")
+        for options, prepared, compiler, art, rust in (
+                (("--check",), project, False, True, False),
+                (("--debug", "-QuestDrive=test"), project, False, False, True),
+                (("--debug", "-QuestDrive=test"), "other", True, True, True),
+                (("--debug",), project, True, True, True)):
+            with self.subTest(options=options, prepared=prepared):
+                result, editor, calls = self.play(*options, QUEST_CHECK_PROJECT=prepared)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(str(self.compiler) in calls, compiler)
+                self.assertEqual("build_art.py" in calls, art)
+                self.assertEqual(str(self.cargo) in calls, rust)
+                self.assertNotIn("QUEST_CHECK_PROJECT=", editor)
+                self.assertNotIn("QUEST_PERSONAL_SAVE=", editor)
+                if options[0] == "--debug":
+                    self.assertIn("--features playtest", calls)
+                    self.assertIn("QUEST_DEBUG=1", editor)
+
     def test_checks_and_reviews_ignore_them(self):
         for options in (("--check",), ("--smooth", "--screenshots")):
             editor = self.play(*options)[1]

@@ -63,7 +63,9 @@ def check(project):
     log = project / "Saved/AssetReport.log"
     failure = None
     try:
-        build_art.editor(project, log, "-run=pythonscript", "-script=" + Path(__file__).resolve().as_posix())
+        batch = build_art.validation_batch(build_art.host.capacity(), 1)
+        build_art.editor(project, log, "-run=pythonscript", "-script=" + Path(__file__).resolve().as_posix(),
+                         f"-QuestAuditBatch={batch}")
     except RuntimeError as error:
         failure = str(error)
     entries = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else None
@@ -96,7 +98,11 @@ def report():
     """Inside Unreal. init_unreal.py has already loaded and registered the rules."""
     import validate_scenery
     file = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())) / REPORT
-    file.write_text(json.dumps(validate_scenery.validate(validate_scenery.packages("/Game")), indent=1), encoding="utf-8")
+    system = unreal.SystemLibrary
+    _, _, options = system.parse_command_line(system.get_command_line())
+    batch = int(options.get("QuestAuditBatch", "1"))
+    entries = validate_scenery.validate(validate_scenery.packages("/Game"), batch=batch)
+    file.write_text(json.dumps(entries, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

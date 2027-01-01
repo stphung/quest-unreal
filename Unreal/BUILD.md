@@ -216,7 +216,9 @@ On an eight-thread Linux PC with 15 GiB of RAM and an RTX 3070, a quiet machine 
 
 The editors take the largest FBX first, then the rest in name order. This starts the slowest level-of-detail work early and spreads out the other large meshes. Each editor takes the next available model when it finishes one. With a custom local cache path, the first editor starts the Zen cache before the others join.
 
-Each editor validates up to 24 assets at a time. With less than 4 GiB available per editor the batch falls to 12, and below 3 GiB the editor checks one at a time. The build combines the projects only after validation passes and every requested model has arrived exactly once. The full asset audit still checks individual assets so it can report which validators ran on each one.
+Each editor validates up to 24 assets at a time. With less than 4 GiB available per editor the batch falls to 12, and below 3 GiB the editor checks one at a time. The build combines the projects only after validation passes and every requested model has arrived exactly once.
+
+The full asset audit uses the same limits. It groups similar assets and keeps each asset’s result, errors and warnings. Unreal counts how many assets each validator checked in a batch. If a rule ran on only some assets, Unreal included external objects or details are missing, the audit checks those assets individually to identify their validators. Missing results and errors from the first pass still fail the audit.
 
 For cache restores, installation and `--verify`, the build uses one file reader per two logical CPUs (round up), up to eight. All checks finish before the build replaces any installed files. On an unchanged repeat the build checks file metadata and reuses the recorded checksums.
 

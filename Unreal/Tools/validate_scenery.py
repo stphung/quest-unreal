@@ -3,6 +3,7 @@
 init_unreal.py registers these rules in the editor and in every import project.
 An error means that the game would lose something. A warning asks for a review.
 """
+from collections import defaultdict, deque
 from pathlib import Path
 import time
 
@@ -519,7 +520,7 @@ def packages(root):
     return sorted(name for name in names if name.startswith(root + '/'))
 
 
-def validate(names, root='/Game', *, batch=1):
+def validate(names, root='/Game', *, batch=1, detailed=True):
     """Validate these packages. A full audit also names each asset's validators."""
     if not registered:
         raise RuntimeError("Quest's asset rules are not registered. Check init_unreal.py in the log")
@@ -538,11 +539,16 @@ def validate(names, root='/Game', *, batch=1):
     # Start from the files, so that one Unreal skips or cannot read still counts as a failure.
     report = {name: dict(valid=False, errors=[], warnings=[], validators=[]) for name in names}
     results = {name: [] for name in names}
-    assets = [data for data in registry.get_assets_by_path(root, recursive=True) if str(data.package_name) in report]
-    # Validator statistics cover the whole request, so the detailed audit
-    # still asks one at a time to identify which rules checked each asset.
-    for start in range(0, len(assets), batch):
-        request = assets[start:start + batch]
+    groups = defaultdict(list)
+    for data in registry.get_assets_by_path(root, recursive=True):
+        if str(data.package_name) not in report:
+            continue
+        # A skeleton and its mesh share a folder but have different validators.
+        group = (data.asset_class_path.asset_name, data.package_path) if detailed and batch > 1 else None
+        groups[group].append(data)
+    requests = deque(group[i:i + batch] for group in groups.values() for i in range(0, len(group), batch))
+    while requests:
+        request = requests.popleft()
         try:
             _, outcome = subsystem.validate_assets_with_settings(request, settings)
         except RuntimeError as error:
@@ -558,6 +564,20 @@ def validate(names, root='/Game', *, batch=1):
             results[name].append(None)
             continue
         details = dict(outcome.get_editor_property('assets_details').items())
+        validators = set()
+        if detailed:
+            # Unreal counts each validator once per asset it actually checked.
+            # Only unanimous counts identify the rules for every member. For
+            # mixed requests keep all findings and ask again one at a time.
+            counts = [(str(path.asset_name), count.get_editor_property('assets_validated'))
+                      for path, count in outcome.get_editor_property('validator_statistics').items()]
+            if len(request) > 1 and (
+                    outcome.get_editor_property('num_external_objects')
+                    or len(details) != len(request)
+                    or any(n not in (0, len(request)) for _, n in counts)):
+                requests.extend([data] for data in request)
+            else:
+                validators = {name for name, n in counts if n}
         for data in request:
             name = str(data.package_name)
             entry = report[name]
@@ -567,12 +587,11 @@ def validate(names, root='/Game', *, batch=1):
                 continue
             results[name].append(item.get_editor_property('result'))
             for kind in ('errors', 'warnings'):
-                entry[kind] += [str(line) for line in item.get_editor_property('validation_' + kind)]
-            if batch == 1:
-                # Leave out validators that declined this asset.
-                entry['validators'] = sorted({*entry['validators'], *(
-                    str(path.asset_name) for path, count in outcome.get_editor_property('validator_statistics').items()
-                    if count.get_editor_property('assets_validated'))})
+                # A single-asset retry can repeat the original diagnostic.
+                lines = [str(line) for line in item.get_editor_property('validation_' + kind)]
+                entry[kind] += [line for line in lines if line not in entry[kind]]
+            if validators:
+                entry['validators'] = sorted(validators.union(entry['validators']))
     for name, entry in report.items():
         entry['valid'] = bool(results[name]) and all(r == ue.DataValidationResult.VALID for r in results[name])
     return report
@@ -594,7 +613,7 @@ def require(root='/Game', models=None, *, batch=24):
                  or not name.startswith(('/Game/Deep/', '/Game/Figures/', '/Game/Legends/'))]
     if not names:
         raise RuntimeError(f'Nothing to validate in {root}')
-    report = validate(names, root, batch=batch)
+    report = validate(names, root, batch=batch, detailed=False)
     faults = [' '.join(entry['errors']) or f'{name} returned no result'
               for name, entry in report.items() if not entry['valid']]
     if faults:

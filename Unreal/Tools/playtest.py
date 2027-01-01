@@ -21,6 +21,7 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   point             save this moment
   send Text:h       send a key straight to the game
   wait 1.5          let the game play
+  wait-scene        wait for the cinematic to give the camera back
   visit 4 3 20      walk up to room 4 of the open Haven map, at tier 3, turned by 20
                     degrees. visit alone goes back to the map
   film Haven        play a cinematic scene. film Haven 12.5 holds that second of it
@@ -128,6 +129,8 @@ class Game:
         self.home = ROOT / "Saved/Playtests" / account
         self.note = self.home / "running.json"
         self.openings = 0
+        self.drive = None
+        self.batch = 0
 
     def running(self):
         # On a Mac a game that has quit counts as alive until the program that started it asks.
@@ -153,6 +156,8 @@ class Game:
         if not window:
             command += ["-RenderOffscreen", "-unattended", "-NonRealtimeAudio" if audio else "-nosound"]
         env = {k: v for k, v in os.environ.items() if k == "QUEST_ART_CACHE" or not k.startswith("QUEST_")}
+        if os.environ.get("QUEST_CHECK_PROJECT") == str(ROOT / "Quest.uproject"):
+            env["QUEST_CHECK_PROJECT"] = os.environ["QUEST_CHECK_PROJECT"]
         with (folder / "game.log").open("w") as log:
             # On a Mac the launcher becomes the editor. On Windows it waits for it.
             game = self.process = subprocess.Popen(command, env=dict(env, QUEST_PLAYTEST=self.account), stdin=subprocess.DEVNULL,
@@ -174,21 +179,31 @@ class Game:
         if not seen:
             raise SystemExit("The game is not running. Use start first")
         folder = Path(seen["folder"])
-        index = len(list(folder.glob("*.in")))
+        # Follow Unreal's monotonically numbered batches without rescanning
+        # the entire drive for every key. Another terminal can send orders too.
+        if self.drive != folder:
+            self.drive, self.batch = folder, len(list(folder.glob("*.in")))
+        index = self.batch
+        while (folder / f"{index}.in").exists():
+            index += 1
         part = folder / f"{index}.part"
         part.write_text("\n".join(orders) + "\n", encoding="utf-8")
         part.rename(folder / f"{index}.in")
-        answer, end = folder / f"{index}.out", time.monotonic() + timeout
+        self.batch = index + 1
+        answer, start = folder / f"{index}.out", time.monotonic()
+        end = start + timeout
         while True:
             ready = answer.exists()
             if not ready and ((game and game.poll() is not None) or not self.running()):
                 raise SystemExit(f"The game stopped. Read {folder}/game.log")
-            remaining = end - time.monotonic()
+            now = time.monotonic()
+            remaining = end - now
             if remaining <= 0:
                 raise SystemExit(f"No answer after {timeout} s. Read {folder}/game.log")
             if ready:
                 break
-            time.sleep(min(.05, remaining))
+            # A key or a frame query often finishes on the next frame.
+            time.sleep(min(.01 if now - start < .1 else .05, remaining))
         try:
             fault = written(answer, end).decode().strip()
         except PermissionError as error:

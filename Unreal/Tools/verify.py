@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait
-from dataclasses import asdict, dataclass
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
 from hashlib import sha256
 import json
@@ -31,6 +32,7 @@ import time
 from typing import Callable, Optional
 
 import art_cache
+import build_figures
 import check_syntax
 import frame_check
 from editor_log import has_presentation_error
@@ -58,7 +60,7 @@ class Check:
     after: tuple = ()      # Checks whose output this one reads.
     expect: str = ""       # A pattern the output must contain. Shown as the result.
     editor: bool = False   # The output is an editor log. Any presentation error fails it.
-    heavy: bool = False    # Uses the whole machine, so only one runs at a time.
+    heavy: bool = False    # Exclusive except for the two independent Blender fittings.
     timeout: int = 900
     preparation_limit: int = 0
 
@@ -483,8 +485,38 @@ def setup():
 
 running = set()
 interrupted = threading.Event()
-heavy = threading.Lock()
+heavy = threading.Condition()
+active_heavy = set()
 slots = threading.Semaphore(4)
+
+
+def can_start(name):
+    """Only the two single-hero fits can share the machine. Neither opens Unreal."""
+    if not active_heavy:
+        return True
+    if len(active_heavy) != 1 or active_heavy | {name} != {"surface", "rowan-surface"}:
+        return False
+    try:
+        return build_figures.jobs(host.capacity()) >= 2
+    except ValueError:
+        # An invalid build override cannot authorize a second Blender process.
+        return False
+
+
+@contextmanager
+def turn(check):
+    if not check.heavy:
+        yield
+        return
+    with heavy:
+        heavy.wait_for(lambda: can_start(check.name))
+        active_heavy.add(check.name)
+    try:
+        yield
+    finally:
+        with heavy:
+            active_heavy.remove(check.name)
+            heavy.notify_all()
 
 
 def stop(process):
@@ -575,6 +607,11 @@ def execute(check, log):
     try:
         home = Path(folder.name)
         env = child_environment(home, LOGS.parent / "Zen" if editor else None)
+        # Only pass along prerequisites that succeeded in this invocation.
+        # A standalone launcher and a different checkout still build normally.
+        if (check.name == "smoke" and {"compile", "release"}.issubset(check.after)
+                or "smoke" in check.after):
+            env["QUEST_CHECK_PROJECT"] = str(REPO / "Unreal/Quest.uproject")
         if check.command[0] == "cargo":
             env["CARGO_BUILD_BUILD_DIR"] = str(REPO / BRIDGE_TARGET)
             env.update(host.rust_cache(env, REPO))
@@ -643,11 +680,12 @@ def run(check, earlier):
     blocked = [future.result().name for future in earlier if future.result().status != PASS]
     if blocked:
         return Result(check.name, SKIP, f"{' and '.join(blocked)} did not pass")
-    missing = [name for name in check.needs if not find(name)]
-    if missing:
-        return Result(check.name, SKIP, "; ".join(f"no {name}. {TOOLS[name][1]}" for name in missing))
-    turn = heavy if check.heavy else threading.Lock()
-    with turn, slots:
+    with turn(check), slots:
+        # Reserve the slot before probing tools. Otherwise a rustc version
+        # probe can put the entire bridge suite behind the short checks.
+        missing = [name for name in check.needs if not find(name)]
+        if missing:
+            return Result(check.name, SKIP, "; ".join(f"no {name}. {TOOLS[name][1]}" for name in missing))
         if interrupted.is_set():
             return Result(check.name, SKIP, "interrupted")
         start = time.monotonic()
@@ -672,6 +710,19 @@ def finished(future):
     return future.result()
 
 
+def schedule(checks):
+    """Submit long suites before the short checks and competing Cargo builds."""
+    first = {"tests", "tools"}
+    together = first.issubset(c.name for c in checks)
+    # Only move roots, so every prerequisite still precedes its dependents.
+    for check in sorted(checks, key=lambda c: c.name not in first or bool(c.after)):
+        if together and check.name == "tests" and "RUST_TEST_THREADS" not in os.environ:
+            # Leave CPU time for Python and the C++ studies alongside libtest.
+            threads = max(1, host.logical_cpus() // 2)
+            check = replace(check, command=(*check.command, "--", f"--test-threads={threads}"))
+        yield check
+
+
 def verify(label, checks, strict=False, as_json=False):
     """Run independent checks together, report them all in list order, and return the exit status."""
     start = time.monotonic()
@@ -680,7 +731,7 @@ def verify(label, checks, strict=False, as_json=False):
     # A thread each, so that one waiting for another's output can't hold it up.
     with ThreadPoolExecutor(len(checks)) as pool:
         try:
-            for check in checks:
+            for check in schedule(checks):
                 futures[check.name] = pool.submit(run, check, [futures[n] for n in check.after])
             for check in checks:
                 result = finished(futures[check.name])

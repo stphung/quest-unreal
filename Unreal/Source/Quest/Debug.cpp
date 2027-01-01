@@ -256,6 +256,10 @@ void FQuestDebug::Follow(UQuestViewport &Keys, const AMeadowHUD &HUD)
         Orders.RemoveAll([](const FString &Order) { return Order.TrimStartAndEnd().IsEmpty(); });
         Busy = true;
     }
+    // Escape starts a fade. The next order needs the camera back on the road.
+    if (WaitingForScene && HUD.Film)
+        return;
+    WaitingForScene = false;
     // A picture is on its way to disk.
     if (!Waiting.IsEmpty() && IFileManager::Get().FileSize(*Waiting) <= 0)
         return;
@@ -270,7 +274,7 @@ void FQuestDebug::Follow(UQuestViewport &Keys, const AMeadowHUD &HUD)
     }
     if (!Fault.IsEmpty())
         Orders.Reset();
-    if (Orders.IsEmpty() && Waiting.IsEmpty() && FPlatformTime::Seconds() >= Until)
+    if (Orders.IsEmpty() && Waiting.IsEmpty() && !WaitingForScene && FPlatformTime::Seconds() >= Until)
     {
         Busy = false;
         const FString Answer = Folder / FString::Printf(TEXT("%d.out"), Batch++);
@@ -290,6 +294,8 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     auto Place = [&]() { return FVector2D(Number(0), Number(1)); };
     if (Verb == TEXT("send"))
         Keys.Commands.Add(Rest);
+    else if (Verb == TEXT("wait-scene"))
+        WaitingForScene = true;
     else if (Verb == TEXT("wait"))
         Until = FPlatformTime::Seconds() + Number(0);
     else if (Verb == TEXT("key") || Verb == TEXT("pad"))

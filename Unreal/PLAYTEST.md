@@ -146,6 +146,16 @@ To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progr
 
 The equipment room in Haven and the Vault Warden challenge are part of Act I. Packaging is excluded.
 
+### Measure test time
+
+Run `make check-fast` to time the pre-commit checks and `make check` to include the bridge. Run each alone on a quiet machine. Compare the total time at the bottom across several runs with the same build cache state. Record the first build separately. The Python and Rust suites start early and overlap other checks, so adding the individual times overcounts the work.
+
+Use `python3 -B Unreal/Tools/verify.py --strict --only tools --only tests` to isolate both suites. Their logs in `Unreal/Saved/Checks` include the case counts and skips. When both run, the Rust test harness uses half the available logical CPUs, rounded down to at least one, unless you set `RUST_TEST_THREADS`. Running `--only tests` alone keeps Rust’s default. The boss test runs twelve independent heroes per chapter in parallel. Each hero rolls gear until it finds a suitable fight or reaches the attempt limit, so elapsed time varies even with a warm build.
+
+Close the editor before timing `make check-engine`. The Aspen and Rowan fitting checks can run together when the [Blender worker limit](BUILD.md#choose-art-workers) allows two processes. Both finish before another heavy check starts. Each retains its own log, timeout and result. To measure just these checks, run `python3 -B Unreal/Tools/verify.py --strict --only surface --only rowan-surface`. For a serial comparison, set `QUEST_BLENDER_JOBS=1` for that command.
+
+In a single run, smoke uses the editor and release library that just built. Once smoke passes, the viewport tests reuse that editor and its prepared assets. They still build the separate playtest library. Standalone launches prepare their own builds. To check memory use while opening and closing each set in Sequencer, run `python3 -B Unreal/Tools/verify.py --strict --only fabric-pattern`. The preview test checks that each set disappears before collecting its temporary meshes.
+
 ## Build and smoke test
 
 Use Python 3.9 or newer. Cargo needs a populated cache before an offline run.
