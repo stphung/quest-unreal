@@ -317,15 +317,19 @@ float UQuestUserSettings::GetEffectiveFrameRateLimit()
     const float Limit = ForegroundLimit();
     AppliedHz = LastHz;
     Front = FApp::HasFocus();
+    if (Front && Generating)
+        return 30.f;
     if (Front || BackgroundFrameLimit <= 0)
         return Limit;
     return Limit > 0.f ? FMath::Min(Limit, float(BackgroundFrameLimit)) : BackgroundFrameLimit;
 }
 
-void UQuestUserSettings::FollowFocus()
+void UQuestUserSettings::FollowFocus(bool Generate)
 {
+    const bool Changed = Generating != Generate;
+    Generating = Generate;
     const bool Moved = GetFrameRateLimit() == MatchDisplay && AppliedHz != RefreshRate();
-    if (Moved || (BackgroundFrameLimit > 0 && FApp::HasFocus() != Front))
+    if (Changed || Moved || (BackgroundFrameLimit > 0 && FApp::HasFocus() != Front))
         SetFrameRateLimitCVar(GetEffectiveFrameRateLimit());
 }
 

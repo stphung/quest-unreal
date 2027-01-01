@@ -169,6 +169,8 @@ FRecipe Recipe(const TCHAR *File)
 namespace Cvar
 {
 const TCHAR *MetalAvailable = TEXT("Quest.MetalFX.Available"), *MetalEnabled = TEXT("Quest.MetalFX");
+const TCHAR *FrameAvailable = TEXT("Quest.MetalFX.FrameAvailable"), *Generate = TEXT("Quest.MetalFX.Generate"),
+            *Generated = TEXT("Quest.MetalFX.GeneratedFPS");
 const TCHAR *SpatialAvailable = TEXT("Quest.MetalFX.SpatialAvailable");
 const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiAliasingMethod"),
             *Probes = TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),
@@ -211,8 +213,8 @@ int Measure(FName Name)
         const double Percent = Read(Cvar::Resolution);
         return Percent > 0. ? FMath::RoundToInt(Percent) : 100;
     }
-    if (Name == Option::Target)
-        return 0; // Named presets always use their fixed resolution.
+    if (Name == Option::Target || Name == Option::Generation)
+        return 0; // Presets use fixed resolution and real frames only.
     if (Name == Option::Smoothing)
         return FMath::RoundToInt(Read(Cvar::Smoothing));
     if (Name == Option::Lighting)
@@ -488,6 +490,11 @@ const TArray<FOption> &Options()
         L.Add(Pick(Target, Page, TEXT("Dynamic target"), 0,
                    {{0, TEXT("Off")}, {30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")}},
                    TEXT("Let Unreal lower world resolution in busy scenes. It cannot speed up work on the CPU.")));
+#if PLATFORM_MAC
+        L.Add(Pick(Generation, Page, TEXT("Frame generation"), 0,
+                   {{0, TEXT("Off")}, {1, TEXT("MetalFX 2×")}},
+                   TEXT("Adds frames to 30 fps play. Selects MetalFX and Native, turns Dynamic off. May add input delay or trails.")));
+#endif
         L.Add(Slide(Sharpness, Page, TEXT("Sharpening"), 55, 0, 100,
                     TEXT("Bring out fine detail. Lower this if bright outlines appear around edges.")));
         L.Add(Pick(Lighting, Page, TEXT("Lighting"), CinematicGI,
@@ -752,8 +759,32 @@ FString PresetName(int Choice)
     return TEXT("Native");
 }
 
+// The field camera is constrained to 16:9. With letterboxing its depth
+// and velocity omit the bars, while the final colour includes them.
+static bool FitsGeneration(FIntPoint Size)
+{
+    return Size.X > 0 && Size.X <= 1920 && Size.Y > 0 && Size.Y <= 1080 && Size.X * 9 == Size.Y * 16;
+}
+
+static const TCHAR *GenerationBlock()
+{
+    if (!Read(Cvar::FrameAvailable) || !Read(Cvar::MetalAvailable))
+        return TEXT("Requires a supported Mac with macOS 26 or later and a live Metal window. If delivery failed, restart to retry.");
+    auto &Unreal = UQuestUserSettings::Get();
+    if (Unreal.RefreshRate() != 60)
+        return TEXT("MetalFX frame generation needs a 60 Hz display. Check the refresh rate in macOS.");
+    if (Unreal.IsFullScreen() || Unreal.IsHDREnabled() || !FitsGeneration(ViewSize()))
+        return TEXT("Turn HDR off and choose a 16:9 window up to 1920 × 1080 in Display. Try 1280 × 720.");
+    const int Limit = Unreal.ForegroundLimit();
+    if (Limit > 0 && Limit < 60)
+        return TEXT("Choose a frame rate limit of 60 fps or higher in Display.");
+    return nullptr;
+}
+
 bool Supported(FName Name, int To)
 {
+    if (Name == Option::Generation && To)
+        return !GenerationBlock();
     if (Name == Option::Smoothing && To == MetalFX)
         return Read(Cvar::MetalAvailable) != 0.;
     if (Name == Option::Smoothing && To == MetalSpatial)
@@ -770,6 +801,8 @@ bool Supported(FName Name, int To)
 
 FString Unavailable(FName Name)
 {
+    if (Name == Option::Generation)
+        return TEXT("See requirements below");
     return Name == Option::Hardware && IsRayTracingAllowed() ? TEXT("Disabled due to compatibility issues") :
                                                                TEXT("Unavailable on this device");
 }
@@ -813,6 +846,9 @@ int Value(FName Name)
     if (IsDetail(Name))
     {
         const int Current = Value(Option::Quality) == Custom ? S.Values[Name] : Measure(Name);
+        if (Name == Option::Generation && Current &&
+            (S.Values[Option::Smoothing] != MetalFX || S.Values[Option::Resolution] != 100 || S.Values[Option::Target]))
+            return 0;
         if (Name == Option::Smoothing && (Current == MetalFX || Current == MetalSpatial) && !Supported(Name, Current))
             return 4;
         return Supported(Name, Current) ? Current : Name == Option::Shadows ? 1 : 0;
@@ -862,7 +898,7 @@ bool Offered(FName Name)
     }
     if (Name == Option::Brightness)
         return !Value(Option::HDR);
-    if (Name == Option::Hardware || Name == Option::Target)
+    if (Name == Option::Hardware || Name == Option::Target || Name == Option::Generation)
         return Supported(Name, 1);
     return Name != Option::Size || !Value(Option::Window);
 }
@@ -875,6 +911,21 @@ int Selected(const FOption &O)
     return Now;
 }
 
+// Apply the same dependencies to the replacement preview and the saved mix.
+static void MatchGeneration(TMap<FName, int> &Values, FName Edit, int To)
+{
+    using namespace Option;
+    if (Edit == Generation && To)
+    {
+        Values.Add(Smoothing, MetalFX);
+        Values.Add(Resolution, 100);
+        Values.Add(Target, 0);
+    }
+    else if ((Edit == Smoothing && To != MetalFX) || (Edit == Resolution && To != 100) || (Edit == Target && To))
+        if (int *Setting = Values.Find(Generation))
+            *Setting = 0;
+}
+
 // Build the proposed mix without touching the renderer or the player's saved copy.
 static TMap<FName, int> Mix(FName Edit, int To)
 {
@@ -882,6 +933,7 @@ static TMap<FName, int> Mix(FName Edit, int To)
     for (const FOption &O : Options())
         if (IsDetail(O.Name))
             Result.Add(O.Name, O.Name == Edit ? To : Value(O.Name));
+    MatchGeneration(Result, Edit, To);
     const bool UpdateLamps = Edit == Option::Hardware || Edit == Option::Lighting;
     Result.Add(Option::Lamps, UpdateLamps ? Result[Option::Hardware] && Result[Option::Lighting] != NoGI :
                                          Value(Option::Lamps));
@@ -913,6 +965,13 @@ FString Help(const FOption &O)
             return TEXT("Adds Lumen reflections beyond the screen at native resolution. Watch frame time on water and polished metal.");
         if (Now == Custom)
             return TEXT("Edit any row. Try a preset and choose Custom again to get your edits back.");
+    }
+    if (Name == Option::Generation)
+    {
+        if (const auto *Reason = GenerationBlock())
+            return Reason;
+        if (Now)
+            return TEXT("Returns in the field. Menus and boards use regular frames. Changing anti-aliasing, resolution or dynamic target turns it off.");
     }
     if (Name == Option::HDR && !Offered(Name))
         return TEXT("HDR needs a compatible screen and output mode. Enable HDR in your display settings if available.");
@@ -1017,6 +1076,8 @@ void Change(FName Name, int To)
             S.Values.Append(Mix(Name, To));
         else if (Name == Option::Hardware || Name == Option::Lighting)
             S.Values[Option::Lamps] = Mix(Name, To)[Option::Lamps];
+        else
+            MatchGeneration(S.Values, Name, To);
         S.HasCustom = true;
         S.ThisLaunch.Reset();
         S.Values[Option::Quality] = Custom;
@@ -1133,7 +1194,6 @@ void Tick()
         if (!Unreal.IsHDREnabled())
             Apply(Option::Brightness);
     }
-    Unreal.FollowFocus();
     // The scaler can fail after a resize, or become unavailable in HDR.
     const bool WantSpatial = Value(Option::Quality) == Custom && S.Values[Option::Smoothing] == MetalSpatial &&
                              Supported(Option::Smoothing, MetalSpatial);
@@ -1141,6 +1201,24 @@ void Tick()
         (S.BudgetFPS && S.BudgetFPS != RenderTarget()) ||
         (!S.BudgetFPS && S.Values[Option::Target] && Value(Option::Target)))
         ApplyGraphics();
+}
+
+void FollowPlay(bool InField)
+{
+    auto &Unreal = UQuestUserSettings::Get();
+    bool Generate = false;
+#if PLATFORM_MAC
+    Generate = InField && !Unreal.IsPreviewing() && FApp::HasFocus() && Value(Option::Generation);
+    static auto *Request = IConsoleManager::Get().FindConsoleVariable(Cvar::Generate);
+    if (Request && Request->GetInt() != int(Generate))
+        Request->Set(int(Generate), ECVF_SetByCode);
+#endif
+    Unreal.FollowFocus(Generate);
+}
+
+int GeneratedFPS()
+{
+    return PLATFORM_MAC && Read(Cvar::Generate) ? FMath::RoundToInt(Read(Cvar::Generated)) : 0;
 }
 
 float Volume(ESound Kind)
@@ -1253,6 +1331,22 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestGraphicsAdvice, "Quest.Graphics.Recommend
 bool FQuestGraphicsAdvice::RunTest(const FString &Parameters)
 {
     using namespace QuestPreferences;
+    TestTrue(TEXT("Native 16:9 window"), FitsGeneration({1440, 810}));
+    TestFalse(TEXT("Letterboxing changes the motion buffer size"), FitsGeneration({1280, 800}));
+    TestFalse(TEXT("No usable window"), FitsGeneration({0, 0}));
+    TestFalse(TEXT("Outside the tested range"), FitsGeneration({2560, 1440}));
+    TMap<FName, int> Details{{Option::Generation, 1}, {Option::Smoothing, MetalSpatial},
+                             {Option::Resolution, 83}, {Option::Target, 60}};
+    MatchGeneration(Details, Option::Generation, 1);
+    TestEqual(TEXT("Generation selects temporal MetalFX"), Details[Option::Smoothing], MetalFX);
+    TestEqual(TEXT("Full-size motion vectors"), Details[Option::Resolution], 100);
+    TestEqual(TEXT("Fixed resolution"), Details[Option::Target], 0);
+    for (FName Edit : {Option::Smoothing, Option::Resolution, Option::Target})
+    {
+        Details[Option::Generation] = 1;
+        MatchGeneration(Details, Edit, Edit == Option::Smoothing ? MetalSpatial : 60);
+        TestEqual(TEXT("Incompatible changes stop generation"), Details[Option::Generation], 0);
+    }
     TestEqual(TEXT("First launch uses hardware only"), AdjustForPlay(High, Smooth, 60, 0, 0), int(High));
     TestEqual(TEXT("Respects a 30 fps limit"), AdjustForPlay(High, High, 30, 29, 38), int(High));
     TestEqual(TEXT("Slow frames temper a fast mean"), AdjustForPlay(High, High, 60, 58, 34), int(Smooth));

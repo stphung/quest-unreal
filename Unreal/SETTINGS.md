@@ -16,6 +16,7 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Dynamic target | Off, 30, 60 or 120 fps | [Unreal dynamic resolution](https://dev.epicgames.com/documentation/unreal-engine/dynamic-resolution-in-unreal-engine) varies the world resolution from 50% up to the selected resolution. The foreground limit caps the target. A busy CPU can still slow the game. |
 | Sharpening | 0–100% | Raise this to emphasize edges, or lower it to avoid bright outlines. Changing resolution leaves this slider alone. |
 | Anti-aliasing | Off, FXAA, TAA, TSR, plus MetalFX and Spatial on supported Macs | [TSR](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) and MetalFX use recent frames to reconstruct detail. Try 83% first. [MetalFX Spatial](https://developer.apple.com/documentation/metalfx/mtlfxspatialscaler) enlarges one frame after TAA. Try it at 67% or 83% in SDR. At native size only TAA runs. Both Apple modes work with a dynamic target and fall back to TSR if unavailable. |
+| Frame generation | Off by default, or MetalFX 2× on a compatible Mac | [MetalFX interpolation](https://developer.apple.com/documentation/metalfx/interpolating-frames-with-metalfx) draws an extra image between rendered frames in the field. The game still processes input at the base frame rate. |
 | Lighting | Off, Low, Medium or High | Sets the sampling budget for bounced light (global illumination). Direct lights remain when off. |
 | Ray tracing | Auto or Off | Auto permits hardware rays for compatible effects. Unsupported devices use software tracing. Off, Low and Medium also stop Unreal from preparing rays. **Players on a Mac can't turn it on**: the row says “Disabled due to compatibility issues”, because UE 5.9 leaks memory while it traces rays there ([#427](https://github.com/stphung/quest-unreal/issues/427)). Development builds keep it. Set `Quest.PlayerRays 1` to see what a player on a Mac gets. [#435](https://github.com/stphung/quest-unreal/issues/435) tracks the fix from Epic. Quest manages MegaLights internally. |
 | Shadows | Low, Medium or High | High needs virtual shadow maps. Lower levels use standard maps. |
@@ -28,6 +29,16 @@ What the game menu offers, and why. The research covers platform guidelines, rec
 | Reduce motion and background blur | Independent switches | Reduce motion calms cloth and leaves story scenes for replay. Turn off background blur to see distant detail. |
 | Combat numbers | All, Key events or Off | Key events keeps critical hits, blocks and healing. Health bars and combat rules stay the same. |
 | Restore defaults | For each page | On Graphics, **R** uses the last recommendation without testing again. |
+
+## Try MetalFX frame generation
+
+Use a supported Mac running macOS 26 or later. Choose a 60 Hz screen, a 16:9 window up to 1920 × 1080, HDR off, and a frame limit of 60 or higher, Match display or Unlimited. In **Graphics**, choose **Frame generation → MetalFX 2×**. It takes effect on returning to the field. No restart is required.
+
+This creates a Custom mix with MetalFX temporal anti-aliasing, Native world resolution and Dynamic target off. Changing any of those three settings disables generation. Switching to a preset suspends it until you restore Custom. Turning generation off leaves those three choices in place.
+
+In the field Quest renders up to 30 frames each second and asks MetalFX to fill the gaps. Try this when the game can hold 30 fps but struggles to reach 60. If it already runs smoothly at 60, leave generation off for faster input. Fast motion can leave trails. Menus, timed boards, display previews and background play use ordinary rendering and their usual limits.
+
+Choose **Display → Performance → Detailed** to see rendered frames and, when available, generated images confirmed by the display each second. Frame time refers to rendered frames. The Mac counter cannot measure a combined display rate. If MetalFX fails or stops reporting presentations, the normal limit returns. Restart the game to retry after a provider failure.
 
 ## Audio
 
@@ -64,7 +75,7 @@ Select **Custom** to start with what you see. Your first edit saves one independ
 
 - **Field of view, camera shake and mouse sensitivity.** The camera is fixed. Quest uses the system’s pointer speed and draws its own sword at the display scale.
 - **Textures, foliage and view distance.** The scenes are small.
-- **Windows upscalers and frame generation.** [Milestone 25](https://github.com/stphung/quest-unreal/milestone/25) tracks these separately. Both MetalFX options here scale the current frame. Neither generates extra frames. The counter measures rendered frames.
+- **Windows upscalers and frame generation.** [Milestone 25](https://github.com/stphung/quest-unreal/milestone/25) tracks these separately.
 - **Subtitles and languages.** The scenes have no speech, and Quest has only English text.
 - **Difficulty and game speed.** Those are Quest’s rules.
 

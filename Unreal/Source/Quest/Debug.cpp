@@ -546,6 +546,10 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
                             int(Info.Status == EDynamicResolutionStatus::Enabled), FMath::RoundToInt32(IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicRes.MaxScreenPercentage"))->GetFloat())),
             FString::Printf(TEXT("screen %d %d"), LiveScale(), UQuestUserSettings::Get().RefreshRate()),
             FString::Printf(TEXT("smoothing %d"), Value(Option::Smoothing)),
+#if PLATFORM_MAC
+            FString::Printf(TEXT("generation %d %d %d"), int(Offered(Option::Generation)),
+                            Value(Option::Generation), GeneratedFPS()),
+#endif
             FString::Printf(TEXT("preset %d %d"), Value(Option::Quality), Value(Option::Reflections)),
             FString::Printf(TEXT("render %d %d %d %d"), Setting(TEXT("r.RayTracing.Enable")),
                             IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.Enable"))->GetInt(),
