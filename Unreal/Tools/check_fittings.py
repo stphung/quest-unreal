@@ -75,8 +75,7 @@ def capture(label, port, figure, hands=False):
         for view, angle in (("Front", 86.), ("Quarter", 42.), ("Side", 10.), ("Elbow", 162.), ("Back", -68.)):
             shots[f"{label}_Body{view}"] = dict(outfits["FitBare"], portraitDegrees=angle,
                                                fitting="body", hoodDown=True)
-    settings = (frame_check.ROOT / "Config/Smooth.txt").read_text().strip().split(",")
-    frame_check.run(label, shots, port, settings, True)
+    frame_check.run(label, shots, port, [], True, preset="Smooth")
     report = (frame_check.RESULTS / f"Preview-{label}.log").read_text(errors="replace")
     rows = re.findall(r"Quest fitting (\w+) (\d+) triangles (\d+) weapon (\d+) invalid", report)
     counted = [name for name, shot in shots.items() if shot["fitting"] in ("suit", "body")]

@@ -231,10 +231,11 @@ class PlayTest(unittest.TestCase):
                     self.assertIn("QUEST_DEBUG=1", editor)
 
     def test_checks_and_reviews_ignore_them(self):
-        for options in (("--check",), ("--smooth", "--screenshots")):
+        for options in (("--check",), ("--smooth", "--screenshots"), ("--smooth", "--motion")):
             editor = self.play(*options)[1]
             self.assertIn("-windowed -ResX=1600 -ResY=900", editor, options)
-            self.assertIn("-ExecCmds=r.ScreenPercentage", editor, options)
+            self.assertIn("-QuestQuality=Smooth", editor, options)
+            self.assertNotIn("-ExecCmds", editor, options)
         self.assertNotIn("-ExecCmds", self.play("--motion")[1])
         self.assertIn("-QuestQuality=Native", self.play("--native", "--check")[1])
 

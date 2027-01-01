@@ -216,10 +216,9 @@ def inspect_armor(folder, suits, height, still, outfits=None, angles=VIEWS):
     with tempfile.TemporaryDirectory(prefix="Render_", dir=scratch) as temporary:
         work = Path(temporary)
         (work / "take.json").write_text(json.dumps(shots))
-        settings = (ROOT / "Config/Smooth.txt").read_text().strip()
         options = [] if still is None else [f"-QuestArmPose={still}"]
         unreal(work.name, scratch / f"Arms-{figure}.log", "-RenderOffscreen", "-ForceRes", "-QuestClip", *options,
-               f"-ExecCmds={settings},r.VSync 0,t.MaxFPS 0", size=(height * 16 // 9, height), timeout=3600)
+               "-QuestQuality=Smooth", "-ExecCmds=r.VSync 0,t.MaxFPS 0", size=(height * 16 // 9, height), timeout=3600)
         for index, name in enumerate(shots):
             if still is not None:
                 picture = folder / f"{figure}-{name}-{still:03}.png"

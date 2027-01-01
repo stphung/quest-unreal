@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 from editor_log import has_presentation_error
+from frame_check import add_presets
 import host
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,8 +105,8 @@ def export(name, args):
             cmd.append("-QuestFrames")
         if args.look:
             cmd.append(f"-QuestLook={args.look}")
-        if args.smooth:
-            cmd.append("-ExecCmds=" + (ROOT / "Config/Smooth.txt").read_text().strip())
+        if args.preset:
+            cmd.append(f"-QuestQuality={args.preset}")
         with log.open("w") as handle:
             sub = subprocess.run(cmd, cwd=ROOT, env=env, stdout=handle, stderr=subprocess.STDOUT,
                                  timeout=180 + 2 * frames)
@@ -141,7 +142,7 @@ if __name__ == "__main__":
     parser.add_argument("--no-trails", action="store_true", help="hide blade glints and trails for motion review")
     parser.add_argument("--reply", action="store_true", help="second attack of each hero weapon")
     parser.add_argument("--trim", type=int, default=0, help="trim this many frames at both ends")
-    parser.add_argument("--smooth", action="store_true", help="render with local play settings")
+    add_presets(parser)
     parser.add_argument("--clean", action="store_true", help="hide the HUD as with F2 during travel or combat")
     parser.add_argument("--look", metavar="DEGREES,DISTANCE", type=lambda text: ",".join(str(float(n)) for n in text.split(",")),
                         help="stand beside the hero's head, as look does in playtest.py")

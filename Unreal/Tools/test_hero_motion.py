@@ -74,10 +74,11 @@ class Rehearsal(unittest.TestCase):
             command = call[0][0]
             self.assertIn(f"-QuestStroke={move}", command)
             self.assertLessEqual({"-UseFixedTimeStep", "-FPS=30", "-RenderOffscreen"}, set(command))
-            settings = [part for part in command if str(part).startswith("-ExecCmds=")]
-            self.assertEqual(1, len(settings))
-            self.assertNotIn("MaxFPS", settings[0])
-            self.assertIn("r.Lumen.HardwareRayTracing 0", settings[0])
+            self.assertIn("-QuestQuality=Smooth", command)
+            self.assertFalse(any(str(part).startswith("-ExecCmds=") for part in command))
+            smooth = (check_hero_motion.ROOT / "Config/Smooth.txt").read_text()
+            self.assertNotIn("MaxFPS", smooth)
+            self.assertIn("r.Lumen.HardwareRayTracing 0", smooth)
 
 
 class EnemyContact(unittest.TestCase):

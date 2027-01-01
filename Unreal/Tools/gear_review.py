@@ -65,8 +65,6 @@ if __name__ == '__main__':
               if not args.only or k[len(args.label) + 1:].split('_')[0] in args.only}
     if not scenes:
         parser.error('No matching outfits')
-    settings = (frame_check.ROOT / 'Config/Smooth.txt').read_text().strip().split(',')
-    if args.mode == 'measure':
-        settings += ['t.MaxFPS 0', 'r.VSync 0']
-    frame_check.run(args.label, scenes, host.free_port(), settings, args.mode != 'measure')
+    settings = ['t.MaxFPS 0', 'r.VSync 0'] if args.mode == 'measure' else []
+    frame_check.run(args.label, scenes, host.free_port(), settings, args.mode != 'measure', preset='Smooth')
     print(f'{len(scenes)} views')

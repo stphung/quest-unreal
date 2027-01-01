@@ -31,6 +31,13 @@ TIMING = re.compile(r"Quest timing (.+?): (\d+) frames, ([.\d]+) fps, ([.\d]+) m
                     r"([.\d]+) ms p95, ([.\d]+) ms worst")
 
 
+def add_presets(parser):
+    """Stills, timings and motion all use the same launch-only game presets."""
+    preset = parser.add_mutually_exclusive_group()
+    preset.add_argument("--smooth", dest="preset", action="store_const", const="Smooth", help="use Medium graphics")
+    preset.add_argument("--performance", dest="preset", action="store_const", const="Performance", help="use Low graphics")
+
+
 def prepare(label, take):
     if take:
         source = DATA / f"{take}.json"
@@ -79,8 +86,8 @@ def check_writes(log, shots):
         raise SystemExit(f"Expected {len(expected)} PNG writes, got {len(saved)}")
 
 
-def run(label, shots, port, settings, capture, *, queue_writes=False, hero_preset=None, trace=False):
-    if (hero_preset and capture) or (trace and not hero_preset):
+def run(label, shots, port, settings, capture, *, queue_writes=False, preset=None, hero=False, trace=False):
+    if (hero and capture) or (trace and not hero):
         raise ValueError("Hero timing and Insights require a separate pass without screenshots")
     env = {k: v for k, v in os.environ.items() if not k.startswith("QUEST_")}
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -91,14 +98,16 @@ def run(label, shots, port, settings, capture, *, queue_writes=False, hero_prese
            "-NoSplash", "-NoSound", "-NoP4", "-windowed", "-ResX=1600", "-ResY=900",
            "-ForceRes", "-stdout", "-FullStdOutLogOutput", "-QuestReview",
            f"-QuestTake={path.stem}", f"-ModelContextProtocolPort={port}"]
+    if preset:
+        cmd.append(f"-QuestQuality={preset}")
     if settings:
         cmd.append("-ExecCmds=" + ",".join(settings))
     if not capture:
         cmd.append("-QuestTiming")
     elif queue_writes:
         cmd.append("-QuestWriteStills")
-    if hero_preset:
-        cmd.extend(["-QuestHeroCost", "-QuestMotion", f"-QuestQuality={hero_preset}"])
+    if hero:
+        cmd.extend(["-QuestHeroCost", "-QuestMotion"])
     if trace:
         cmd.extend(["-trace=cpu,frame,bookmark,object,animation,gpu", f"-tracefile={RESULTS / (label + '.utrace')}"])
     tag = "Preview" if capture else "Measure"
@@ -130,7 +139,7 @@ def run(label, shots, port, settings, capture, *, queue_writes=False, hero_prese
     if list(results) != list(shots):
         raise SystemExit(f"Missing, repeated or misordered scenes in {log}")
     (RESULTS / f"Measure-{label}.json").write_text(json.dumps({
-        "resolution": [1600, 900], "overrides": settings,
+        "resolution": [1600, 900], "preset": preset or "Native", "overrides": settings,
         "warmup": 45, "measurements": results,
     }, indent=2))
     return lines
@@ -143,7 +152,7 @@ if __name__ == "__main__":
     parser.add_argument("--take", help="use scenes from Saved/ArtReview or Review/Remaster")
     parser.add_argument("--scene", action="append", help="one scene name, e.g. Scene1_1. Repeat to include more")
     parser.add_argument("--capture", action="store_true", help="render matching stills after measuring")
-    parser.add_argument("--smooth", action="store_true", help="use the launcher’s play settings")
+    add_presets(parser)
     parser.add_argument("--screen", type=int, choices=range(50, 101), metavar="50..100")
     parser.add_argument("--downsample", type=int, choices=(8, 16, 24, 32))
     parser.add_argument("--resolution", type=int, choices=(4, 8, 16))
@@ -158,10 +167,8 @@ if __name__ == "__main__":
     ]:
         if value:
             settings.append(f"{key} {value}")
-    if args.smooth:
-        if settings:
-            parser.error("Use --smooth alone or specify the individual rendering settings")
-        settings = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
+    if args.preset and settings:
+        parser.error("Choose a preset or specify the individual rendering settings")
     scenes = prepare(args.label, args.take)
     if args.scene:
         selected = [f"{args.label}_{key}" for key in args.scene]
@@ -169,6 +176,6 @@ if __name__ == "__main__":
             if name not in scenes:
                 parser.error(f"Unknown scene {name}")
         scenes = {name: scenes[name] for name in selected}
-    run(args.label, scenes, args.port, settings, False)
+    run(args.label, scenes, args.port, settings, False, preset=args.preset)
     if args.capture:
-        run(args.label, scenes, args.port, settings, True)
+        run(args.label, scenes, args.port, settings, True, preset=args.preset)

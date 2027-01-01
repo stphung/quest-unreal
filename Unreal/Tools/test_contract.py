@@ -205,6 +205,7 @@ class ReplayTest(unittest.TestCase):
             self.assertEqual(learn.call_count, 2)
             expected = draw.call_args_list[1].args[1]
             self.assertTrue(all(call.kwargs["queue_writes"] for call in draw.call_args_list))
+            self.assertTrue(all(call.kwargs.get("preset") == "Smooth" for call in draw.call_args_list))
             self.assertEqual(list(draw.call_args_list[0].args[1].items()), list(expected.items()))
             self.assertEqual(targets.call_args_list, [mock.call(log, list(expected))] * 2)
             with self.assertRaises(FileExistsError):

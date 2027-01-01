@@ -610,15 +610,18 @@ In `PrestigeSetup`, accept prestige during the set-down, before the first bite. 
 
 The full check adds the final catch on departure and all 25 species in recorded pairs. It measures both wrists against the hinged handle, clearance from boots and legs, the resting position on deck and the order of the rod transfers. It also checks the vertices of every fish as it crosses the rim and compares the order with the awards. The trips without a recorded menu run again while opening and closing Character and Journey. Their motion traces must match.
 
-Use the name of any continuous recording in place of `FishingTrip`. By default, the exporter renders the recorded Quest ticks at 30 fps using native resolution. Use `--smooth` to check the lighter preset, `--trim 4` to omit four frames at each end, or `--frames` for challenge recordings already sampled at 30 fps. Challenge frames and the regular Quest tick are different time units.
+Use the name of any continuous recording in place of `FishingTrip`. By default, the exporter renders the recorded Quest ticks at 30 fps using native resolution. Use `--smooth` for Medium graphics, `--performance` for Low, `--trim 4` to omit four frames at each end, or `--frames` for challenge recordings already sampled at 30 fps. Challenge frames and the regular Quest tick are different time units.
 
 ## Compare frame times
 
 ```sh
 python3 Unreal/Tools/frame_check.py Native --capture
 python3 Unreal/Tools/frame_check.py Local --smooth --capture
+python3 Unreal/Tools/frame_check.py Low --performance --capture
 python3 Unreal/Tools/frame_check.py Opening --scene Scene1_1 --scene Region01 --scene Boss --capture
 ```
+
+For matching timings, stills and clips, use the same preset switch on both tools. Each asks the game to apply the whole preset for that launch. Pasting the contents of `Smooth.txt` into `-ExecCmds` on a Native review leaves Native's ray tracing scene active even when the lighting switches are off. Keep individual overrides for isolated comparisons. The timing report records the preset and any overrides separately.
 
 Run one editor instance at a time. Each comparison uses the same recorded states at 1600 × 900, with 45 warmup frames and 150 measured frames per scene. Screenshots are a separate pass to keep readback out of the measurements. The tool skips missing recording groups. A named scene has to be present. The location in each row comes from the recorded state. Use `--take Act` to compare the same local recording on another machine. Compare median and 95th percentile frame times alongside the matched stills, especially weapon edges, shadows and foliage. These uncooked measurements depend on the local machine.
 
