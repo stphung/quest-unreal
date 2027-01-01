@@ -1,7 +1,8 @@
 """Exercise the controller through the offscreen editor on a fresh playtest account."""
+import time
 from uuid import uuid4
 
-from playtest import Game, ROOT
+from playtest import Game, ROOT, written
 
 BUTTONS = dict(A="FaceButton_Bottom", B="FaceButton_Right", X="FaceButton_Left", Y="FaceButton_Top",
                Menu="Special_Right", View="Special_Left", LB="LeftShoulder", RB="RightShoulder",
@@ -183,7 +184,43 @@ def puzzles(game):
 def bindings(game):
     file = game.home / "buttons.txt"
     game.send([f"buttons {file}"])
-    return dict(line.split(" ", 1) for line in file.read_text().splitlines())
+    return dict(line.split(" ", 1) for line in written(file).decode().splitlines())
+
+
+def resume_hero(game, name, frame, limit=60):
+    """Continue a returning hero past the optional time-away report."""
+    assert frame["hero"] == name, frame["hero"]
+    panel = frame["panel"]
+    if panel is None:
+        return frame
+    decision = panel.get("decision")
+    assert decision and decision["mode"] == "OfflineWelcome", panel
+    card = frame["moments"]["card"]
+    assert card in ("ShortReturn", "LongReturn"), card
+
+    # Quest publishes the report before the campfire gives it the keys.
+    # The film has a full-screen Enter target, but only Continue offers
+    # Enter as a button without a corresponding Escape.
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        layout = bindings(game)
+        current = game.frame()
+        assert current["hero"] == name, current["hero"]
+        assert (current["panel"] or {}).get("decision") == decision, current["panel"]
+        assert current["moments"]["card"] == card, current["moments"]
+        if "Enter" in layout.values() and "Escape" not in layout.values():
+            break
+    else:
+        raise AssertionError(f"{card} did not offer Continue for {name}")
+
+    # A held film cannot finish until the report closes. Check that it
+    # closed before waiting for the fade to release the next input.
+    print(f"Acknowledging time away for {name} ({card})")
+    for order in ("key Enter", "wait-scene"):
+        game.send([order])
+        frame = game.frame()
+        assert frame["hero"] == name and frame["panel"] is None, (frame["hero"], frame["panel"])
+    return frame
 
 
 def actions(layout):
