@@ -1173,6 +1173,7 @@ class SourceTests(unittest.TestCase):
             ("sunbreak.cpp", {"Paint", "Materials"}),
             ("breeze.ush", {"Materials"}),
             ("impact.ush", {"Materials"}),
+            ("forge_sparks.ush", {"Materials"}),
             ("embers.ush", {"Materials"}),
             ("cinder.ush", {"Materials"}),
             ("plumes.ush", {"Materials"}),

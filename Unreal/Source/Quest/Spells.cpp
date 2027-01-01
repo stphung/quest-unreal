@@ -2080,11 +2080,27 @@ bool AMeadowHUD::CheckSpray()
 }
 #endif
 
+TArray<FVector4> AMeadowHUD::SampleHammer(int32 Seed, float Age)
+{
+    DrewHammerSparks = true;
+    bool HasAge = false, HasSeed = false;
+    const float Previous = ForgeSparks->GetVariableFloat(TEXT("User.StrikeAge"), HasAge);
+    const int32 PreviousSeed = ForgeSparks->GetVariableInt(TEXT("User.StrikeSeed"), HasSeed);
+    if (!ForgeSparks->IsActive() || !HasAge || !HasSeed || Previous != Age || PreviousSeed != Seed)
+    {
+        ForgeSparks->SetVariableInt(TEXT("User.StrikeSeed"), Seed);
+        ForgeSparks->SetVariableFloat(TEXT("User.StrikeAge"), Age);
+        AdvanceBurst(ForgeSparks, HasAge && Age < Previous);
+    }
+    return UNiagaraDataInterfaceArrayFunctionLibrary::GetNiagaraArrayVector4(ForgeSparks, TEXT("User.CanvasMarks"));
+}
+
 bool AMeadowHUD::PrepareImpacts()
 {
     // These systems are bound to the HUD before its first playable frame.
     QuestAssets::TRequest<UNiagaraSystem> Impacts;
     TArray<FSoftObjectPath> Paths;
+    const int32 HammerIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeSparks.NS_ForgeSparks"));
     const int32 SystemIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
     const int32 DefeatIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
     const int32 CinderIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
@@ -2111,6 +2127,7 @@ bool AMeadowHUD::PrepareImpacts()
     const int32 EarthIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     Impacts.Start(MoveTemp(Paths), TEXT("Quest.Impacts"));
     Impacts.FinishStartup();
+    auto *Hammer = Impacts.Get(HammerIndex);
     auto *System = Impacts.Get(SystemIndex);
     auto *Defeat = Impacts.Get(DefeatIndex);
     auto *Cinder = Impacts.Get(CinderIndex);
@@ -2136,7 +2153,7 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Spray = Impacts.Get(SprayIndex);
     auto *Earth = Impacts.Get(EarthIndex);
     auto *Smoke = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Smoke.M_Smoke"));
-    if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
+    if (!Hammer || !Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism || !Wind || !Lightning || !Origin || !Threads ||
         !Field || !Drifting || !ShoreSystem || !Vents || !Streaks || !Foam ||
         !Below || !Events || !Fracture || !Climbing || !GateLights || !Flock || !Crystals || !Spray)
     {
@@ -2144,6 +2161,7 @@ bool AMeadowHUD::PrepareImpacts()
         return false;
     }
 #if WITH_EDITOR
+    Hammer->WaitForCompilationComplete();
     System->WaitForCompilationComplete();
     Defeat->WaitForCompilationComplete();
     Cinder->WaitForCompilationComplete();
@@ -2186,6 +2204,10 @@ bool AMeadowHUD::PrepareImpacts()
         FX->PrecachePSOs();
         return FX;
     };
+    ForgeSparks = Prepare(Hammer, nullptr, 1000);
+    TArray<FVector4> HammerMarks;
+    HammerMarks.SetNumZeroed(76 * 2);
+    UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(ForgeSparks, TEXT("User.CanvasMarks"), HammerMarks);
     Chips = Prepare(System, Sparks, 220);
     CounterChips = Prepare(System, CounterSparks, 220);
     CinderTrail = Prepare(Cinder, nullptr, 1000);
@@ -2233,6 +2255,42 @@ bool AMeadowHUD::PrepareImpacts()
     Embers = Prepare(Defeat, nullptr, 300);
     Embers->SetVariableInt(TEXT("User.EmberSeed"), 762);
 #if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")))
+    {
+        // Reference samples from the original seeded hammer burst. By the
+        // fourth tick slot zero has expired, changing every subsequent draw.
+        auto Live = [](const TArray<FVector4> &Marks)
+        {
+            if (Marks.Num() != 152)
+                return -1;
+            int Count = 0;
+            for (int I = 0; I < Marks.Num(); I += 2)
+            {
+                if (Marks[I].ContainsNaN() || Marks[I + 1].ContainsNaN())
+                    return -1;
+                Count += Marks[I + 1].X > 0.;
+            }
+            return Count;
+        };
+        const auto First = SampleHammer(14 * 3413, .033f);
+        const auto Later = SampleHammer(14 * 3413, .433f);
+        const auto Second = SampleHammer(30 * 3413, .433f);
+        const auto Clear = SampleHammer(30 * 3413, 1.033f);
+        const auto Again = SampleHammer(14 * 3413, .033f);
+        ForgeSparks->DeactivateImmediate();
+        const auto Reopened = SampleHammer(14 * 3413, .033f);
+        ForgeSparks->DeactivateImmediate();
+        if (Live(First) != 76 || Live(Later) != 50 || Live(Second) != 57 || Live(Clear) != 0 ||
+            !First[0].Equals(FVector4(-47.614, -11., -50.247, -16.959), .02) ||
+            !Later[2].Equals(FVector4(17.503, 68.970, 23.585, 89.871), .02) ||
+            FMath::Abs(Later[3].X - .478265) > .001 || First != Again || First != Reopened ||
+            ForgeSparks->IsActive())
+        {
+            UE_LOG(LogTemp, Error, TEXT("Forge spark mismatch at strike, fade, second strike or expiry (%d, %d, %d, %d)"),
+                   Live(First), Live(Later), Live(Second), Live(Clear));
+            return false;
+        }
+    }
     if (FParse::Param(FCommandLine::Get(), TEXT("QuestCheck")) && !CheckImpacts(Chips, CounterChips))
     {
         UE_LOG(LogTemp, Error, TEXT("Niagara impact smoke test failed"));

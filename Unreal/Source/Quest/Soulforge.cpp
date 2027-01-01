@@ -138,23 +138,21 @@ void Firelight(Board &B, const View &Anim, bool Good, bool Bad)
     if (!Anim->TryGetNumberField(TEXT("sparkAge"), SparkAge))
         return;
     const double Time = (SparkAge + Age + .33) * TickMs * .001;
-    FRandomStream Dice(int(Tick - SparkAge) * 3413);
-    for (int I = 0; I < 76; ++I)
+    // Keep the existing Canvas layer, clip, coverage and paint. Niagara
+    // supplies paired endpoints and brush sizes for this exact cue.
+    if (!B.HammerSparks)
+        return;
+    const auto Marks = B.HammerSparks(int(Tick - SparkAge) * 3413, float(Time));
+    for (int I = 0; I + 1 < Marks.Num(); I += 2)
     {
-        const double Life = Dice.FRandRange(.22, 1.03);
-        if (Time > Life)
+        const auto &Line = Marks[I], &Brush = Marks[I + 1];
+        const double Fade = Brush.X;
+        if (Fade <= 0.)
             continue;
-        double D = Dice.FRandRange(.05, 1.57);
-        double V = Dice.FRandRange(129., 612.);
-        P OriginQ = Q + P(Dice.FRandRange(-52, 52), -11.);
-        P Velocity((I % 2 ? 1 : -1) * V * cos(D), -V * sin(D));
-        auto Pos = [&](double T) { return OriginQ + Velocity * T + P(0, T * T * 649.); };
-        const P At = Pos(Time);
-        const double Fade = 1 - Time / Life;
-        C Ink = Mix(Fire, Sun, Fade);
-        B.Stroke(Pos(FMath::Max(0., Time - .043)), At, A(Ink, Fade), 1.2 + 2.13 * Fade);
+        const P At = Q + P(Line.Z, Line.W);
+        B.Stroke(Q + P(Line.X, Line.Y), At, A(Mix(Fire, Sun, Fade), Fade), Brush.Y);
         B.Light(At, 14, 14, A(Furnace, .64 * Fade));
-        B.Disc(At, 1. + Fade * 1.3, A(Ivory, Fade), 8);
+        B.Disc(At, Brush.Z, A(Ivory, Fade), 8);
     }
 }
 } // namespace

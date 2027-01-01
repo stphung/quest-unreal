@@ -1,0 +1,30 @@
+// CPU Niagara. A dead spark consumed only its lifetime draw in the original
+// seeded stream. Recover this slot at the requested age, even after a seek.
+int slot = ExecIndex();
+int state = User.StrikeSeed;
+float age = User.StrikeAge;
+for (int i = 0; i < 75; ++i)
+{
+    int next = state * 196314165 + 907633515;
+    float ttl = lerp(.22, 1.03, float((next >> 9) & 8388607) / 8388608.);
+    int four = state * 2007447089 - 151045484;
+    state = i < slot ? (age > ttl ? next : four) : state;
+}
+int a = state * 196314165 + 907633515;
+int b = a * 196314165 + 907633515;
+int c = b * 196314165 + 907633515;
+int d = c * 196314165 + 907633515;
+float4 draw = float4((int4(a,b,c,d) >> 9) & 8388607) / 8388608.;
+float fade = saturate(1. - age / lerp(.22, 1.03, draw.x));
+float angle = lerp(.05, 1.57, draw.y);
+float2 velocity = lerp(129., 612., draw.z) * float2((slot & 1) != 0 ? cos(angle) : -cos(angle), -sin(angle));
+float2 origin = float2(lerp(-52., 52., draw.w), -11.);
+float t = max(0., age - .043);
+float2 start = origin + velocity * t + float2(0., 649. * t * t);
+float2 end = origin + velocity * age + float2(0., 649. * age * age);
+Candidates.SetArrayElem(false, slot * 2, float4(start, end));
+Candidates.SetArrayElem(false, slot * 2 + 1, float4(fade, 1.2 + 2.13 * fade, 1. + 1.3 * fade, 0.));
+Tail = float3(end, 0.);
+Stretch = float3(fade, fade, fade);
+Rotation = float4(0., 0., 0., 1.);
+Dye = slot;

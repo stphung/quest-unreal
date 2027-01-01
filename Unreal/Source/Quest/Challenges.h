@@ -126,6 +126,7 @@ class Board
     C Accent;
     // Where the picture behind the Deep put its people and places.
     const FDeepSight *Sight = nullptr;
+    TFunction<TArray<FVector4>(int32, float)> HammerSparks;
     Board(UCanvas *CanvasIn, UFont *Font, const View &State, Memory &Record, double Clock,
           double TickDuration, const TCHAR *Section = nullptr);
     bool Paint();
