@@ -726,15 +726,23 @@ void MailFall(Mesh &M, V P, int Columns, int Rows, double R, double Drape, Finis
 // higher at the nape and dip below the jaw. Keep the forehead open to the
 // eye line instead of closing each band with a flat horizontal lid.
 template <typename Shape, typename Shade>
-void Drape(Mesh &M, int Around, int Along, Shape At, Shade Dye)
+void Drape(Mesh &M, int Around, int Along, Shape At, Shade Dye,
+           std::initializer_list<Harness::Strip> Trim = {})
 {
-    M.Patch(Around + 1, Along + 1, [&](int I, int J) {
+    auto Sample = [&](int I, int J) {
         const double A = 2 * UE_DOUBLE_PI * I / Around;
         const double T = double(J) / Along;
         const V U = At(A + .001, T) - At(A - .001, T);
         const V W = At(A, T + .001) - At(A, T - .001);
         return Mesh::PatchSample{At(A, T), (U ^ W).GetSafeNormal(1.e-18), Dye(A, T)};
-    });
+    };
+    if (Trim.size())
+    {
+        check((Trim.end() - 1)->Last == Along);
+        Harness::Inlay(M, Harness::StripAxis::Rows, Around, Trim, Sample);
+    }
+    else
+        M.Patch(Around + 1, Along + 1, Sample);
 }
 
 V RingPoint(double A, double Width, double Depth, double Center, double Height)
@@ -943,7 +951,8 @@ void ArmorQuill(Mesh &M, V Root, V Bend, V Tip, double Width, Finish Body,
         const double W = Width * (.022 + RootFraction * (1. - T) + (1. - RootFraction * .64) * sin(T * UE_DOUBLE_PI));
         return FMath::Lerp(A, B, T) + (U * C.Side + N * C.Rise) * W;
     };
-    M.Patch(Count + 1, Long + 1, [&](int I, int J) {
+    Harness::Inlay(M, Harness::StripAxis::Columns, Long,
+                   {{4, Edge}, {8, Body}, {9, Edge}, {12, Body}, {14, Edge}, {Count, Body}}, [&](int I, int J) {
         const double T = J / double(Long);
         const V U = Form(I + 1, T) - Form(I - 1, T);
         const V W = Form(I, T + .002) - Form(I, T - .002);
@@ -1013,7 +1022,7 @@ void Circlet(Mesh &M, const Piece &Helmet)
     Drape(M, 128, 14, BandPoint, [&](double A, double T) {
         return T < .12 || T > .88 ? Edge : T < .21 || T > .8 ? Bronze.Shade(.36) :
                Fillet.Shade(.84 + .41 * T + .18 * cos(8 * A));
-    });
+    }, {{2, Edge}, {3, Bronze}, {11, Fillet}, {12, Bronze}, {14, Edge}});
     // The three sets of leaves turn around the hairline, with an open
     // centre above the quiff. The highest pair lean slightly backwards.
     for (int S : {-1, 1})
@@ -1159,11 +1168,11 @@ void Head(Mesh &M, const Piece &Helmet)
             const double Height = (Metal ? 1.92 : 1.21) * (.09 + .91 * cos(U * UE_DOUBLE_PI * .5));
             return Shell(A, .129 + .851 * T, Height * (.12 + .88 * FMath::SmoothStep(.0, .13, T)));
         };
-        M.Patch(10, 21, [&](int I, int J) {
+        const Finish Face = Cap ? Rawhide : Mail ? Steel : Edge;
+        Harness::Inlay(M, Harness::StripAxis::Columns, 20, {{1, Lining}, {8, Face}, {9, Lining}}, [&](int I, int J) {
             const double U = (I - 4.5) / 4.5, T = J / 20.;
             const V Side = Rib(U + .01, T) - Rib(U - .01, T);
             const V Rise = Rib(U, T + .01) - Rib(U, T - .01);
-            const Finish Face = Cap ? Rawhide : Mail ? Steel : Edge;
             return Mesh::PatchSample{Rib(U, T), (Side ^ Rise).GetSafeNormal(1.e-16),
                                      FMath::Abs(U) > .73 ? Lining : Face.Shade(.93 + .31 * U)};
         });
@@ -1184,12 +1193,12 @@ void Head(Mesh &M, const Piece &Helmet)
         return RingPoint(A, 19.66 + EdgeRoll, 22.61 + EdgeRoll + Peak * .48, 13.,
                          220.62 + 6.58 * T + .57 * sin(2. * A) + 1.12 * Peak);
     };
+    const Finish Rim = Cap ? Rawhide : Edge;
     Drape(M, 76, 14, Brow, [&](double A, double T) {
-        const Finish Rim = Cap ? Rawhide : Edge;
         return T > .69 ? Rim.Shade(.83 + .36 * sin((T - .69) * 11.)) :
                T < .13 ? Ink : T > .55 ? Lining.Shade(.39) :
                Lining.Shade(.93 + .18 * cos(A * 9.));
-    });
+    }, {{2, Ink}, {10, Lining}, {14, Rim}});
     // The backing narrows at the temple to avoid cutting into the eye.
     Drape(M, 60, 9, [](double A, double T) {
         const double Z = 199.6 + 23. * FMath::SmoothStep(-.21, .46, cos(A)) + 1.18 * sin(A * 3.);
@@ -1239,7 +1248,8 @@ void Head(Mesh &M, const Piece &Helmet)
             const double Emboss = .34 + 1.13 * (1. - U * U) * sin(T * UE_DOUBLE_PI);
             return Shell(A, H, Emboss);
         };
-        M.Patch(9, 16, [&](int I, int J) {
+        Harness::Inlay(M, Harness::StripAxis::Columns, 15,
+                       {{2, BlueSteel}, {3, Edge}, {5, BlueSteel}, {6, Edge}, {8, BlueSteel}}, [&](int I, int J) {
             const double T = J / 15., U = (I - 4) / 4.;
             const V Side = Fold(T, U + .01) - Fold(T, U - .01);
             const V Rise = Fold(T + .01, U) - Fold(T - .01, U);
@@ -1471,7 +1481,8 @@ void Quillon(Mesh &M, V Root, V Axis, double Length, double Rise, double Half,
             return Root + Side * (Length * T) + Vertical * (Height + R.H * Half * Neck * Taper) +
                    Out * (Depth * R.Depth * (1. - .47 * T) * Taper);
         };
-        M.Patch(13, Steps + 1, [&](int I, int J) {
+        Harness::Inlay(M, Harness::StripAxis::Columns, Steps,
+                       {{2, Rim}, {3, Oxide}, {9, Enamel}, {10, Oxide}, {12, Rim}}, [&](int I, int J) {
             const double T = J / double(Steps);
             const int K = F > 0 ? I : 12 - I;
             const double T0 = FMath::Min(T, .98);

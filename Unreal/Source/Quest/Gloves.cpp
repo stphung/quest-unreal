@@ -152,8 +152,23 @@ struct Handwear::Sculpt
                 const Vec Area = Cross(Near(I, J) - Near(I - 1, J - 1), Near(I - 1, J) - Near(I, J - 1));
                 Facing += Dot(Area, Knots[J * Columns + I].Way);
             }
-        const int Base = Rest.Points.Num();
         for (int J = 0; J < Rows; ++J)
+        {
+            // A rolled rim can use a different alloy from the plate.
+            // Start the plate on the last row of the rim with its own
+            // finish, keeping the dye, normals and finger weights continuous.
+            if (J && Knots[J * Columns].Dye.Kind != Knots[(J - 1) * Columns].Dye.Kind)
+            {
+                const int Start = Rest.Points.Num() - Columns;
+                for (int I = 0; I < Columns; ++I)
+                {
+                    const Knot &Edge = Knots[(J - 1) * Columns + I];
+                    Finish Surface = Knots[J * Columns + I].Dye;
+                    Surface.Color = Edge.Dye.Color;
+                    Rest.Vertex(Rest.Points[Start + I], Rest.Normals[Start + I], Surface);
+                    Bound.Add(Edge.W);
+                }
+            }
             for (int I = 0; I < Columns; ++I)
             {
                 const Knot &K = Knots[J * Columns + I];
@@ -162,13 +177,14 @@ struct Handwear::Sculpt
                 Add(K.P, N, K.Dye, K.W);
                 if (I && J)
                 {
-                    const int D = Base + J * Columns + I, C = D - 1, B = D - Columns, A = B - 1;
+                    const int D = Rest.Points.Num() - 1, C = D - 1, B = D - Columns, A = B - 1;
                     if (Facing >= 0)
                         Rest.Indices.Append({A, C, B, B, C, D});
                     else
                         Rest.Indices.Append({A, B, C, B, D, C});
                 }
             }
+        }
     }
 
     // Walk out to the surface, but not into the next finger.
@@ -321,11 +337,7 @@ struct Handwear::Sculpt
             const double Lift = H * ((Hem ? -1.6 : R.Lift + (J > 3 && J < 12 ? Crest : .4 * Crest)) + K.Lift) +
                                 K.Dome * sin(R.T * UE_DOUBLE_PI) * FMath::Square(cos(A * 80. / K.Half));
             const double Light = Hem ? .35 : R.Light * (.93 + .10 * cos(A) + .22 * Bell(A, 0., .10) * (R.Edge ? 0. : 1.));
-            // The rim is burnished into this plate. Keep one grain across the
-            // fold so the shader never interpolates between texture slices.
-            Finish Dye = (R.Edge ? Rim : Metal).Shade(Light);
-            Dye.Kind = Metal.Kind;
-            return {Lay(From, Way, Lift, Most), Way, Dye, W};
+            return {Lay(From, Way, Lift, Most), Way, (R.Edge ? Rim : Metal).Shade(Light), W};
         });
     }
     // Along the bone of a digit, from and to a distance past the joint.

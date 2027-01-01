@@ -53,11 +53,101 @@ bool FQuestSteelTest::RunTest(const FString &Parameters)
     };
     Outfit Gear;
     Gear.Armor = Piece{TEXT("Plate Mail"), TEXT("Epic")};
+    Gear.Weapon = Piece{TEXT("Greatsword"), TEXT("Epic")};
     Traveler Hero(Gear);
     Check(TEXT("Plate Mail"), Hero.Chest, false);
+    // The last cells of a quillon or rivet close at a point. Find
+    // complete cells by their shared diagonal even beside those tips.
+    auto Bevels = [&](const TCHAR *Name, Mesh &Model, bool Guard) {
+        auto *Part = NewObject<UProceduralMeshComponent>();
+        Model.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section))
+            return;
+        const auto &Indices = Section->ProcIndexBuffer;
+        const auto Corner = [&](int I) -> const FProcMeshVertex & {
+            return Section->ProcVertexBuffer[Indices[I]];
+        };
+        int Cells = 0, Split = 0;
+        TSet<Grain> Found;
+        for (int I = 0; I + 5 < Indices.Num(); I += 3)
+        {
+            // Outside the blade and socket, only the swept guard extends
+            // past 20 cm on either side of Rowan's greatsword.
+            if (Guard && FMath::Abs(Corner(I).Position.Y) <= 20.)
+                continue;
+            if (Corner(I + 1).Position != Corner(I + 3).Position || Corner(I + 2).Position != Corner(I + 5).Position)
+                continue;
+            ++Cells;
+            Found.Add(Grain(Corner(I).Color.A));
+            Split += Corner(I).Color.A != Corner(I + 3).Color.A;
+        }
+        TestTrue(Name, Cells > 300 && Found.Contains(Grain::Gold) &&
+                 Found.Contains(Grain::Iron) && Found.Contains(Grain::WornSteel));
+        TestEqual(FString::Printf(TEXT("%s bevels split diagonally"), Name), Split, 0);
+    };
+    Mesh Breast(false);
+    Harness::Cuirass(Breast, Gear.Armor, Finish(Grain::Steel, 0x95b5c9), Bench::Binding(Gear.Armor));
+    Bevels(TEXT("Cuirass"), Breast, false);
+    Bevels(TEXT("Greatsword guard"), Hero.Weapon, true);
+
     Mesh Anvil(true);
     Temper::Anvil(Anvil);
     Check(TEXT("Anvil"), Anvil, true);
+
+    // Turned and fluted bands change alloy along a row or a column. A
+    // per-triangle majority can leave every triangle valid but put a row
+    // of sawteeth down the whole band. Read both faces of each cell.
+    auto Bands = [&](const TCHAR *Name, Mesh &Model, int First, int Count, std::initializer_list<Grain> Expected) {
+        auto *Part = NewObject<UProceduralMeshComponent>();
+        Model.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(Name, Section) ||
+            !TestTrue(Name, Section->ProcIndexBuffer.Num() >= 6 * (First + Count)))
+            return;
+        const auto Corner = [&](int I) -> const FProcMeshVertex & {
+            return Section->ProcVertexBuffer[Section->ProcIndexBuffer[I]];
+        };
+        int Split = 0, Wrong = 0;
+        TSet<Grain> Found;
+        for (int I = 6 * First; I < 6 * (First + Count); I += 6)
+        {
+            const Grain Kind = Grain(Corner(I).Color.A);
+            const auto Metal = Profile(Kind);
+            Found.Add(Kind);
+            bool Mixed = false;
+            for (int J = 0; J < 6; ++J)
+            {
+                const auto &P = Corner(I + J);
+                Mixed |= Grain(P.Color.A) != Kind;
+                Wrong += P.UV0.X != Metal.Roughness || P.UV0.Y != Metal.Metal || P.UV1.Y != -Metal.RepeatCm;
+            }
+            Split += Mixed;
+        }
+        TestEqual(FString::Printf(TEXT("%s cells split diagonally"), Name), Split, 0);
+        TestEqual(FString::Printf(TEXT("%s corners with another finish"), Name), Wrong, 0);
+        TestEqual(FString::Printf(TEXT("%s finish count"), Name), Found.Num(), int(Expected.size()));
+        for (Grain Kind : Expected)
+            TestTrue(Name, Found.Contains(Kind));
+    };
+    Mesh Vent(false);
+    Harness::Ventail(Vent, [](double A, double T, double Lift) { return V(Lift, 25. * A, 20. * T); },
+                     Finish(Grain::Steel, 0x95b5c9), Finish(Grain::WornSteel, 0x385572));
+    Bands(TEXT("Pierced visor"), Vent, 0, 3 * 16 * 16 + 6 * 64 * 9, {Grain::Steel, Grain::WornSteel, Grain::Iron});
+    for (const TCHAR *Name : {TEXT("Helm"), TEXT("Coif"), TEXT("Crown")})
+    {
+        Outfit Set;
+        Set.Helmet = Piece{Name, TEXT("Legendary")};
+        Traveler Fitted(Set);
+        if (Set.Helmet.Is(TEXT("Crown")))
+            Bands(TEXT("Crown and leaves"), Fitted.Headgear, 0, 128 * 14 + 2 * 18 * (3 * 16 + 11),
+                  {Grain::Gold, Grain::Bronze, Grain::Steel});
+        else if (Set.Helmet.Is(TEXT("Helm")))
+            Bands(TEXT("Helm ribs and brow"), Fitted.Headgear, 80 * 21, 4 * 9 * 20 + 76 * 14,
+                  {Grain::Iron, Grain::Gold, Grain::Linen});
+        else
+            Bands(TEXT("Coif ribs"), Fitted.Headgear, 80 * 21, 6 * 9 * 20, {Grain::Iron, Grain::Steel});
+    }
 
     // Every facet sits in a recessed metal seat. Neither a dark stone nor
     // a change in its light should change the finish on the return.
@@ -133,23 +223,61 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
     auto *Reference = NewObject<UProceduralMeshComponent>();
     for (Figure Body : {Figure::Aspen, Figure::Rowan})
         for (bool Right : {false, true})
-        {
-            Outfit Gear;
-            Gear.Body = Body;
-            if (Right)
-                Gear.Gloves = Piece{TEXT("Gauntlets"), TEXT("Legendary")};
-            Handwear Hand(Gear, Right);
-            Hand.Show(Live, nullptr);
-            Hand.Pose(2.4, 1., {});
-            Hand.Update(Live);
-            TestTrue(TEXT("Gripping the shaft preserves the whole glove"), MatchesWholeHand(Hand, Live, Reference));
-            Hand.Bend({12., 40., 7.});
-            Hand.Update(Live);
-            TestTrue(TEXT("Turning the wrist alone preserves the whole glove"), MatchesWholeHand(Hand, Live, Reference));
-            Hand.Pose(0., 0., {});
-            Hand.Update(Live);
-            TestTrue(TEXT("Releasing the grip updates both sides of the seam"), MatchesWholeHand(Hand, Live, Reference));
-        }
+            for (const TCHAR *Grade : {TEXT(""), TEXT("Common"), TEXT("Magic"), TEXT("Rare"), TEXT("Epic"), TEXT("Legendary")})
+            {
+                Outfit Gear;
+                Gear.Body = Body;
+                if (*Grade)
+                    Gear.Gloves = Piece{TEXT("Gauntlets"), Grade};
+                Handwear Hand(Gear, Right);
+                Hand.Show(Live, nullptr);
+                Hand.Pose(2.4, 1., {});
+                Hand.Update(Live);
+                if (!TestTrue(TEXT("Gripping the shaft preserves the whole glove"), MatchesWholeHand(Hand, Live, Reference)))
+                    return false;
+                if (*Grade)
+                {
+                    // Fifteen blued plates and the bright thumb plate use the
+                    // glove's binding. The thumb needs a split only for gold.
+                    const auto &Whole = *Reference->GetProcMeshSection(0);
+                    const auto &Vertices = Whole.ProcVertexBuffer;
+                    const auto &Indices = Whole.ProcIndexBuffer;
+                    const Finish Rim = Bench::Binding(Gear.Gloves);
+                    TMap<V, V> Edges;
+                    int Mixed = 0, Wrong = 0, Joined = 0;
+                    for (int I = 0; I < Indices.Num(); I += 3)
+                    {
+                        const uint8 Layer = Vertices[Indices[I]].Color.A;
+                        Mixed += Layer != Vertices[Indices[I + 1]].Color.A || Layer != Vertices[Indices[I + 2]].Color.A;
+                    }
+                    for (const auto &P : Vertices)
+                        if (P.Color.A == uint8(Rim.Kind) && P.UV0.X == Rim.Roughness && P.UV0.Y == Rim.Metal &&
+                            P.UV1.Y == -Profile(Rim.Kind).RepeatCm)
+                            Edges.Add(P.Position, P.Normal);
+                    for (const auto &P : Vertices)
+                    {
+                        const Grain Kind = Grain(P.Color.A);
+                        if (Kind != Grain::Steel && Kind != Grain::WornSteel)
+                            continue;
+                        const auto Metal = Profile(Kind);
+                        Wrong += P.UV0.Y != Metal.Metal || P.UV0.X != Metal.Roughness || P.UV1.Y != -Metal.RepeatCm;
+                        if (Kind != Rim.Kind)
+                            if (const V *Normal = Edges.Find(P.Position))
+                                Joined += *Normal == P.Normal;
+                    }
+                    TestEqual(TEXT("No gauntlet triangle blends material layers"), Mixed, 0);
+                    TestEqual(TEXT("Steel keeps its own metal, polish and repeat"), Wrong, 0);
+                    const TCHAR *Side = Right ? TEXT("right") : TEXT("left");
+                    TestEqual(FString::Printf(TEXT("%s %s gauntlet rims stay joined"), Grade, Side), Joined,
+                              (Rim.Kind == Grain::Steel ? 15 : 16) * 21);
+                }
+                Hand.Bend({12., 40., 7.});
+                Hand.Update(Live);
+                TestTrue(TEXT("Turning the wrist alone preserves the whole glove"), MatchesWholeHand(Hand, Live, Reference));
+                Hand.Pose(0., 0., {});
+                Hand.Update(Live);
+                TestTrue(TEXT("Releasing the grip updates both sides of the seam"), MatchesWholeHand(Hand, Live, Reference));
+            }
     const Finish Red(0xa3322c, .6f, .4f, .23f);
     const Finish Panel = Red.Woven(Grain::Canvas, .82f, .75f);
     const SurfaceProfile Bolt = Profile(Grain::Canvas);

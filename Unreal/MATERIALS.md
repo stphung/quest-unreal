@@ -149,6 +149,8 @@ Run `survey` during a cast and again after returning. The pier shares `GroundPar
 
 Use `Finish(Grain::Steel, 0x7191ac)` for a named finish. Optional roughness, metal fraction and emission override its defaults. `Shade` preserves the material. `As` changes the substrate of an existing dye while retaining emission. Plain `Finish(RGB, ...)` keeps older film sources working.
 
+For regular bands on fitted gear, use [Harness::Inlay](Source/Quest/Harness.h) to put the join on a row or column. Give each strip its last grid line and its own finish. Both sides keep the same position, normal and dye. On an articulated finger, copy the joint weights too. Check both triangles of the bevel in `Quest.Environment.SharedSteel` and exercise the grip in `Quest.Environment.Fabrics`.
+
 On the 3D Loom, use [the weapon finishes](Source/Quest/Forging.h) for shared alloys. Keep luminous filaments separate from the metal that supports them. Large metal and stone stems normally turn into smooth cylinders. [Weaving](Source/Quest/QuestLandscapeLoom.cpp) preserves the authored sides on its ground and background meshes. The `Quest.Environment.LoomSurfaces` test checks the built sections across zones 31–50.
 
 In the [dungeon](Source/Quest/QuestChamber.cpp), keep the coin faces and polished rims non-emissive. They reflect the room lamp as the lid opens. Keep glints on the separate effect mesh and map the oak along the moving staves with `AlongTimber`. `Quest.Environment.DungeonSurfaces` checks the built room sets, the moving props and the [crypt](Source/Quest/Locations.cpp). Only the distant sky quad uses plain colour on the backdrop.

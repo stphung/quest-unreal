@@ -2581,6 +2581,42 @@ bool FQuestTombSurfaces::RunTest(const FString &Parameters)
 {
     using namespace Meadow;
     auto *Part = NewObject<UProceduralMeshComponent>();
+    // Isolate the statue from the rest of the court. Give the bowl a
+    // different metal so it cannot stand in for the smaller fittings.
+    for (bool Faceted : {true, false})
+    {
+        Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+        Vista.KeepFacets = Faceted;
+        Country::Scene Set{Ground, Vista, Dust, Mist, Faceted ? 23 : 18, 3, FRandomStream(181)};
+        const Finish Stone(Grain::Stone, 0x4a4357);
+        Set.Vigil(V::ZeroVector, 1.5, Stone, Finish(Grain::Crystal, 0xe3597f), Forging::Gilt);
+        Vista.Apply(Part, nullptr);
+        const auto *Section = Part->GetProcMeshSection(0);
+        if (!TestNotNull(TEXT("Vigil section"), Section))
+            return false;
+        FColor Trim = Country::Mix(Stone, Country::Brass, .48).Color.ToFColor(false);
+        Trim.A = uint8(Grain::Bronze);
+        int32 Fittings = 0, Carving = 0, Wrong = 0;
+        for (uint32 Index : Section->ProcIndexBuffer)
+        {
+            const auto &P = Section->ProcVertexBuffer[Index];
+            if (Grain(P.Color.A) == Grain::Stone)
+            {
+                ++Carving;
+                Wrong += P.UV0.Y != 0. || P.UV1.Y != -Profile(Grain::Stone).RepeatCm;
+            }
+            else if (Grain(P.Color.A) == Grain::Bronze)
+            {
+                ++Fittings;
+                Wrong += P.Color != Trim || P.UV0.Y < .9 || P.UV1.Y != -Profile(Grain::Bronze).RepeatCm;
+            }
+        }
+        // Each side of a closed stem contributes two wall and two cap triangles.
+        const int32 Sides = 2 * (Faceted ? 8 : 44) + (Faceted ? 16 : 44) + 4 * 6;
+        TestEqual(TEXT("Vigil bronze corners"), Fittings, 3 * 4 * Sides);
+        TestTrue(TEXT("Vigil retains carved stone"), Carving > 0);
+        TestEqual(TEXT("Vigil finish, dye and response"), Wrong, 0);
+    }
     // Test the actual section. A texture assignment alone cannot give a flat
     // quad a recessed centre, curved normals or an open span where it broke.
     const Finish Limestone(Grain::Stone, 0x77677a);
