@@ -82,9 +82,16 @@ bool FStock::Open()
                         TEXT("Quest.Deep.Materials"));
         Card.Start(FSoftObjectPath(TEXT("/Game/Deep/DeepCard.DeepCard")));
         for (const auto &Pair : Bound)
-            Wear(Pair.Key, Pair.Value);
+            if (!Pair.Value.Name.IsEmpty())
+                Wear(Pair.Key, Pair.Value.Name);
     }
-    return Materials.State() == QuestAssets::EState::Ready && Card.State() == QuestAssets::EState::Ready;
+    if (Materials.State() != QuestAssets::EState::Ready || Card.State() != QuestAssets::EState::Ready)
+        return false;
+    // Keep the components across visits, but only hold their materials while open.
+    for (const auto &Pair : Bound)
+        if (!Pair.Key->GetNumOverrideMaterials())
+            Pair.Key->SetMaterial(0, UMaterialInstanceDynamic::Create(Materials.Get(Pair.Value.Works ? 1 : 0), Pair.Key->GetOwner()));
+    return true;
 }
 
 bool FStock::Streaming() const
@@ -139,7 +146,10 @@ void FStock::Close()
     if (Materials.State() == QuestAssets::EState::Absent)
         return;
     for (const auto &Pair : Bound)
+    {
         Pair.Key->SetStaticMesh(nullptr);
+        Pair.Key->EmptyOverrideMaterials();
+    }
     Pending.Reset();
     Props.Reset();
     Shelves.Reset();
@@ -156,15 +166,15 @@ void FStock::Want(const FString &Name)
 
 bool FStock::Wear(UStaticMeshComponent *Body, const FString &Name)
 {
+    auto &Binding = Bound.FindChecked(Body);
+    if (Binding.Name != Name)
+        Binding.Name = Name;
     if (Name.IsEmpty())
     {
-        Bound.Remove(Body);
         Pending.Remove(Body);
         Body->SetStaticMesh(nullptr);
         return false;
     }
-    if (Bound.FindRef(Body) != Name)
-        Bound.Add(Body, Name);
     Want(Name);
     const auto &Request = Props.FindChecked(Name);
     if (Request.State() == QuestAssets::EState::Pending)
@@ -201,20 +211,25 @@ void FProp::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent
 {
     Store = &Stock;
     Build(Stage, Parts, Stock.Materials.Get(Works ? 1 : 0));
+    Stock.Bound.Add(Body).Works = Works;
     if (Name)
         Wear(Name);
 }
 
 void FProp::Build(AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts, UMaterialInterface *Material)
 {
-    Skin = UMaterialInstanceDynamic::Create(Material, Stage);
     Body = NewObject<UStaticMeshComponent>(Stage);
     Body->SetMobility(EComponentMobility::Movable);
     Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Body->SetMaterial(0, Skin);
+    Body->SetMaterial(0, UMaterialInstanceDynamic::Create(Material, Stage));
     Body->SetVisibility(false);
     Body->RegisterComponent();
     Parts.Add(Body);
+}
+
+UMaterialInstanceDynamic *FProp::Skin() const
+{
+    return CastChecked<UMaterialInstanceDynamic>(Body->GetMaterial(0));
 }
 
 bool FProp::Wear(const FString &Name)
@@ -230,18 +245,19 @@ void FProp::Put(FVector At, FRotator Way, FVector Size)
 
 void FProp::Stage(double Part)
 {
-    Skin->SetScalarParameterValue(TEXT("Stage"), Part);
+    Skin()->SetScalarParameterValue(TEXT("Stage"), Part);
 }
 
 void FProp::Glow(double Heat, FLinearColor Ember)
 {
-    Skin->SetScalarParameterValue(TEXT("Heat"), Heat);
-    Skin->SetVectorParameterValue(TEXT("Ember"), Ember);
+    auto *Coat = Skin();
+    Coat->SetScalarParameterValue(TEXT("Heat"), Heat);
+    Coat->SetVectorParameterValue(TEXT("Ember"), Ember);
 }
 
 void FProp::Sleep(double Part)
 {
-    Skin->SetScalarParameterValue(TEXT("Sleep"), Part);
+    Skin()->SetScalarParameterValue(TEXT("Sleep"), Part);
 }
 
 void FYard::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorComponent>> &Parts)
@@ -311,9 +327,6 @@ void FHallSet::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorCompon
     Store = &Stock;
     Owner = Stage;
     Kept = &Parts;
-    auto *Skin = Stock.Materials.Get(0);
-    Stone = UMaterialInstanceDynamic::Create(Skin, Stage);
-    Bark = UMaterialInstanceDynamic::Create(Skin, Stage);
     for (int I = 0; I < Whole; ++I)
     {
         auto *Piece = NewObject<UStaticMeshComponent>(Stage);
@@ -324,8 +337,6 @@ void FHallSet::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorCompon
         // It was made for the right side. The left one is its mirror image.
         if (I > Flank)
             Piece->SetRelativeScale3D(FVector(1, -1, 1));
-        // The override also keeps the material alive.
-        Piece->SetMaterial(0, I == Trunk ? Bark : Stone);
         Piece->SetVisibility(false);
         Piece->RegisterComponent();
         // Behind the hall is a place of its own, with one light for all of it.
@@ -333,12 +344,9 @@ void FHallSet::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorCompon
         Parts.Add(Piece);
         Pieces.Add(Piece);
     }
-    Paper = UMaterialInstanceDynamic::Create(Stock.Materials.Get(2), Stage);
     Card = NewObject<UStaticMeshComponent>(Stage);
     Card->SetMobility(EComponentMobility::Movable);
     Card->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Card->SetStaticMesh(Stock.Card.Get());
-    Card->SetMaterial(0, Paper);
     Card->SetCastShadow(false);
     Card->SetCastHiddenShadow(false);
     Card->SetHiddenInGame(true);
@@ -355,6 +363,16 @@ bool FHallSet::Show(int Layer, FVector At, bool Vista, bool Lit)
     {
         if (Store->Prepare(Layer) != QuestAssets::EState::Ready)
             return false;
+        if (!Stone)
+        {
+            Stone = UMaterialInstanceDynamic::Create(Store->Materials.Get(0), Owner);
+            Bark = UMaterialInstanceDynamic::Create(Store->Materials.Get(0), Owner);
+            Paper = UMaterialInstanceDynamic::Create(Store->Materials.Get(2), Owner);
+            for (int I = 0; I < Whole; ++I)
+                Pieces[I]->SetMaterial(0, I == Trunk ? Bark : Stone);
+            Card->SetMaterial(0, Paper);
+            Card->SetStaticMesh(Store->Card.Get());
+        }
         const auto &Room = Store->Shelves.FindChecked(Layer).Room;
         for (int I = 0; I < Whole; ++I)
         {
@@ -388,7 +406,13 @@ void FHallSet::Clear()
 {
     Hide();
     for (auto *Piece : Pieces)
+    {
         Piece->SetStaticMesh(nullptr);
+        Piece->EmptyOverrideMaterials();
+    }
+    Card->SetStaticMesh(nullptr);
+    Card->EmptyOverrideMaterials();
+    Stone = Bark = Paper = nullptr;
     Shown = MIN_int32;
 }
 
@@ -522,7 +546,7 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
     FProp Winch, Outpost;
     Winch.Make(Stock, Stage, Parts, TEXT("DeepCampWinch"));
     Outpost.Make(Stock, Stage, Parts, TEXT("DeepOutpostShallows"), true);
-    UStaticMeshComponent *Backdrop = nullptr;
+    UStaticMeshComponent *Backdrop = nullptr, *LightCard = nullptr;
     for (int Layer : {2, 3, 2})
     {
         Stock.Prepare(Layer);
@@ -550,6 +574,8 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
                 Backdrop = Piece;
             }
             const bool UsesStone = Piece != Outpost.Body && Mesh->GetFName() != TEXT("DeepCard");
+            if (Mesh->GetFName() == TEXT("DeepCard"))
+                LightCard = Piece;
             TestEqual(Mesh->GetName() + TEXT(" relief slot"),
                       Piece->GetCustomPrimitiveDataIndexForScalarParameter(TEXT("StoneRelief")), UsesStone ? 0 : INDEX_NONE);
             const auto &Data = Piece->GetCustomPrimitiveData().Data;
@@ -579,6 +605,11 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
     Hall.Clear();
     Stock.Close();
     TestTrue(TEXT("Exit drops requests and room meshes"), Stock.Shelves.IsEmpty() && Stock.Props.IsEmpty() && !Winch.Body->GetStaticMesh());
+    if (!TestNotNull(TEXT("Hall light card"), LightCard))
+        return false;
+    TestNull(TEXT("Exit releases the hidden lighting mesh"), LightCard->GetStaticMesh());
+    for (auto *Piece : {Backdrop, LightCard, Winch.Body, Outpost.Body})
+        TestEqual(Piece->GetName() + TEXT(" releases material overrides"), Piece->GetNumOverrideMaterials(), 0);
     Stock.Open();
     Stock.Materials.FinishStartup();
     Stock.Card.FinishStartup();
@@ -587,6 +618,18 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
     Stock.Apply();
     TestTrue(TEXT("A new visit restores the fixed props"), Stock.Open() && Winch.Body->GetStaticMesh() &&
              Winch.Body->GetStaticMesh()->GetFName() == TEXT("DeepPosts"));
+    Stock.Prepare(2);
+    Stock.Shelves.FindChecked(2).Room.FinishStartup();
+    if (!TestTrue(TEXT("The hall returns with its lighting mesh"), Hall.Show(2, FVector::ZeroVector) &&
+                  LightCard->GetStaticMesh() == Stock.Card.Get() && LightCard->GetStaticMesh()))
+        return false;
+    Hall.Light({});
+    for (auto *Piece : {Backdrop, LightCard, Winch.Body, Outpost.Body})
+    {
+        const UMaterialInstanceDynamic *Surface = Cast<UMaterialInstanceDynamic>(Piece->GetMaterial(0));
+        TestTrue(Piece->GetName() + TEXT(" restores its material"), Surface &&
+                 Surface->Parent == Stock.Materials.Get(Piece == LightCard ? 2 : Piece == Outpost.Body ? 1 : 0));
+    }
     return true;
 }
 #endif
