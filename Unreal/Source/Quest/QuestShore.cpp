@@ -1476,6 +1476,7 @@ void FishingGrid::Install(UProceduralMeshComponent *Ground, const FString &Spot)
     Pond->SetVectorParameterValue(TEXT("Sun"), FLinearColor(.92, Lane, .34));
     Pond->SetVectorParameterValue(TEXT("Light"), Finish(Site.Horizon).Color * (Night ? .88f : 1.15f));
     Pond->SetScalarParameterValue(TEXT("Chop"), Fast ? .31f : .14f);
+    Pond->SetScalarParameterValue(TEXT("RippleStrength"), Fast ? 1.f : .25f);
 }
 
 TArray<FVector4> CascadeSources()
@@ -1720,6 +1721,9 @@ bool FQuestFishingWater::RunTest(const FString &Parameters)
                       Water->ProcVertexBuffer.Num() == Grid::Rows * Grid::Columns &&
                       Water->ProcIndexBuffer.Num() == 6 * (Grid::Rows - 1) * (Grid::Columns - 1)))
             continue;
+        const bool Rapids = Site.Kind == Coast::Creek || Site.Kind == Coast::Falls;
+        TestEqual(Name + TEXT(" ripple strength"), Pond->K2_GetScalarParameterValue(TEXT("RippleStrength")),
+                  Rapids ? 1.f : .25f);
         TestTrue(Name + TEXT(" deep tint"), Pond->K2_GetVectorParameterValue(TEXT("Deep")).Equals(Finish(Site.Deep).Color));
         bool Valid = true;
         for (int K = 0; K < Water->ProcVertexBuffer.Num(); ++K)

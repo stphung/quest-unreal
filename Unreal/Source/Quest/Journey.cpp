@@ -1,5 +1,7 @@
 #include "Meadow.h"
 #include "GameplayAudio.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Waypoints.h"
 #include "QuestShore.h"
 #include "Preferences.h"
@@ -303,6 +305,11 @@ void AMeadowHUD::TravelPose()
             if (FromScene.Z == 1 && LastScene.Z == 0)
                 Meadow::Country::TrailLanding(Ground, Mist, Departed);
             Ground.Apply(GroundPart, LandscapeSurface);
+            // Let screen-space reflections sample the rough water under the
+            // boat. Keep the player's reflection method and scalability cap.
+            auto &Look = RoadCamera->GetCameraComponent()->PostProcessSettings;
+            Look.bOverride_ScreenSpaceReflectionQuality = LastScene.Z == 1;
+            Look.ScreenSpaceReflectionQuality = 60.f;
             if (LastScene.Z == 1)
                 Meadow::Country::FishingGrid::Install(GroundPart, Destination);
             else if (FromScene.Z == 1)

@@ -194,7 +194,8 @@ sea = g.custom("Water", (tools / "sea.ush").read_text(), 3, {
     "Eye": g.node(ue.MaterialExpressionCameraVectorWS), "Seconds": g.scalar("BreezeSeconds", 0.),
     "Sun": g.vector("Sun", 0., -1., .3, 0.), "Light": g.vector("Light", .4, .5, .6, 1.),
     "Deep": g.vector("Deep", .004, .017, .024, 1.), "Glass": g.vector("Glass", .05, .42, .40, 1.),
-    "Below": g.vector("Below", .18, .75, 1., 1.), "Rain": g.scalar("Rain", 0.), "Chop": g.scalar("Chop", 1.)},
+    "Below": g.vector("Below", .18, .75, 1., 1.), "Rain": g.scalar("Rain", 0.), "Chop": g.scalar("Chop", 1.),
+    "RippleStrength": g.scalar("RippleStrength", 1.)},
     (("Base", 3), ("Rough", 1), ("Normal", 3), ("Gloss", 1)))
 for prop, output in (("EMISSIVE_COLOR", "return"), ("BASE_COLOR", "Base"), ("ROUGHNESS", "Rough"),
                      ("NORMAL", "Normal"), ("SPECULAR", "Gloss")):

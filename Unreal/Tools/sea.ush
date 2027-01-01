@@ -50,7 +50,9 @@ for (int k = 0; k < 6; ++k)
 {
     float4 s = sizes[k];
     float keep = 1. - smoothstep(.16, .55, away / s.x);
-    float steep = s.y * (k < 4 ? Chop : lerp(.55, 1., saturate(Chop)));
+    // Sheltered water still swells, but has less wind on its two shortest
+    // waves. Reduce their slope before computing unresolved roughness too.
+    float steep = s.y * (k < 4 ? Chop : RippleStrength * lerp(.55, 1., saturate(Chop)));
     lost += (1. - keep) * steep * steep;
     if (keep <= 0.) continue;
     float2x2 turn = float2x2(cos(s.w), sin(s.w), -sin(s.w), cos(s.w));
