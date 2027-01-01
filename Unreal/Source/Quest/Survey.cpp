@@ -124,7 +124,7 @@ struct FSurveySections
 {
     TArray<FString> &Lines;
     FString Part, Asset;
-    const UMeshComponent *Component;
+    UMeshComponent *Component;
     FString LibraryDecoder;
     TSet<int32> Used;
 
@@ -132,7 +132,7 @@ struct FSurveySections
     // The asset's saved material and the decoder inferred for the library can differ.
     template <typename Source>
     void Section(int32 LOD, int32 Index, int32 Slot, const UMaterialInterface *Saved, int32 Faces, Source ReadCorner,
-                 const TCHAR *Status = nullptr)
+                 const TCHAR *Status = nullptr, bool HasFinishUVs = true)
     {
         Used.Add(Slot);
         const auto *Skin = Component && Slot >= 0 ? Component->GetMaterial(Slot) : Saved;
@@ -140,6 +140,8 @@ struct FSurveySections
         const bool Override = Component && Component->OverrideMaterials.IsValidIndex(Slot) && Component->OverrideMaterials[Slot];
         const TCHAR *Binding = !Component ? TEXT("asset") : Override ? TEXT("override") : TEXT("component");
         const FString Decoder = !LibraryDecoder.IsEmpty() ? LibraryDecoder : IsSurface(Parent) ? Parent : FString();
+        if (Faces && !HasFinishUVs && !Decoder.IsEmpty())
+            Status = TEXT("Unavailable");
         // M_Sea stores thinness in vertex alpha, not a finish ID.
         const FPatchKey Fallback{!Skin ? TEXT("Missing\t-\t-") :
                                  Parent.Equals(TEXT("M_Sea")) ? TEXT("Water\t-\t-") : TEXT("Other\t-\t-")};
@@ -168,13 +170,27 @@ struct FSurveySections
 
     template <typename Order>
     void Imported(int32 LOD, int32 Index, int32 Slot, const UMaterialInterface *Saved,
-                  const FStaticMeshVertexBuffers &Data, const Order &Indices, uint32 First, uint32 Faces)
+                  const FStaticMeshVertexBuffers &Data, const Order &Indices, uint32 First, uint32 Faces, bool Disabled = false)
     {
+        // The render proxy tests the remapped material slot for this LOD.
+        // Keep the saved library complete, including disabled sections.
+        if (auto *Body = Cast<USkinnedMeshComponent>(Component);
+            Body && (Disabled || !Body->IsMaterialSectionShown(Slot, LOD)))
+        {
+            Used.Add(Slot);
+            return;
+        }
         const auto &Flat = Data.StaticMeshVertexBuffer;
-        const bool Readable = First + 3ull * Faces <= uint64(Indices.Num()) && Data.PositionVertexBuffer.GetVertexData()
-                              && Flat.GetTexCoordData() && Flat.GetNumTexCoords() >= 2;
-        Section(LOD, Index, Slot, Saved, Faces, [&](int32 I) { return Read(Data, Indices[First + I]); },
-                !Faces || Readable ? nullptr : TEXT("Unavailable"));
+        const bool Readable = First + 3ull * Faces <= uint64(Indices.Num()) && Data.PositionVertexBuffer.GetVertexData();
+        const bool HasFinishUVs = Flat.GetTexCoordData() && Flat.GetNumTexCoords() >= 2;
+        Section(LOD, Index, Slot, Saved, Faces, [&](int32 I) {
+            const uint32 Vertex = Indices[First + I];
+            if (HasFinishUVs)
+                return Read(Data, Vertex);
+            FCorner P{};
+            P.At = FVector(Data.PositionVertexBuffer.VertexPosition(Vertex));
+            return P;
+        }, !Faces || Readable ? nullptr : TEXT("Unavailable"), HasFinishUVs);
     }
 
     void Unused(int32 Count, TFunctionRef<const UMaterialInterface *(int32)> Saved)
@@ -224,7 +240,7 @@ struct FSurveySections
                     // Use the same per-section remap as FSkeletalMeshSceneProxy.
                     if (Info && Info->LODMaterialMap.IsValidIndex(Index) && Mesh.IsValidMaterialIndex(Info->LODMaterialMap[Index]))
                         Slot = Info->LODMaterialMap[Index];
-                    Imported(LOD, Index, Slot, Saved(Slot), Level.StaticVertexBuffers, Order, S.BaseIndex, S.NumTriangles);
+                    Imported(LOD, Index, Slot, Saved(Slot), Level.StaticVertexBuffers, Order, S.BaseIndex, S.NumTriangles, S.bDisabled);
                 }
             }
         Unused(Mesh.GetNumMaterials(), Saved);
@@ -327,18 +343,22 @@ void Library(FTally &Tally)
 {
     const auto &Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     TArray<FAssetData> Models;
-    const FName Deep(TEXT("/Game/Deep")), Impacts(TEXT("/Game/Impacts")), LightCard(TEXT("/Game/Deep/DeepCard"));
-    for (const FName Folder : {FName(TEXT("/Game/Figures")), FName(TEXT("/Game/Legends")), Deep, Impacts})
-        Registry.GetAssetsByPath(Folder, Models);
+    FARFilter Filter;
+    Filter.PackagePaths.Add(TEXT("/Game"));
+    Filter.bRecursivePaths = true;
+    Filter.ClassPaths = {UStaticMesh::StaticClass()->GetClassPathName(), USkeletalMesh::StaticClass()->GetClassPathName()};
+    Registry.GetAssets(Filter, Models);
+    const FName Figures(TEXT("/Game/Figures")), Legends(TEXT("/Game/Legends"));
+    const FName Deep(TEXT("/Game/Deep")), LightCard(TEXT("/Game/Deep/DeepCard"));
     for (const auto &Model : Models)
     {
         const FString Name = Model.AssetName.ToString();
-        // Infer the exported layout, never the live binding. Niagara meshes
-        // carry their own materials. DeepCard is a light, outside MF_Finish.
-        FString Coat = FigureDecoder(Name);
-        if (Model.PackagePath == Impacts || Model.PackageName == LightCard)
-            Coat.Reset();
-        else if (Model.PackagePath == Deep)
+        // Only these exporters replace the saved slot in play. Modular
+        // heads, mannequins, light cards and effects have their own parents.
+        FString Coat;
+        if (Model.PackagePath == Figures || Model.PackagePath == Legends)
+            Coat = FigureDecoder(Name);
+        else if (Model.PackagePath == Deep && Model.PackageName != LightCard)
             Coat = TEXT("M_Deep");
         FSurveySections Report{Tally.Lines, Model.PackagePath.ToString().RightChop(6), Name, nullptr, Coat, {}};
         const auto *Asset = Model.GetAsset();
@@ -569,6 +589,40 @@ bool FQuestSurveyTest::RunTest(const FString &Parameters)
     // The same vertex buffers back the import check and the live report.
     auto &Buffers = Data->LODResources[1].VertexBuffers;
     const TArray<uint32> Order = {0, 1, 2};
+    // A helmet hides the hair slot without hiding the head. Exercise a
+    // remapped slot (section 0, slot 1) and a second LOD with its own mask.
+    auto *Face = NewObject<USkeletalMeshComponent>();
+    Face->LODInfo.AddDefaulted(2);
+    Face->LODInfo[0].HiddenMaterials = {false, true};
+    FSurveySections Portrait{Tally.Lines, TEXT("Portrait"), TEXT("Example"), Face, {}, {}};
+    const int32 Before = Tally.Lines.Num();
+    Portrait.Imported(0, 0, 1, Paint, Buffers, Order, 0, 1);
+    Portrait.Imported(0, 1, 0, Paint, Buffers, Order, 0, 1, true);
+    TestEqual(TEXT("A hidden slot and disabled section contribute no live rows"), Tally.Lines.Num(), Before);
+    TestTrue(TEXT("A hidden slot remains referenced"), Portrait.Used.Contains(1));
+    Portrait.Imported(0, 1, 0, Paint, Buffers, Order, 0, 1);
+    Portrait.Imported(1, 0, 1, Paint, Buffers, Order, 0, 1);
+    Face->ShowAllMaterialSections(0);
+    Portrait.Imported(0, 0, 1, Paint, Buffers, Order, 0, 1);
+    TestEqual(TEXT("Other slots, other LODs and restored slots stay visible"), Tally.Lines.Num(), Before + 3);
+    FSurveySections{Tally.Lines, TEXT("Saved"), TEXT("Example"), nullptr, {}, {}}.Imported(
+        0, 1, 0, Paint, Buffers, Order, 0, 1, true);
+    TestTrue(TEXT("The library still includes disabled sections"), Has(TEXT("Saved\tExample\tM_Meadow\t")));
+
+    // Portraits and the mannequin have ordinary material slots and only
+    // one UV channel. Their sections still have measurable geometry.
+    FStaticMeshVertexBuffers Simple;
+    Simple.PositionVertexBuffer.Init(TArray<FVector3f>{{0, 0, 0}, {2, 0, 0}, {0, 3, 0}});
+    Simple.StaticMeshVertexBuffer.Init(3, 1);
+    auto *Ordinary = NewObject<UMaterial>(GetTransientPackage(), TEXT("SurveyPortrait"));
+    FSurveySections Basic{Tally.Lines, TEXT("Basic"), TEXT("Example"), nullptr, {}, {}};
+    Basic.Imported(0, 0, 0, Ordinary, Simple, Order, 0, 1);
+    Basic.Imported(0, 1, 1, Paint, Simple, Order, 0, 1);
+    TestTrue(TEXT("A portrait can be measured without UV1"),
+             Has(TEXT("Basic\tExample\tSurveyPortrait\tOther\t-\t-\t1\t3\t0\t0\t0\tasset")));
+    TestTrue(TEXT("A projected finish still requires UV1"),
+             Has(TEXT("Basic\tExample\tM_Meadow\tUnavailable\t-\t-\t1\t0\t0\t1\t1\tasset")));
+
     TestTrue(TEXT("Missing rest coordinates"), CheckLevel(Buffers, Order, 1, false, false, false).Contains(TEXT("UV0 through UV3")));
     Model->SetRenderData(MoveTemp(Data));
     TestTrue(TEXT("Missing fragment geometry"), UFinishSurvey::CheckFragment(Model).Contains(TEXT("LOD 0")));
