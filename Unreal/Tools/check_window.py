@@ -192,7 +192,9 @@ def check_earlier(game, settings):
     assert "Quality=3" in settings.read_text(encoding="utf-8").splitlines()
     game.send(["key Escape"])
     assert display(game)["screen"][0] == 76
-    game.send(["press Menu:Row:2", "press Menu:Choose:Quality:5", "key Enter"])
+    # The driver acknowledges Enter before the menu handles it and saves.
+    # One more order moves the acknowledgement to the following frame.
+    game.send(["press Menu:Row:2", "press Menu:Choose:Quality:5", "key Enter", "wait 0"])
     assert "Quality=5" in settings.read_text(encoding="utf-8").splitlines()
     game.send(["press Menu:Row:2", "key Left"])
     assert display(game)["preset"] == (4, 1)
