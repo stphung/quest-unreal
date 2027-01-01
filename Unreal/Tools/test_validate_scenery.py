@@ -163,7 +163,7 @@ def fake_unreal():
         return lambda asset: getattr(asset, name)
 
     unreal = SimpleNamespace(uclass=identity, ufunction=identity, EditorValidatorBase=object)
-    unreal.FinishSurvey = SimpleNamespace(check_figure=Mock(return_value=''))
+    unreal.FinishSurvey = SimpleNamespace(check_figure=Mock(return_value=''), check_fragment=Mock(return_value=''))
     for kind in (Material, Texture2D, Texture2DArray, StaticMesh, SkeletalMesh, AnimSequence, NiagaraSystem, World,
                  Light, PostProcessVolume):
         setattr(unreal, kind.__name__, kind)
@@ -484,6 +484,16 @@ class EffectTest(RuleTest):
             self.check_asset(StaticMesh(path, 'Dye', paint=paint), 'must use only M_Flame')
         self.check_asset(StaticMesh('/Game/Impacts/SM_Cinder0', 'Dye', paint=fire), 'must use only M_Meadow')
         self.check_asset(Material('/Game/M_Flame', usages=()), 'MATUSAGE_NIAGARA_MESH_PARTICLES', 'vision.py')
+
+    def test_shards_and_reach_blocks_need_real_finishes_even_with_the_right_material(self):
+        check = self.unreal.FinishSurvey.check_fragment
+        check.return_value = "has unexpected paint at LOD 0 triangle 2"
+        for name in ('SM_Crystal0', 'SM_Crystal4', 'SM_Crystal6', 'SM_Drift7', 'SM_Drift8'):
+            paint = 'M_Flurry' if name.startswith('SM_Drift') else 'M_Meadow'
+            mesh = StaticMesh('/Game/Impacts/' + name, 'Dye', paint=Material('/Game/' + paint))
+            self.check_asset(mesh, 'unexpected paint at LOD 0 triangle 2', 'BuildImpacts.cpp')
+            check.assert_called_with(mesh)
+        self.check_asset(StaticMesh('/Game/Impacts/SM_Drift5', 'Dye', paint=Material('/Game/M_Flurry')))
 
     def test_whitecaps_use_the_particle_version_of_thrown_water(self):
         path = '/Game/Impacts/SM_Whitecaps0'

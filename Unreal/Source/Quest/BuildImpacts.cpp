@@ -742,10 +742,15 @@ void Build()
     }
     const Meadow::Finish Gold[] = {{0xffcc77, 1, 0, 2.36}};
     BuildBurst(Burst::Pollen, TEXT("NS_Pollen"), TEXT("Tools/pollen.ush"), Draws.Num(), TEXT("SM_Pollen"), Gold, Draws);
-    const Meadow::Finish Drift[] = {{0x71fae6, 1, 0, 2.1}, {0xf1e267, 1, 0, 2.1},
+    Meadow::Finish Drift[] = {{0x71fae6, 1, 0, 2.1}, {0xf1e267, 1, 0, 2.1},
                                     {0xffb757, 1, 0, 1.7}, {0x19638b, .24, 0, .31}, {0xffffff, 1, 0, 1},
                                     {0xffffff, .73, .05, 1}, {0xffffff, .73, .05, 1},
                                     {0xffffff, .82, 0, 1}, {0xffffff, .89, 0, 1}};
+    // Niagara stretches a unit block and supplies the dye and emission.
+    // Keep the grain in the same local space as the signed end offsets.
+    Drift[7] = Drift[7].As(Meadow::Grain::Stone);
+    Drift[8] = Drift[8].As(Meadow::Grain::Crystal);
+    Drift[7].RepeatScale = Drift[8].RepeatScale = .1f;
     BuildBurst(Burst::Drift, TEXT("NS_Drift"), TEXT("Tools/drift.ush"), 0, TEXT("SM_Drift"), Drift);
     TArray<Meadow::Finish> Flock = {0x314459, Meadow::Country::ShoalDye, Meadow::Country::ShoalDye};
     for (int Curl = 0; Curl < 5; ++Curl)
@@ -756,7 +761,8 @@ void Build()
     {
         const auto Cut = Meadow::CrystalCut(I);
         const auto &Pair = Meadow::Country::Mineral(Cut);
-        Crystals.Add(Cut < Meadow::CrystalCut::Mirror ? Meadow::Country::Mix(Pair.Body, Pair.Shine, .16) : Pair.Body);
+        const auto Dye = Cut < Meadow::CrystalCut::Mirror ? Meadow::Country::Mix(Pair.Body, Pair.Shine, .16) : Pair.Body;
+        Crystals.Add(Cut == Meadow::CrystalCut::Mirror ? Dye : Dye.As(Meadow::Grain::Crystal));
     }
     BuildBurst(Burst::Crystals, TEXT("NS_Crystals"), TEXT("Tools/crystals.ush"), 0, TEXT("SM_Crystal"), Crystals);
 }

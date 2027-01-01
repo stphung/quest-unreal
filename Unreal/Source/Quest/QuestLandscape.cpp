@@ -25,14 +25,7 @@ struct Court
 
     void Gem(V P, double W, double H, Finish Paint)
     {
-        const V Corners[] = {Up * H, Right * W, -Up * H, -Right * W, Up * H};
-        for (int I = 0; I < 4; ++I)
-        {
-            const V A = Corners[I], B = Corners[I + 1];
-            Vista.Quad(P + A, P + B, P + B * .74 + Front * 3., P + A * .74 + Front * 3., I % 2 ? Gilt : Gold, Front);
-            Vista.Tri(P + A * .74 + Front * 3., P + B * .74 + Front * 3., P + Front * (W * .5 + 4.),
-                      Paint.Shade(1. - .17 * I), Front);
-        }
+        Road.SetGem(P, W, H, Paint, Gilt, Gold);
     }
 
     static V Hanging(V B, double T, double U, bool Pleated = false)
@@ -1221,19 +1214,6 @@ struct Realm : Scene
         Ground.Stem(P + Up * 95., P + V(0, Side * 324., 6.), 7., 7., Finish(Grain::Cord, 0x70503a), 20, true);
     }
 
-    // One continuous round section for both the chain links and generator rims.
-    // The two luminous arcs still use the flat halo.
-    void Hoop(V Center, V Across, double Radius, double Gauge, int Steps, Finish Metal)
-    {
-        const V Axis = Across ^ Up;
-        Vista.Patch(Steps + 1, 9, [&](int I, int J) -> Mesh::PatchSample {
-            const double A = Circle * (I % Steps) / Steps, B = Circle * (J % 8) / 8.;
-            const V Out = Across * cos(A) + Up * sin(A);
-            const V N = Out * cos(B) + Axis * sin(B);
-            return {Center + Out * Radius + N * Gauge, N, Metal};
-        });
-    }
-
     void Air()
     {
         const bool Storm = Zone == 10 || Sub == 3;
@@ -2137,6 +2117,107 @@ TSet<Meadow::Grain> CheckRoadFinishes(FAutomationTestBase &Test, const FString &
     return Found;
 }
 } // namespace
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestFractureSurfaces, "Quest.Environment.FractureSurfaces",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestFractureSurfaces::RunTest(const FString &Parameters)
+{
+    using namespace Meadow;
+    auto *Part = NewObject<UProceduralMeshComponent>();
+    // The same stream places the scenery and starts the particle layers.
+    // Keep the weather from the original roads, including the two quiet horizons.
+    struct Route
+    {
+        int32 Zone, Flakes, Seeds[5];
+    };
+    constexpr Route Routes[] = {
+        {11, 114, {855637834, 1881683989, 679675692, -1768348701}},
+        {18, 127, {-1918311751, -1552524520, 564998243, -1984846982, 1687746233}},
+        {19, 187, {1568015696, 1121253519, 674491342, -1563943335, -219033012}},
+        {20, 47, {1022198201, 1339981047, 1521258957, 613651498, 758219733}},
+        {25, 112, {-388177630, -2000729151, -1736900243, -507202506, 483115809}},
+        {26, 0, {-1375602714, 510693681, 490537052, 0, -212915863}},
+        {27, 44, {-582251304, -1099527081, -1616802858, -1745832260, 1643612884}},
+        {28, 39, {667407277, 1227845348, 1788283419, -1946245806, -1385807735}},
+        {29, 0, {0, 0, 0, 0, 0}},
+        {30, 74, {-1245327195, 1193710436, -1453165197, 1776818402, -79111263}},
+    };
+    for (const auto &[Zone, Flakes, Seeds] : Routes)
+        for (int Sub = 1; Sub <= (Zone == 11 ? 4 : 5); ++Sub)
+        {
+            Mesh Ground(false), Vista(false), Dust(false), Mist(false);
+            DriftCue Cue;
+            const FString Place = FString::Printf(TEXT("Fracture %d.%d"), Zone, Sub);
+            if (!TestTrue(Place, Country::Build(Ground, Vista, Dust, Mist, Zone, Sub, &Cue)))
+                return false;
+            TestEqual(Place + TEXT(" particle seed"), Cue.Seed, Seeds[Sub - 1]);
+            TestEqual(Place + TEXT(" first layer"), Cue.FirstCount, Zone == 18 && Sub == 4 ? 331 : Flakes);
+            TestEqual(Place + TEXT(" second layer"), Cue.SecondCount, Zone == 18 ? 66 : 0);
+            const bool Bank = Zone == 11 || Zone == 30 || (Zone == 26 && Sub != 3 && Sub != 5);
+            TestEqual(Place + TEXT(" floating fragments"), Cue.Crystals.Count,
+                      Bank ? 56 : Zone == 27 && Sub == 4 ? 51 : 0);
+            int32 Faces = 0;
+            for (Mesh *Layer : {&Ground, &Vista})
+            {
+                const bool Far = Layer == &Vista;
+                const FString Name = Place + (Far ? TEXT(" vista") : TEXT(" ground"));
+                Layer->Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(Name, Section) || !TestFalse(Name + TEXT(" empty"), Section->ProcVertexBuffer.IsEmpty()))
+                    return false;
+                Faces += Section->ProcIndexBuffer.Num() / 3;
+                // The first patch is the sky. A 38-degree close-up looking
+                // over the hero's shoulder can see past the usual stage edge.
+                const double Depth = Section->ProcVertexBuffer[0].Position.X;
+                double Left = 0., Right = 0.;
+                const auto Found = CheckRoadFinishes(*this, Name, *Section, [&](const FProcMeshVertex &P) {
+                    // The sky, cloudbank, stars, fire and light trails are independent of masonry.
+                    if (!Far)
+                        return false;
+                    if (P.Position.X == Depth)
+                    {
+                        Left = FMath::Min(Left, P.Position.Y);
+                        Right = FMath::Max(Right, P.Position.Y);
+                    }
+                    const bool Cloud = Zone == 18 && P.Position.X > 2200.;
+                    const bool Rift = Zone == 11 && Sub == 3 && P.Position.X > 1830. && P.Position.X < 2095.;
+                    const bool Wound = Zone == 30 && P.Position.X > 1330. && P.Position.X < 1420.;
+                    return P.UV1.X >= .2 || Cloud || Rift || Wound;
+                });
+                if (!Far)
+                {
+                    const bool Paved = Zone == 26 || (Zone == 18 && Sub == 3) || (Zone == 25 && Sub == 3) ||
+                                       (Zone == 28 && Sub == 4);
+                    TestTrue(Name + TEXT(" track and rock"), Found.Contains(Paved ? Grain::Stone : Grain::Soil) &&
+                             Found.Contains(Grain::Rock));
+                    if (Zone == 11 || Zone == 25 || Zone == 26 || Zone == 28 || Zone == 30)
+                        TestTrue(Name + TEXT(" cut crystal"), Found.Contains(Grain::Crystal));
+                    if (Zone == 19 || Zone == 20)
+                        TestTrue(Name + TEXT(" fossils"), Found.Contains(Grain::Bone));
+                    if (Zone == 27)
+                        TestTrue(Name + TEXT(" root"), Found.Contains(Grain::Bark));
+                }
+                else
+                {
+                    TestTrue(Name + TEXT(" sky covers both sides"), Left <= -1.5 * Depth && Right >= 1.5 * Depth);
+                    const bool Gate = ((Zone == 19 || Zone == 20) && Sub == 4) || (Zone == 26 && Sub != 4);
+                    if (Gate || Zone == 28 || Zone == 25)
+                        TestTrue(Name + TEXT(" cut stone and fittings"), Found.Contains(Grain::Stone) &&
+                                 Found.Contains(Grain::WornSteel));
+                    if (Zone == 25 && Sub == 3)
+                        TestTrue(Name + TEXT(" bridge"), Found.Contains(Grain::Wood) &&
+                                 Found.Contains(Grain::Cord) && Found.Contains(Grain::Bronze));
+                    if (Zone == 19 && Sub == 1)
+                        TestTrue(Name + TEXT(" steps"), Found.Contains(Grain::Stone));
+                    if (Zone == 18 || Zone == 27)
+                        TestTrue(Name + TEXT(" bark"), Found.Contains(Grain::Bark));
+                }
+            }
+            TestTrue(Place + TEXT(" scenery triangle budget"), Faces < 180000);
+        }
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestPrismSurfaces, "Quest.Environment.PrismSurfaces",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

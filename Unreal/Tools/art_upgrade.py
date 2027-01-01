@@ -13,6 +13,9 @@ from art_cache import digest
 # Shared driver fingerprints for d0eee67 and c7fc711. ast.dump omitted empty
 # lists starting with 3.13, and 3.12 added type_params.
 DRIVERS = (
+    # Python 3.15 emits a different AST for the same two reviewed sources.
+    "1483b9b2e74b024f45c1940574cec33d8ac76bf484bc539040988d6b9d5b4cd1",
+    "d515098f056b9bcb66982df986b252c159c38280a24af688745d55dd379a1cef",
     "686a63145c059b2f7da34af51d4b4285b3182b116e3349abf676ecf9fc40fa0a",
     "3a8fc3ec46ff9994b363a1a9d7ab24b985410d3e0757ebe9b359f9433281b79a",
     "19e8ead10cb436b3afcb8e181f6b02fed49e1cd17e7db8db6190dffa95d6dce4",
