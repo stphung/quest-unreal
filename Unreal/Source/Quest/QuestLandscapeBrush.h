@@ -757,7 +757,10 @@ struct Scene
             Vista.Stem(A, B, 14. * Scale, 12. * Scale, Stone, 11);
             Vista.Stem(B, C, 11. * Scale, 9. * Scale, Stone, 11);
         }
-        const Finish Trim = Mix(Stone, Brass, .48);
+        // The carved stole shares the fittings' warm dye. Only the cuffs,
+        // pins, plinth band and bowl prongs take a bronze reflection.
+        const Finish Border = Mix(Stone, Brass, .48).As(Grain::Stone);
+        const Finish Trim = Border.As(Grain::Bronze);
         // Tuck the cuffs under the bowl and follow the stance with a
         // folded stole. The hood and hands turn towards the same light.
         for (int S : {-1, 1})
@@ -770,7 +773,7 @@ struct Scene
                 const double T = J / 8., U = I / 3.;
                 const double Sway = 7. * sin(T * 6.4);
                 const V Q = Vary({-34. + 12. * sin(T * 3.47), S * (8. + 11. * U + Sway), 9. + 91. * T});
-                const Finish Pigment = I == 0 || I == 3 ? Trim : Stone;
+                const Finish Pigment = I == 0 || I == 3 ? Border : Stone;
                 return {Q + Front * (2. * Scale * sin(UE_DOUBLE_PI * U)), Front, Pigment.Shade(.54 + .64 * T)};
             });
             Vista.Stem(Vary({-15., 13. * S, 110.}), Vary({-18., 21. * S, 134.}),

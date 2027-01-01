@@ -50,7 +50,7 @@ void Rivet(Mesh &M, V P, V Axis, double R, Finish Metal)
     Axis.FindBestAxisVectors(X, Y);
     Y = Axis ^ X;
     const int Sides = R > 1.3 ? 16 : 10;
-    M.Patch(Sides + 1, 6, [&](int I, int J) {
+    Inlay(M, StripAxis::Rows, Sides, {{1, Black}, {5, Metal}}, [&](int I, int J) {
         constexpr double Size[] = {1., 1., .81, .72, .46, 0.};
         constexpr double Rise[] = {-.32, .03, .11, .28, .48, .56};
         constexpr double Tilt[] = {0., .75, 1.3, .68, 1.4, 0.};
@@ -67,7 +67,7 @@ void Rivet(Mesh &M, V P, V Axis, double R, Finish Metal)
 template <typename Surface>
 void Chase(Mesh &M, Surface At, Finish Metal, int Length = 18)
 {
-    M.Patch(7, Length + 1, [&](int I, int J) {
+    Inlay(M, StripAxis::Columns, Length, {{1, Black}, {5, Metal}, {6, Black}}, [&](int I, int J) {
         const double T = double(J) / Length;
         auto Point = [&](double U, double Along) {
             const double Swell = .04 + .96 * sin(Pi * Along);
@@ -547,17 +547,17 @@ void Ventail(Mesh &M, TFunctionRef<V(double, double, double)> Plate, Finish Stee
         const Finish Dye = FMath::Abs(A) > .93 || FMath::Abs(A) < .29 ? Dark : Steel;
         return Dye.Shade(.59 + .45 * T + .12 * cos(A * 10.));
     };
-    auto Land = [&](double From, double To) {
-        M.Patch(17, 17, [&](int I, int J) {
+    auto Land = [&](double From, double To, std::initializer_list<Strip> Pattern) {
+        Inlay(M, StripAxis::Columns, 16, Pattern, [&](int I, int J) {
             const double A = FMath::Lerp(From, To, I / 16.), T = J / 16.;
             const V X = Face(A + .001, T, 0.) - Face(A - .001, T, 0.);
             const V Z = Face(A, T + .001, 0.) - Face(A, T - .001, 0.);
             return Mesh::PatchSample{Face(A, T, 0.), (X ^ Z).GetSafeNormal(), SteelAt(A, T)};
         });
     };
-    Land(-Half, -End);
-    Land(-Start, Start);
-    Land(End, Half);
+    Land(-Half, -End, {{14, Dark}, {16, Steel}});
+    Land(-Start, Start, {{2, Steel}, {14, Dark}, {16, Steel}});
+    Land(End, Half, {{2, Steel}, {16, Dark}});
     for (int S : {-1, 1})
         for (int K = 0; K < 3; ++K)
         {
@@ -582,7 +582,7 @@ void Ventail(Mesh &M, TFunctionRef<V(double, double, double)> Plate, Finish Stee
                 const V P = Coordinates(I, J);
                 return Face(P.X, P.Y, P.Z);
             };
-            M.Patch(65, 10, [&](int I, int J) {
+            Inlay(M, StripAxis::Rows, 64, {{6, Steel}, {7, Dark}, {9, Black}}, [&](int I, int J) {
                 const V Across = Lip(I + 1, J) - Lip(I - 1, J);
                 const V Inward = Lip(I, FMath::Min(9, J + 1)) - Lip(I, FMath::Max(0, J - 1));
                 const V P = Coordinates(I, J);
@@ -812,7 +812,7 @@ void Cuirass(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
                      2.3 + K * 1.29 + (28.2 + K * 1.94 + Radius) * cos(A), Z - Point);
         };
         const Finish Plate = K == 0 ? Blued : Field.Shade(.86 + .07 * K);
-        M.Patch(113, 14, [&](int I, int J) {
+        Inlay(M, StripAxis::Rows, 112, {{3, Black}, {6, Edge}, {7, Plate}, {8, Black}, {13, Plate}}, [&](int I, int J) {
             constexpr double Step[] = {.095, .01, -.01, .01, .054, .11, .14, .19, .31, .41, .53, .69, .86, 1.};
             constexpr double Roll[] = {-3., -1., -.36, .02, .15, .14, -.04, -.1, 0., 0., 0., 0., -.08, -.16};
             const double A = Turn * I / 112.;
@@ -849,7 +849,7 @@ void Cuirass(Mesh &M, const Piece &Armor, Finish Field, Finish Edge)
         const V W = Breast(A, T + .001, 0.) - Breast(A, T - .001, 0.);
         return Mesh::PatchSample{Breast(A, T, 0.), (U ^ W).GetSafeNormal(), Field.Shade(.83 + .18 * T)};
     });
-    M.Patch(129, 6, [&](int I, int J) {
+    Inlay(M, StripAxis::Rows, 128, {{2, Black}, {5, Edge}}, [&](int I, int J) {
         constexpr double Lip[] = {-3.7, -2.2, -.78, .06, .32, .0};
         constexpr double Height[] = {.032, -.014, -.019, .0, .027, .063};
         const double A = Turn * I / 128.;
