@@ -2,6 +2,7 @@
 
 Run after ./Unreal/play.sh --build. Live sessions keep their evidence under
 Saved/Playtests in separate accounts. Use --live or --controlled for one part.
+Use --support to exercise bare hands across both two-handed weapons and all four attacks.
 Use --live --weapon all for every live weapon, or --live --weapon Sword
 for just the equipped Sword. The default live session keeps the starter.
 """
@@ -115,7 +116,7 @@ def live_gaps(rows, weapon):
     yield f"continuous {stroke} from {start} through {end} s"
 
 
-def check(text, hero, expected, live):
+def check(text, hero, expected, live, move=DRIVE):
     faults = []
     for name, rows in read(text, hero, expected, live).items():
         weapon = expected[name]
@@ -124,19 +125,20 @@ def check(text, hero, expected, live):
             # Report collisions or wrist failures even on an interrupted run.
             faults.extend(f"{label} missing {gap}" for gap in live_gaps(rows, weapon))
         else:
+            action = "thrust" if move == DRIVE else strikes.STROKES[move]
             if ([r.frame for r in rows] != list(range(90)) or
                     any(abs(b.clock - a.clock - 1 / 30) > .00002 for a, b in zip(rows, rows[1:]))):
-                raise ValueError(f"{label} incomplete thrust")
+                raise ValueError(f"{label} incomplete {action}")
             reset = 17 if name.endswith("Cancel") else 0 if name.endswith("Miss") else len(rows)
             if any(r.stroke != -1 or r.cue != 100 for r in rows[reset:]):
                 raise ValueError(f"{label} unexpected attack")
             for r in rows[:reset]:
                 cue = 100 if r.frame < 11 else max(0., .38 + (r.frame - 23) / 30)
-                if r.stroke != DRIVE or abs(r.cue - cue) > .00002:
-                    raise ValueError(f"{label} wrong thrust cue at frame {r.frame}")
+                if r.stroke != move or abs(r.cue - cue) > .00002:
+                    raise ValueError(f"{label} wrong {action} cue at frame {r.frame}")
         # Adjacent-frame turns cannot detect a hand held at an unnatural
         # angle throughout guard. Bare uses the visible mannequin wrist.
-        if rows and weapon == "Starter" and (live or name.startswith("Bare")):
+        if rows and ((weapon == "Starter" and live) or (not live and name.startswith("Bare"))):
             if any(r.sword_bend < 0 for r in rows):
                 faults.append(f"{label} missing visible grip")
             sword = max(rows, key=lambda r: r.sword_bend)
@@ -147,7 +149,7 @@ def check(text, hero, expected, live):
             if gap.grip_error > .15:
                 faults.append(f"{label} frame {gap.frame} hilt offset {gap.grip_error:.2f} cm")
             worst = max(rows, key=lambda r: r.bend)
-            if worst.bend > 45.:
+            if weapon == "Starter" and worst.bend > 45.:
                 faults.append(f"{label} frame {worst.frame} free wrist bent {worst.bend:.1f} degrees")
         for r in rows:
             for hit, part in zip(r.intersections, ("palm", "cuff", "shoulder")):
@@ -250,19 +252,41 @@ def controlled(figure, hero, outfits):
     check_targets(text, outfits)
 
 
+def support(figure, hero, outfits):
+    # A live gear swap can put a long weapon in bare hands. The regular
+    # outfit fixtures have gloves, which hide the mannequin wrist and cuff.
+    bare = outfits["Bare"]
+    shots, expected = {}, {}
+    for suit in ("Lancer", "Legendary"):
+        name = "Bare" + suit
+        equipment = [outfits[suit]["equipment"][0], *bare["equipment"][1:]]
+        shots[name] = dict(bare, equipment=equipment, enemy="Grass Mantis")
+        expected[name] = strikes.WARDROBE[suit][0]
+    strikes.TAKES.mkdir(parents=True, exist_ok=True)
+    strikes.LOGS.mkdir(parents=True, exist_ok=True)
+    take = f"SupportGrip_{figure}"
+    (strikes.TAKES / f"{take}.json").write_text(json.dumps(shots))
+    for move, action in enumerate(strikes.STROKES):
+        log = strikes.LOGS / f"{take}_{action}.log"
+        strikes.rehearse(take, move, host.free_port(), log, "-QuestMotionAudit", "-QuestOffHandAudit")
+        print(hero, action)
+        check(log.read_text(errors="replace"), hero, expected, False, move)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true")
     mode.add_argument("--controlled", action="store_true")
+    mode.add_argument("--support", action="store_true")
     parser.add_argument("--weapon", choices=(*WEAPONS, "all"), help="select a live weapon")
     parser.add_argument("--figure", choices=HEROES, help="check either hero")
     args = parser.parse_args()
-    if args.controlled and args.weapon:
+    if (args.controlled or args.support) and args.weapon:
         parser.error("--weapon is for live encounters")
     heroes = {args.figure: HEROES[args.figure]} if args.figure else HEROES
     faults = []
-    if not args.controlled:
+    if not args.controlled and not args.support:
         for weapon in (WEAPONS if args.weapon == "all" else (args.weapon or "Starter",)):
             for figure, hero in heroes.items():
                 try:
@@ -273,7 +297,8 @@ def main():
         outfits = check_arms.outfits()
         for figure, hero in heroes.items():
             try:
-                controlled(figure, hero, outfits[figure])
+                trial = support if args.support else controlled
+                trial(figure, hero, outfits[figure])
             except ValueError as error:
                 faults.append(str(error))
     if faults:

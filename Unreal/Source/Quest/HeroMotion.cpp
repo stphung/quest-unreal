@@ -93,10 +93,9 @@ struct FHeroFit
         int32 Side = INDEX_NONE;
     };
     TArray<FCover> Cover;
-    FHeroIK Goals;
     double Scale = 1.;
 
-    void Apply(FCompactPose &Pose) const
+    void Apply(FCompactPose &Pose, const FHeroIK &Goals, bool Dress) const
     {
         FCSPose<FCompactPose> CS;
         CS.InitPose(MoveTemp(Pose));
@@ -147,6 +146,18 @@ struct FHeroFit
                 auto Lower = CS.GetComponentSpaceTransform(Mid);
                 auto End = CS.GetComponentSpaceTransform(Tip);
                 FTransform Goal(Target->GetRotation(), Target->GetLocation() / Scale);
+                // The guiding palm is free to roll about the shaft. A spear
+                // is held ahead of the sword hand, a greatsword behind it.
+                const bool Guide = Arm && !Right && Goals.Guide != EHeroGuide::None;
+                const bool Rear = Guide && Goals.Guide == EHeroGuide::Rear;
+                if (Guide)
+                {
+                    const FVector Shaft = Goal.GetRotation().GetUpVector();
+                    const FVector Reach = (Goal.GetLocation() - Upper.GetLocation()).GetSafeNormal();
+                    const FVector Approach = Rear ? Reach + FVector(.75, .5, .05) : -FVector::ForwardVector;
+                    Goal.SetRotation(FRotationMatrix::MakeFromZY(Shaft, Approach).ToQuat());
+                }
+                const FQuat Palm = Goal.GetRotation();
                 if (Arm)
                     Goal = Grip[Right].Inverse() * Goal;
                 else
@@ -164,12 +175,14 @@ struct FHeroFit
                     // shoulder glides. Keep its pivot on the rib cage.
                     const FVector Collar = Upper.GetLocation() - Clavicle.GetLocation();
                     const FQuat Aim = FQuat::FindBetweenVectors(Collar, Goal.GetLocation() - Clavicle.GetLocation());
-                    const double Need = FMath::Max(0., ToGoal.Size() - Span * .95);
+                    // Reserve elbow flexion beside the pommel on a rear grip.
+                    const double Extension = Span * (Rear ? .78 : .95);
+                    const double Need = FMath::Max(0., ToGoal.Size() - Extension);
                     const double Arc = FMath::Min(Aim.GetAngle(), .55);
                     const FQuat Swing(Aim.GetRotationAxis(), FMath::Min(Arc, Need / FMath::Max(1., Collar.Size())));
                     const FVector ArcTravel = Swing.RotateVector(Collar) - Collar;
                     const FVector Remaining = ToGoal - ArcTravel;
-                    const FVector Glide = (Remaining - Remaining.GetClampedToMaxSize(Span * .95)).GetClampedToMaxSize(.25 * Span);
+                    const FVector Glide = (Remaining - Remaining.GetClampedToMaxSize(Extension)).GetClampedToMaxSize(.25 * Span);
                     const FVector Reach = ArcTravel + Glide;
                     Clavicle.SetRotation((Swing * Clavicle.GetRotation()).GetNormalized());
                     Clavicle.AddToTranslation(Glide);
@@ -178,31 +191,39 @@ struct FHeroFit
                     Lower.AddToTranslation(Reach);
                     End.AddToTranslation(Reach);
                 }
-                const FVector Pole = Arm ? Lower.GetLocation() + FVector(Right ? -12. : 12., -10., -20.)
-                                         : Upper.GetLocation() + FVector::RightVector * 100.;
-                // Reach the handle at the palm. A one-handed grip can pivot
+                const FVector Pole = Guide ? Goal.GetLocation() - Palm.GetAxisY() * 60. :
+                                     Arm ? Lower.GetLocation() + FVector(Right ? -12. : 12., -10., -20.) :
+                                           Upper.GetLocation() + FVector::RightVector * 100.;
+                // Reach the handle at the palm. A bare grip can pivot
                 // around that point without bending the wrist to match the blade.
-                const double Pivot = Arm && Right ? Goals.SwordGrip : 0.;
+                const double Pivot = Guide ? 1. : Arm && Right ? Goals.SwordGrip : 0.;
                 const FVector Center = Target->GetLocation() / Scale;
                 if (Pivot > 0.)
                     End.AddToTranslation((End.GetLocation() - Lower.GetLocation()).GetSafeNormal() * Grip[Right].GetTranslation().Size() * Pivot);
                 AnimationCore::SolveTwoBoneIK(Upper, Lower, End, Pole, FMath::Lerp(Goal.GetLocation(), Center, Pivot),
                                               true, .99, Arm ? 1.15 : 1.07);
                 End.SetRotation(Goal.GetRotation().GetNormalized());
-                if (Pivot > 0.)
+                if (Guide)
+                    End.AddToTranslation(Goal.GetLocation() - Center);
+                else if (Pivot > 0.)
                 {
                     const FVector Along = (End.GetLocation() - Lower.GetLocation()).GetSafeNormal();
-                    const FVector Fingers = Target->GetRotation().GetAxisY();
+                    const FVector Fingers = Palm.GetAxisY();
                     const FQuat Align = FQuat::FindBetweenNormals(Fingers, Along);
                     const FQuat Aim = AnimationCore::SolveAim(End, End.GetLocation() + Fingers, Along, false, FVector::UpVector, 22.f);
                     const FTransform Reached = End;
-                    const FTransform Held((Aim * Align * Target->GetRotation()).GetNormalized(), Reached.GetLocation());
+                    const FTransform Held((Aim * Align * Palm).GetNormalized(), Reached.GetLocation());
                     End.Blend(Reached, Grip[Right].Inverse() * Held, Pivot);
                 }
                 CS.SetComponentSpaceTransform(Top, Upper);
                 CS.SetComponentSpaceTransform(Mid, Lower);
                 CS.SetComponentSpaceTransform(Tip, End);
             }
+        }
+        if (!Dress)
+        {
+            FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(CS, Pose);
+            return;
         }
         // Rigid clothing hides only the covered skin. Compute component
         // transforms first so a sleeve never scales a child hand or the head.
@@ -246,6 +267,7 @@ struct FHeroGraph final : FAnimInstanceProxy
     FAnimNode_FootPlacement Placement;
     FAnimNode_LegIK LegIK;
     FHeroFit Fit;
+    FHeroIK Contacts;
     FCompactHeapPose Base;
     FTransform Anchors[2];
     bool Planted = false;
@@ -314,12 +336,24 @@ struct FHeroGraph final : FAnimInstanceProxy
         if (!Fitting || Base.GetNumBones() != Output.Pose.GetNumBones())
         {
             Result.Evaluate_AnyThread(Output);
+            // Lock the stance before fittings read the knees and ankles.
+            // Both rigid boots and the skinned legs use this solved frame.
+            if (Planted)
+            {
+                FHeroIK Stance;
+                for (bool Right : {false, true})
+                {
+                    Stance.Feet[Right] = Anchors[Right];
+                    Stance.Feet[Right]->ScaleTranslation(Fit.Scale);
+                }
+                Fit.Apply(Output.Pose, Stance, false);
+            }
             Base.CopyBonesFrom(Output.Pose);
         }
         else
             Output.Pose.CopyBonesFrom(Base);
         if (Fitting)
-            Fit.Apply(Output.Pose);
+            Fit.Apply(Output.Pose, Contacts, true);
         return true;
     }
 };
@@ -483,14 +517,7 @@ void UHeroMotion::Dress(bool Armor, bool Gloves, bool Boots)
 void UHeroMotion::Constrain(const FHeroIK &Goals)
 {
     auto &Graph = GetProxyOnGameThread<FHeroGraph>();
-    Graph.Fit.Goals = Goals;
-    if (Graph.Planted)
-        for (bool Right : {false, true})
-        {
-            auto &Foot = Graph.Fit.Goals.Feet[Right];
-            Foot = Graph.Anchors[Right];
-            Foot->ScaleTranslation(Graph.Fit.Scale);
-        }
+    Graph.Contacts = Goals;
     Graph.Fitting = true;
     GetSkelMeshComponent()->RefreshBoneTransforms();
 }

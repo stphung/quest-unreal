@@ -157,6 +157,24 @@ class OffHandTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "grip"):
                     self.verify(held(wrong), weapon=weapon)
 
+    def test_bare_support_checks_the_selected_attack_and_both_hands(self):
+        for move in range(len(audit.strikes.STROKES)):
+            rows = [line.replace("Starter 3", f"Greatsword {move}").replace("45 0 45", "45 -21 0")
+                    for line in self.rows]
+
+            def inspect(samples, attack=move):
+                with redirect_stdout(StringIO()):
+                    audit.check("\n".join(samples), "Aspen", {"Bare": "Greatsword"}, False, attack)
+
+            inspect(rows)
+            with self.assertRaisesRegex(ValueError, "cue"):
+                inspect(rows, (move + 1) % 4)
+            for bad, fault in (("108 0.0", "sword wrist"), ("28 2.5", "hilt offset")):
+                rows2 = rows.copy()
+                rows2[23] = rows2[23].replace("27.5 0.0", bad)
+                with self.assertRaisesRegex(ValueError, fault):
+                    inspect(rows2)
+
     def test_bad_data_cannot_pass_as_a_still_hand(self):
         for rows in (self.rows[1:], self.rows + self.rows[:1],
                      [r.replace("45 0 45", "nan 0 45") for r in self.rows],

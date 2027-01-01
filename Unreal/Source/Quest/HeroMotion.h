@@ -14,6 +14,8 @@ struct FHeroStep
     bool Idle = false, Portrait = false;
 };
 
+enum class EHeroGuide : uint8 { None, Forward, Rear };
+
 // Goals are expressed in centimetres about the standing mark, before the
 // route transform. A missing goal leaves that chain in the animation.
 struct FHeroIK
@@ -23,6 +25,7 @@ struct FHeroIK
     TOptional<FQuat> Look;
     double Hold[2] = {};
     double SwordGrip = 0.;
+    EHeroGuide Guide = EHeroGuide::None;
     double Rest = 0.;
 };
 

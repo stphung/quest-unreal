@@ -1127,7 +1127,10 @@ void AMeadowHUD::Pose()
         const auto WithoutRoll = FRotator(0, Key.Yaw, Key.Blade - HeightDelta * Elevation).Quaternion();
         const auto LocalSpeed = WithoutRoll.UnrotateVector(Path(ContactTime + .018) - Path(ContactTime - .018));
         const auto Side = FVector::CrossProduct(SteelAxis, FVector::RightVector);
-        EdgeAngle = FMath::Atan2(LocalSpeed | Side, LocalSpeed.Y);
+        // Use the opposite edge of the double-edged spear on the sweep.
+        // The rear palm then faces out instead of folding toward the shoulder.
+        const FVector CutDirection = Spear && Gesture.Move == Rowan::Stroke::Cross ? LocalSpeed * -1. : LocalSpeed;
+        EdgeAngle = FMath::Atan2(CutDirection | Side, CutDirection.Y);
         // A sword has two cutting edges. Use the back edge on the return.
         // The axe has a single bit. Keep that physical bit in front.
         if (!Axe && Gesture.Move != Rowan::Stroke::Cross)
@@ -1834,7 +1837,9 @@ void AMeadowHUD::Pose()
         if (!Drive && !Cross && Swing >= 0.)
         {
             Main = FMath::Lerp(Main, FVector::PointPlaneProject(Main, HeroOrigin, Plane), Align);
-            Axis = FMath::Lerp(Axis, FVector::VectorPlaneProject(Axis, Plane).GetSafeNormal(), Align).GetSafeNormal();
+            // Preserve the source arc through windup. A near-sideways
+            // blade can reverse abruptly if projected flat too early.
+            Axis = FMath::Lerp(Axis, FVector::VectorPlaneProject(Axis, Plane).GetSafeNormal(), Align * Align).GetSafeNormal();
         }
         const FVector Left = HeroRig->GetBoneLocationByName(TEXT("GuardArm"), Space);
         const FVector Right = HeroRig->GetBoneLocationByName(TEXT("SwordArm"), Space);
@@ -1854,12 +1859,12 @@ void AMeadowHUD::Pose()
             Reach = FMath::Clamp((Mark - Main).Size(), FMath::Clamp(MinReach, 28., Length - 4.), Length - 4.);
             Main = FMath::Lerp(Main, Mark - Reach * BladeAim, Meet);
         }
+        const FVector StrikePoint = Main + Axis * FMath::Lerp(EdgeLength, Reach, Meet);
         if (Meet > 0. || (Cross && GripLoad > 0.))
         {
             // Pivot about the cutting point. As a sweep passes across
             // the shoulder, leave a wrist's depth above it so the rear
             // glove can pass over the front cuff.
-            const FVector StrikePoint = Main + Axis * FMath::Lerp(EdgeLength, Reach, Meet);
             Main.X = FMath::Lerp(Main.X, Left.X, FMath::Sqrt(Meet) * .7);
             if (Cross)
                 Main.Z += GripLoad * FMath::Max(0., Right.Z + Palms.Right.Size() - Main.Z);
@@ -1884,7 +1889,8 @@ void AMeadowHUD::Pose()
             // A rising cut folds the pommel back across the guard shoulder.
             // Keep the shared hilt ahead of the plate as the arms settle.
             const FVector Butt = Main + Axis * Meadow::GreatswordPommel - Left;
-            const double Room = FMath::Square(Meadow::GreatswordSpacing) - Butt.X * Butt.X - Butt.Z * Butt.Z;
+            const double Clearance = Meadow::GreatswordSpacing + (Palms.Bare ? 2. * Meadow::PommelRise : 0.);
+            const double Room = FMath::Square(Clearance) - Butt.X * Butt.X - Butt.Z * Butt.Z;
             if (Room > 0.)
                 Main.Y += FMath::Max(0., FMath::Sqrt(Room) - Butt.Y);
         }
@@ -1901,6 +1907,13 @@ void AMeadowHUD::Pose()
             Main -= SwordSide.Short(Main - Right, Held, Chest, GripLoad, ElbowOut, ShoulderSlide, ArmSpan - Reserve * GripLoad);
             Main -= GuardSide.Short(Main - Axis * Meadow::GreatswordSpacing - Left, Held, Chest, 1.,
                                     .45 * Action.Coil, Slide, ArmSpan);
+        }
+        if (Meet > 0.)
+        {
+            // The shoulder and pommel constraints can move the hilt. Keep
+            // the blade on the moving cut line through the fitted grip.
+            const FQuat Aim = FQuat::FindBetweenNormals(Axis, (StrikePoint - Main).GetSafeNormal());
+            Held = FQuat::Slerp(Held, Aim * Held, Meet);
         }
         Target = FMath::Lerp(Main - Base, Target, Carrying);
         RightWrist = BladeRotation = FQuat::Slerp(Held, BladeRotation, Carrying);
@@ -1927,7 +1940,7 @@ void AMeadowHUD::Pose()
     {
         // The handle crosses the palm diagonally. Carry the same grip
         // angle the hand fitting measured into the mannequin's IK socket.
-        if (Palms.Bare && (OnRoad || AtRoster) && !TwoHands)
+        if (Palms.Bare && (OnRoad || AtRoster))
         {
             Goals.SwordGrip = HoldsRight;
             RightWrist *= FQuat(FVector::ForwardVector, Palms.RightSlant * (1. - Relaxed));
@@ -2099,7 +2112,12 @@ void AMeadowHUD::Pose()
     // A free hand has no interaction target. Let the graph carry the
     // whole arm with the animated torso, including its wrist and fingers.
     const bool FreeArm = OnRoad && !TwoHands && Palms.Bare && HoldsLeft == 0.;
-    if (!FreeArm && Relaxed < 1. && (HoldsLeft > 0. || !Playback))
+    if (OnRoad && TwoHands && Palms.Bare && Support == 1.)
+    {
+        Goals.Guide = Great ? EHeroGuide::Rear : EHeroGuide::Forward;
+        Goals.Hands[0] = FTransform(SupportWrist, Guide - HeroOrigin);
+    }
+    else if (!FreeArm && Relaxed < 1. && (HoldsLeft > 0. || !Playback))
         Goals.Hands[0] = FTransform(LeftWrist, SupportAt - HeroOrigin);
     Goals.Hold[0] = HoldsLeft;
     LeftHand->Bend(GuardSide.ForearmInHand);
