@@ -6,6 +6,11 @@ import csv
 import math
 
 TOLERANCE = .01  # Existing FBX comparison allowance, one tenth of a millimeter.
+# Every fitted head carries a copy of its visible leader's complete reference pose.
+HEADS = {
+    "/Game/Aspen/Heads/SK_AspenMainHead": "Quinn",
+    "/Game/Rowan/Heads/SK_RowanHead": "Manny",
+}
 HEROES = {
     "Rowan": dict(Pelvis=(0, 0, 116), Spine=(0, 0, 134), Chest=(0, 5, 158),
                   Neck=(0, 6, 195), Head=(0, 9, 210),

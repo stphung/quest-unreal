@@ -317,6 +317,14 @@ def system_errors(system):
         yield 'has no enabled emitter. Restore it in BuildImpacts.cpp and rebuild Materials'
 
 
+def socket_errors(body, bones, sockets):
+    # GetSocketTransform resolves a matching socket ahead of the bone, including mesh overrides.
+    for socket in sockets:
+        if socket.name.casefold() in bones:
+            yield (f'{body}/{socket.name} expected a bone, observed a socket on {socket.bone_name}. '
+                   'Rename the socket and reimport')
+
+
 def hero_errors(body, bones, sockets):
     # Measure the mesh before ResetPose can hide an import error by rescaling it.
     marks = landmarks.HEROES[body]
@@ -330,11 +338,7 @@ def hero_errors(body, bones, sockets):
         landmarks.compare(body, 'reference pose', marks, observed)
     except ValueError as problem:
         yield f'{problem}. Check Blender units and FBX axes, re-export and reimport'
-    # GetSocketTransform resolves a matching socket ahead of the bone, including mesh overrides.
-    for socket in sockets:
-        if socket.name.casefold() != 'helmet' and socket.name.casefold() in bones:
-            yield (f'{body}/{socket.name} expected a bone, observed a socket on {socket.bone_name}. '
-                   'Rename the socket and reimport')
+    yield from socket_errors(body, bones, (s for s in sockets if s.name.casefold() != 'helmet'))
     # Mesh overrides take precedence over skeleton sockets. Headgear and the
     # scene's hand target both need the Head frame, even when hair hides the hat.
     if 'helmet' in bones:
@@ -357,10 +361,66 @@ def hero_errors(body, bones, sockets):
             yield f'{body}/Helmet {name} expected {expected}, observed {observed}. Reimport the hero'
 
 
-def bone_errors(mesh, required):
+def mesh_bones(editor, mesh):
     # Read the mesh, as the game does. Its skeleton asset can keep a bone that the mesh has lost.
+    return {str(bone.name).casefold(): bone for bone in editor.list_bones(mesh)}
+
+
+def head_errors(head, body):
+    """Compare the imported bind with the exact Simple mesh driving this head in play."""
+    path = f'{MESHES}/SKM_{body}_Simple'
+    suit = ue.load_asset(path)
+    if not isinstance(suit, ue.SkeletalMesh):
+        yield f'cannot check the missing mesh {path}'
+        return
+
+    def components(value, axes='xyz'):
+        return tuple(getattr(value, axis) for axis in axes)
+
     editor = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
-    bones = {str(bone.name).casefold(): bone for bone in editor.list_bones(mesh)}
+    leader, follower = mesh_bones(editor, suit), mesh_bones(editor, head)
+    for mesh, bones, label in ((suit, leader, body), (head, follower, body + ' fitted head')):
+        skeleton = mesh.get_editor_property('skeleton')
+        observed = skeleton.get_path_name() if skeleton else None
+        if observed != MANNEQUIN:
+            yield f'{label} expected {MANNEQUIN}, observed {observed}. Restore the shared skeleton and reimport'
+        yield from socket_errors(label, bones, editor.list_sockets(mesh))
+        for name, bone in bones.items():
+            scale = components(bone.local_transform.scale3d)
+            if not all(abs(s - 1) < .001 for s in scale):
+                yield f'{label}/{name} expected unit scale, observed {scale}. Check the FBX units and reimport'
+                break
+    if len(leader) != 89 or leader.keys() != follower.keys():
+        missing = sorted(leader.keys() - follower.keys())
+        extra = sorted(follower.keys() - leader.keys())
+        yield (f'{body} expected 89 matching joints, observed {len(leader)} on the body and {len(follower)} '
+               f'on the head, missing {missing}, extra {extra}. Refit and reimport the head')
+        return
+
+    # Keep the original FBX bind tolerances. Report the first shifted joint before its children.
+    for name, bone in leader.items():
+        other = follower[name]
+        if bone.parent_name.casefold() != other.parent_name.casefold():
+            yield (f'{body}/{name} expected parent {bone.parent_name}, observed {other.parent_name}. '
+                   'Refit and reimport the head')
+            return
+        a, b = bone.component_transform, other.component_transform
+        p, q = components(a.translation), components(b.translation)
+        if not math.dist(p, q) < .05:
+            yield f'{body}/{name} expected {p} cm in component space, observed {q} cm. Check FBX axes and reimport'
+            return
+        r, s = components(a.rotation, 'xyzw'), components(b.rotation, 'xyzw')
+        # Compare orientation independently of rounding in the two unit quaternions.
+        lengths = math.hypot(*r), math.hypot(*s)
+        alignment = abs(sum(x * y for x, y in zip(r, s)))
+        if not all(abs(n - 1) < .001 for n in lengths) or alignment <= .999999 * math.prod(lengths):
+            yield f'{body}/{name} expected rotation {r}, observed {s}. Check FBX axes and reimport'
+            return
+
+
+def bone_errors(mesh, required):
+    editor = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
+    bones = mesh_bones(editor, mesh)
     path = mesh.get_path_name()
     if path in HEROES:
         yield from hero_errors(path.rsplit('.', 1)[1], bones, editor.list_sockets(mesh))
@@ -560,10 +620,14 @@ class QuestEffectValidator(ue.EditorValidatorBase):
 class QuestFigureValidator(ue.EditorValidatorBase):
     @ue.ufunction(override=True)
     def can_validate_asset(self, asset):
-        return isinstance(asset, ue.SkeletalMesh) and folder(asset) in ('/Game/Figures', '/Game/Legends')
+        return isinstance(asset, ue.SkeletalMesh) and (
+            folder(asset) in ('/Game/Figures', '/Game/Legends') or asset.get_path_name().rsplit('.', 1)[0] in landmarks.HEADS)
 
     @ue.ufunction(override=True)
     def validate_loaded_asset(self, asset):
+        body = landmarks.HEADS.get(asset.get_path_name().rsplit('.', 1)[0])
+        if body:
+            return settle(self, asset, head_errors(asset, body))
         return settle(self, asset, figure_errors(asset), figure_warnings(asset))
 
 
@@ -693,11 +757,15 @@ def require(root='/Game', models=None, *, batch=24):
     """
     start = time.monotonic()
     names = packages(root)
-    motion = root == '/Game/Motion'
-    if motion:
-        lost = sorted({f'{root}/{name}' for name in MOTIONS} - set(names))
-        if lost:
-            raise RuntimeError(f"No package for {', '.join(lost)}")
+    if root == '/Game/Motion':
+        required = {f'{root}/{name}' for name in MOTIONS}
+        rules = dict.fromkeys(names, 'QuestMotionValidator')
+    else:
+        required = {name for name in landmarks.HEADS if name.rsplit('/', 1)[0] == root}
+        rules = dict.fromkeys(required, 'QuestFigureValidator')
+    lost = sorted(required - set(names))
+    if lost:
+        raise RuntimeError(f"No package for {', '.join(lost)}")
     if models is not None:
         made = {name: name.rsplit('/', 1)[1].removesuffix('_Skeleton') for name in names}
         lost = sorted(set(models) - set(made.values()))
@@ -707,12 +775,11 @@ def require(root='/Game', models=None, *, batch=24):
                  or not name.startswith(('/Game/Deep/', '/Game/Figures/', '/Game/Legends/'))]
     if not names:
         raise RuntimeError(f'Nothing to validate in {root}')
-    report = validate(names, root, batch=batch, detailed=motion)
+    report = validate(names, root, batch=batch, detailed=bool(rules))
     faults = [' '.join(entry['errors']) or f'{name} returned no result'
               for name, entry in report.items() if not entry['valid']]
-    if motion:
-        faults.extend(f'QuestMotionValidator did not check {name}' for name, entry in report.items()
-                      if entry['valid'] and 'QuestMotionValidator' not in entry['validators'])
+    faults.extend(f'{rule} did not check {name}' for name, rule in rules.items()
+                  if report[name]['valid'] and rule not in report[name]['validators'])
     if faults:
         raise RuntimeError(f'{len(faults)} of {len(report)} imported assets failed validation\n' + '\n'.join(faults))
     ue.log(f'Quest validated {len(report)} imported assets in {time.monotonic() - start:.1f} s')

@@ -15,6 +15,7 @@ INIT = Path(__file__).resolve().parents[1] / "Content/Python/init_unreal.py"
 CVAR = "AssetReferencingPolicy.CheckForMissingHardRefs 1"
 MOTION_PACKAGES = {f'/Game/Motion/Hero{action}' for action in ('Walk', 'Idle', 'Guard', 'Cut', 'Rise', 'Cross', 'Thrust')}
 MOTION_PACKAGES.update(('/Game/Motion/FieldBoarStrike', '/Game/Motion/GrassHareStrike'))
+HEADS = {'/Game/Aspen/Heads/SK_AspenMainHead': 'Quinn', '/Game/Rowan/Heads/SK_RowanHead': 'Manny'}
 
 
 class Asset:
@@ -541,7 +542,8 @@ def bone(name, parent, at=(0, 0, 0), scale=1):
         return SimpleNamespace(x=x, y=y, z=z)
     return SimpleNamespace(name=name, parent_name=parent,
                            local_transform=SimpleNamespace(scale3d=vector(scale, scale, scale)),
-                           component_transform=SimpleNamespace(translation=vector(*at)))
+                           component_transform=SimpleNamespace(translation=vector(*at),
+                                                               rotation=SimpleNamespace(x=0, y=0, z=0, w=1)))
 
 
 class FigureTest(RuleTest):
@@ -672,6 +674,88 @@ class FigureTest(RuleTest):
 
     def test_only_generated_figures(self):
         self.ignored(self.monster(package='/Game/Review/GrassHare'), self.monster(package='/Game/Deep/DeepRoot'))
+
+
+class HeadTest(RuleTest):
+    def pair(self, path):
+        body = HEADS[path]
+        suit = f'{self.rules.MESHES}/SKM_{body}_Simple'
+        skeleton = Asset(self.rules.MESHES + '/SK_Mannequin')
+
+        def mesh(package):
+            bones = [bone('root', 'None'), bone('head', 'neck_02', (1, 2, 160 if body == 'Quinn' else 172)),
+                     bone('hand_r', 'lowerarm_r', (30, -42, 80)), bone('neck_02', 'root'), bone('lowerarm_r', 'root')]
+            bones += [bone(f'joint_{i}', 'root') for i in range(89 - len(bones))]
+            return SkeletalMesh(package, skeleton=skeleton, bones=bones, sockets=[])
+
+        leader = mesh(suit)
+        self.unreal.load_asset = {suit: leader}.get
+        return leader, mesh(path)
+
+    def test_compare_component_space_centimeters_on_both_visible_bodies(self):
+        for path, body in HEADS.items():
+            with self.subTest(body=body):
+                leader, head = self.pair(path)
+                pose = head.bones[1].component_transform
+                pose.rotation.w = -1  # q and -q describe the same orientation.
+                pose.translation.z += .049
+                self.check_asset(head)
+                pose.translation.z += .002
+                self.check_asset(head, body, 'head', 'expected', 'cm', 'observed', 'reimport')
+                pose.translation.z = leader.bones[1].component_transform.translation.z
+                self.check_asset(head)
+                leader.bones[2].component_transform.translation.y *= -1
+                self.check_asset(head, body, 'hand_r', '42', '-42')
+        self.ignored(SkeletalMesh('/Game/Aspen/Heads/Study'), Material('/Game/Rowan/Heads/MI_RowanIris'))
+
+    def test_rotation_checks_angle_independently_of_unit_length_rounding(self):
+        for path in HEADS:
+            leader, head = self.pair(path)
+            a = leader.bones[1].component_transform.rotation
+            b = head.bones[1].component_transform.rotation
+            a.w, b.w = .9999994, -.9999994
+            self.check_asset(head)
+            for x, w in ((.002, 1.000001), (0, 0), (0, 2), (0, float('nan')), (0, float('inf'))):
+                b.x, b.w = x, w
+                self.check_asset(head, 'head', 'rotation', 'expected', 'observed')
+
+    def test_parent_scale_rotation_and_complete_bind(self):
+        for path in HEADS:
+            leader, head = self.pair(path)
+            head.bones[2].parent_name = 'root'
+            self.check_asset(head, 'hand_r', 'parent', 'lowerarm_r', 'root')
+            head.bones[2].parent_name = 'LOWERARM_R'
+            head.bones[2].name = 'Hand_R'
+            self.check_asset(head)
+            leader.bones[2].local_transform.scale3d.x = 100
+            self.check_asset(head, 'hand_r', 'scale', '100')
+            leader.bones[2].local_transform.scale3d.x = 1
+            head.bones[-1].component_transform.rotation = SimpleNamespace(x=1, y=0, z=0, w=0)
+            self.check_asset(head, head.bones[-1].name, 'rotation', 'expected', 'observed')
+            lost = head.bones.pop()
+            self.check_asset(head, '89', '88', lost.name)
+            head.bones.append(bone('other', 'root'))
+            self.check_asset(head, lost.name, 'other')
+
+    def test_a_socket_cannot_redirect_a_live_bone_on_either_mesh(self):
+        for path, body in HEADS.items():
+            leader, head = self.pair(path)
+            for mesh, name in ((leader, 'hEaD'), (head, 'Hand_R')):
+                mesh.sockets.append(SimpleNamespace(name=name, bone_name='root'))
+                self.check_asset(head, body, name, 'expected a bone', 'socket on root', 'reimport')
+                mesh.sockets[0].name = 'HandSocket'
+                self.check_asset(head)
+
+    def test_both_meshes_need_the_shared_skeleton(self):
+        for path, body in HEADS.items():
+            leader, head = self.pair(path)
+            head.skeleton = Asset('/Game/Other')
+            self.check_asset(head, 'SK_Mannequin', '/Game/Other')
+            head.skeleton = leader.skeleton
+            leader.skeleton = None
+            self.check_asset(head, 'SK_Mannequin', 'None')
+            self.unreal.load_asset = lambda path: None
+            self.check_asset(head, 'missing', f'SKM_{body}_Simple')
 
 
 class MotionTest(RuleTest):
@@ -874,6 +958,20 @@ class GateTest(RuleTest):
         with self.assertRaisesRegex(RuntimeError, 'QuestMotionValidator did not check /Game/Motion/HeroIdle'):
             self.run_gate(files.values(), outcomes, '/Game/Motion')
 
+    def test_head_import_needs_the_fitted_mesh_and_its_rule(self):
+        for name in HEADS:
+            root = name.rsplit('/', 1)[0]
+            material = root + '/MI_Iris'
+            files = [package.removeprefix('/Game/') + '.uasset' for package in (name, material)]
+            stock = ('VALID', [], {check_assets.REFERENCES: 1})
+            outcomes = {name: self.valid, material: stock}
+            self.assertEqual(set(self.run_gate(files, outcomes, root)), set(outcomes))
+            with self.assertRaisesRegex(RuntimeError, 'No package for ' + name):
+                self.run_gate(files[1:], outcomes, root)
+            outcomes[name] = stock
+            with self.assertRaisesRegex(RuntimeError, 'QuestFigureValidator did not check ' + name):
+                self.run_gate(files, outcomes, root)
+
     def test_an_audit_attributes_only_rules_that_checked_each_asset(self):
         outcomes = {'/Game/M_A': (*self.valid, ['extra slot']), '/Game/M_B': ('VALID', [], {'QuestSceneryValidator': 1})}
         self.run_gate(['M_A.uasset', 'M_B.uasset'], outcomes)
@@ -1005,6 +1103,9 @@ class ReportTest(unittest.TestCase):
         self.assertEqual({name for name in wanted if name.startswith('/Game/Motion/')}, MOTION_PACKAGES)
         for name in MOTION_PACKAGES:
             self.assertEqual(wanted[name], {check_assets.REFERENCES, 'QuestMotionValidator'})
+        for name in HEADS:
+            self.assertEqual(wanted[name], {check_assets.REFERENCES, 'QuestFigureValidator'})
+        self.assertEqual(wanted['/Game/Aspen/Heads/MI_AspenIris'], {check_assets.REFERENCES})
         self.assertIn('QuestFigureValidator', wanted['/Game/Legends/StormLeviathan'])
         self.assertIn('QuestEffectValidator', wanted['/Game/M_Flame'])
         # Manny's second material uses both the normal and the bent normal.
