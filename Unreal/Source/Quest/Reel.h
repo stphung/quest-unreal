@@ -22,6 +22,7 @@ class Reel
   public:
     // Reads the marks and the hero's way. Nothing when there is no such sequence.
     static TSharedPtr<Reel> Open(const TCHAR *Path);
+    static TSharedPtr<Reel> FromSequence(ULevelSequence *Found);
     ~Reel();
     // Puts the cameras and marks into the world and shows this moment.
     bool Start(UWorld *World, const FTransform &Origin, double From);

@@ -1,4 +1,5 @@
 #include "Reel.h"
+#include "GameplayAssets.h"
 #include "SceneCast.h"
 #include "Camera/CameraComponent.h"
 #include "Channels/MovieSceneChannelProxy.h"
@@ -205,8 +206,12 @@ TArray<double> Trek::Footfalls() const
 
 TSharedPtr<Reel> Reel::Open(const TCHAR *Path)
 {
-    auto *Found = LoadObject<ULevelSequence>(nullptr, Path);
-    if (!Found)
+    return FromSequence(LoadObject<ULevelSequence>(nullptr, Path));
+}
+
+TSharedPtr<Reel> Reel::FromSequence(ULevelSequence *Found)
+{
+    if (!Found || !Found->GetMovieScene())
         return nullptr;
     auto Made = MakeShared<Reel>();
     Made->Sequence.Reset(Found);
@@ -442,7 +447,13 @@ void Reel::Stop()
 bool Guide::Open(UWorld *World, const TCHAR *Path, const V &Origin)
 {
     Read = Written;
-    Shown = Reel::Open(Path);
+    if (World->IsGameWorld())
+    {
+        const auto *Assets = World->GetSubsystem<UQuestGameplayAssets>();
+        Shown = Reel::FromSequence(Assets ? Cast<ULevelSequence>(Assets->Guides.Find(FSoftObjectPath(Path))) : nullptr);
+    }
+    else
+        Shown = Reel::Open(Path);
     if (Shown && Read.Read(Shown->Marks) && Shown->Lead(World, FTransform(Origin)))
         return true;
     UE_LOG(LogTemp, Error, TEXT("Quest: %s is missing or lacks a mark or a camera. The scene plays without it"), Path);

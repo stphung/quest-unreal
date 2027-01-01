@@ -74,6 +74,7 @@ FTransform Joint(USkeletalMeshComponent *Rig, FName Name);
 // The same for a thing in that hand that is not part of the model. It stands upright at `Grip` while the model rests.
 FTransform Held(USkeletalMeshComponent *Rig, FName Hand, FName Grip);
 USkeletalMeshComponent *CreateRig(AActor &Stage);
+void ReleaseRig(USkeletalMeshComponent *Rig);
 // Return the actual point on the striking limb for the impact light.
 FVector Animate(USkeletalMeshComponent *Rig, const Form &Shape, const Cue &Action);
 // The Origin film layers its own shot-specific controls on top of this pose.

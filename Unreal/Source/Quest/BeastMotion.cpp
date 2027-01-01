@@ -138,6 +138,14 @@ USkeletalMeshComponent *Bestiary::CreateRig(AActor &Stage)
     return Rig;
 }
 
+void Bestiary::ReleaseRig(USkeletalMeshComponent *Rig)
+{
+    // Removing the mesh alone leaves the animation instance holding its skeleton.
+    Rig->SetAnimInstanceClass(nullptr);
+    Rig->SetSkinnedAssetAndUpdate(nullptr);
+    Rig->EmptyOverrideMaterials();
+}
+
 FAnimInstanceProxy *UBeastMotion::CreateAnimInstanceProxy()
 {
     return new FBeastGraph(this);

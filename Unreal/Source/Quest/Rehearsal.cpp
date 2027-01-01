@@ -197,6 +197,8 @@ void AMeadowHUD::TraceJourney(int Frame)
     }
     if (!Model.IsEmpty() || !EnemyBar.Name.IsEmpty())
     {
+        if (EncounterRequest.State() == QuestAssets::EState::Pending)
+            UE_LOG(LogTemp, Display, TEXT("Quest pending opponent %d"), Frame);
         const double Value = Model.IsEmpty() ? 0. : ShownFrame->GetNumberField(TEXT("life"));
         const double Cap = Model.IsEmpty() ? 0. : ShownFrame->GetNumberField(TEXT("maxLife"));
         UE_LOG(LogTemp, Display, TEXT("Quest bar %d %d %d %.0f %.0f %.0f %.0f %.3f %s|%s"),

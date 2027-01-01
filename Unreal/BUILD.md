@@ -272,6 +272,10 @@ Use [GameplayAssets](Source/Quest/GameplayAssets.h) for a gameplay request. Keep
 
 Keep the previous presentation while a replacement is pending. Read the current selection by its expected path or index. A failed group may still supply individual objects, but a partial room cannot open. An empty selection cancels the request. Reset on exit and discard one-shot sounds that missed their moment. A still capture must let Unreal finish pending requests before freezing its pose.
 
+In an editor game, a loaded texture can still be a placeholder. Let the request check Unreal's asynchronous compilation state before displaying it. Switch an opponent and its health bar together. After the final fade, call `Bestiary::ReleaseRig` to detach the animation instance, mesh and material overrides. An invisible component can otherwise keep a skeleton loaded.
+
+The world also primes a separate group of six optional camera sequences. A resumed session can need a road or Deep cue immediately. If a cue is missing, keep the ordinary view and written timing. Use `Quest.Scenes.Road` and `Quest.Scenes.Deep` to check those paths.
+
 Run `Quest.Assets.Streaming` and `Quest.Environment.StoneRelief` for cancellation, partial loads and room changes. Repeat a cold entry, quick reversal and return on the same route when checking stalls. Check the active handles after exit as well as the frame times.
 
 ### Local files

@@ -95,6 +95,8 @@ void AMeadowHUD::FadeEnemy()
     SampleEmbers(Dispersing && Showing, Elapsed);
     if (!Showing)
     {
+        if (FallenRig->GetSkinnedAsset())
+            Bestiary::ReleaseRig(FallenRig);
         PastShape = {};
         return;
     }

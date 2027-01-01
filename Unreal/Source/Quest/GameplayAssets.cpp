@@ -1,4 +1,7 @@
 #include "GameplayAssets.h"
+#include "Arrivals.h"
+#include "DeepReel.h"
+#include "LevelSequence.h"
 #include "AssetRegistry/AssetBundleData.h"
 #include "Engine/AssetManager.h"
 #include "Engine/Font.h"
@@ -9,7 +12,7 @@
 #include "Misc/PackageName.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
-#include "Engine/StaticMesh.h"
+#include "Interfaces/Interface_AsyncCompilation.h"
 #endif
 
 namespace QuestAssets
@@ -88,15 +91,11 @@ EState FRequest::State() const
                 Resolved.Add(FSoftObjectPath(Asset), Asset);
         });
 #if WITH_EDITOR
-    // In an editor game a package can finish before the mesh. Attaching it
-    // or reading its reference skeleton would block the game thread.
+    // The package may finish before its resources. Binding a compiling mesh
+    // can block the game thread and a texture can still show a placeholder.
     for (const auto &Pair : Resolved)
-    {
-        if (auto *Mesh = Cast<UStaticMesh>(Pair.Value); Mesh && Mesh->IsCompiling())
+        if (const auto *Asset = Cast<IInterface_AsyncCompilation>(Pair.Value); Asset && Asset->IsCompiling())
             return EState::Pending;
-        if (auto *Rig = Cast<USkeletalMesh>(Pair.Value); Rig && Rig->IsCompiling())
-            return EState::Pending;
-    }
 #endif
     Status = EState::Ready;
     for (const auto &Path : Expected)
@@ -143,6 +142,7 @@ UObject *StartupObject(UWorld *World, const TCHAR *Path)
 
 void UQuestGameplayAssets::Deinitialize()
 {
+    Guides.Reset();
     Shared.Reset();
     Super::Deinitialize();
 }
@@ -172,7 +172,14 @@ bool UQuestGameplayAssets::Prime()
     for (const TCHAR *Strike : {TEXT("FieldBoarStrike"), TEXT("GrassHareStrike")})
         Add(UAnimSequence::StaticClass(), TEXT("/Game/Motion"), Strike);
     Shared.Start(MoveTemp(Paths), TEXT("Quest.HeroesAndSurfaces"));
+    // A resumed game can start on any of these six camera cues. They are
+    // optional: a missing guide keeps its written timing and ordinary view.
+    TArray<FSoftObjectPath> Cameras{FSoftObjectPath(Arrival::WatchReel), FSoftObjectPath(Arrival::ShoreReel)};
+    for (auto Kind : {EScene::Core, EScene::Origin, EScene::Gate, EScene::Rank})
+        Cameras.Emplace(Descent::FReel::Path(Kind));
+    Guides.Start(MoveTemp(Cameras), TEXT("Quest.GameplayCameras"));
     Shared.FinishStartup();
+    Guides.FinishStartup();
     if (Shared.State() != QuestAssets::EState::Ready)
         return false;
     for (int32 I = 0; I < Types.Num(); ++I)
@@ -186,8 +193,10 @@ bool UQuestGameplayAssets::Prime()
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Gale.h"
 #include "Misc/AutomationTest.h"
+#include "TextureResource.h"
 
 namespace QuestAssets
 {
@@ -247,6 +256,28 @@ bool FQuestStreamingTest::RunTest(const FString &Parameters)
     TestTrue(TEXT("Re-entry after failure"), First.State() == EState::Ready && First.Get() == Second.Get(1));
     First.Start(FSoftObjectPath());
     TestTrue(TEXT("Empty selection releases"), First.State() == EState::Absent && !First.Get());
+
+#if WITH_EDITOR
+    // A streamed texture can have a non-null placeholder while its pixels compile.
+    struct FPlaceholder : FTextureResource
+    {
+        bool IsProxy() const override { return true; }
+    };
+    auto *Atlas = NewObject<UTexture2D>();
+    Atlas->SetResource(new FPlaceholder());
+    TRequest<UTexture2D> Icons;
+    Icons.Expected = {FSoftObjectPath(Atlas)};
+    Icons.Resolved.Add(Icons.Expected[0], Atlas);
+    Icons.Status = EState::Pending;
+    TestTrue(TEXT("The equipment sheet keeps its slot symbols during compilation"),
+             Atlas->IsCompiling() && !Icons.Get() && Icons.State() == EState::Pending);
+    Icons.Reset();
+    Atlas->ReleaseResource();
+    TestTrue(TEXT("Closing the sheet discards the pending atlas"), Icons.State() == EState::Absent && !Icons.Get());
+    Icons.Start(FSoftObjectPath(TEXT("/Game/T_Armory.T_Armory")));
+    Icons.FinishStartup();
+    TestTrue(TEXT("Reopening resolves the real equipment atlas"), Icons.Get() && !Icons.Get()->IsCompiling());
+#endif
 
     // Exercise the actual shot decision with a stalled handle, even if the
     // creature is already resident from another editor test.
