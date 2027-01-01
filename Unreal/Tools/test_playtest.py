@@ -141,7 +141,7 @@ class AnswerTests(unittest.TestCase):
         states = ["Missing", "Other", "Water", "Mixed", "Invalid", "Unavailable", "Unused", "Empty"]
         rows = "\n".join(f"Anvil\truntime\tM_Meadow\t{finish}\t{tail}" for finish in ("Painted", steel, 63, *states))
         game = playtest.Game("Survey")
-        for order in ("survey", "library"):
+        for order in ("survey", "bindings", "library"):
             game.send = mock.Mock()
             with self.subTest(order=order), mock.patch.object(playtest, "written", return_value=f"{head}\n{rows}\n".encode()), \
                     mock.patch("builtins.print") as output:

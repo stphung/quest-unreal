@@ -265,10 +265,19 @@ struct FTally
     }
 };
 
-// Everything the camera drew in the last moment. Parts behind a page stay
-// visible to Unreal, so ask when each was last on the screen.
-void Screen(const AMeadowHUD &HUD, FTally &Tally)
+// Some film rigs (the Captain on Metal) have a recent draw but no screen
+// timestamp. A shadow can do that too. Keep these out of the camera survey.
+const TCHAR *RecentDraw(double Now, double ScreenTime, double RenderTime, bool Bindings)
 {
+    if (Now - ScreenTime <= .25)
+        return TEXT("screen");
+    return Bindings && Now - RenderTime <= .25 ? TEXT("unconfirmed") : nullptr;
+}
+
+void Screen(const AMeadowHUD &HUD, FTally &Tally, bool Bindings)
+{
+    if (Bindings)
+        Tally.Lines[0] += TEXT("\tdraw");
     // Parts are made without names. Borrow those of the members that hold them.
     TMap<const UObject *, FString> Names;
     for (TFieldIterator<FProperty> It(HUD.GetClass()); It; ++It)
@@ -289,10 +298,17 @@ void Screen(const AMeadowHUD &HUD, FTally &Tally)
         TInlineComponentArray<UMeshComponent *> Parts(*Actor);
         for (auto *Part : Parts)
         {
-            if (!Part->IsVisible() || Part->bHiddenInGame || Now - Part->GetLastRenderTimeOnScreen() > .25)
+            if (!Part->IsVisible() || Part->bHiddenInGame)
                 continue;
+            const TCHAR *Draw = RecentDraw(Now, Part->GetLastRenderTimeOnScreen(), Part->GetLastRenderTime(), Bindings);
+            if (!Draw)
+                continue;
+            const int32 Start = Tally.Lines.Num();
             const FString *Known = Names.Find(Part);
             Tally.Part(*Part, Known ? *Known : Part->GetName());
+            if (Bindings)
+                for (int32 I = Start; I < Tally.Lines.Num(); ++I)
+                    Tally.Lines[I].AppendChar('\t').Append(Draw);
         }
     }
 }
@@ -406,13 +422,13 @@ FString UFinishSurvey::CheckFigure(const USkeletalMesh *Mesh, bool AllowPaint)
     return {};
 }
 
-void FQuestDebug::Survey(const AMeadowHUD &HUD, const FString &File, bool Whole)
+void FQuestDebug::Survey(const AMeadowHUD &HUD, const FString &File, const FString &Verb)
 {
     FTally Tally;
-    if (Whole)
+    if (Verb == TEXT("library"))
         Library(Tally);
     else
-        Screen(HUD, Tally);
+        Screen(HUD, Tally, Verb == TEXT("bindings"));
     FFileHelper::SaveStringArrayToFile(Tally.Lines, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }
 
@@ -426,6 +442,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestSurveyTest, "Quest.Environment.Survey",
 bool FQuestSurveyTest::RunTest(const FString &Parameters)
 {
     using namespace Meadow;
+    TestTrue(TEXT("A recent draw alone cannot prove visibility"), RecentDraw(40., -1000., 39.97, false) == nullptr);
+    TestEqual(TEXT("The binding is available separately"), RecentDraw(40., -1000., 39.97, true), TEXT("unconfirmed"));
+    TestEqual(TEXT("Screen time wins"), RecentDraw(40., 39.75, 39.97, true), TEXT("screen"));
+    TestTrue(TEXT("Stale draws are omitted from both reports"), RecentDraw(40., 39., 39.7, true) == nullptr);
     TestTrue(TEXT("Reach uses vertex roles under the particle dye"),
              IsSurface(TEXT("M_Flurry")) && !IsPacked(TEXT("M_Flurry")));
     // The survey goes by the name of the parent, so this needs no built art.

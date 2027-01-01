@@ -41,6 +41,7 @@ An order is the name of an action, with :NUMBER for an exact value, or one of
   finish            wait for a skip to end
   targets           print everything on the screen that can be pressed
   survey            show finish and material bindings by LOD and section on recently drawn parts
+  bindings          include other recent draws, marked unconfirmed when the camera timestamp is missing or stale
   library           show saved materials and exported finishes on models and effect meshes
 
 The heroes live in Unreal/Saved/Playtests/<account>, never among personal ones.
@@ -235,7 +236,7 @@ class Game:
             if order == "finish":
                 while self.frame()["debug"]["skipped"] is not None:
                     time.sleep(.5)
-            elif order in ("targets", "survey", "library"):
+            elif order in ("targets", "survey", "bindings", "library"):
                 path = self.home / f"{order}.txt"
                 self.send([f"{order} {path}"])
                 text = written(path).decode().strip()
