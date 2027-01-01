@@ -690,7 +690,6 @@ class AMeadowHUD : public AHUD
     TObjectPtr<AActor> PlaceCamera;
     bool TakeDebug(const FString &KeyName);
 #endif
-    double FrameSpan = 0.;
     FQuestSession Run;
     Trials::Memory Challenge;
     Expedition::Scroll FeedMotion;

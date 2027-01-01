@@ -31,7 +31,10 @@ class UQuestUserSettings : public UGameUserSettings
     void Revert();
 
     // Apply the limit for the background, or lift it, once another app comes or goes.
+    static constexpr int MatchDisplay = -1;
     void FollowFocus();
+    int RefreshRate();
+    int ForegroundLimit();
     UPROPERTY(config)
     int32 BackgroundFrameLimit = 0;
 
@@ -56,5 +59,7 @@ class UQuestUserSettings : public UGameUserSettings
     FIntPoint Fit(FIntPoint Size) const;
     void Show(bool Full, FIntPoint Size);
     double PreviewEnds = 0.;
+    int LastHz = 0, AppliedHz = 0;
+    double RefreshAfter = 0.;
     bool Front = true; // What the present frame rate was chosen for.
 };

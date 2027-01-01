@@ -1207,15 +1207,46 @@ void AMeadowHUD::Probe()
             Shot(TEXT("Custom"));
             break;
         case 30:
-            if (!Click(TEXT("Escape")))
+            if (!Click(TEXT("Menu:Row:1")))
                 return;
             break;
         case 31:
+            if (!Click(TEXT("Escape")))
+                return;
+            break;
+        case 32:
+            if (!Check(GameMenu.ShowsSettings() && CustomGraphics(), TEXT("cancel sample keeps the picture")) ||
+                !Click(TEXT("Menu:Row:1")))
+                return;
+            ProbeCursor = Played;
+            ProbeBegin = Time;
+            break;
+        case 33:
+            Shot(TEXT("Measuring"));
+            break;
+        case 34:
+            if (!GameMenu.HasMeasurement() && Time - ProbeBegin < 18.)
+                return;
+            if (!Check(GameMenu.HasMeasurement(), TEXT("review the measured frame times")) ||
+                !Check(Played - ProbeCursor >= 9, TEXT("field keeps playing during the check")))
+                return;
+            Shot(TEXT("Advice"));
+            break;
+        case 35:
+            if (!Click(TEXT("Escape")))
+                return;
+            break;
+        case 36:
+            if (!Check(GameMenu.ShowsSettings() && CustomGraphics(), TEXT("decline the suggestion")) ||
+                !Click(TEXT("Escape")))
+                return;
+            break;
+        case 37:
             if (!Click(TEXT("Menu:Row:2")))
                 return;
             Shot(TEXT("Roster"));
             break;
-        case 32:
+        case 38:
             if (!Check(Lobby && Lobby->GetStringField(TEXT("page")) == TEXT("heroes") && !GameMenu.IsOpen(),
                        TEXT("change hero")) || !Click(TEXT("Enter")))
                 return;

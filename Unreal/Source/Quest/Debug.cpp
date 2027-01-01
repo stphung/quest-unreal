@@ -16,6 +16,7 @@
 #include "GenericPlatform/InputDeviceRegistry.h"
 #include "HavenMap.h"
 #include "Meadow.h"
+#include "QuestUserSettings.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -518,7 +519,12 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
         using namespace QuestPreferences;
         const auto *Kept = GEngine->GetGameUserSettings();
         auto Setting = [](const TCHAR *Name) { return IConsoleManager::Get().FindConsoleVariable(Name)->GetInt(); };
+        FDynamicResolutionStateInfos Info;
+        GEngine->GetDynamicResolutionCurrentStateInfos(Info);
         const TArray<FString> Lines = {
+            FString::Printf(TEXT("dynamic %d %d %d %d"), int(Offered(Option::Target)), Value(Option::Target),
+                            int(Info.Status == EDynamicResolutionStatus::Enabled), FMath::RoundToInt32(IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicRes.MaxScreenPercentage"))->GetFloat())),
+            FString::Printf(TEXT("screen %d %d"), LiveScale(), UQuestUserSettings::Get().RefreshRate()),
             FString::Printf(TEXT("window %d %d %d"), int(Keys.Viewport->GetWindowMode()), Keys.Viewport->GetSizeXY().X,
                             Keys.Viewport->GetSizeXY().Y),
             FString::Printf(TEXT("current %d %d %d"), int(Kept->GetFullscreenMode()), Kept->GetScreenResolution().X,
