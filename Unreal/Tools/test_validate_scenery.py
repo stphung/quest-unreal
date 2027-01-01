@@ -485,10 +485,10 @@ class EffectTest(RuleTest):
         self.check_asset(StaticMesh('/Game/Impacts/SM_Cinder0', 'Dye', paint=fire), 'must use only M_Meadow')
         self.check_asset(Material('/Game/M_Flame', usages=()), 'MATUSAGE_NIAGARA_MESH_PARTICLES', 'vision.py')
 
-    def test_shards_and_reach_blocks_need_real_finishes_even_with_the_right_material(self):
+    def test_solid_fragments_need_real_finishes_even_with_the_right_material(self):
         check = self.unreal.FinishSurvey.check_fragment
         check.return_value = "has unexpected paint at LOD 0 triangle 2"
-        for name in ('SM_Crystal0', 'SM_Crystal4', 'SM_Crystal6', 'SM_Drift7', 'SM_Drift8'):
+        for name in ('SM_Crystal0', 'SM_Crystal4', 'SM_Crystal6', 'SM_Drift7', 'SM_Drift8', 'SM_Clod0', 'SM_Clod1'):
             paint = 'M_Flurry' if name.startswith('SM_Drift') else 'M_Meadow'
             mesh = StaticMesh('/Game/Impacts/' + name, 'Dye', paint=Material('/Game/' + paint))
             self.check_asset(mesh, 'unexpected paint at LOD 0 triangle 2', 'BuildImpacts.cpp')

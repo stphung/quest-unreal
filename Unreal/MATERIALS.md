@@ -31,6 +31,10 @@ Run `Quest.Environment.TombSurfaces` with the other surface checks. It checks th
 
 ### Road flurries
 
+On the roots in Spindle Hollow 32.2 and 32.4 the red seams follow the bark. Keep them on Bark and reserve plain paint for the luminous strokes. `Quest.Environment.LoomSurfaces` checks all five parts of the zone.
+
+`NS_Earth` throws solid soil from heavy impacts. Both `SM_Clod0` and its hot variant `SM_Clod1` use Soil on `M_Meadow`. Their local grain turns with the lump. The dust card uses `M_Smoke`. Check both solids with Unreal Data Validation and use `make smoke` to replay a strike at the same age on burning and cold ground. The second strike should have no glowing clods.
+
 `NS_Drift` uses `SM_Drift4` for snow, ash and other flurry diamonds. Its opaque `M_Flurry` takes linear dye from Niagara particle RGB and emission strength from alpha. Keep wind off this material. Niagara moves each particle once at its center. The furnace and the Verge use two consecutive layers with independent foreground clearance. Run `Quest.Environment.FlurryStream` to check that later scenery draws stay in sync with the cinematic sets.
 
 The Loom adds long glints (`SM_Drift5`) after the diamonds. Dynamic material parameter 1 shifts the tips sideways by opposite amounts using the mesh's local Z in UV3.x. The waterfall streaks use the same tip offset. Leave the parameter at zero on the other meshes. At Thread Impact, Last Shuttle fragments (`SM_Drift6`) draw from the same random stream before the diamonds. Run `Quest.Environment.LoomSurfaces` for all 100 locations and `make smoke` to compare Niagara samples with the sequential scenery stream.
@@ -133,7 +137,7 @@ At fishing spots, keep the pier and banks in section 0 and use the shared `M_Sea
 
 Keep fireflies and waterfall spray in `NS_Shore`, separate from the catch effect `NS_Spray`. Each trip starts 61 firefly candidates. Niagara hides those crossing the float. Whispering Falls adds 29 streaks and 33 basin drops for each of four cascades. The paired entries in `User.Cascades` come from the same lips, widths and drops used by the water sheets. `M_Flurry` shifts the streak tips sideways so they stay on the curve.
 
-Use the water's 30 Hz sample for `User.ShoreTime`. Send seconds within the current 256-second block and the count of complete blocks separately to keep individual frames distinct on long trips. Run `make smoke` for particle positions, the clock boundary, Reduce Motion and clearing on return. Run `Quest.Environment.FishingWater` for all eight palettes and counts.
+Use the water's 30 Hz sample for `User.ShoreTime`. Send seconds within the current 256-second block and the count of complete blocks separately to keep individual frames distinct on long trips. Run `make smoke` for particle positions, firefly and waterfall colours, the clock boundary, Reduce Motion and clearing on return. Run `Quest.Environment.FishingWater` for all eight palettes and counts.
 
 For the banks, run `Quest.Environment.FishingScenery`. Draw the sky, clouds and luminous Rift in `Landing::Prepare` before adding terrain in `Landmarks`. The test checks every physical vertex from that boundary, the whole bank and the moving boat. Both ridge dyes must carry rock because the blend starts from the upper dye. Keep snow, ice and crystals distinct. Coral uses the porous bone finish. Check leaf winding in addition to the normals, since Unreal flips the normals on back faces. Check the shared span at Rushing Creek, Floating Isles parts 1–3 and Resonance Fault part 3.
 

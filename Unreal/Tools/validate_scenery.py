@@ -300,8 +300,8 @@ def particle_errors(mesh):
     names = [slot.get_path_name() if slot else 'nothing' for slot in slots]
     if names != [f'/Game/{paint}.{paint}']:
         yield f'must use only {paint}, found {names}. Restore it in BuildImpacts.cpp and rebuild Materials'
-    # Shards and the two Reach meshes are solid. Leave glints and light cards alone.
-    if name.startswith('SM_Crystal') or name in ('SM_Drift7', 'SM_Drift8'):
+    # Shards, earth clods and the two Reach blocks are solid. Exclude dust and light cards.
+    if name.startswith(('SM_Crystal', 'SM_Clod')) or name in ('SM_Drift7', 'SM_Drift8'):
         problem = ue.FinishSurvey.check_fragment(mesh)
         if problem:
             yield f'{problem}. Restore the fragment finish in BuildImpacts.cpp and rebuild Materials'

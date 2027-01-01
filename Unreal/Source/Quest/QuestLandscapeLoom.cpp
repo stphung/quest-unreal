@@ -498,7 +498,7 @@ struct Loom : Scene
                 {
                     V A(717. + 113. * J, S * 503., -93.);
                     Tendril(Vista, A, A + V(103., 195. * S, 599.), A + V(0., -S * 315., 491.), 91.,
-                            Finish(Grain::Bark, 0x493043), 0xb55743);
+                            Finish(Grain::Bark, 0x493043), Finish(Grain::Bark, 0xb55743, .82, 0., .035));
                 }
             for (int K = 0; K < 6; ++K)
             {
@@ -1704,8 +1704,9 @@ bool FQuestLoomSurfaceTest::RunTest(const FString &Parameters)
                     const Grain Role = Grain(P.Color.A);
                     if (Role == Grain::Painted)
                     {
-                        // The road retains glowing inlays. The vista also has faint lines and sky art.
-                        Wrong += P.UV0.Y > .15 || (Road && P.UV1.X <= .3);
+                        // The red seams on the roots in zone 32 are bark, not light.
+                        // Other vistas can also have faint lines and sky art.
+                        Wrong += P.UV0.Y > .15 || ((Road || Zone == 32) && P.UV1.X <= .3);
                         continue;
                     }
                     Found.Add(Role);
