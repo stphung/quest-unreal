@@ -178,8 +178,7 @@ def check_stowed(shots):
     # Use the final weapon component in chest space, after the route transform.
     backs = {"Back" + name: dict(shot, fitting="back", portraitDegrees=-90.)
              for name, shot in shots.items() if name.endswith(("Plain", "Plate"))}
-    settings = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
-    lines = frame_check.run("BackBlade", backs, host.free_port(), settings, True)
+    lines = frame_check.run("BackBlade", backs, host.free_port(), [], True, preset="Smooth")
     seen = set()
     for line in lines.splitlines():
         if "Quest back blade " in line:
@@ -209,7 +208,7 @@ def pace():
     Unreal's fixed time step gives the animation graph exactly a thirtieth of a second on every tick
     without waiting for the clock. Nothing reads the picture, so draw it as the launcher does.
     """
-    return ["-UseFixedTimeStep", "-FPS=30", "-ExecCmds=" + (ROOT / "Config/Smooth.txt").read_text().strip()]
+    return ["-UseFixedTimeStep", "-FPS=30", "-QuestQuality=Smooth"]
 
 
 def rehearse(project, shots):

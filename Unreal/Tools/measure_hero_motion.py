@@ -108,14 +108,14 @@ def record(label, native, trace):
     result = dict(revision=revision(), inputs=inputs, runs={})
     for preset in (("Smooth", "Native") if native else ("Smooth",)):
         controls = ["t.MaxFPS 0", "r.VSync 0"]
+        inputs[preset] = list(controls)
         if preset == "Smooth":
-            controls += (frame_check.ROOT / "Config/Smooth.txt").read_text().strip().split(",")
-        inputs[preset] = controls
+            inputs[preset] += (frame_check.ROOT / "Config/Smooth.txt").read_text().strip().split(",")
         runs = result["runs"][preset] = []
         for repeat in range(REPEATS + int(trace)):
             traced = repeat == REPEATS
             key = f"Cost_{label}_{preset}_" + ("Insights" if traced else str(repeat + 1))
-            text = frame_check.run(key, shots, host.free_port(), controls, False, hero_preset=preset, trace=traced)
+            text = frame_check.run(key, shots, host.free_port(), controls, False, preset=preset, hero=True, trace=traced)
             data = measured(text, shots, preset)
             info = machine(text)
             if inputs.setdefault("machine", info) != info:

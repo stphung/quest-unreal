@@ -500,9 +500,8 @@ def replay(path=None):
     """Run the C++ so that a read the static check can't see is logged by Unreal."""
     shots = replay_shots() if path is None else json.loads(path.read_text(encoding="utf-8"))
     # These captures check menu targets and frame data at the gameplay preset.
-    smooth = (ROOT / "Config/Smooth.txt").read_text().strip().split(",")
     print(f"Starting Quest replay with {len(shots)} shots", flush=True)
-    log = frame_check.run("Contract", shots, host.free_port(), smooth, capture=True, queue_writes=True)
+    log = frame_check.run("Contract", shots, host.free_port(), [], capture=True, queue_writes=True, preset="Smooth")
     print(f"Unreal drew {len(shots)} frames without a presentation error")
     if not any(row.press == "JourneyNote:0" for row in targets.read(log).get("SheetPath", [])):
         raise SystemExit("The Journey replay did not expose its main quest")

@@ -172,18 +172,17 @@ def play(options):
               f"in parallel · art {end - compiled:.1f}s")
         return
 
-    playing = command in (None, "--debug")
     run = ["-game", "-QuestRelease", "-nosplash", "-nop4"]
     # An ordinary game opens the window that its player last kept, and so does
     # a test with a settings file of its own.
     if command and not any(option.startswith("-GameUserSettingsINI=") for option in options):
         run += WINDOW
-    if playing or quality == "--native":
-        # An explicit choice holds for this launch only.
-        run += [f"-QuestQuality={quality[2:].capitalize()}"] if quality else []
-    elif quality == "--smooth" or command == "--check":
-        # Keep full detail for stills and recorded motion unless explicitly overridden.
-        run.append("-ExecCmds=" + (ROOT / "Config/Smooth.txt").read_text(encoding="utf-8").strip())
+    # Use the game's whole preset, including the ray tracing scene switch.
+    # A review without a request stays Native. An ordinary game keeps its settings.
+    if command == "--check" and not quality:
+        quality = "--smooth"
+    if quality:
+        run.append(f"-QuestQuality={quality[2:].capitalize()}")
     for name in ("QUEST_UNREAL_SAVE", "QUEST_UNREAL_ROSTER", "QUEST_PERSONAL_SAVE", "QUEST_DEBUG"):
         env.pop(name, None)
     env.update(QUEST_DIR=str(ROOT / "Saved/QuestProfiles"), QUEST_BRIDGE_RELEASE="1")

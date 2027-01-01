@@ -106,7 +106,7 @@ def main():
         print(f"{take} · {len(samples)} sequences", flush=True)
         if args.prepare:
             continue
-        options = argparse.Namespace(**vars(args), frames=False, height=900, trim=0, smooth=True, clean=False,
+        options = argparse.Namespace(**vars(args), frames=False, height=900, trim=0, preset="Smooth", clean=False,
                                      quartet=False, no_trails=False, high=False,
                                      study="hero" if take == "HeroForms" else "enemies")
         parts.append(clip.export(take, options))

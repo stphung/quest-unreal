@@ -82,7 +82,7 @@ class MotionCost(unittest.TestCase):
 
     def test_screenshots_are_never_part_of_hero_timing(self):
         with self.assertRaisesRegex(ValueError, "screenshots"):
-            cost.frame_check.run("test", {}, 0, [], True, hero_preset="Smooth")
+            cost.frame_check.run("test", {}, 0, [], True, preset="Smooth", hero=True)
 
     def test_trace_pass_is_separate_from_the_three_timed_runs(self):
         from tempfile import TemporaryDirectory
@@ -99,4 +99,8 @@ class MotionCost(unittest.TestCase):
             with redirect_stdout(StringIO()):
                 data = cost.record("Test", False, True)
             self.assertEqual(len(data["runs"]["Smooth"]), 3)
+            for call in run.call_args_list:
+                self.assertTrue(call.kwargs["hero"])
+                self.assertEqual(call.kwargs["preset"], "Smooth")
+                self.assertEqual(call.args[3], ["t.MaxFPS 0", "r.VSync 0"])
             self.assertEqual([call.kwargs["trace"] for call in run.call_args_list], [False, False, False, True])
