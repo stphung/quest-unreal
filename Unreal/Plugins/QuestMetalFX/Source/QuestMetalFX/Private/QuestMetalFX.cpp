@@ -11,14 +11,26 @@
 #include "SceneViewExtension.h"
 #include "ShaderParameterStruct.h"
 #include "TemporalUpscaler.h"
+#include "PostProcessUpscale.h"
 #import <MetalFX/MetalFX.h>
 
 namespace QuestMetal
 {
 using UE::Renderer::Private::ITemporalUpscaler;
 
-static TAutoConsoleVariable<int32> Enabled(TEXT("Quest.MetalFX"), 0, TEXT("Use MetalFX temporal upscaling in the game viewport."));
+static TAutoConsoleVariable<int32> Enabled(TEXT("Quest.MetalFX"), 0, TEXT("MetalFX in the game viewport. 0 Unreal, 1 temporal, 2 spatial."));
 static TAutoConsoleVariable<int32> Available(TEXT("Quest.MetalFX.Available"), 0, TEXT("MetalFX temporal upscaling is available."), ECVF_ReadOnly);
+
+static TAutoConsoleVariable<int32> SpatialAvailable(TEXT("Quest.MetalFX.SpatialAvailable"), 0,
+    TEXT("MetalFX spatial upscaling is available."), ECVF_ReadOnly);
+
+static void DisableSpatial()
+{
+    AsyncTask(ENamedThreads::GameThread, [] {
+        SpatialAvailable.AsVariable()->Set(0, ECVF_SetByCode);
+        UE_LOG(LogTemp, Warning, TEXT("Quest MetalFX spatial unavailable. Returning to TSR."));
+    });
+}
 
 static void Disable()
 {
@@ -194,21 +206,129 @@ class FUpscaler final : public ITemporalUpscaler
     }
 };
 
+// Unreal runs the primary spatial pass after anti-aliasing and tone mapping.
+// The input is display-encoded SDR. Keep Slate and Canvas at the output size.
+BEGIN_SHADER_PARAMETER_STRUCT(FSpatialTextures, )
+    RDG_TEXTURE_ACCESS(Source, ERHIAccess::SRVCompute)
+    RDG_TEXTURE_ACCESS(Destination, ERHIAccess::UAVCompute)
+END_SHADER_PARAMETER_STRUCT()
+
+struct FSpatialSession
+{
+    id<MTLFXSpatialScaler> Scaler = nil;
+    FIntPoint Extent = FIntPoint::ZeroValue;
+
+    ~FSpatialSession() { [Scaler release]; }
+    void Resize(FIntPoint Size)
+    {
+        [Scaler release];
+        Extent = Size;
+        auto *Desc = [MTLFXSpatialScalerDescriptor new];
+        Desc.inputWidth = Desc.outputWidth = Size.X;
+        Desc.inputHeight = Desc.outputHeight = Size.Y;
+        Desc.colorTextureFormat = Desc.outputTextureFormat = MTLPixelFormatRGBA16Float;
+        Desc.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
+        Scaler = [Desc newSpatialScalerWithDevice:(id<MTLDevice>)GDynamicRHI->RHIGetNativeDevice()];
+        [Desc release];
+    }
+};
+
+class FSpatial final : public ISpatialUpscaler
+{
+    TSharedRef<FSpatialSession> Session;
+  public:
+    explicit FSpatial(TSharedRef<FSpatialSession> InSession) : Session(MoveTemp(InSession)) {}
+    const TCHAR *GetDebugName() const override { return TEXT("QuestMetalFXSpatial"); }
+    ISpatialUpscaler *Fork_GameThread(const FSceneViewFamily &) const override { return new FSpatial(Session); }
+
+    FScreenPassTexture AddPasses(FRDGBuilder &Graph, const FViewInfo &View, const FInputs &In) const override
+    {
+        if (In.Stage != EUpscaleStage::PrimaryToOutput || !In.OverrideOutput.IsValid())
+            return AddDefaultUpscalePass(Graph, View, In, EUpscaleMethod::CatmullRom);
+
+        const auto Content = In.SceneColor.ViewRect.Size();
+        const auto Size = In.OverrideOutput.ViewRect.Size();
+        if (Content.X > Size.X || Content.Y > Size.Y || Content == Size)
+            return AddDefaultUpscalePass(Graph, View, In, EUpscaleMethod::CatmullRom);
+
+        const bool First = Session->Extent != Size;
+        if (First)
+            Session->Resize(Size);
+        if (!Session->Scaler)
+        {
+            if (First)
+                DisableSpatial();
+            return AddDefaultUpscalePass(Graph, View, In, EUpscaleMethod::CatmullRom);
+        }
+
+        const auto Desc = FRDGTextureDesc::Create2D(Size, PF_FloatRGBA, FClearValueBinding::None,
+            TexCreate_ShaderResource | TexCreate_UAV | TexCreate_RenderTargetable);
+        auto *Pass = Graph.AllocParameters<FSpatialTextures>();
+        FRDGTextureRef Source = Graph.CreateTexture(Desc, TEXT("Quest.Spatial.Input"));
+        FRDGTextureRef Destination = Graph.CreateTexture(Desc, TEXT("Quest.Spatial.Output"));
+        Pass->Source = Source;
+        Pass->Destination = Destination;
+        AddDrawTexturePass(Graph, FScreenPassViewInfo(), In.SceneColor.Texture, Source,
+                           In.SceneColor.ViewRect.Min, FIntPoint::ZeroValue, Content);
+        Graph.AddPass(RDG_EVENT_NAME("Quest MetalFX spatial"), Pass, ERDGPassFlags::Compute | ERDGPassFlags::NeverParallel,
+            [First, Source, Destination, Content, Owner = Session](FRHICommandListImmediate &List) {
+                List.ImmediateFlush(EImmediateFlushType::FlushRHIThread);
+                auto Input = (id<MTLTexture>)Source->GetRHI()->GetNativeResource();
+                auto Output = (id<MTLTexture>)Destination->GetRHI()->GetNativeResource();
+                GetIMetalDynamicRHI()->RHIRunOnQueue([=](MTL::CommandQueue *Queue) {
+                    @autoreleasepool
+                    {
+                        auto Buffer = [(id<MTLCommandQueue>)Queue commandBuffer];
+                        auto Scaler = Owner->Scaler;
+                        Scaler.colorTexture = Input;
+                        Scaler.outputTexture = Output;
+                        Scaler.inputContentWidth = Content.X;
+                        Scaler.inputContentHeight = Content.Y;
+                        [Scaler encodeToCommandBuffer:Buffer];
+                        [Buffer addCompletedHandler:^(id<MTLCommandBuffer> Completed) {
+                            if (Completed.status != MTLCommandBufferStatusCompleted)
+                                DisableSpatial();
+                            else if (First)
+                                UE_LOG(LogTemp, Display, TEXT("Quest MetalFX spatial completed first frame"));
+                        }];
+                        [Buffer commit];
+                        Scaler.colorTexture = nil;
+                        Scaler.outputTexture = nil;
+                    }
+                }, true);
+            });
+        AddDrawTexturePass(Graph, FScreenPassViewInfo(), Destination, In.OverrideOutput.Texture,
+                           FIntPoint::ZeroValue, In.OverrideOutput.ViewRect.Min, Size);
+        return In.OverrideOutput;
+    }
+};
+
 class FExtension final : public FSceneViewExtensionBase
 {
     TSharedPtr<FSession> Session;
+    TSharedPtr<FSpatialSession> Spatial;
   public:
     explicit FExtension(const FAutoRegister &Auto) : FSceneViewExtensionBase(Auto) {}
     void BeginRenderViewFamily(FSceneViewFamily &Family) override
     {
         if (!Family.bIsMainViewFamily)
             return;
-        if (!Enabled.GetValueOnGameThread() || !Available.GetValueOnGameThread() ||
-            Family.Views.Num() != 1 || Family.GetTemporalUpscalerInterface() || Family.Views[0]->bIsSceneCapture)
-        {
+        const int Mode = Enabled.GetValueOnGameThread();
+        if (Mode != 2 || !SpatialAvailable.GetValueOnGameThread())
+            Spatial.Reset();
+        if (Mode != 1)
             Session.Reset();
+        if (Family.Views.Num() != 1 || Family.GetTemporalUpscalerInterface() ||
+            Family.GetPrimarySpatialUpscalerInterface() || Family.Views[0]->bIsSceneCapture)
             return;
+        if (Mode == 2 && SpatialAvailable.GetValueOnGameThread())
+        {
+            if (!Spatial)
+                Spatial = MakeShared<FSpatialSession>();
+            Family.SetPrimarySpatialUpscalerInterface(new FSpatial(Spatial.ToSharedRef()));
         }
+        if (Mode != 1 || !Available.GetValueOnGameThread())
+            return;
         if (!Session)
             Session = MakeShared<FSession>();
         Family.SetTemporalUpscalerInterface(new FUpscaler(Session.ToSharedRef()));
@@ -224,12 +344,15 @@ class FQuestMetalFXModule : public IModuleInterface
         if (GIsEditor || !IsRHIMetal() || !FApp::CanEverRender())
             return;
         id<MTLDevice> Device = (id<MTLDevice>)GDynamicRHI->RHIGetNativeDevice();
-        if (Device && [MTLFXTemporalScalerDescriptor supportsDevice:Device] &&
+        const bool Spatial = Device && [MTLFXSpatialScalerDescriptor supportsDevice:Device];
+        const bool Temporal = Device && [MTLFXTemporalScalerDescriptor supportsDevice:Device] &&
             [MTLFXTemporalScalerDescriptor supportedInputContentMinScaleForDevice:Device] <= 1.f &&
-            [MTLFXTemporalScalerDescriptor supportedInputContentMaxScaleForDevice:Device] >= 2.f)
+            [MTLFXTemporalScalerDescriptor supportedInputContentMaxScaleForDevice:Device] >= 2.f;
+        if (Temporal || Spatial)
         {
             Extension = FSceneViewExtensions::NewExtension<QuestMetal::FExtension>();
-            QuestMetal::Available.AsVariable()->Set(1, ECVF_SetByCode);
+            QuestMetal::Available.AsVariable()->Set(int(Temporal), ECVF_SetByCode);
+            QuestMetal::SpatialAvailable.AsVariable()->Set(int(Spatial), ECVF_SetByCode);
         }
     }
     void StartupModule() override

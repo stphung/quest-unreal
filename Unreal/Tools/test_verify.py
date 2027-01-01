@@ -193,7 +193,7 @@ class ResultTests(Scratch):
                  for name in ("FieldEvents", "Interface", "Score", "Mix", "SliderCue")]
         streaming = (start + done).replace("Environment.Fabrics", "Assets.Streaming").replace("Fabrics", "Streaming")
         graphics = [(start + done).replace("Environment.Fabrics", f"Graphics.{name}").replace("Fabrics", name)
-                    for name in ("Recommendation", "Sample")]
+                    for name in ("Recommendation", "Sample", "Output")]
         clearance = (start + done).replace("Environment.Fabrics", "Motion.Clearance").replace("Fabrics", "Clearance")
         required = surfaces + audio + graphics + scenes + [streaming, clearance]
         others = "".join(required) + hud

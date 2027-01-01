@@ -43,7 +43,7 @@ struct FStore
 {
     // Detail values belong to the remembered mix, even while a named preset is active.
     TMap<FName, int> Values;
-    bool HasCustom = false, FirstCheck = false;
+    bool HasCustom = false, FirstCheck = false, SpatialActive = false;
     int Recommendation = Smooth, BudgetFPS = 0;
     TMap<FKey, FKey> Keys; // Only the keys that moved, from the one pressed to its meaning.
     TMap<FString, FString> Applied;
@@ -169,6 +169,7 @@ FRecipe Recipe(const TCHAR *File)
 namespace Cvar
 {
 const TCHAR *MetalAvailable = TEXT("Quest.MetalFX.Available"), *MetalEnabled = TEXT("Quest.MetalFX");
+const TCHAR *SpatialAvailable = TEXT("Quest.MetalFX.SpatialAvailable");
 const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiAliasingMethod"),
             *Probes = TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),
             *Rays = TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution"),
@@ -201,7 +202,7 @@ enum { LowGI = 0, HighGI = 1, CinematicGI = 2, NoGI = 3 };
 enum { NoMirrors = 0, ScreenMirrors = 1, LumenMirrors = 2 };
 // A Quest choice, never passed to r.AntiAliasingMethod. The Metal extension
 // replaces TSR for the game view, leaving Unreal a valid fallback.
-constexpr int MetalFX = 5;
+constexpr int MetalFX = 5, MetalSpatial = 6;
 
 int Measure(FName Name)
 {
@@ -276,9 +277,19 @@ void ApplyGraphics()
             Follow(TEXT("Smooth.txt"));
         Put(Cvar::Resolution, Percent);
         const int Method = Get(Option::Smoothing);
-        Put(Cvar::Smoothing, Method == MetalFX ? 4 : Method);
-        if (Method == MetalFX && Supported(Option::Smoothing, Method))
-            Put(Cvar::MetalEnabled, 1);
+        if (Method == MetalSpatial && Supported(Option::Smoothing, Method))
+        {
+            // TAA smooths the small image. Only MetalFX enlarges it.
+            Put(Cvar::Smoothing, 2);
+            Put(TEXT("r.TemporalAA.Upsampling"), 0);
+            Put(Cvar::MetalEnabled, 2);
+        }
+        else
+        {
+            Put(Cvar::Smoothing, Method == MetalFX || Method == MetalSpatial ? 4 : Method);
+            if (Method == MetalFX && Supported(Option::Smoothing, Method))
+                Put(Cvar::MetalEnabled, 1);
+        }
         const int Light = Get(Option::Lighting);
         Put(Cvar::GI, Light == NoGI ? EDynamicGlobalIlluminationMethod::None : EDynamicGlobalIlluminationMethod::Lumen);
         Put(TEXT("r.Lumen.DiffuseIndirect.Allow"), Light != NoGI);
@@ -326,6 +337,7 @@ void ApplyGraphics()
         if (S.Applied.FindRef(Name) != To)
             if (auto *Found = Manager.FindConsoleVariable(*Name))
                 Found->Set(*To, ECVF_SetByGameOverride, Owner);
+    S.SpatialActive = Next.FindRef(Cvar::MetalEnabled) == TEXT("2");
     S.Applied = MoveTemp(Next);
     auto &Unreal = UQuestUserSettings::Get();
     Unreal.SetDynamicResolutionEnabled(Target != 0);
@@ -471,6 +483,8 @@ const TArray<FOption> &Options()
                    TEXT("Reconstructs fine details from recent frames. Try TAA if the game slows down.")));
         if (Supported(Smoothing, MetalFX))
             L.Last().Choices.Emplace(MetalFX, TEXT("MetalFX"));
+        if (Read(Cvar::SpatialAvailable))
+            L.Last().Choices.Emplace(MetalSpatial, TEXT("Spatial"));
         L.Add(Pick(Target, Page, TEXT("Dynamic target"), 0,
                    {{0, TEXT("Off")}, {30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")}},
                    TEXT("Let Unreal lower world resolution in busy scenes. It cannot speed up work on the CPU.")));
@@ -547,6 +561,10 @@ void Start()
     FStore &S = Store();
     IConsoleManager::Get().UnsetAllConsoleVariablesWithTag(Owner, ECVF_SetByGameOverride);
     S = FStore();
+#if !UE_BUILD_SHIPPING
+    // Register Quest.PlayerRays before launch commands even on Low and Medium.
+    RaysBlocked();
+#endif
     for (const FOption &O : Options())
         if (O.Kind != EKind::Action && !IsUnreals(O.Name))
             S.Values.Add(O.Name, O.Default);
@@ -588,7 +606,7 @@ void Start()
         // A Custom image from an earlier version can fall between the new levels.
         if (Name == Option::Resolution ? To >= 50 && To <= 100 :
             Name == Option::Lamps ? To == 0 || To == 1 :
-            (Name == Option::Smoothing && To == MetalFX) ||
+            (Name == Option::Smoothing && (To == MetalFX || To == MetalSpatial)) ||
             (Name == Option::Quality && To == Native) || Allowed(Find(Name), To))
             Saved = To;
     }
@@ -738,6 +756,8 @@ bool Supported(FName Name, int To)
 {
     if (Name == Option::Smoothing && To == MetalFX)
         return Read(Cvar::MetalAvailable) != 0.;
+    if (Name == Option::Smoothing && To == MetalSpatial)
+        return Read(Cvar::SpatialAvailable) != 0. && !Value(Option::HDR);
     if (Name == Option::Target && To)
         return Scaling().Status != EDynamicResolutionStatus::Unsupported;
     if (Name == Option::Hardware && To)
@@ -793,7 +813,7 @@ int Value(FName Name)
     if (IsDetail(Name))
     {
         const int Current = Value(Option::Quality) == Custom ? S.Values[Name] : Measure(Name);
-        if (Name == Option::Smoothing && Current == MetalFX && !Supported(Name, Current))
+        if (Name == Option::Smoothing && (Current == MetalFX || Current == MetalSpatial) && !Supported(Name, Current))
             return 4;
         return Supported(Name, Current) ? Current : Name == Option::Shadows ? 1 : 0;
     }
@@ -920,6 +940,8 @@ FString Help(const FOption &O)
         return FString::Printf(TEXT("Caps dynamic resolution at %d%%. Native allows the full window resolution."), Now);
     if (Name == Option::Resolution)
         return FString::Printf(TEXT("Draws the world at %d%% resolution. Text stays sharp. Lower this first if the game slows down."), Now);
+    if (Name == Option::Smoothing && Now == MetalSpatial)
+        return TEXT("MetalFX Spatial enlarges a single frame after TAA. Use 67% or 83% in SDR. At native resolution only TAA runs.");
     if (Name == Option::Smoothing && Now == MetalFX)
         return TEXT("Apple MetalFX combines recent frames to restore detail. Try 83% world resolution for a sharper image or 67% for more speed.");
     if (Name == Option::Smoothing && Now != 4)
@@ -1112,7 +1134,11 @@ void Tick()
             Apply(Option::Brightness);
     }
     Unreal.FollowFocus();
-    if ((S.BudgetFPS && S.BudgetFPS != RenderTarget()) ||
+    // The scaler can fail after a resize, or become unavailable in HDR.
+    const bool WantSpatial = Value(Option::Quality) == Custom && S.Values[Option::Smoothing] == MetalSpatial &&
+                             Supported(Option::Smoothing, MetalSpatial);
+    if (WantSpatial != S.SpatialActive ||
+        (S.BudgetFPS && S.BudgetFPS != RenderTarget()) ||
         (!S.BudgetFPS && S.Values[Option::Target] && Value(Option::Target)))
         ApplyGraphics();
 }

@@ -8,9 +8,6 @@
 #include "GameplayAudio.h"
 #include "Misc/ScopeExit.h"
 
-extern ENGINE_API float GAverageFPS;
-extern ENGINE_API float GAverageMS;
-
 using namespace Trials;
 using namespace QuestPreferences;
 using QuestControls::FScreen;
@@ -102,6 +99,14 @@ class FQuestSceneCheck final : public IPerformanceDataConsumer
         Elapsed += Delta;
         FrameMS.Add(float(1000. * Delta));
     }
+    void Restart()
+    {
+        Warmup = 1.;
+        Elapsed = 0.;
+        FrameMS.Reset();
+        Interrupted = false;
+    }
+    double FPS() const { return Elapsed > 0. && !Interrupted ? FrameMS.Num() / Elapsed : 0.; }
     double SlowFrame()
     {
         FrameMS.Sort();
@@ -112,6 +117,13 @@ class FQuestSceneCheck final : public IPerformanceDataConsumer
 FQuestMenu::~FQuestMenu()
 {
     StopSample();
+}
+
+void FQuestMenu::StartSample()
+{
+    Sample = MakeShared<FQuestSceneCheck>();
+    Sample->Size = GEngine->GameViewport->Viewport->GetSizeXY();
+    GEngine->AddPerformanceDataConsumer(Sample);
 }
 
 void FQuestMenu::StopSample()
@@ -125,6 +137,7 @@ void FQuestMenu::CancelCheck()
 {
     if (Comparing())
     {
+        StopSample();
         EndComparison(false);
         Page = EPage::Settings;
     }
@@ -324,6 +337,7 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
     {
         if (Back || Go)
         {
+            StopSample();
             EndComparison(Go && FPlatformTime::Seconds() < CompareUntil);
             Page = EPage::Settings;
         }
@@ -340,6 +354,8 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
             else
                 PreviewPreset(FCString::Atoi(*Words[3]));
             Changed = Was != Value(Option::Quality);
+            if (Changed && Sample)
+                Sample->Restart();
             CompareUntil = FPlatformTime::Seconds() + CompareSeconds;
         }
     }
@@ -425,16 +441,14 @@ void FQuestMenu::Take(const FString &Command, UWorld *World, TArray<FString> &Ou
             {
                 Measurement.Reset();
                 if (Place == EPlace::Field && GEngine->GameViewport && GEngine->GameViewport->Viewport)
-                {
-                    Sample = MakeShared<FQuestSceneCheck>();
-                    Sample->Size = GEngine->GameViewport->Viewport->GetSizeXY();
-                    GEngine->AddPerformanceDataConsumer(Sample);
-                }
+                    StartSample();
                 CheckReady = false;
                 Page = EPage::Checking;
             }
             else if (Name == Option::Compare)
             {
+                if (GEngine->GameViewport && GEngine->GameViewport->Viewport)
+                    StartSample();
                 OriginalPreset = PresetName(Value(Option::Quality));
                 CompareUntil = FPlatformTime::Seconds() + CompareSeconds;
                 Page = EPage::Comparing;
@@ -525,7 +539,7 @@ void FQuestMenu::CheckAfterDrawing()
             }
             if (Sample->Elapsed < FQuestSceneCheck::Duration)
                 return;
-            FPS = Sample->FrameMS.Num() / Sample->Elapsed;
+            FPS = Sample->FPS();
             Slow = Sample->SlowFrame();
             Measurement = FString::Printf(TEXT("Field   ·   %s   ·   %d fps target\n%.1f fps average   ·   95%% of frames took %.1f ms or less"),
                                           *PresetName(Value(Option::Quality)), RenderTarget(), FPS, Slow);
@@ -832,8 +846,15 @@ void FQuestMenu::Draw(Board &B)
     {
         B.Fade(408, 713, 784, 175, Dye(0x20374a), Night);
         B.Frame(408, 713, 784, 175);
-        const FString Timing = GAverageFPS >= .5f ?
-            FString::Printf(TEXT("%.1f fps   ·   %.1f ms   ·   World %d%%"), GAverageFPS, GAverageMS, LiveScale()) :
+        const auto *View = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+        if (Sample && View && (Sample->Interrupted || Sample->Size != View->GetSizeXY()))
+        {
+            Sample->Restart();
+            Sample->Size = View->GetSizeXY();
+        }
+        const double FPS = Sample && Sample->Elapsed >= .5 ? Sample->FPS() : 0.;
+        const FString Timing = FPS > 0. ?
+            FString::Printf(TEXT("%.1f fps   ·   %.1f ms   ·   World %d%%"), FPS, 1000. / FPS, LiveScale()) :
             FString(TEXT("Measuring frames…"));
         B.Text(Timing, 438, 742, 20, Ivory, false, true, 372);
         const int Seconds = FMath::Max(0, FMath::CeilToInt32(CompareUntil - FPlatformTime::Seconds()));
@@ -916,6 +937,14 @@ bool FQuestGraphicsSample::RunTest(const FString &Parameters)
     Frame.TrueDeltaSeconds = 3.;
     Scene.ProcessFrame(Frame);
     TestTrue(TEXT("Do not grade a suspended game"), Scene.Interrupted);
+    TestEqual(TEXT("No stale reading"), Scene.FPS(), 0.);
+    Scene.Restart();
+    Frame.TrueDeltaSeconds = 1.;
+    Scene.ProcessFrame(Frame);
+    TestEqual(TEXT("New preset has its own warmup"), Scene.FPS(), 0.);
+    Frame.TrueDeltaSeconds = .025;
+    Scene.ProcessFrame(Frame);
+    TestTrue(TEXT("Only count the new preset"), FMath::IsNearlyEqual(Scene.FPS(), 40., .001));
     return true;
 }
 
