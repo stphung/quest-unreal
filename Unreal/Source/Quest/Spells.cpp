@@ -2102,10 +2102,26 @@ bool AMeadowHUD::PrepareImpacts()
     // These systems are bound to the HUD before its first playable frame.
     QuestAssets::TRequest<UNiagaraSystem> Impacts;
     TArray<FSoftObjectPath> Paths;
-    const int32 HammerIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeSparks.NS_ForgeSparks"));
-    const int32 MotesIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeMotes.NS_ForgeMotes"));
-    const int32 StarsIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_ForgeStars.NS_ForgeStars"));
-    const int32 LanternIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_LanternStars.NS_LanternStars"));
+    using Trials::Emitter;
+    struct FBoardAsset
+    {
+        Emitter Kind;
+        const TCHAR *Path;
+        int32 Marks;
+    };
+    static constexpr FBoardAsset Boards[] = {
+        {Emitter::ForgeSparks, TEXT("/Game/Impacts/NS_ForgeSparks.NS_ForgeSparks"), 76 * 2},
+        {Emitter::ForgeMotes, TEXT("/Game/Impacts/NS_ForgeMotes.NS_ForgeMotes"), 77},
+        {Emitter::ForgeStars, TEXT("/Game/Impacts/NS_ForgeStars.NS_ForgeStars"), 52},
+        {Emitter::LanternStars, TEXT("/Game/Impacts/NS_LanternStars.NS_LanternStars"), 9},
+        {Emitter::TrialMotes, TEXT("/Game/Impacts/NS_TrialMotes.NS_TrialMotes"), 95},
+        {Emitter::VictoryStars, TEXT("/Game/Impacts/NS_VictoryStars.NS_VictoryStars"), 29},
+        {Emitter::ReceiptStars, TEXT("/Game/Impacts/NS_ReceiptStars.NS_ReceiptStars"), 8},
+    };
+    static_assert(UE_ARRAY_COUNT(Boards) == int32(Emitter::Count));
+    const int32 BoardStart = Paths.Num();
+    for (const auto &Board : Boards)
+        Paths.Emplace(Board.Path);
     const int32 SystemIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Impact.NS_Impact"));
     const int32 DefeatIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Embers.NS_Embers"));
     const int32 CinderIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Cinder.NS_Cinder"));
@@ -2132,10 +2148,18 @@ bool AMeadowHUD::PrepareImpacts()
     const int32 EarthIndex = Paths.Emplace(TEXT("/Game/Impacts/NS_Earth.NS_Earth"));
     Impacts.Start(MoveTemp(Paths), TEXT("Quest.Impacts"));
     Impacts.FinishStartup();
-    auto *Hammer = Impacts.Get(HammerIndex);
-    auto *Motes = Impacts.Get(MotesIndex);
-    auto *Stars = Impacts.Get(StarsIndex);
-    auto *LanternStars = Impacts.Get(LanternIndex);
+    for (int32 I = 0; I < int32(Emitter::Count); ++I)
+    {
+        auto *Asset = Impacts.Get(BoardStart + I);
+        if (!Asset)
+        {
+            UE_LOG(LogTemp, Error, TEXT("Missing board effect %s. Rebuild Quest art."), Boards[I].Path);
+            return false;
+        }
+#if WITH_EDITOR
+        Asset->WaitForCompilationComplete();
+#endif
+    }
     auto *System = Impacts.Get(SystemIndex);
     auto *Defeat = Impacts.Get(DefeatIndex);
     auto *Cinder = Impacts.Get(CinderIndex);
@@ -2161,7 +2185,7 @@ bool AMeadowHUD::PrepareImpacts()
     auto *Spray = Impacts.Get(SprayIndex);
     auto *Earth = Impacts.Get(EarthIndex);
     auto *Smoke = QuestAssets::Startup<UMaterialInterface>(GetWorld(), TEXT("/Game/M_Smoke.M_Smoke"));
-    if (!Hammer || !Motes || !Stars || !LanternStars || !Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism ||
+    if (!Earth || !Smoke || !System || !Defeat || !Cinder || !Plumes || !Prism ||
         !Wind || !Lightning || !Origin || !Threads || !Field || !Drifting || !ShoreSystem || !Vents || !Streaks || !Foam ||
         !Below || !Events || !Fracture || !Climbing || !GateLights || !Flock || !Crystals || !Spray)
     {
@@ -2169,10 +2193,6 @@ bool AMeadowHUD::PrepareImpacts()
         return false;
     }
 #if WITH_EDITOR
-    Hammer->WaitForCompilationComplete();
-    Motes->WaitForCompilationComplete();
-    Stars->WaitForCompilationComplete();
-    LanternStars->WaitForCompilationComplete();
     System->WaitForCompilationComplete();
     Defeat->WaitForCompilationComplete();
     Cinder->WaitForCompilationComplete();
@@ -2215,21 +2235,17 @@ bool AMeadowHUD::PrepareImpacts()
         FX->PrecachePSOs();
         return FX;
     };
-    using Trials::Emitter;
     BoardEffects.SetNum(int32(Emitter::Count));
     DrawnEffects.Init(false, BoardEffects.Num());
-    auto PrepareBoard = [&](Emitter Kind, UNiagaraSystem *Asset, int32 Size)
+    for (int32 I = 0; I < BoardEffects.Num(); ++I)
     {
-        auto *FX = Prepare(Asset, nullptr, 1000);
+        const auto &Board = Boards[I];
+        auto *FX = Prepare(Impacts.Get(BoardStart + I), nullptr, 1000);
         TArray<FVector4> Marks;
-        Marks.SetNumZeroed(Size);
+        Marks.SetNumZeroed(Board.Marks);
         UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayVector4(FX, TEXT("User.CanvasMarks"), Marks);
-        BoardEffects[int32(Kind)] = FX;
-    };
-    PrepareBoard(Emitter::ForgeSparks, Hammer, 76 * 2);
-    PrepareBoard(Emitter::ForgeMotes, Motes, 77);
-    PrepareBoard(Emitter::ForgeStars, Stars, 52);
-    PrepareBoard(Emitter::LanternStars, LanternStars, 9);
+        BoardEffects[int32(Board.Kind)] = FX;
+    }
     Chips = Prepare(System, Sparks, 220);
     CounterChips = Prepare(System, CounterSparks, 220);
     CinderTrail = Prepare(Cinder, nullptr, 1000);
@@ -2356,6 +2372,31 @@ bool AMeadowHUD::PrepareImpacts()
             Gone.ContainsByPredicate([](const FVector4 &Mark) { return Mark.ContainsNaN() || Mark.Z != 0.; }))
         {
             UE_LOG(LogTemp, Error, TEXT("Runic Lights star trajectory, clearance or rewind mismatch"));
+            return false;
+        }
+
+        const auto Rest = SampleBoard(Emitter::TrialMotes, 0, 0.f);
+        const auto Lift = SampleBoard(Emitter::TrialMotes, 0, 17.f);
+        const auto LongIdle = SampleBoard(Emitter::TrialMotes, 1344, 17.f);
+        const auto Reduced = SampleBoard(Emitter::TrialMotes, 0, 0.f);
+        const auto Victory = SampleBoard(Emitter::VictoryStars, 0, .5f);
+        const auto Claim = SampleBoard(Emitter::ReceiptStars, 0, .5f);
+        const auto Spent = SampleBoard(Emitter::ReceiptStars, 0, 1.f);
+        const auto Rewind = SampleBoard(Emitter::ReceiptStars, 0, .5f);
+        for (Emitter Kind : {Emitter::TrialMotes, Emitter::VictoryStars, Emitter::ReceiptStars})
+            BoardEffects[int32(Kind)]->DeactivateImmediate();
+        if (Rest.Num() != 95 || Lift.Num() != 95 || LongIdle.Num() != 95 || Rest != Reduced ||
+            !Rest[94].Equals(FVector4(1096.62, 633.72, 1.22, .06724), .001) ||
+            !Lift[0].Equals(FVector4(26., 899., .7, .07531), .001) ||
+            !LongIdle[70].Equals(FVector4(687.1, 350.6, 1.22, .18), .001) ||
+            Victory.Num() != 29 || !Victory[1].Equals(FVector4(-82.596, -40.42, 3.098, .84), .001) ||
+            Claim.Num() != 8 || Claim != Rewind || !Claim[0].Equals(FVector4(36.78045, 11.37753, 2.4, .5), .001) ||
+            Spent.Num() != 8 || Spent.ContainsByPredicate([](const FVector4 &Mark)
+            {
+                return Mark.ContainsNaN() || Mark.Z != 0. || Mark.W != 0.;
+            }))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Challenge backdrop, victory or claim particle mismatch"));
             return false;
         }
     }

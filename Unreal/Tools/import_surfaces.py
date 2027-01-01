@@ -61,6 +61,7 @@ def rebuild():
     world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
     ue.SystemLibrary.execute_console_command(world, "Quest.BuildImpacts")
     for system in ("NS_ForgeSparks", "NS_ForgeMotes", "NS_ForgeStars", "NS_LanternStars",
+                   "NS_TrialMotes", "NS_VictoryStars", "NS_ReceiptStars",
                    "NS_Impact", "NS_Embers", "NS_Cinder", "NS_Plumes", "NS_Prism", "NS_Wind", "NS_Lightning",
                    "NS_Origin", "NS_Strands", "NS_Pollen", "NS_Drift", "NS_Crystals", "NS_Flock", "NS_Shore", "NS_GaleRain", "NS_Whitecaps", "NS_Vents",
                    "NS_DeepAir", "NS_DeepEvents", "NS_DeepBreak", "NS_DeepRise", "NS_DeepGateway", "NS_Spray", "NS_Earth"):

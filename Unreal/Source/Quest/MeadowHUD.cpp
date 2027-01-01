@@ -363,14 +363,14 @@ void AMeadowHUD::DrawInterface(bool &Unavailable)
         Label(Study + TEXT("     /     MOTION STUDY"), 1330, 827, 17, Mist, true, true, 115);
         return;
     }
+    auto Particles = [this](Trials::Emitter Kind, int32 Cue, float Age)
+    {
+        return SampleBoard(Kind, Cue, Age);
+    };
     if (!Run.Object(TEXT("panel"))) Challenge = {};
     if (auto Overlay = Run.Object(TEXT("panel")))
     {
         const TSharedPtr<FJsonObject> *Board = nullptr;
-        auto Particles = [this](Trials::Emitter Kind, int32 Cue, float Age)
-        {
-            return SampleBoard(Kind, Cue, Age);
-        };
         if (Overlay->TryGetObjectField(TEXT("board"), Board))
         {
             Trials::Board StageBoard(Canvas, Typeface, *Board, Challenge, Clock, Run.Number(TEXT("tickMs")) * .001);
@@ -985,6 +985,7 @@ void AMeadowHUD::DrawInterface(bool &Unavailable)
         Trials::Memory StaticMenu;
         Trials::Board Claim(Canvas, Typeface, LiveReceipt, StaticMenu, Clock, Run.Number(TEXT("tickMs")) * .001,
                             TEXT("receipt"));
+        Claim.Particles = Particles;
         Claim.Receipt();
 #if !UE_BUILD_SHIPPING
         if (ProbeMode == TEXT("Victories") && LiveReceipt->GetNumberField(TEXT("remaining")) > 0.)

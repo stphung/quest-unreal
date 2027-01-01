@@ -487,11 +487,12 @@ void Board::Header(const FString &Hint)
         Fade(0, 0, 1600, 900, A(Dye(0x050d19), .93), A(Dye(0x0b0d1a), .955));
     Light({392, 179}, 803, 500, A(Accent, .09));
     Light({1316, 651}, 590, 559, A(Accent, .06));
-    for (int I = 0; I < 95; ++I)
+    if (Particles)
     {
-        double X = FMath::Fmod(I * 283.73 + 26., 1600.);
-        double Y = FMath::Fmod(I * 197.88 + 933. - FMath::Fmod(Idle * (2 + I % 7), 900.), 900.);
-        Disc({X, Y}, .7 + (I % 4) * .26, A(Sun, .17 + .13 * sin(Idle * 1.8 + 9 * I)), 7);
+        // All speeds wrap after 900 seconds. Keep the cycle for the independent flicker.
+        const auto Motes = Particles(Emitter::TrialMotes, int32(Idle / 900.), float(FMath::Fmod(Idle, 900.)));
+        for (const auto &Mote : Motes)
+            Disc({Mote.X, Mote.Y}, Mote.Z, A(Sun, Mote.W), 7);
     }
     QuestEnamel::TrialRails(*this);
     const FString Name = S(TEXT("name"));
@@ -560,12 +561,14 @@ void Board::Receipt()
     Light(Seal, 64, 45, A(Edge, (.1 + Rise * .19) * Opacity));
     if (Opacity > .04)
         TrialCrest(S(TEXT("kind")), Seal, (26. + 4. * Rise) * FMath::Sqrt(Opacity), false);
-    if (Won && Age < .82)
+    if (Won && Age < .82 && Particles)
     {
-        const double T = Age / .82;
-        for (int I = 0; I < 8; ++I)
-            Star(Seal + Ray(I * Tau / 8. + T * .6) * (29. + 19. * Smooth(T)), 4.8 * (1. - T),
-                 A(I % 2 ? Sun : Ivory, (1. - T) * Opacity));
+        const auto Burst = Particles(Emitter::ReceiptStars, 0, float(Age / .82));
+        for (int I = 0; I < Burst.Num(); ++I)
+        {
+            const auto &Mark = Burst[I];
+            Star(Seal + P(Mark.X, Mark.Y), Mark.Z, A(I % 2 ? Sun : Ivory, Mark.W * Opacity));
+        }
     }
     Text(Title, X + 83, Y - 14, 17, A(Edge, Opacity), false, true, TextSpan);
     Text(Details, X + 83, Y + 13, 21, A(Ivory, Opacity), false, true, TextSpan);
@@ -794,13 +797,16 @@ void Board::Finish()
             Stroke(Root, Tip, A(Ivory, .73), 1.3);
             Stroke(Root + P(0, 18), Mid, Coal, 2.2);
         }
-    if (Won)
-        for (int I = 0; I < 29; ++I)
+    if (Won && Particles)
+    {
+        // The four rise rates share a 500-second period. A result can stay open indefinitely.
+        const auto Burst = Particles(Emitter::VictoryStars, 0, float(FMath::Fmod(Age, 500.)));
+        for (int I = 0; I < Burst.Num(); ++I)
         {
-            const double U = FMath::Frac(I * .531 + Age * (.35 + .024 * (I % 4)));
-            const P Point = Crest + P((I % 2 ? -1. : 1.) * (64 + I * 2.8 + 22 * U), 96 - U * 190);
-            Star(Point, (3 + I % 5) * sin(UE_DOUBLE_PI * U), A(I % 3 ? Sun : Ivory, .84 * T));
+            const auto &Mark = Burst[I];
+            Star(Crest + P(Mark.X, Mark.Y), Mark.Z, A(I % 3 ? Sun : Ivory, Mark.W * T));
         }
+    }
     TrialCrest(Kind, Crest, 61. + 5. * T, Won);
     Text(Forfeit ? TEXT("Forfeited") : Won ? TEXT("Victory") : Draw ? TEXT("Draw") : TEXT("Defeat"),
          CX, Y + 221, 42, Edge, true, true, W - 60);

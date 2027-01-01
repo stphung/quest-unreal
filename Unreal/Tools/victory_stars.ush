@@ -1,0 +1,15 @@
+// Rise in alternating columns behind the victory seal.
+int slot = ExecIndex();
+float i = float(slot);
+float u = frac(i * .531 + User.BoardAge * (.35 + .024 * fmod(i, 4.)));
+float x = ((slot & 1) != 0 ? -1. : 1.) * (64. + i * 2.8 + 22. * u);
+float y = 96. - u * 190.;
+float wave = min(u, 1. - u) * 3.14159265;
+float square = wave * wave;
+#include "board_sine.ush"
+float radius = (3. + fmod(i, 5.)) * wave;
+Candidates.SetArrayElem(false, slot, float4(x, y, radius, .84));
+Tail = float3(x, y, 0.);
+Stretch = float3(radius, radius, radius);
+Rotation = float4(0., 0., 0., 1.);
+Dye = slot;
