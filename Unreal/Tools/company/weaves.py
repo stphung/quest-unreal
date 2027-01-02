@@ -40,11 +40,15 @@ def dress_mesh(data, person):
     layer.fill(-1)
     cloth = np.zeros(len(data.vertices), bool)
     skin = np.zeros_like(cloth)
+    gilt = np.zeros_like(cloth)
     start = 0
     for name, vertices, _, stuff, _, _ in person.worn:
         end = start + len(vertices)
-        if name == 'person' and person.complexion is not None:
-            skin[start:end] = person.complexion
+        if name == 'person':
+            if person.complexion is not None:
+                skin[start:end] = person.complexion
+            if person.gilt is not None:
+                gilt[start:end] = person.gilt
         finish = person.garments.get(name_of(name))
         if finish is not None:
             require_fabric(finish, name)
@@ -77,6 +81,13 @@ def dress_mesh(data, person):
         face = complete(skin[loops])
         finish = Finish('Skin')
         selector[face], repeat[face] = finish.selector, finish.width
+    if gilt.any():
+        # The enameled leaf keeps the portrait's dye and roughness.
+        # Hair dye occupies vertex alpha, so pack the role here instead.
+        pin = complete(gilt[loops])
+        gold = Finish('Gold')
+        selector[pin], repeat[pin] = gold.selector, gold.width
+        surface[pin, 1] = 1. - gold.metal
     fabric = cloth[loops]
     delta = base[loops] - rough[loops]
     # Scout leaves share vertices along their binding. Decide on the original

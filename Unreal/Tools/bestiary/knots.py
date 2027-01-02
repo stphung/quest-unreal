@@ -71,10 +71,10 @@ def braid_loop(m,key,center,j,loops,colors):
     for i in (1,rows//3+1,2*rows//3+1):
         o=base[i][0]
         axis=(base[i+1][0]-base[i-1][0]).normalized()
-        craft.wheel(m,key,o,axis,[(-5.6,14.4,shadow,.51),(-4.,16.2,rim,.86),
-                                  (-3.,16.1,craft.edge(rim),1.22),(-1.8,15.8,dark,.61),
-                                  (1.1,15.8,hue,.92),(2.,16.4,rim,1.18),
-                                  (3.3,15.9,craft.edge(rim),.94),(4.,14.,shadow,.55)],12)
+        craft.wheel(m,key,o,axis,[(-5.6,14.4,craft.enamel(shadow),.51),(-4.,16.2,rim,.86),
+                                  (-3.,16.1,craft.edge(rim),1.22),(-1.8,15.8,craft.enamel(dark),.61),
+                                  (1.1,15.8,craft.enamel(hue),.92),(2.,16.4,rim,1.18),
+                                  (3.3,15.9,craft.edge(rim),.94),(4.,14.,craft.enamel(shadow),.55)],12)
 
 
 def heart(m,key,o,colors):

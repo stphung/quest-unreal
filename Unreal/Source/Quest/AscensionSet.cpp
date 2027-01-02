@@ -110,12 +110,17 @@ void Feather(Mesh &M, V Root, V End, V Front, double Half, double Bow, int Seed,
         Dye = Blend(Dye, Gilt, Ease(Band, .9, .98));
         if (I == 4 || (I == 8 && Seed % 3 == 1))
             Dye = Blend(Dye, Gilt, .52 + .4 * T);
+        // The gold streak is a dye on the vane. Only the raised central
+        // shaft is metal. Keep the film's original light on the loose prop.
+        if (M.FinishCuts)
+            Dye = Dye.As(Meadow::Grain::Feather);
         const double Barbs = .06 * sin(3.1 * J + Seed + 1.9 * F);
         return {P, N, Dye.Shade((A < 0. ? .73 : 1.) + Barbs - .18 * F)};
     });
     if (Fine)
         for (int K = 0; K < 10; ++K)
-            M.Stem(Spine(.09 * K), Spine(.09 * (K + 1)), Half * (.038 - .003 * K), Half * (.035 - .003 * K), Gilt, 5);
+            M.Stem(Spine(.09 * K), Spine(.09 * (K + 1)), Half * (.038 - .003 * K), Half * (.035 - .003 * K),
+                   M.FinishCuts ? Gilt.As(Meadow::Grain::Gold) : Gilt, 5);
 }
 
 // The first pair are the two real props. Use this same socket and quill
