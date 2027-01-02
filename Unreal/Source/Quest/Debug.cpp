@@ -19,6 +19,7 @@
 #include "HavenMap.h"
 #include "Meadow.h"
 #include "QuestUserSettings.h"
+#include "QuestXeSS.h"
 #include "RHICommandList.h"
 #include "RenderTargetPool.h"
 #include "RenderUtils.h"
@@ -575,6 +576,24 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     else if (Verb == TEXT("output"))
     {
         UQuestUserSettings::Get().LogOutput(Rest);
+    }
+    else if (Verb == TEXT("xess"))
+    {
+        using namespace QuestPreferences;
+        auto *Provider = FQuestXeSS::Find();
+        const auto Result = Provider ? Provider->Read() : FQuestXeSS::FExecution{};
+        const auto Variable = [](const TCHAR *Name) {
+            const auto *CVar = IConsoleManager::Get().FindConsoleVariable(Name);
+            return CVar ? CVar->GetFloat() : -1.f;
+        };
+        const auto *Scale = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+        UE_LOG(LogTemp, Display,
+               TEXT("Quest xess %s %d %d %d %d %.3f %.3f %.3f %.3f %.3f %d %d %d %d %d %" UINT64_FMT " %" UINT64_FMT " %" UINT64_FMT),
+               *Rest, int(Provider != nullptr), int(Supported(Option::Smoothing, 7)), Value(Option::Smoothing),
+               Value(Option::XeSSMode), Variable(TEXT("r.XeSS.Enabled")), Variable(TEXT("r.XeSS.Quality")),
+               Variable(TEXT("r.XeSS.OptimalScreenPercentage")), Scale ? Scale->GetFloat() : -1.f,
+               Variable(TEXT("r.Tonemapper.Sharpen")), Result.Mode, Result.Input.X, Result.Input.Y,
+               Result.Output.X, Result.Output.Y, Result.Completed, Result.Failed, Result.Resets);
     }
 #endif
     else if (Verb == TEXT("resources"))

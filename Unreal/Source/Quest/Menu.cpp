@@ -203,7 +203,8 @@ TArray<const FOption *> FQuestMenu::Rows() const
     TArray<const FOption *> List;
     for (const FOption &O : Options())
         if (O.Page == Section && (O.Name != Option::Strength || Value(Option::Vision)) &&
-            ((O.Name != Option::Peak && O.Name != Option::White && O.Name != Option::Brightness) || Offered(O.Name)))
+            ((O.Name != Option::Peak && O.Name != Option::White && O.Name != Option::Brightness &&
+              O.Name != Option::Resolution && O.Name != Option::XeSSMode) || Offered(O.Name)))
             List.Add(&O);
     return List;
 }
@@ -724,7 +725,7 @@ void FQuestMenu::DrawSettings(Board &B)
         const C Hue = Here ? Sun : Mute;
         QuestEnamel::Ribbon(B, Left, Y, Width, Height, Hue, Here);
         const C Ink = !On ? Mute : Here || Value(Option::Contrast) ? Ivory : Mute;
-        const bool Segments = (Graphics || Comfort) && O.Kind == EKind::Choice;
+        const bool Segments = (Graphics || Comfort) && O.Kind == EKind::Choice && O.Name != Option::XeSSMode;
         const FString Label = O.Name == Option::Size && !On ? TEXT("Desktop resolution") : O.Label;
         B.Text(Label, 917, Mid, 21, Ink, false, true, Segments ? 203 : 275);
         if (B.Touch(Zone(Left, Y, Width, Height, FString::Printf(TEXT("Menu:Row:%d"), I))).Over && Screen->Pointing())

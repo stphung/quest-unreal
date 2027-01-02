@@ -40,6 +40,7 @@ inline const FName Window(TEXT("Window")), Size(TEXT("WindowSize")), Sync(TEXT("
     Counter(TEXT("ShowFrameRate")), HDR(TEXT("HDROutput")), Peak(TEXT("HDRPeak")), White(TEXT("PaperWhite"));
 inline const FName CheckSystem(TEXT("CheckSystem")), Quality(TEXT("Quality")), Compare(TEXT("Compare")),
     Resolution(TEXT("ResolutionScale")), Target(TEXT("DynamicTarget")), Smoothing(TEXT("AntiAliasing")),
+    XeSSMode(TEXT("XeSSQuality")),
     Generation(TEXT("FrameGeneration")), Lighting(TEXT("Lighting")), Hardware(TEXT("HardwareLumen")), Lamps(TEXT("MegaLights")),
     Shadows(TEXT("Shadows")), Reflections(TEXT("Reflections")),
     Focus(TEXT("DepthOfField")), Sharpness(TEXT("Sharpening"));

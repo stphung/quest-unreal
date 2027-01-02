@@ -19,6 +19,7 @@
 #include "Misc/ScopedCVar.h"
 #include "RHIStats.h"
 #include "QuestUserSettings.h"
+#include "QuestXeSS.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "UnrealEngine.h"
 
@@ -44,6 +45,9 @@ struct FStore
     // Detail values belong to the remembered mix, even while a named preset is active.
     TMap<FName, int> Values;
     bool HasCustom = false, FirstCheck = false, SpatialActive = false, GenerationPaused = false;
+    bool XeSSFailed = false;
+    int XeSSActive = INDEX_NONE, XeSSWait = 0;
+    uint64 XeSSFrames = 0;
     int Recommendation = Smooth, BudgetFPS = 0;
     TMap<FKey, FKey> Keys; // Only the keys that moved, from the one pressed to its meaning.
     TMap<FString, FString> Applied;
@@ -178,6 +182,9 @@ const TCHAR *MetalAvailable = TEXT("Quest.MetalFX.Available"), *MetalEnabled = T
 const TCHAR *FrameAvailable = TEXT("Quest.MetalFX.FrameAvailable"), *Generate = TEXT("Quest.MetalFX.Generate"),
             *Generated = TEXT("Quest.MetalFX.GeneratedFPS");
 const TCHAR *SpatialAvailable = TEXT("Quest.MetalFX.SpatialAvailable");
+const TCHAR *XeSSAvailable = TEXT("r.XeSS.Supported"), *XeSSEnabled = TEXT("r.XeSS.Enabled"),
+            *XeSSMode = TEXT("r.XeSS.Quality"), *XeSSScale = TEXT("r.XeSS.OptimalScreenPercentage");
+const TCHAR *Upscaler = TEXT("r.TemporalAA.Upscaler"), *Dynamic = TEXT("r.DynamicRes.OperationMode");
 const TCHAR *Resolution = TEXT("r.ScreenPercentage"), *Smoothing = TEXT("r.AntiAliasingMethod"),
             *Probes = TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),
             *Rays = TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution"),
@@ -208,9 +215,33 @@ double Read(const TCHAR *Variable)
 // the two reflection methods in the opposite order to the menu.
 enum { LowGI = 0, HighGI = 1, CinematicGI = 2, NoGI = 3 };
 enum { NoMirrors = 0, ScreenMirrors = 1, LumenMirrors = 2 };
-// A Quest choice, never passed to r.AntiAliasingMethod. The Metal extension
-// replaces TSR for the game view, leaving Unreal a valid fallback.
-constexpr int MetalFX = 5, MetalSpatial = 6;
+// Game-view extensions replace TSR while keeping a valid Unreal fallback.
+constexpr int MetalFX = 5, MetalSpatial = 6, XeSS = 7;
+
+// The adapter registers only after creating an SDK context, querying
+// optimal ratios and installing the game-view extension.
+float XeSSPercent(int Mode)
+{
+    if (!PLATFORM_WINDOWS || Store().XeSSFailed || !GDynamicRHI ||
+        RHIGetInterfaceType() != ERHIInterfaceType::D3D12 || !Read(Cvar::XeSSAvailable))
+        return 0.f;
+    if (const auto *Provider = FQuestXeSS::Find())
+        return Provider->ScreenPercentage(Mode);
+    return 0.f;
+}
+
+int XeSSChoice()
+{
+    const auto *Choice = Store().Values.Find(Option::XeSSMode);
+    if (Choice && XeSSPercent(*Choice))
+        return *Choice;
+    if (XeSSPercent(3))
+        return 3;
+    for (int Mode = 0; Mode <= 6; ++Mode)
+        if (XeSSPercent(Mode))
+            return Mode;
+    return INDEX_NONE;
+}
 
 int Measure(FName Name)
 {
@@ -219,6 +250,8 @@ int Measure(FName Name)
         const double Percent = Read(Cvar::Resolution);
         return Percent > 0. ? FMath::RoundToInt(Percent) : 100;
     }
+    if (Name == Option::XeSSMode)
+        return 3;
     if (Name == Option::Target || Name == Option::Generation)
         return 0; // Presets use fixed resolution and real frames only.
     if (Name == Option::Smoothing)
@@ -280,12 +313,24 @@ void ApplyGraphics()
             return Find(Name).Default;
         };
         auto Put = [&](const TCHAR *Name, int To) { Next.Add(Name, FString::FromInt(To)); };
+        const int Method = Get(Option::Smoothing);
+        const int Mode = Method == XeSS ? XeSSChoice() : INDEX_NONE;
+        const float Scale = Method == XeSS ? XeSSPercent(Mode) : 0.f;
         const int Percent = Get(Option::Resolution);
-        if (Percent < 100)
+        if ((Scale ? Scale : Percent) < 100)
             Follow(TEXT("Smooth.txt"));
         Put(Cvar::Resolution, Percent);
-        const int Method = Get(Option::Smoothing);
-        if (Method == MetalSpatial && Supported(Option::Smoothing, Method))
+        if (Scale)
+        {
+            // The SDK selects the input size. Leave the manual scale and
+            // dynamic target in the saved mix for when the player switches back.
+            Next.Add(Cvar::Resolution, FString::SanitizeFloat(Scale));
+            Put(Cvar::Smoothing, 4);
+            Put(Cvar::Upscaler, 1);
+            Put(Cvar::XeSSMode, Mode);
+            Put(Cvar::XeSSEnabled, 1);
+        }
+        else if (Method == MetalSpatial && Supported(Option::Smoothing, Method))
         {
             // TAA smooths the small image. Only MetalFX enlarges it.
             Put(Cvar::Smoothing, 2);
@@ -294,7 +339,7 @@ void ApplyGraphics()
         }
         else
         {
-            Put(Cvar::Smoothing, Method == MetalFX || Method == MetalSpatial ? 4 : Method);
+            Put(Cvar::Smoothing, Method == MetalFX || Method == MetalSpatial || Method == XeSS ? 4 : Method);
             if (Method == MetalFX && Supported(Option::Smoothing, Method))
                 Put(Cvar::MetalEnabled, 1);
         }
@@ -318,6 +363,8 @@ void ApplyGraphics()
             Put(TEXT("r.SSR.Quality"), 0);
         Next.Add(Cvar::Edges, FString::SanitizeFloat(Get(Option::Sharpness) * .01));
     }
+    if (!Next.Contains(Cvar::XeSSEnabled) && FQuestXeSS::Find())
+        Next.Add(Cvar::XeSSEnabled, TEXT("0"));
     // Without an effect that uses rays, Unreal would still build their scene
     // every frame. On a Mac, UE 5.9 also leaks a little memory each time (#427).
     const bool Traced = Next.FindRef(Cvar::Hardware).ToBool() || Next.FindRef(Cvar::LampRays).ToBool();
@@ -327,7 +374,7 @@ void ApplyGraphics()
     // Keep the fixed scale available as the fallback and as the upper bound.
     const int Target = Value(Option::Target);
     S.BudgetFPS = Target ? RenderTarget() : 0;
-    Next.Add(TEXT("r.DynamicRes.OperationMode"), TEXT("1"));
+    Next.Add(Cvar::Dynamic, TEXT("1"));
     if (Target)
     {
         Next.Add(TEXT("r.DynamicRes.FrameTimeBudget"), FString::SanitizeFloat(1000. / S.BudgetFPS));
@@ -346,6 +393,14 @@ void ApplyGraphics()
             if (auto *Found = Manager.FindConsoleVariable(*Name))
                 Found->Set(*To, ECVF_SetByGameOverride, Owner);
     S.SpatialActive = Next.FindRef(Cvar::MetalEnabled) == TEXT("2");
+    const int Active = Next.FindRef(Cvar::XeSSEnabled) == TEXT("1") ? XeSSChoice() : INDEX_NONE;
+    if (S.XeSSActive != Active)
+    {
+        S.XeSSActive = Active;
+        S.XeSSWait = 0;
+        if (auto *Provider = FQuestXeSS::Find())
+            S.XeSSFrames = Provider->Read().Completed;
+    }
     S.Applied = MoveTemp(Next);
     auto &Unreal = UQuestUserSettings::Get();
     Unreal.SetDynamicResolutionEnabled(Target != 0);
@@ -488,6 +543,13 @@ const TArray<FOption> &Options()
                    TEXT("Changes the resolution of the world. Menus and text stay sharp.")));
         if (Read(Cvar::FrameAvailable))
             L.Last().Choices.Insert(TPair<int, FString>(50, TEXT("50%")), 0);
+#if PLATFORM_WINDOWS
+        L.Add(Pick(XeSSMode, Page, TEXT("XeSS quality"), 3,
+                   {{0, TEXT("Ultra Performance")}, {1, TEXT("Performance")}, {2, TEXT("Balanced")},
+                    {3, TEXT("Quality")}, {4, TEXT("Ultra Quality")}, {5, TEXT("Ultra Quality Plus")},
+                    {6, TEXT("Native AA")}},
+                   TEXT("Intel XeSS selects a fixed world resolution. Higher quality keeps more detail.")));
+#endif
         L.Add(Pick(Smoothing, Page, TEXT("Anti-aliasing"), 4,
                    {{0, TEXT("Off")}, {1, TEXT("FXAA")}, {2, TEXT("TAA")}, {4, TEXT("TSR")}},
                    TEXT("Reconstructs fine details from recent frames. Try TAA if the game slows down.")));
@@ -495,6 +557,8 @@ const TArray<FOption> &Options()
             L.Last().Choices.Emplace(MetalFX, TEXT("MetalFX"));
         if (Read(Cvar::SpatialAvailable))
             L.Last().Choices.Emplace(MetalSpatial, TEXT("Spatial"));
+        if (XeSSChoice() != INDEX_NONE)
+            L.Last().Choices.Emplace(XeSS, TEXT("XeSS"));
         L.Add(Pick(Target, Page, TEXT("Dynamic target"), 0,
                    {{0, TEXT("Off")}, {30, TEXT("30 fps")}, {60, TEXT("60 fps")}, {120, TEXT("120 fps")}},
                    TEXT("Let Unreal lower world resolution in busy scenes. It cannot speed up work on the CPU.")));
@@ -621,7 +685,7 @@ void Start()
         // A Custom image from an earlier version can fall between the new levels.
         if (Name == Option::Resolution ? To >= 50 && To <= 100 :
             Name == Option::Lamps ? To == 0 || To == 1 :
-            (Name == Option::Smoothing && (To == MetalFX || To == MetalSpatial)) ||
+            (Name == Option::Smoothing && (To == MetalFX || To == MetalSpatial || To == XeSS)) ||
             (Name == Option::Quality && To == Native) || Allowed(Find(Name), To))
             Saved = To;
     }
@@ -813,8 +877,12 @@ bool Supported(FName Name, int To)
         return Read(Cvar::MetalAvailable) != 0.;
     if (Name == Option::Smoothing && To == MetalSpatial)
         return Read(Cvar::SpatialAvailable) != 0. && !Value(Option::HDR);
+    if (Name == Option::Smoothing && To == XeSS)
+        return XeSSPercent(XeSSChoice()) > 0.f;
+    if (Name == Option::XeSSMode)
+        return XeSSPercent(To) > 0.f;
     if (Name == Option::Target && To)
-        return Scaling().Status != EDynamicResolutionStatus::Unsupported;
+        return Value(Option::Smoothing) != XeSS && Scaling().Status != EDynamicResolutionStatus::Unsupported;
     if (Name == Option::Hardware && To)
         return IsRayTracingAllowed() && !RaysBlocked(); // Rays that are switched off can come back.
     if (Name == Option::Shadows && To == 2)
@@ -825,6 +893,8 @@ bool Supported(FName Name, int To)
 
 FString Unavailable(FName Name)
 {
+    if (Name == Option::Target && Value(Option::Smoothing) == XeSS)
+        return TEXT("XeSS uses a fixed resolution");
     if (Name == Option::Generation)
         return TEXT("See requirements below");
     return Name == Option::Hardware && IsRayTracingAllowed() ? TEXT("Disabled due to compatibility issues") :
@@ -873,7 +943,10 @@ int Value(FName Name)
         if (Name == Option::Generation && Current &&
             (S.Values[Option::Smoothing] != MetalFX || S.Values[Option::Target]))
             return 0;
-        if (Name == Option::Smoothing && (Current == MetalFX || Current == MetalSpatial) && !Supported(Name, Current))
+        if (Name == Option::XeSSMode)
+            return Value(Option::Smoothing) == XeSS ? XeSSChoice() : Current;
+        if (Name == Option::Smoothing && (Current == MetalFX || Current == MetalSpatial || Current == XeSS) &&
+            !Supported(Name, Current))
             return 4;
         return Supported(Name, Current) ? Current : Name == Option::Shadows ? 1 : 0;
     }
@@ -920,6 +993,8 @@ bool Offered(FName Name)
             return false;
         return Value(Option::HDR);
     }
+    if (Name == Option::XeSSMode || Name == Option::Resolution)
+        return (Value(Option::Smoothing) == XeSS) == (Name == Option::XeSSMode);
     if (Name == Option::Brightness)
         return !Value(Option::HDR);
     if (Name == Option::Hardware || Name == Option::Target || Name == Option::Generation)
@@ -1016,6 +1091,12 @@ FString Help(const FOption &O)
         return UQuestUserSettings::Get().RefreshRate() ?
             TEXT("Follows this screen’s refresh rate as you move the window. VSync is a separate choice.") :
             TEXT("This screen did not report a refresh rate. Using 60 fps until one is available.");
+    if (Name == Option::Smoothing && Now == XeSS)
+        return TEXT("Intel XeSS uses recent frames to reconstruct detail. Choose a quality level in the row above.");
+    if (Name == Option::XeSSMode)
+        return FString::Printf(TEXT("Draws the world at %.1f%%. Switch anti-aliasing to restore manual resolution and the dynamic target."), XeSSPercent(Now));
+    if (Name == Option::Target && Value(Option::Smoothing) == XeSS)
+        return TEXT("XeSS uses a fixed world resolution. Switch anti-aliasing to adjust the dynamic target.");
     if (Name == Option::Target)
     {
         if (!Offered(Name))
@@ -1090,8 +1171,10 @@ void Change(FName Name, int To)
 {
     FStore &S = Store();
     const FOption &O = Find(Name);
+    const bool ReplaceFallback = Name == Option::Smoothing && Value(Option::Quality) == Custom &&
+                                 S.Values[Name] == XeSS && To == 4;
     if (O.Kind == EKind::Action || !Allowed(O, To) || !Offered(Name) || !Supported(Name, To) ||
-        (Selected(O) == To && !(Name == Option::Quality && S.ThisLaunch)))
+        (Selected(O) == To && !ReplaceFallback && !(Name == Option::Quality && S.ThisLaunch)))
         return;
     if (Name == Option::Quality)
     {
@@ -1223,6 +1306,33 @@ void Tick()
         Unreal.FollowHDR();
         if (!Unreal.IsHDREnabled())
             Apply(Option::Brightness);
+    }
+    if (S.XeSSActive != INDEX_NONE)
+    {
+        auto *Provider = FQuestXeSS::Find();
+        const auto Result = Provider ? Provider->Read() : FQuestXeSS::FExecution{};
+        const float Expected = XeSSPercent(S.XeSSActive);
+        const bool Forced = Scaling().Status == EDynamicResolutionStatus::DebugForceEnabled ||
+                            Read(Cvar::Dynamic) == 2;
+        const bool Enabled = !Forced && Expected && !Result.Failed && Read(Cvar::XeSSEnabled) &&
+                             Read(Cvar::XeSSMode) == S.XeSSActive && Read(Cvar::Smoothing) == 4 &&
+                             Read(Cvar::Upscaler) && FMath::Abs(Read(Cvar::XeSSScale) - Expected) < .01 &&
+                             FMath::Abs(Read(Cvar::Resolution) - Expected) < .01;
+        // A view extension can stop running without an SDK error. Don't
+        // count frames while minimized or without a game viewport.
+        if (Result.Mode == S.XeSSActive && Result.Completed != S.XeSSFrames)
+        {
+            S.XeSSFrames = Result.Completed;
+            S.XeSSWait = 0;
+        }
+        else if (FApp::HasFocus() && ViewSize().GetMin() > 0)
+            ++S.XeSSWait;
+        if (!Enabled || S.XeSSWait >= 120)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("XeSS stopped responding or lost support. Restoring Unreal scaling."));
+            S.XeSSFailed = true;
+            ApplyGraphics();
+        }
     }
     // The scaler can fail after a resize, or become unavailable in HDR.
     const bool WantSpatial = Value(Option::Quality) == Custom && S.Values[Option::Smoothing] == MetalSpatial &&

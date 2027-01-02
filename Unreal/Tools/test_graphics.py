@@ -3,11 +3,14 @@ from contextlib import redirect_stdout
 import io
 from pathlib import Path
 import re
+import tempfile
 import unittest
 
 from check_display import measure, reflex_timing
 from check_hdr import evidence, sdr
 from check_paths import opaque, read_pool, verify
+from check_xess import records, verify as verify_xess
+from install_xess import install
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,6 +94,45 @@ class RendererPaths(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verify("dx12", 5, state, flags, passes, live[:1])
 
+
+class XeSS(unittest.TestCase):
+    def test_require_live_matching_submissions_and_correct_gpu_pass(self):
+        line = "Quest xess Field 1 1 7 3 1 3 50 50 .55 3 720 405 1440 810 100 0 1"
+        limits = "Quest XeSS limits 3 1440 810 720 405 640 360 960 540"
+        a, = records(line, "Field")
+        b = a._replace(completed=102)
+
+        def check(result, passes="ThirdParty FXeSSUpscaler 720x405 -> 1440x810/XeSS::Main Pass", log=limits):
+            verify_xess([a, result], 3, (1440, 810), passes, log)
+
+        check(b)
+        for bad in (a, b._replace(failed=1), b._replace(mode=2), b._replace(provider=0), b._replace(x=400),
+                    b._replace(resets=0), b._replace(width=1920), b._replace(scale=83), b._replace(completed=float("inf"))):
+            with self.assertRaises(AssertionError):
+                check(bad)
+        for passes in ("", "TemporalSuperResolution", "XeSS::Main Pass TemporalSuperResolution"):
+            with self.assertRaises(AssertionError):
+                check(b, passes)
+        with self.assertRaises(AssertionError):
+            check(b, log=limits.replace("1440", "1280"))
+        off = b._replace(method=4, enabled=0)
+        verify_xess([off, off], None, (1440, 810), "TemporalSuperResolution", "")
+        with self.assertRaises(AssertionError):
+            verify_xess([off, off._replace(completed=104)], None, (1440, 810), "TemporalSuperResolution", "")
+
+    def test_installer_rejects_an_unknown_archive_and_preserves_existing_plugin(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            archive = root / "other.zip"
+            archive.write_bytes(b"not the verified release")
+            with self.assertRaises(ValueError):
+                install(archive, root)
+            plugin = root / "Plugins/XeSS"
+            self.assertFalse(plugin.exists())
+            plugin.mkdir(parents=True)
+            with self.assertRaises(FileExistsError):
+                install(archive, root)
+            self.assertTrue(plugin.is_dir())
 
 class Graphics(unittest.TestCase):
     def test_scenes_leave_the_renderer_to_the_player(self):
