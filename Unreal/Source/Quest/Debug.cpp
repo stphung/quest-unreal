@@ -20,6 +20,7 @@
 #include "Meadow.h"
 #include "QuestUserSettings.h"
 #include "QuestXeSS.h"
+#include "QuestXeFG.h"
 #include "RHICommandList.h"
 #include "RenderTargetPool.h"
 #include "RenderUtils.h"
@@ -577,6 +578,18 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     {
         UQuestUserSettings::Get().LogOutput(Rest);
     }
+    else if (Verb == TEXT("xefg"))
+    {
+        using namespace QuestPreferences;
+        auto *Provider = FQuestXeFG::Find();
+        const auto R = Provider ? Provider->Read() : FQuestXeFG::FCounts{};
+        UE_LOG(LogTemp, Display,
+               TEXT("Quest xefg %s %d %d %d %d %d %" UINT64_FMT " %" UINT64_FMT " %" UINT64_FMT
+                    " %" UINT64_FMT " %" UINT64_FMT " %" UINT64_FMT " %" UINT64_FMT),
+               *Rest, int(Provider != nullptr), int(Provider && Provider->Ready()), int(Provider && Provider->Active()),
+               int(FApp::HasFocus()), Value(Option::Generation), R.Submitted, R.Presented, R.Generated, R.Failed,
+               R.Missing, R.Duplicate, R.Disabled);
+    }
     else if (Verb == TEXT("xess"))
     {
         using namespace QuestPreferences;
@@ -627,7 +640,7 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
                             int(Info.Status == EDynamicResolutionStatus::Enabled), FMath::RoundToInt32(IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicRes.MaxScreenPercentage"))->GetFloat())),
             FString::Printf(TEXT("screen %d %d"), LiveScale(), UQuestUserSettings::Get().RefreshRate()),
             FString::Printf(TEXT("smoothing %d"), Value(Option::Smoothing)),
-#if PLATFORM_MAC
+#if PLATFORM_MAC || PLATFORM_WINDOWS
             FString::Printf(TEXT("generation %d %d %d"), int(Offered(Option::Generation)),
                             Value(Option::Generation), GeneratedFPS()),
 #endif

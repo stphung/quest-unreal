@@ -106,6 +106,7 @@ void RestoreWindow();
 void Tick();
 void FollowPlay(bool InField);
 int GeneratedFPS();
+FString FrameCounts();
 
 enum class ESound : uint8
 {
