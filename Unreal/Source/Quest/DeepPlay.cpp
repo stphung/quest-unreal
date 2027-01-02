@@ -115,9 +115,14 @@ void Finish(FDesk &Desk, const FQuestSession &Run, const UQuestViewport &Keys)
     const FString Reply = Desk.Folder / TEXT("reply");
     // With what the press became, and every place that the pointer can press now.
     FString Told = Desk.Number + TEXT("\t") + Desk.Answer;
+    // A cinematic covers the overscan too. Report a click inside the 1600 x 900 playtest.
+    const FBox2D Picture(FVector2D(0, 0), FVector2D(1600, 900));
     for (const auto &Target : Keys.Screen.Targets())
     {
-        const FVector2D Middle = Target.Area.GetCenter();
+        const FBox2D Visible = Picture.Overlap(Target.Area);
+        if (!Visible.bIsValid || Visible.GetArea() <= 0.)
+            continue;
+        const FVector2D Middle = Visible.GetCenter();
         Told += FString::Printf(TEXT("\n%.0f\t%.0f\t%s"), Middle.X, Middle.Y, *Target.Press.Replace(TEXT("\n"), TEXT(" ")));
     }
     FFileHelper::SaveStringToFile(Told, *(Reply + TEXT(".new")), Utf8);

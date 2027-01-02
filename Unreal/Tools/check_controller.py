@@ -2,6 +2,7 @@
 import time
 from uuid import uuid4
 
+from editor_log import has_presentation_error
 from playtest import Game, ROOT, written
 
 BUTTONS = dict(A="FaceButton_Bottom", B="FaceButton_Right", X="FaceButton_Left", Y="FaceButton_Top",
@@ -527,7 +528,19 @@ def journey(game):
             choose(game, "QuestPick:tabs:0,0")
             for tab in (1, 2, 3, 4, 0):
                 choose(game, f"QuestPick:tabs:0,{tab}")
-                assert game.frame()["panel"]["deep"]["tab"] == tab
+                deep = game.frame()["panel"]["deep"]
+                assert deep["tab"] == tab
+                if tab == 4:
+                    # Unreal draws this confirmation from the recruit pool, outside the bridge's modal.
+                    assert deep["rows"][deep["selected"]]["available"]
+                    choose(game, "Enter")
+                    prompt = targets(game)
+                    assert "Enter" in prompt and "Escape" in prompt and "QuestPick:tabs:" not in prompt, prompt
+                    game.shot("Hire")
+                    game.send(pad("B"))
+                    back = game.frame()["panel"]["deep"]
+                    assert back["marks"] == deep["marks"] and back["rosterCount"] == deep["rosterCount"]
+                    assert "QuestPick:tabs:" in targets(game)
         game.send([*pad("B"), "wait 0.3"])
         assert not game.frame().get("panel"), page
     travel("ready")
@@ -634,6 +647,9 @@ def main():
     finally:
         if game.running():
             game.stop()
+    log = game.drive / "game.log"
+    faults = [line for line in log.read_text(errors="replace").splitlines() if has_presentation_error(line)]
+    assert not faults, (log, faults[:5])
     print("Controller replay passed on 14 boards")
 
 
