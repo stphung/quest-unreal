@@ -5,6 +5,8 @@ darker ring beside it. Those strips are real faces, so a painted edge stays as
 crisp as a brush stroke at the distance of the game's camera.
 """
 import colorsys
+from copy import copy
+from dataclasses import replace
 
 from fabrics import Fabric, require_fabric
 
@@ -13,7 +15,7 @@ import bpy
 import numpy as np
 
 from . import noise
-from .kit import surface
+from .kit import Surface, surface
 
 COOL = np.array([.15, .18, .31], np.float32)  # What a shadow mixes with. Never black.
 MAIN, BEVEL, CHIP, RING = range(4)
@@ -28,15 +30,28 @@ def to_linear(c):
     return np.where(c <= .04045, c / 12.92, ((np.maximum(c, 0) + .055) / 1.055) ** 2.4).astype(np.float32)
 
 
-class Stuff:
+class Stuff(Surface):
     """A material as a painter mixes it: one base, one odd neighbour, one light."""
 
     def __init__(self, base, odd=None, *, rough=.86, metal=0., spec=None, wear=1., vary=(5, .035, .055), line=.24, top=.28, band=.10, warm=1., glow=0., often=.1,
-                 mottle=.05, tip=None, ember=0., finish=None):
+                 mottle=.05, tip=None, ember=0., finish=None, polished=None):
         self.base, self.odd, self.wear = base, odd, wear
-        self.rough, self.metal, self.spec, self.selector = surface(rough, metal, spec, finish)
+        self.finish = finish
+        self.rough, self.metal, self.spec, self.selector = surface(rough, metal, spec, finish, polished)
         self.vary, self.line, self.top, self.band, self.warm, self.glow, self.often, self.mottle = vary, line, top, band, warm, glow, often, mottle
         self.tip, self.ember = tip, ember
+
+    def along(self, way):
+        """The packed projection follows the closest local axis of this piece."""
+        if self.finish is None or self.finish.name not in ('Wood', 'Bark', 'Cord', 'Braid'):
+            return self
+        axis = way if isinstance(way, str) else 'xyz'[np.argmax(np.abs(way))]
+        if axis == self.finish.axis:
+            return self
+        other = copy(self)
+        other.finish = replace(self.finish, axis=axis)
+        other.selector = other.finish.selector
+        return other
 
     def draw(self, rng):
         """The tone of one piece. Most are calm and a few are not."""
@@ -274,7 +289,9 @@ def block(model, middle, half, stuff, rng, *, spin=(0, 0, 0), taper=0., **how):
     corners = _SIGNS * np.asarray(half, np.float64)
     if taper:
         corners[:, :2] *= 1 - taper * (corners[:, 2:] > 0)
-    hew(model, corners @ turn(*spin).T + np.asarray(middle), stuff, rng, **how)
+    rotation = turn(*spin)
+    stuff = stuff.along(rotation[:, np.argmax(half)])
+    hew(model, corners @ rotation.T + np.asarray(middle), stuff, rng, **how)
 
 
 def rock(model, at, size, stuff, rng, *, squash=(1, 1, .75), cuts=11, lean=None, bevel=None, inset=0., grain=30., hide=((0, 0, -1),), order=0., spin=None, tone=None, low=None, high=None,

@@ -1,7 +1,7 @@
 """Layers 8 to 12, the Hollows: columns of black basalt, ribs of a stone animal, and crystals with a light inside."""
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 
 from . import mason, props, rig, root, shell
 from .kit import Clay, Lamp, Model, Paint, linear, mix, noise, step
@@ -10,17 +10,17 @@ from .sdf import capsule
 from .warrens import around, bend, beside, beyond, bundle, crate, lantern, mosaic, plate, pose, ring, settle, shard, traveller, tube
 
 # The stone is nearly grey. The violet comes from the light.
-BASALT = Stuff(0x45465e, 0x504b66, vary=(7, .03, .05), line=.32, top=.30, rough=.55)
-SLAB = Stuff(0x2f3046, 0x3a364f, vary=(7, .03, .04), line=.26, top=.14, rough=.20, spec=.6)
-RIM = Stuff(0x77759a, 0x696c8c, vary=(5, .03, .04), line=.30)
-RIBS = Stuff(0x3a3850, 0x44405a, vary=(4, .03, .04), line=.34, top=.34, rough=.6)
-BONE = Stuff(0x8d86a0, 0x7b7894, vary=(4, .03, .04), line=.26, top=.2)
-NIGHT = Stuff(0x15162a, vary=(2, .01, .01), line=0, top=0)
-SOIL = Stuff(0x1b1b2c, vary=(2, .01, .01))
-CRYSTAL = Stuff(0x2c5f8a, 0x4a56a0, vary=(6, .05, .06), line=.5, top=.3, rough=.2, spec=.6, warm=0)
-WOOD = Stuff(0x54434a, 0x4a3f50, vary=(5, .04, .05), line=.3)
-IRON = Stuff(0x34343f, rough=.5, metal=.5, line=.6, vary=(4, .02, .03))
-CLOTH = Stuff(0x8c86a0, 0x7f7b98, vary=(3, .02, .03), line=.18, rough=.95)
+BASALT = Stuff(0x45465e, 0x504b66, vary=(7, .03, .05), line=.32, top=.30, finish=Finish('Rock'), polished=.55)
+SLAB = Stuff(0x2f3046, 0x3a364f, vary=(7, .03, .04), line=.26, top=.14, finish=Finish('Stone'), polished=.20)
+RIM = Stuff(0x77759a, 0x696c8c, vary=(5, .03, .04), line=.30, finish=Finish('Stone'))
+RIBS = Stuff(0x3a3850, 0x44405a, vary=(4, .03, .04), line=.34, top=.34, finish=Finish('Stone'), polished=.6)
+BONE = Stuff(0x8d86a0, 0x7b7894, vary=(4, .03, .04), line=.26, top=.2, finish=Finish('Bone'))
+NIGHT = Stuff(0x15162a, vary=(2, .01, .01), line=0, top=0)  # Tunnel blackout.
+SOIL = Stuff(0x1b1b2c, vary=(2, .01, .01), finish=Finish('Soil'))
+CRYSTAL = Stuff(0x2c5f8a, 0x4a56a0, vary=(6, .05, .06), line=.5, top=.3, warm=0, finish=Finish('Crystal'))
+WOOD = Stuff(0x54434a, 0x4a3f50, vary=(5, .04, .05), line=.3, finish=Finish('Wood'))
+IRON = Stuff(0x34343f, line=.6, vary=(4, .02, .03), finish=Finish('Iron'))
+CLOTH = Stuff(0x8c86a0, 0x7f7b98, vary=(3, .02, .03), line=.18, finish=Fabric('Canvas'))
 
 CYAN = ((0, 0x0c1a30), (.20, 0x1a4e80), (.46, 0x35c8f0), (.72, 0x9ce9fb), (1, 0xeafcff))
 VIOLET = ((0, 0x140f2c), (.22, 0x3a2f86), (.52, 0x7f6be0), (.80, 0xbdb0ff), (1, 0xf0ebff))
@@ -147,12 +147,12 @@ def mouth(model, rng, y, z, r, x=470., *, high=1.12, count=9, band=34., long=420
     mason.block(model, (x + 5 * 72, y, z - 30), (4, r * 1.4, r * 1.6), NIGHT, rng, chips=0, bevel=0, inset=0)
 
 
-def lake(model, rng, x0, x1, y0, y1, z=-9., *, dye=0x0a0c1c, rough=.05, wave=2.2):
+def lake(model, rng, x0, x1, y0, y1, z=-9., *, dye=0x0a0c1c, wave=2.2):
     """Black water. It keeps still, and shows whatever stands above it."""
     x, y = np.meshgrid(np.linspace(x0, x1, 40), np.linspace(y0, y1, 60), indexing='ij')
     p = np.stack([x, y], -1).reshape(-1, 2)
     lift = noise.fbm(np.column_stack([p * (.010, .0035), np.zeros(len(p))]), 2, 7).reshape(x.shape) * wave
-    props.sheet(model, np.stack([x, y, z + lift], -1), dye=np.broadcast_to(linear(dye), (*x.shape, 3)), rough=rough, wear=0, glow=0, thick=1.)
+    props.sheet(model, np.stack([x, y, z + lift], -1), dye=np.broadcast_to(linear(dye), (*x.shape, 3)), wear=0, glow=0, thick=1., finish=Finish('Water', wear=1.))
 
 
 def heaven(model, at, colors, *, wide=700., tall=380., glow=1.2, x=2620., core=(.34, .40), streaks=0., seed=3, also=None):
@@ -176,7 +176,7 @@ def heaven(model, at, colors, *, wide=700., tall=380., glow=1.2, x=2620., core=(
 
 def nave(made, rng, x, half, *, y=0., high=470., r=(46, 34, 20), pale=0., lean=60., light=1.):
     """Two far ribs that nearly meet, like the roof of a church."""
-    tone = Stuff(RIBS.base, RIBS.odd, vary=(4, .03, .04), line=.3, top=.3, glow=pale)
+    tone = Stuff(RIBS.base, RIBS.odd, vary=(4, .03, .04), line=.3, top=.3, glow=pale, finish=Finish('Stone'))
     for s in (-1, 1):
         rib(made, rng, [(x, y + s * half, -20), (x - lean * .2, y + s * half * 1.10, high * .40), (x - lean * .6, y + s * half * .84, high * .80), (x - lean, y + s * half * .30, high * 1.12)], r, tone, count=8, light=light)
 
@@ -247,7 +247,7 @@ def crossing(hall, rng, lamps):
 
 # ── Layer 9 ────────────────────────────────────────────────────────────────
 
-ECHO = Stuff(0x6f8ec8, glow=.30, vary=(2, .02, .03), line=.3, top=.4, warm=0, wear=0)
+ECHO = Stuff(0x6f8ec8, glow=.30, vary=(2, .02, .03), line=.3, top=.4, warm=0, wear=0, finish=Finish('Wood'))
 
 
 def echo(model, rng, at, high, *, yaw=0., box=0., faint=1., pack=0.):
@@ -288,7 +288,7 @@ def sorted_supplies(hall, rng, lamps):
                     crate(hall, rng, (490, m + k * 24, z + 40), 17, 0)
             else:
                 for k in range(3):
-                    mason.lathe(hall, (490, m - 32 + k * 32, z), [(13, 0, 1), (15, 8, 0), (15, 34, 0), (9, 42, 0), (7, 48, 0), (9, 54, 1), (0, 54, 0)], BONE, rng, sides=12)
+                    mason.lathe(hall, (490, m - 32 + k * 32, z), [(13, 0, 1), (15, 8, 0), (15, 34, 0), (9, 42, 0), (7, 48, 0), (9, 54, 1), (0, 54, 0)], BONE.finished(Finish('Stone')), rng, sides=12)
     echo(hall, rng, (418, -296, 0), 172, yaw=64, box=17)  # Clear of the lamp post in front of it.
     for k in range(3):
         crate(hall, rng, (430, -148 + 4 * k, 40 * k), 20 - k, 5 * k)
@@ -306,7 +306,7 @@ def sorted_supplies(hall, rng, lamps):
 
 def tone(pale):
     """Far stone. The deeper it stands in the haze, the less it differs from it."""
-    return Stuff(BASALT.base, BASALT.odd, vary=(5, .03, .05), line=.26, top=.24, rough=.7, glow=pale)
+    return Stuff(BASALT.base, BASALT.odd, vary=(5, .03, .05), line=.26, top=.24, glow=pale, finish=Finish('Rock'), polished=.7)
 
 
 def curtain(made, rng, x, low, high, *, y0=-700., y1=1000., r=19., pale=0., rows=2, cool=0x8f8cc8):
@@ -376,7 +376,7 @@ def curtain(made, rng, x, low, high, *, y0=-700., y1=1000., r=19., pale=0., rows
         a = p[f]
         turned = np.einsum('ij,ij->i', np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), n[f[:, 0]]) < 0
         f[turned] = f[turned][:, ::-1]
-    made.join(*faces, point=p, normal=n / np.linalg.norm(n, axis=1)[:, None], dye=np.array(dye), rough=.7, spec=.3, glow=pale, wear=0)
+    made.join(*faces, point=p, normal=n / np.linalg.norm(n, axis=1)[:, None], dye=np.array(dye), glow=pale, wear=0, finish=Finish('Rock'), polished=.7)
 
 
 def shore(made, rng, high=346., pale=.17, *, x=2450., to=None, count=130, rise=34.):
@@ -413,7 +413,7 @@ def shore(made, rng, high=346., pale=.17, *, x=2450., to=None, count=130, rise=3
     a = p[f]
     turned = np.einsum('ij,ij->i', np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), n[f[:, 0]]) < 0
     f[turned] = f[turned][:, ::-1]
-    made.join(f, np.zeros((0, 4), int), point=p, normal=n, dye=np.array(dye), rough=.5, spec=.4, glow=pale, wear=0)
+    made.join(f, np.zeros((0, 4), int), point=p, normal=n, dye=np.array(dye), glow=pale, wear=0, finish=Finish('Crystal'), polished=.5)
 
 
 def far_light(rng, layer):
@@ -518,16 +518,16 @@ def lost_camp(hall, rng, lamps):
     for t0, t1, torn in ((0, .34, 0), (.34, .62, .12), (.62, 1, 0)):
         canvas(hall, rng, line(ridge, t0) + (3, 0, 3), line(ridge, t1) + (3, 0, 3), line(back, t0), line(back, t1), torn=torn, sag=10, glow=.62, lamp=lamp)
     for a, b in ((ridge[0] + (0, -18, 4), (470, 196, 0)), (ridge[3] + (0, 10, 0), (452, 622, 0))):
-        tube(hall, rng, [a, (np.asarray(a) + b) / 2 + (0, 0, -7), b], [1.8] * 3, Stuff(0x9a8a78, line=0), sides=5)
+        tube(hall, rng, [a, (np.asarray(a) + b) / 2 + (0, 0, -7), b], [1.8] * 3, Stuff(0x9a8a78, line=0, finish=Fabric('Cord')), sides=5)
     lantern(hall, rng, (446, 388, 6), 1.15)
     bundle(hall, rng, (440, 316, 0), 50, 36, spin=12)
     crate(hall, rng, (462, 612, 0), 22, 18)
     crate(hall, rng, (436, 576, 0), 15, -14)
     # The log lies open on the crate.
     for s in (-1, 1):
-        mason.block(hall, (452, 610 + s * 9, 47), (12, 9, 1.6), Stuff(0xc9bca4, line=.2, vary=(1, .01, .02)), rng, spin=(18, 0, s * -9), bevel=.8, inset=0, chips=0, hide=())
+        mason.block(hall, (452, 610 + s * 9, 47), (12, 9, 1.6), Stuff(0xc9bca4, line=.2, vary=(1, .01, .02), finish=Finish('Rawhide')), rng, spin=(18, 0, s * -9), bevel=.8, inset=0, chips=0, hide=())
     first = len(hall.parts['point'])
-    mason.lathe(hall, (0, 0, 0), [(0, -46, 0), (12, -46, 1), (14, 0, 0), (12, 46, 1), (0, 46, 0)], Stuff(0x59506e, 0x4f4a68, line=.2, rough=.95), rng, sides=11)
+    mason.lathe(hall, (0, 0, 0), [(0, -46, 0), (12, -46, 1), (14, 0, 0), (12, 46, 1), (0, 46, 0)], Stuff(0x59506e, 0x4f4a68, line=.2, finish=Fabric('MilledWool', axis='y')), rng, sides=11)
     pose(hall, first, (0, 0, 0), mason.turn(8, 0, 90), (470, 452, 12))
     flag(hall, rng, (528, 232, 0), 372, .10, wide=112, long=74)
     for y, lean in ((150, -34), (668, 40)):
@@ -596,14 +596,14 @@ def water(model, rng, top, foot, wide, *, strands=5, seed=0, rows=70, cols=60, b
     lum = np.clip(np.maximum(bright, np.maximum(rim, lip)), 0, 1)
     dye = mix(np.broadcast_to(linear(0x070a18), (*u.shape, 3)), np.broadcast_to(linear(0x33458c), (*u.shape, 3)), .75 * sheen * (.5 + .5 * v))
     dye = mix(dye, np.broadcast_to(linear(0xcfe2ff), (*u.shape, 3)), lum)
-    props.sheet(model, np.stack([x, y, z], -1), dye=dye, glow=(.05 * sheen + .50 * lum ** 1.5).ravel(), rough=.06, wear=0, thick=2.)
+    props.sheet(model, np.stack([x, y, z], -1), dye=dye, glow=(.05 * sheen + .50 * lum ** 1.5).ravel(), wear=0, thick=2., finish=Finish('Water', wear=1.))
 
 
 def foam(model, rng, x, y, z, wide, count, size=(7, 17)):
     for _ in range(count):
         a = np.clip(rng.normal(0, .42), -.8, .8)
         r = rng.uniform(*size) * (1 - .4 * min(abs(a), 1))
-        mason.lathe(model, (x + rng.uniform(-12, 9), y + a * wide / 2, z - 2), [(r, 0, 0), (r * .92, r * .34, 0), (r * .6, r * .62, 0), (0, r * .74, 0)], Stuff(0xd3e2ff, vary=(2, .01, .02), line=0, top=.1, rough=.7, glow=.26, wear=0), rng, sides=9, wobble=.12)
+        mason.lathe(model, (x + rng.uniform(-12, 9), y + a * wide / 2, z - 2), [(r, 0, 0), (r * .92, r * .34, 0), (r * .6, r * .62, 0), (0, r * .74, 0)], Stuff(0xd3e2ff, vary=(2, .01, .02), line=0, top=.1, glow=.26, wear=0, finish=Finish('Water'), polished=.7), rng, sides=9, wobble=.12)
 
 
 def nest(model, rng, at, r, *, sticks=46):
@@ -618,7 +618,7 @@ def nest(model, rng, at, r, *, sticks=46):
         way /= np.linalg.norm(way)
         long = r * rng.uniform(.5, 1.05)
         tube(model, rng, [p - way * long, p + (np.cos(a) * 5, np.sin(a) * 5, rng.uniform(-5, 3)), p + way * long], [rng.uniform(1.8, 2.6), rng.uniform(3.4, 5.4), 1.8], (BONE, WOOD, BONE, RIBS)[k % 4], sides=5)
-    mason.lathe(model, (x, y, z - r * .55), [(r * .25, -r * .30, 0), (r * .72, -r * .05, 0), (r * .92, r * .42, 0), (r * .80, r * .55, 0), (r * .2, r * .30, 0)], NIGHT, rng, sides=14)
+    mason.lathe(model, (x, y, z - r * .55), [(r * .25, -r * .30, 0), (r * .72, -r * .05, 0), (r * .92, r * .42, 0), (r * .80, r * .55, 0), (r * .2, r * .30, 0)], NIGHT.finished(Finish('Soil')), rng, sides=14)
 
 
 def stalker(model, rng, at, size, *, look=0., color=0x8ff2ff, tilt=0.):
@@ -636,7 +636,7 @@ def stalker(model, rng, at, size, *, look=0., color=0x8ff2ff, tilt=0.):
     for s in (-1, 1):
         limb(a(.05, s * .30, .28), a(.28, s * .58, .92), .20, .115, melt=.1)
     c.erode(h * .05, .06, 2, 3)
-    model.clay(c, {0: Paint(0x06060d, 0x12121f, 0x34344e, rough=.55, jitter=0, edge=.5, wear=0)})
+    model.clay(c, {0: Paint(0x06060d, 0x12121f, 0x34344e, jitter=0, edge=.5, wear=0, finish=Finish('Fur', axis='x'))})
     for s in (-1, 1):
         q, t = np.meshgrid(np.linspace(0, 1, 6), np.linspace(0, 2 * np.pi, 21))
         py, pz = np.cos(t) * q * h * .17, np.sin(t) * q * h * .10
@@ -667,7 +667,7 @@ def blackwater(hall, rng, lamps):
     px, py = 412 + np.sin(a) * 40 * q, y0 + 14 + np.cos(a) * 168 * q
     wave = np.exp(-((np.hypot((px - 398) * 1.8, py - y0 - 16) % 34 - 17) / 3.4) ** 2) * step(170, 40, np.hypot(px - 398, py - y0 - 16))
     dye = mix(np.broadcast_to(linear(0x05070f), (*q.shape, 3)), np.broadcast_to(linear(0x9fc0f0), (*q.shape, 3)), .55 * wave)
-    props.sheet(hall, np.stack([px, py, np.full_like(px, 5.)], -1), dye=dye, glow=(.16 * wave).ravel(), rough=.05, wear=0, thick=1.)
+    props.sheet(hall, np.stack([px, py, np.full_like(px, 5.)], -1), dye=dye, glow=(.16 * wave).ravel(), wear=0, thick=1., finish=Finish('Water', wear=1.))
     for k in range(17):
         t = np.pi + np.pi * (k + .5) / 17
         mason.rock(hall, (412 + np.sin(t) * 39, y0 + 14 + np.cos(t) * 178, 2), (15, 22, 10 + 4 * rng.random()), BASALT, rng, cuts=8, bevel=3)
@@ -709,9 +709,9 @@ def far_water(rng, layer):
 
 # ── Layer 12 ───────────────────────────────────────────────────────────────
 
-GUM = Paint(0x0d0716, 0x3a2140, 0x9a6fa4, rough=.30, spec=.6, jitter=.0, edge=.5, wear=0)
-FLESH = Paint(0x0c0618, 0x34194a, 0xa477d8, rough=.34, spec=.5, jitter=.0, edge=.6, wear=0)
-TOOTH = Stuff(0x5e5670, 0x6d6078, vary=(5, .03, .06), line=.55, top=.3, rough=.22, spec=.6)
+GUM = Paint(0x0d0716, 0x3a2140, 0x9a6fa4, jitter=.0, edge=.5, wear=0, finish=Finish('Skin'), polished=.30)
+FLESH = Paint(0x0c0618, 0x34194a, 0xa477d8, jitter=.0, edge=.6, wear=0, finish=Finish('Skin'), polished=.34)
+TOOTH = Stuff(0x5e5670, 0x6d6078, vary=(5, .03, .06), line=.55, top=.3, finish=Finish('Bone'), polished=.22)
 MAW = (392., 268., 178., 200.)
 
 
@@ -752,7 +752,7 @@ def maw(model, rng):
     ridge = 1 - beat
     dye = scale(((0, 0x07030e), (.45, 0x2a1244), (1, 0x8a5cc8)), np.clip(.10 + .50 * ridge ** 2 + .30 * d ** 1.5, 0, 1).ravel()).reshape(*t.shape, 3)
     grid = np.stack([x, y, z], -1)[:, ::-1]
-    props.sheet(model, grid, dye=dye[:, ::-1], glow=(.01 + .07 * ridge ** 2.5 * d + .16 * d ** 3)[:, ::-1].ravel(), rough=.32, wear=0, thick=2.)
+    props.sheet(model, grid, dye=dye[:, ::-1], glow=(.01 + .07 * ridge ** 2.5 * d + .16 * d ** 3)[:, ::-1].ravel(), wear=0, thick=2., finish=Finish('Skin'))
     q, s = np.meshgrid(np.linspace(0, 1, 14), np.linspace(0, 2 * np.pi, 49))
     dye = scale(((0, 0xf6e6ff), (.22, 0xc99cff), (.50, 0x6f3fc0), (1, 0x180a30)), q.ravel()).reshape(*q.shape, 3)
     props.sheet(model, np.stack([np.full_like(q, 1132.), y0 + 26 + np.cos(s) * a * .78 * q, z0 - 74 + np.sin(s) * b * .78 * q], -1), dye=dye, glow=(1.6 * (1 - q) ** 1.4 + .04).ravel(), wear=0, rough=1)

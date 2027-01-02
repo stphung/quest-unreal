@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 
 from . import mason
 from .kit import Model, linear, mix
@@ -35,13 +35,19 @@ def _yard(wood, beam, stone, roof, cloth, lamp, iron=0x3c3f4b, brass=0xa9773a, s
                 Stuff(iron, rough=.55, metal=.5, line=.6, vary=(4, .02, .03)), Stuff(brass, rough=.42, metal=.55, vary=(2, .02, .03), line=.5, mottle=.03))
 
 
-YARDS = dict(
+_PALETTES = dict(
     shallows=_yard(0xa06f47, 0x74503a, 0x827a70, 0xa04638, (0x341318, 0x8a2f2a, 0xc86048), 0xffc06a),
     warrens=_yard(0xa67a48, 0x765234, 0x84674c, 0x6c8a42, (0x23341a, 0x587a34, 0x9dbb5e), 0xffd07a),
     hollows=_yard(0x8b6a66, 0x5e4a62, 0x6a6a92, 0x6a4eb0, (0x231a4a, 0x5a45a8, 0x9a84e6), 0xffc890),
     reach=_yard(0x718f80, 0x4e6c64, 0x5d8079, 0x2c8a84, (0x0e3338, 0x23767a, 0x62c2b4), 0xffd8a0, 0x3a5358, 0x8f8a52),
     abyss=_yard(0x6a6684, 0x4a4866, 0x5a617c, 0x39505e, (0x121a2c, 0x32506a, 0x7ba2bc), 0xffd9a8, 0x33384c, 0x9c8a6a, 1.),
     void=_yard(0xae97c2, 0x7a6096, 0x786494, 0xbc60a2, (0x3a1244, 0x9a3f94, 0xf09ad8), 0xffe8d0, 0x43385c, 0xd0a878))
+YARDS = {
+    name: Yard(yard.wood.finished(Finish('Wood')), yard.beam.finished(Finish('Wood')),
+               yard.stone.finished(Finish('Stone')), yard.roof.finished(Finish('Rock' if name == 'abyss' else 'Wood')),
+               yard.cloth, yard.lamp, yard.iron.finished(Finish('Iron')), yard.brass.finished(Finish('Bronze')))
+    for name, yard in _PALETTES.items()
+}
 KINDS = ("Outpost", "Cache", "Watchtower", "Bridge")
 
 
@@ -49,6 +55,7 @@ def beam(model, a, b, wide, thick, stuff, rng, *, order=0., up=UP, hide=(), beve
     """A timber from a to b, hewn by hand."""
     a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
     way = b - a
+    stuff = stuff.along(way)
     long = np.linalg.norm(way)
     way /= long
     side = np.cross(up, way)
@@ -60,6 +67,18 @@ def beam(model, a, b, wide, thick, stuff, rng, *, order=0., up=UP, hide=(), beve
     corners = [(a + b) / 2 + way * long / 2 * i + side * w * j * rng.uniform(1 - wonky, 1 + wonky) + top * t * k * rng.uniform(1 - wonky, 1 + wonky) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]
     how.setdefault('grain', 34)
     mason.hew(model, corners, stuff, rng, bevel=min(wide, thick) * .16 + .4 if bevel is None else bevel, inset=0, wonky=(0, 0, 0), chips=chips, hide=hide, order=order, **how)
+
+
+def tube_grain(model, line, quads, sides, stuff):
+    """Keep the original rings. At a bend each strip owns its face corners."""
+    roles = np.array([stuff.along(span).selector for span in np.diff(line, axis=0)])
+    # Each ring carries the outgoing direction. Only strips ending at a
+    # change of axis need their incoming direction restored on export.
+    for k in np.flatnonzero(np.diff(roles)):
+        profile = (np.full(4, stuff.rough, np.float32), stuff.metal, roles[k], stuff.spec)
+        for face in quads[k * sides:(k + 1) * sides]:
+            model.seams[tuple(face + model.count)] = profile
+    return np.repeat(np.append(roles, roles[-1]), sides)
 
 
 def tube(model, points, radius, stuff, rng, *, sides=6, order=0., tone=None, glow=None):
@@ -83,7 +102,8 @@ def tube(model, points, radius, stuff, rng, *, sides=6, order=0., tone=None, glo
         quads = quads[:, ::-1]
     tone = stuff.draw(rng) if tone is None else tone
     dye = stuff.paint(tone, flat, normal, np.full(len(flat), .6), np.zeros(len(flat)), np.zeros(len(flat), np.float32), 3)
-    model.join(np.zeros((0, 3), int), quads, point=flat, normal=normal, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow if glow is None else glow, spec=stuff.spec, selector=stuff.selector, wear=stuff.wear, order=order)
+    selector = tube_grain(model, p, quads, sides, stuff)
+    model.join(np.zeros((0, 3), int), quads, point=flat, normal=normal, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow if glow is None else glow, spec=stuff.spec, selector=selector, wear=stuff.wear, order=order)
 
 
 def chain(model, a, b, stuff, rng, *, link=19., thick=2.3, order=0., slack=0.):
@@ -133,6 +153,7 @@ def lantern(model, at, yard, rng, *, size=1., order=0., hook=True):
 def shingles(model, rng, a, b, c, d, stuff, *, rows=6, wide=25., thick=5., sag=0., order=(0., 0.), up=None):
     """Rows of tiles on a slope. a and b are the ends of its lower edge, c and d of its upper one."""
     a, b, c, d = (np.asarray(q, np.float64) for q in (a, b, c, d))
+    stuff = stuff.along(c + d - a - b)
     n = np.cross(b - a, c - a)
     n /= np.linalg.norm(n)
     if n[2] < 0:
@@ -233,7 +254,8 @@ def chimney(name):
     """One storey of the chimney. It meets itself above and below."""
     rng = np.random.default_rng(19)
     made = Model(name)
-    yard = YARDS['shallows']
+    # The same chimney is used in the discovery film. Retain its original shading.
+    yard = _PALETTES['shallows']
     cliff = Stuff(0x4a4752, 0x5c5660, vary=(7, .04, .06), line=.30, top=.30)
     trim = Stuff(0x857868, 0x6f7078, vary=(5, .04, .06), line=.34, top=.25)
     dark = Stuff(0x0d0b12, line=0, mottle=0, vary=(0, 0, 0))
@@ -529,17 +551,17 @@ def dress(made, kind, tier, yard, rng):
             for _ in range(3):
                 h, r = rng.uniform(12, 30), rng.uniform(7, 14)
                 a, b = x + rng.uniform(-14, 10), y + rng.uniform(-16, 16)
-                mason.lathe(made, (a, b, z), [(r * .30, 0, 0), (r * .22, h * .6, 0), (r * .26, h, 0)], Stuff(0xd8c6a0), rng, sides=8, order=.95)
-                mason.lathe(made, (a, b, z + h * .86), [(r * .7, -2, 0), (r, 1, 1), (r * .92, r * .34, 0), (r * .5, r * .66, 0), (0, r * .74, 0)], Stuff(0xc76a3c, vary=(9, .06, .06), top=.4), rng, sides=12, order=.95)
+                mason.lathe(made, (a, b, z), [(r * .30, 0, 0), (r * .22, h * .6, 0), (r * .26, h, 0)], Stuff(0xd8c6a0, finish=Finish('Leaf')), rng, sides=8, order=.95)
+                mason.lathe(made, (a, b, z + h * .86), [(r * .7, -2, 0), (r, 1, 1), (r * .92, r * .34, 0), (r * .5, r * .66, 0), (0, r * .74, 0)], Stuff(0xc76a3c, finish=Finish('Leaf'), vary=(9, .06, .06), top=.4), rng, sides=12, order=.95)
     elif tier == 'hollows':
         for x, y, z in spots:
             for _ in range(3):
-                mason.crystal(made, (x + rng.uniform(-10, 10), y + rng.uniform(-14, 14), z - 4), (rng.uniform(-.4, .2), rng.uniform(-.5, .5), 1), rng.uniform(5, 9), rng.uniform(24, 50), Stuff(0x6f5fe0, tip=0xb9f0ff, rough=.45, glow=.22, line=.5), rng, order=.95)
+                mason.crystal(made, (x + rng.uniform(-10, 10), y + rng.uniform(-14, 14), z - 4), (rng.uniform(-.4, .2), rng.uniform(-.5, .5), 1), rng.uniform(5, 9), rng.uniform(24, 50), Stuff(0x6f5fe0, finish=Finish('Crystal'), tip=0xb9f0ff, polished=.45, glow=.22, line=.5), rng, order=.95)
     elif tier == 'reach':
         for x, y, z in spots:
             for _ in range(5):
                 r = rng.uniform(5, 11)
-                mason.lathe(made, (x + rng.uniform(-16, 12), y + rng.uniform(-18, 18), z), [(r, 0, 0), (r * .8, r * .7, 1), (r * .42, r * 1.05, .4), (r * .30, r * .92, 0)], Stuff(0xd9cdb4, 0xe0a0a0, vary=(8, .05, .06)), rng, sides=9, flutes=4, deep=1, order=.95)
+                mason.lathe(made, (x + rng.uniform(-16, 12), y + rng.uniform(-18, 18), z), [(r, 0, 0), (r * .8, r * .7, 1), (r * .42, r * 1.05, .4), (r * .30, r * .92, 0)], Stuff(0xd9cdb4, 0xe0a0a0, finish=Finish('Bone'), vary=(8, .05, .06)), rng, sides=9, flutes=4, deep=1, order=.95)
     elif tier == 'abyss':
         for x, y, z in spots:
             for k in range(3):

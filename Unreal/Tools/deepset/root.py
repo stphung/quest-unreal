@@ -2,6 +2,8 @@
 and meets itself above and below, so thirty of them make one root."""
 import numpy as np
 
+from fabrics import Finish
+
 from .kit import Clay, Model, Paint, capsule, mix, noise, linear
 from .kit import step as smooth
 
@@ -11,6 +13,11 @@ PAINTS = {
     BARK: Paint(0x170c16, 0x5d3a34, 0xc9905f, rough=.86, jitter=.0, edge=.62, wear=1.),
     HEART: Paint(0x5a1208, 0xd2501a, 0xffb04a, rough=.8, jitter=0, edge=.2, glow=.0),
 }
+
+
+# The original shaft segment also appears in the discovery film. Only the
+# independently built hall and camp roots use the physical palette here.
+BARK_PAINTS = {key: paint.finished(Finish('Bark')) for key, paint in PAINTS.items()}
 
 
 def path(z):

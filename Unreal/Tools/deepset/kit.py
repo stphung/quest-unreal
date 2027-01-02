@@ -4,6 +4,8 @@ Everything is in centimeters in the game's own axes. +X goes into the picture,
 +Y to the right and +Z up. Blender sees Y mirrored, which Unreal undoes when it
 imports the file.
 """
+from copy import copy
+
 import numpy as np
 
 from . import noise
@@ -38,21 +40,31 @@ def ramp(stops, t):
     return colors[i] + (colors[i + 1] - colors[i]) * (x - i)[:, None]
 
 
-def surface(rough, metal, spec, finish):
+def surface(rough, metal, spec, finish, polished=None):
     """Resolve the same four channels for sculpted, cut and sheet geometry."""
     if finish is not None:
-        return finish.roughness, finish.metal, -finish.width, finish.selector
+        return finish.roughness if polished is None else polished, finish.metal, -finish.width, finish.selector
     if spec is None:
         spec = float(np.interp(rough, [.38, .88], [.47, .12]))
     return rough, metal, spec, -1
 
 
-class Paint:
+class Surface:
+    def finished(self, finish):
+        """Use a different substrate with this dye, keeping the shared palette intact."""
+        other = copy(self)
+        other.finish = finish
+        other.rough, other.metal, other.spec, other.selector = surface(self.rough, self.metal, self.spec, finish)
+        return other
+
+
+class Paint(Surface):
     """How one kind of matter takes light, wear and color."""
     def __init__(self, dark, middle, light, rough=.86, metal=0., spec=None, wear=1., glow=.0, jitter=.11, edge=.5, ember=0.,
-                 grain=.012, dust=None, dusty=0., *, finish=None):
+                 grain=.012, dust=None, dusty=0., *, finish=None, polished=None):
         self.stops = (dark, middle, light)
-        self.rough, self.metal, self.spec, self.selector = surface(rough, metal, spec, finish)
+        self.finish = finish
+        self.rough, self.metal, self.spec, self.selector = surface(rough, metal, spec, finish, polished)
         self.wear, self.glow = wear, glow
         self.jitter, self.edge, self.ember, self.grain = jitter, edge, ember, grain
         self.dust, self.dusty = dust, dusty
@@ -91,8 +103,11 @@ class Model:
         self.name = name
         self.parts = {k: [] for k in self.FIELDS}
         self.tris, self.quads, self.count = [], [], 0
+        self.seams = {}
 
-    def join(self, tris, quads, **fields):
+    def join(self, tris, quads, *, finish=None, polished=None, **fields):
+        if finish is not None:
+            fields['rough'], fields['metal'], fields['spec'], fields['selector'] = surface(None, None, None, finish, polished)
         n = len(fields['point'])
         for key, wide in self.FIELDS.items():
             v = fields.get(key, -1. if key == 'selector' else 0.)
@@ -106,7 +121,8 @@ class Model:
     def field(self, key):
         return np.concatenate(self.parts[key]) if self.parts[key] else np.zeros((0, 3))
 
-    def clay(self, clay, paints, *, tone=None, shade=None, adaptivity=0., keep=None, order=0., sun=(-.45, -.35, .82), hollow=None):
+    def clay(self, clay, paints, *, tone=None, shade=None, adaptivity=0., keep=None, order=0., sun=(-.45, -.35, .82), hollow=None,
+             finishes=None, paint_ids=None):
         """Mesh a sculpture and paint it by its form.
 
         Part numbers hold the paint in thousands and the piece in the rest.
@@ -123,7 +139,10 @@ class Model:
         h = clay.voxel
         n = clay.normal(p, .9 * h)
         soft = clay.normal(p, 2.6 * h)
-        part = clay.owner(p - .35 * h * n).astype(np.int64)
+        owner = clay.owner(p - .35 * h * n).astype(np.int64)
+        part = owner.copy()
+        for tagged, original in (paint_ids or {}).items():
+            part[owner == tagged] = original
         # Edges stand clear of their surroundings, joints are enclosed by them.
         near = clay.sample(p + 1.6 * h * n) / (1.6 * h)
         wide = clay.sample(p + 5 * h * soft) / (5 * h)
@@ -149,19 +168,52 @@ class Model:
                 lie = np.maximum(lie, .8 * cavity[at] * step(.0, .5, n[at][:, 2]))
                 c = mix(c, linear(paint.dust) * (.8 + .5 * fine[at])[:, None], .72 * lie)
             dye[at] = c
-            values['rough'][at] = np.clip(paint.rough - .10 * edge[at], .2, .98)
+            values['rough'][at] = paint.rough
             values['spec'][at] = paint.spec
             for key in ('metal', 'glow', 'wear', 'ember', 'selector'):
                 values[key][at] = getattr(paint, key)
         if shade is not None:
             dye = shade(p, n, dye, part, edge, cavity)
+        for tagged, finish in (finishes or {}).items():
+            at = owner == tagged
+            values['rough'][at] = finish.roughness
+            values['metal'][at] = finish.metal
+            values['spec'][at] = -finish.width
+            values['selector'][at] = finish.selector
+        if len(p) and (np.ptp(values['selector']) or np.ptp(values['spec'])):
+            self._clay_seams(clay, p, (tris, quads), owner, values, edge)
+        values['rough'] = np.clip(values['rough'] - .10 * edge, .2, .98)
         self.join(tris, quads, point=p, normal=mix(n, soft, .25), dye=np.clip(dye, .0015, 1), order=order, **values)
         return p
+
+    def _clay_seams(self, clay, p, faces, owner, values, edge):
+        """Choose one finish per boundary polygon. Keep the original points for AO and room division."""
+        for group in faces:
+            roles, repeat = values['selector'][group], values['spec'][group]
+            mixed = (np.ptp(roles, axis=1) != 0) | ((roles[:, 0] >= 0) & (np.ptp(repeat, axis=1) != 0))
+            cuts = group[mixed]
+            if not len(cuts):
+                continue
+            center = p[cuts].mean(axis=1)
+            h = clay.voxel
+            inside = clay.owner(center - .35 * h * clay.normal(center, .9 * h))
+            for face, middle, tag in zip(cuts, center, inside):
+                # Majority by surface, ignoring piece numbers. Resolve ties
+                # from the field just inside the face, then the nearest corner.
+                keys = [(values['selector'][i], values['spec'][i]) for i in face]
+                distance = np.sum((p[face] - middle) ** 2, axis=1)
+                k = max(range(len(face)), key=lambda j: (keys.count(keys[j]), owner[face[j]] == tag, -distance[j]))
+                i = face[k]
+                base = values['rough'][i]
+                self.seams[tuple(face + self.count)] = (np.clip(base - .10 * edge[face], .2, .98),
+                                                       values['metal'][i], *keys[k])
 
     def merge(self, other, move=None):
         fields = {k: other.field(k) for k in self.FIELDS}
         if move is not None:
             fields['point'], fields['normal'] = move(fields['point'], fields['normal'])
+        for face, profile in other.seams.items():
+            self.seams[tuple(i + self.count for i in face)] = profile
         self.join(np.concatenate(other.tris), np.concatenate(other.quads), **fields)
 
     def divide(self, rooms):
@@ -197,6 +249,9 @@ class Model:
             keep = room == number
             index = np.cumsum(keep) - 1
             part = Model(self.name + name)
+            for face, profile in self.seams.items():
+                if keep[face[0]]:
+                    part.seams[tuple(index[i] for i in face)] = profile
             part.join(index[tris[keep[tris[:, 0]]]], index[quads[keep[quads[:, 0]]]], **{k: self.field(k)[keep] for k in self.FIELDS})
             out.append(part)
         return out

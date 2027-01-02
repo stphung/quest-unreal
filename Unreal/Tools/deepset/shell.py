@@ -5,18 +5,20 @@ Each function takes the region's own matter. The defaults are the Shallows.
 """
 import numpy as np
 
+from fabrics import Finish
+
 from . import mason, root
 from .kit import Clay, Model, linear
 from .mason import Stuff
 
-LIME = Stuff(0x77716c, 0x66717f)
-SLAB = Stuff(0x575256, 0x4c5662, top=.20)
-TRIM = Stuff(0x8d7f6c, 0x7b7b80, line=.30)
-ROCK = Stuff(0x4a4752, 0x585058, vary=(6, .03, .05))
-BRASS = Stuff(0xa9773a, rough=.42, metal=.55, vary=(2, .02, .03), line=.5, mottle=.03)
-IRON = Stuff(0x3c3f4b, rough=.55, metal=.5, line=.6, vary=(4, .02, .03))
-OAK = Stuff(0x6d4a36, 0x59423a, vary=(5, .05, .07), line=.3)
-SOIL = Stuff(0x2a2734, vary=(2, .01, .01))
+LIME = Stuff(0x77716c, 0x66717f, finish=Finish('Stone'))
+SLAB = Stuff(0x575256, 0x4c5662, top=.20, finish=Finish('Stone'))
+TRIM = Stuff(0x8d7f6c, 0x7b7b80, line=.30, finish=Finish('Stone'))
+ROCK = Stuff(0x4a4752, 0x585058, vary=(6, .03, .05), finish=Finish('Rock'))
+BRASS = Stuff(0xa9773a, vary=(2, .02, .03), line=.5, mottle=.03, finish=Finish('Bronze'))
+IRON = Stuff(0x3c3f4b, line=.6, vary=(4, .02, .03), finish=Finish('Iron'))
+OAK = Stuff(0x6d4a36, 0x59423a, vary=(5, .05, .07), line=.3, finish=Finish('Wood'))
+SOIL = Stuff(0x2a2734, vary=(2, .01, .01), finish=Finish('Soil'))
 
 HALF, SPRING, RISE = 148., 236., 1.12
 BAYS = (-1059., -336., 387., 1110.)
@@ -65,7 +67,7 @@ def crevasse(model, rng, slab=SLAB, rock=ROCK):
     for y in (372, 420, 462):
         mason.rock(model, (438 + rng.uniform(-6, 10), y, -44), (34, 34, 44), rock, rng, cuts=9, lean=(-.7, 0, .2), hide=((1, 0, 0),), light=.8)
     # Dark at the bottom, with a few blocks that did not get further.
-    mason.block(model, (80, 416, -114), (350, 74, 6), Stuff(0x15131c, vary=(1, .01, .01), line=0), rng, chips=0, bevel=0, inset=0, grain=60)
+    mason.block(model, (80, 416, -114), (350, 74, 6), Stuff(0x15131c, vary=(1, .01, .01), line=0, finish=Finish('Soil')), rng, chips=0, bevel=0, inset=0, grain=60)
     for _ in range(9):
         mason.rock(model, (rng.uniform(-220, 390), rng.uniform(384, 450), -102), rng.uniform(16, 32), rock, rng, light=.6)
 
@@ -138,7 +140,7 @@ def floor(model, rng, slab=SLAB, rock=ROCK, face=True, x1=560., *, soil=SOIL, cl
         drift = rng.choice([-1, 1]) * rng.uniform(20, 70)
         points = [(-236, y - drift * .4, -14), (-279, y, -30), (-283, y + drift * .5, -62), (-280, y + drift * .8, -98), (-262, y + drift * 1.5, -140)]
         root.limb(c, rng, [np.array(q) + rng.uniform(-5, 5, 3) * (0, 1, 1) for q in points], rng.uniform(3.6, 7), 2., 1000 * root.BARK, 6, 2)
-    model.clay(c, root.PAINTS)
+    model.clay(c, root.BARK_PAINTS)
 
 
 def wall(model, rng, bays=BAYS, stone=LIME, trim=TRIM, *, gap=None, mortar=0x26242f, beam=OAK, sign=None, x=540., rise=RISE):
@@ -162,7 +164,7 @@ def wall(model, rng, bays=BAYS, stone=LIME, trim=TRIM, *, gap=None, mortar=0x262
     i = np.arange(len(at)).reshape(yy.shape)
     ok = keep[:-1, :-1] & keep[1:, :-1] & keep[:-1, 1:] & keep[1:, 1:]
     quads = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[ok]
-    model.join(np.zeros((0, 3), int), quads, point=at, normal=(-1, 0, 0), dye=np.tile(linear(mortar), (len(at), 1)), rough=.95, spec=.1, wear=1.)
+    model.join(np.zeros((0, 3), int), quads, point=at, normal=(-1, 0, 0), dye=np.tile(linear(mortar), (len(at), 1)), wear=1., finish=Finish('Stone'), polished=.95)
     for b in bays:
         mason.arch(model, rng, trim, x, b, SPRING, HALF, rise=rise, band=44, count=8, keystuff=trim)
         sign(model, rng, (x - 32, b, SPRING + mason.crown(HALF, rise) + 26), 25)
@@ -227,7 +229,7 @@ def fringe(model, rng, rock=ROCK, roots=True):
         root.limb(c, rng, [(-262, y, 660), (-268 + rng.uniform(-10, 10), y + rng.uniform(-16, 16), 648 - long * .4), (-272 + rng.uniform(-14, 14), y + rng.uniform(-30, 30), 640 - long * .8), (-270, y + rng.uniform(-40, 40), 636 - long)],
                   rng.uniform(4.5, 10), 1.8, 1000 * root.BARK, 6, 2)
     if roots:
-        model.clay(c, root.PAINTS, shade=lambda p, n, dye, *_: dye * .38)
+        model.clay(c, root.BARK_PAINTS, shade=lambda p, n, dye, *_: dye * .38)
     for y in (-1000, -700, -540, 620, 760, 930):
         mason.rock(model, (-246, y + rng.uniform(-20, 20), 648), (30, rng.uniform(34, 74), rng.uniform(20, 44)), rock, rng, cuts=9, hide=((1, 0, 0), (0, 0, 1)), light=.55)
 
@@ -240,4 +242,4 @@ def creepers(model, rng):
                       ([(505, 170, 650), (492, 232, 545), (498, 380, 520), (494, 540, 556), (500, 640, 470), (498, 700, 300)], 14),
                       ([(498, 380, 520), (504, 560, 430), (500, 578, 260), (490, 566, 80), (460, 580, -8)], 8)):
         root.limb(c, rng, points, r, 3.2, 1000 * root.BARK, 6, 3)
-    model.clay(c, root.PAINTS)
+    model.clay(c, root.BARK_PAINTS)

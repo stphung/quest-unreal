@@ -5,20 +5,30 @@ in rings around the shaft like the rings around a stone that fell into water.
 """
 import numpy as np
 
+from fabrics import Fabric, Finish
+
 from . import mason, noise, props, rig, shell, works
 from .kit import Clay, Lamp, Model, Paint, box, capsule, linear, mix, ramp, spin, step
-from .mason import Stuff
+from .mason import Stuff, Textile
 
-WALL = Stuff(0x5c6578, 0x6b6a6e, vary=(6, .02, .04), line=.32, top=.24)       # Slate, with an odd warm block.
-DEEP = Stuff(0x434b5e, 0x4c4c57, vary=(6, .02, .035), line=.34)               # The courses near the floor.
-TRIM = Stuff(0x848ea4, 0x8b8a8e, line=.34, vary=(4, .015, .035))              # Dressed stone.
-RIM = Stuff(0x6f798e, 0x77767c, line=.32, vary=(4, .02, .04))
-SLAB = Stuff(0x373e4e, 0x414452, rough=.50, top=.14, vary=(6, .02, .03))
-INLAY = Stuff(0x5b657a, rough=.46, top=.12, vary=(4, .015, .03), line=.30)    # Thin pale rings in the floor.
-ROCK = Stuff(0x3c4354, 0x474753, vary=(6, .02, .04))
-SOIL = Stuff(0x191d27, vary=(2, .01, .01))
-IRON = Stuff(0x3b404c, rough=.55, metal=.5, line=.6, vary=(4, .02, .03))
-BLACK = Stuff(0x0c0f16, rough=1, vary=(0, 0, 0), line=0, top=0, mottle=0, warm=0)
+
+def slate(*colors, rough=.86, **style):
+    # Mason uses the polish to distinguish bevels from the rest of the block.
+    # Keep the old values through Hall.join, including the smooth name strip
+    # and the black recesses merged into the inverted piers.
+    return Stuff(*colors, finish=Finish('Stone'), polished=rough, **style)
+
+
+WALL = slate(0x5c6578, 0x6b6a6e, vary=(6, .02, .04), line=.32, top=.24)       # Slate, with an odd warm block.
+DEEP = slate(0x434b5e, 0x4c4c57, vary=(6, .02, .035), line=.34)               # The courses near the floor.
+TRIM = slate(0x848ea4, 0x8b8a8e, line=.34, vary=(4, .015, .035))              # Dressed stone.
+RIM = slate(0x6f798e, 0x77767c, line=.32, vary=(4, .02, .04))
+SLAB = slate(0x373e4e, 0x414452, rough=.50, top=.14, vary=(6, .02, .03))
+INLAY = slate(0x5b657a, rough=.46, top=.12, vary=(4, .015, .03), line=.30)    # Thin pale rings in the floor.
+ROCK = Stuff(0x3c4354, 0x474753, vary=(6, .02, .04), finish=Finish('Rock'))
+SOIL = Stuff(0x191d27, vary=(2, .01, .01), finish=Finish('Soil'))
+IRON = Stuff(0x3b404c, line=.6, vary=(4, .02, .03), finish=Finish('Iron'))
+BLACK = slate(0x0c0f16, rough=1, vary=(0, 0, 0), line=0, top=0, mottle=0, warm=0)
 MORTAR = 0x161a24
 MINT = 0x63d9ad
 EDGES = (-1180., -744., -248., 248., 744., 1180.)
@@ -301,10 +311,19 @@ class Sculpt:
 
 GEAR = ('Vanguard', 'Scout', 'Arcanist', 'Medic', 'Saboteur')
 
+# The travellers share five dyes. Some of their gear borrows a colour
+# from another surface. Keep the old part number for both colour hashes.
+OUTFIT = (Fabric('MilledWool'), Finish('Leather'), Finish('Iron'), Finish('Skin'), Finish('Crystal'))
+STAVE, PICK_HANDLE, BOWSTRING, ARROWS, LINEN, FUSE = 1001, 1002, 2001, 3001, 3002, 3003
+EQUIPMENT = {STAVE: Finish('Wood'), PICK_HANDLE: Finish('Wood', axis='x'), BOWSTRING: Fabric('Cord'),
+             ARROWS: Finish('Wood'), LINEN: Fabric('WashedLinen'), FUSE: Fabric('Cord')}
+EQUIPMENT_DYES = {part: part // 1000 * 1000 for part in EQUIPMENT}
 
-def comrade(s, kind, look=0.):
+
+def comrade(s, kind, look=0., *, dressed=False):
     """One of our five classes, 180 units high. Parts: 0 cloth, 1 leather, 2 metal, 3 skin, 4 light."""
     cloth, hide, iron, skin, light = 0, 1000, 2000, 3000, 4000
+    wood = STAVE if dressed else hide
     robe = kind in ('Arcanist', 'Medic')
     if robe:
         s.cone((2, 0, 50), 34, 20, 94, cloth, folds=9, deep=7, flat=.86)
@@ -362,11 +381,11 @@ def comrade(s, kind, look=0.):
         s.cone((11, 0, 104), 33, 24, 74, cloth, folds=8, deep=5, flat=.62)
         s.cone((2, 0, 136), 27, 18, 15, cloth, flat=.9, melt=4)
         t = np.linspace(-1, 1, 9)
-        s.bar([(-20 + 0 * q, -46 - 15 * (1 - q * q) + 13 * abs(q) ** 6, 84 + 62 * q) for q in t], 3.2 - 1.3 * np.abs(t), hide, .6)
-        s.bar([(-20, -33, 22), (-20, -33, 146)], 1.3, iron, 0)
+        s.bar([(-20 + 0 * q, -46 - 15 * (1 - q * q) + 13 * abs(q) ** 6, 84 + 62 * q) for q in t], 3.2 - 1.3 * np.abs(t), wood, .6)
+        s.bar([(-20, -33, 22), (-20, -33, 146)], 1.3, BOWSTRING if dressed else iron, 0)
         s.bar([(21, 14, 98), (25, 26, 150)], 8, hide, 1)
         for y in (-4, 1, 5):
-            s.bar([(24, 24 + y, 146), (26, 28 + y, 168)], 2, skin, 0)
+            s.bar([(24, 24 + y, 146), (26, 28 + y, 168)], 2, ARROWS if dressed else skin, 0)
     elif kind == 'Arcanist':
         arm(-1, (0, -41, 108), (-27, -22, 108)), arm(1, (2, 42, 106), (-24, 40, 100))
         s.cone((-18, 25, 97), 12, 9, 14, cloth, melt=4)
@@ -375,10 +394,10 @@ def comrade(s, kind, look=0.):
         s.ball(turned((-19, 0, 154)), (20, 10.6, 14), 0, .8, True)
         s.bar([(5, 0, 174), (12, 0, 190), (22, 0, 197)], (12, 6, 2.6), cloth, 5)
         s.cone((3, 0, 131), 34, 20, 20, cloth, flat=.86, melt=3, folds=10, deep=3)
-        s.bar([(-24, 43, 2), (-24, 40, 176)], (3.4, 3), hide, .4)
+        s.bar([(-24, 43, 2), (-24, 40, 176)], (3.4, 3), wood, .4)
         for q in range(3):
             c, d = np.cos(q * 2.09), np.sin(q * 2.09)
-            s.bar([(-24, 40, 174), (-24 + 10 * c, 40 + 10 * d, 185), (-24 + 7 * c, 40 + 7 * d, 200)], (3, 2.8, 1.6), hide, .6)
+            s.bar([(-24, 40, 174), (-24 + 10 * c, 40 + 10 * d, 185), (-24 + 7 * c, 40 + 7 * d, 200)], (3, 2.8, 1.6), wood, .6)
         s.ball((-24, 40, 190), (7, 7, 7), light, 0)
     elif kind == 'Medic':
         arm(-1, (2, -41, 105), (-25, -30, 100)), arm(1, (2, 40, 104), (-25, 25, 112))
@@ -389,11 +408,12 @@ def comrade(s, kind, look=0.):
         s.bar([(6, -20, 138), (-19, 6, 116), (-10, 27, 92)], 3, hide, .5)
         s.block((-8, 35, 80), (15, 11, 13), 4, hide)
         s.block((-9, 36.6, 88), (16, 12, 6), 3, hide)
-        s.block((-24.5, 35, 79), (2, 2.4, 7.5), .8, skin), s.block((-24.5, 35, 79), (2, 7.5, 2.4), .8, skin)
+        linen = LINEN if dressed else skin
+        s.block((-24.5, 35, 79), (2, 2.4, 7.5), .8, linen), s.block((-24.5, 35, 79), (2, 7.5, 2.4), .8, linen)
         s.bar([(-29, -30, 100), (-31, -30, 88)], 1.8, iron, .5)
         s.cone((-31, -30, 84), 9, 5, 6, iron, melt=.4), s.cone((-31, -30, 62), 9, 9, 4, iron, melt=.4)
         s.ball((-31, -30, 73), (7, 7, 9), light, 0)
-        s.cone((-14, 0, 50), 13, 11, 78, skin, flat=1.2, melt=.6)
+        s.cone((-14, 0, 50), 13, 11, 78, linen, flat=1.2, melt=.6)
     else:
         arm(-1, (4, -42, 104), (-24, -20, 90)), arm(1, (2, 44, 110), (-10, 38, 134), 10)
         # Short coat, goggles on the brow, a keg against the chest, and a pick over the shoulder.
@@ -403,12 +423,12 @@ def comrade(s, kind, look=0.):
             s.ball(turned((-17, y * 7.4, 168)), (5, 6.6, 6.6), iron, .4)
             s.ball(turned((-21, y * 7.4, 168)), (3, 4.4, 4.4), light, 0)
         s.ball(turned((-13, 0, 142)), (8, 11, 8), hide, 1.5)
-        s.cone((-28, -4, 101), 17, 17, 36, hide, melt=.4)
-        s.ball((-28, -4, 101), (19.4, 19.4, 16), hide, .8)
+        s.cone((-28, -4, 101), 17, 17, 36, wood, melt=.4)
+        s.ball((-28, -4, 101), (19.4, 19.4, 16), wood, .8)
         for z in (90, 112):
             s.cone((-28, -4, z), 20, 20, 4, iron, melt=.3)
-        s.bar([(-28, -4, 119), (-30, -2, 127), (-34, 3, 130)], 1.8, skin, .3)
-        s.bar([(-32, 38, 128), (30, 36, 158)], 3.4, hide, .4)
+        s.bar([(-28, -4, 119), (-30, -2, 127), (-34, 3, 130)], 1.8, FUSE if dressed else skin, .3)
+        s.bar([(-32, 38, 128), (30, 36, 158)], 3.4, PICK_HANDLE if dressed else hide, .4)
         s.bar([(24, 8, 140), (27, 24, 156), (28, 36, 160), (27, 50, 154), (24, 66, 138)], (2, 4.4, 6, 4.4, 2), iron, .6)
 
 
@@ -505,7 +525,7 @@ def mortar(model, x, holes=(), *, dye=MORTAR, pad=9., low=-6., high=640., step=1
         quads = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[ok]
         used, back = np.unique(quads, return_inverse=True)
         at = np.stack([np.full_like(y, x + k % 2), y, z], -1).reshape(-1, 3)[used]
-        model.join(np.zeros((0, 3), int), back.reshape(-1, 4), point=at, normal=(-1, 0, 0), dye=np.tile(linear(dye), (len(at), 1)), rough=.95, spec=.1, wear=1.)
+        model.join(np.zeros((0, 3), int), back.reshape(-1, 4), point=at, normal=(-1, 0, 0), dye=np.tile(linear(dye), (len(at), 1)), polished=.95, wear=1., finish=Finish('Stone'))
 
 
 def doorway(model, rng, y, half, top, *, x=520., band=50., deep=62., lean=12., head=62., over=16., foot=0., stuff=TRIM, cap=True, joints=None, **how):
@@ -745,7 +765,7 @@ def mist(model, *, x=2750., at=(350., 330.), wide=330., tall=420., beam=None, al
 
 def pale(color, glow, **how):
     """Stone in the distance: the air has taken its contrast."""
-    return Stuff(color, vary=(3, .01, .02), line=.22, top=.22, glow=glow, mottle=.03, **how)
+    return Stuff(color, vary=(3, .01, .02), line=.22, top=.22, glow=glow, mottle=.03, finish=Finish('Stone'), **how)
 
 
 def giant(model, rng, f, stuff, *, eyes=0., head=True, seat=True, bow=0., light=1.):
@@ -822,7 +842,7 @@ def tiny_stair(model, rng, line, wide, stuff, *, rise=9., light=1.):
 
 # ── Layer 19: the one that was watching ────────────────────────────────────
 
-FACE = Paint(0x1e2430, 0x5e687e, 0x9aa6bb, rough=.86, jitter=0, edge=.40, wear=.3)
+FACE = Paint(0x1e2430, 0x5e687e, 0x9aa6bb, jitter=0, edge=.40, wear=.3, finish=Finish('Stone'))
 SPARK = Stuff(0x7df0c4, glow=1.5, rough=1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, warm=0)
 
 
@@ -1004,7 +1024,7 @@ def waiting(rng):
     columns(made, rng, [(2300, y, 80) for y in (-2050, -1640, -1250, 1500, 1840, 2200)], middle)
     # One of our lamps stands halfway up. Somebody has been here before.
     lamp = Stuff(0xffb052, glow=5., rough=1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, warm=0)
-    mason.block(made, (1010, 446, 32), (2.2, 2.2, 26), near, rng, bevel=0, inset=0, grain=0, chips=0)
+    mason.block(made, (1010, 446, 32), (2.2, 2.2, 26), near.finished(Finish('Iron')), rng, bevel=0, inset=0, grain=0, chips=0)
     mason.block(made, (1010, 446, 64), (6, 6, 8), lamp, rng, bevel=2, inset=0, grain=0, chips=0)
     return made
 
@@ -1036,7 +1056,8 @@ def traveller(model, rng, at, high, *, flip=False, light=1.):
     """Somebody in a cloak, far away, with one of our lamps."""
     made = Model('traveller')
     q = high / 100
-    dark, hot = Stuff(0x24324a, 0x2a3850, vary=(0, 0, 0), line=.7, top=.5, glow=.35), Stuff(0xffb052, glow=4.5, rough=1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, warm=0)
+    dark = Textile(0x24324a, 0x2a3850, fabric=Fabric('MilledWool'), vary=(0, 0, 0), line=.7, top=.5, glow=.35)
+    hot = Stuff(0xffb052, glow=4.5, rough=1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, warm=0)
     mason.lathe(made, (0, 0, 0), [(25 * q, 0, 0), (21 * q, 26 * q, 0), (17 * q, 58 * q, 0), (20 * q, 68 * q, .4), (13 * q, 78 * q, 0), (13.5 * q, 88 * q, 0), (9 * q, 97 * q, 0), (0, 101 * q, 0)], dark, rng, sides=12, flutes=6, deep=2 * q)
     tube(made, [(0, 15 * q, 66 * q), (-6 * q, 30 * q, 60 * q)], 4 * q, dark, rng)
     mason.block(made, (-7 * q, 32 * q, 49 * q), (5 * q, 5 * q, 7 * q), hot, rng, bevel=1.4 * q, inset=0, grain=0, chips=0)
@@ -1103,8 +1124,13 @@ def layer20(rng):
     return hall, twice(rng)
 
 
-CLOAK = (Paint(0x141d30, 0x2f4a66, 0x7296b4, rough=.9, jitter=0, edge=.35), Paint(0x1f1a1e, 0x4a3d40, 0x8a7468, rough=.8, jitter=0, edge=.45), Paint(0x1e222c, 0x4d5566, 0xa8b4c8, rough=.45, metal=.5, jitter=0, edge=.6),
-         Paint(0x3a2822, 0x8a6654, 0xc09a82, rough=.8, jitter=0, edge=.3), Paint(0xffc070, 0xffc070, 0xffe0b0, rough=1, glow=3., jitter=0, edge=0))
+CLOAK = (
+    Paint(0x141d30, 0x2f4a66, 0x7296b4, finish=OUTFIT[0], jitter=0, edge=.35),
+    Paint(0x1f1a1e, 0x4a3d40, 0x8a7468, finish=OUTFIT[1], jitter=0, edge=.45),
+    Paint(0x1e222c, 0x4d5566, 0xa8b4c8, finish=OUTFIT[2], jitter=0, edge=.6),
+    Paint(0x3a2822, 0x8a6654, 0xc09a82, finish=OUTFIT[3], jitter=0, edge=.3),
+    Paint(0xffc070, 0xffc070, 0xffe0b0, finish=OUTFIT[4], glow=3., jitter=0, edge=0),
+)
 
 
 def camp(hall, rng, middle, z):
@@ -1123,8 +1149,8 @@ def camp(hall, rng, middle, z):
     f = Frame((-132, -76, 0), yaw=-10, size=.84)
     c = Clay(f.at - (62, 62, 8), f.at + (62, 62, 172), 2.2)
     s = Sculpt(c, f)
-    comrade(s, 'Scout', look=12)
-    made.clay(c, dict(enumerate(CLOAK)))
+    comrade(s, 'Scout', look=12, dressed=True)
+    made.clay(c, dict(enumerate(CLOAK)), finishes=EQUIPMENT, paint_ids=EQUIPMENT_DYES)
     for y in (-1, 1):
         spun(made, f((-14.6, y * 5.2 + 3, 157)), f.way((-1, 0, 0)), [(2.4, -2, 0), (1.8, .8, 0), (0, 1.2, 0)], SPARK, rng, sides=8)
     flipped(hall, made, middle, z, 806)
@@ -1132,16 +1158,23 @@ def camp(hall, rng, middle, z):
 
 # ── Layer 21: the echo comes before the voice ─────────────────────────────
 
-STATUE = (Paint(0x20273a, 0x626d84, 0xa4b0c6, rough=.86, jitter=0, edge=.42, wear=.3), Paint(0x1c2230, 0x4d566a, 0x8a95aa, rough=.86, jitter=0, edge=.42, wear=.3), Paint(0x262e40, 0x7a869c, 0xbecadc, rough=.80, jitter=0, edge=.46, wear=.3),
-          Paint(0x242b3c, 0x727e94, 0xb2bed2, rough=.84, jitter=0, edge=.38, wear=.3), Paint(0x2c5a50, 0x63d9ad, 0xb0f4da, rough=.6, glow=.55, jitter=0, edge=.2, wear=.3))
+STATUE = (
+    Paint(0x20273a, 0x626d84, 0xa4b0c6, finish=Finish('Stone'), jitter=0, edge=.42, wear=.3),
+    Paint(0x1c2230, 0x4d566a, 0x8a95aa, finish=Finish('Stone'), jitter=0, edge=.42, wear=.3),
+    Paint(0x262e40, 0x7a869c, 0xbecadc, finish=Finish('Stone'), jitter=0, edge=.46, wear=.3),
+    Paint(0x242b3c, 0x727e94, 0xb2bed2, finish=Finish('Stone'), jitter=0, edge=.38, wear=.3),
+    Paint(0x2c5a50, 0x63d9ad, 0xb0f4da, finish=Finish('Stone'), polished=.6, glow=.55, jitter=0, edge=.2, wear=.3),
+)
 
 
-def cast(model, f, kind, paints, *, look=0., fine=2.7, crack=(), reach=78, joints=(), **how):
+def cast(model, f, kind, paints, *, look=0., fine=2.7, crack=(), reach=78, joints=(), dressed=False, **how):
     """One of us, in stone or in cloth."""
     q = f.size
     c = Clay(f.at - np.array([reach, reach, 8]) * q, f.at + np.array([reach, reach, 208]) * q, fine)
     s = Sculpt(c, f)
-    comrade(s, kind, look)
+    comrade(s, kind, look, dressed=dressed)
+    if dressed:
+        how.update(finishes=EQUIPMENT, paint_ids=EQUIPMENT_DYES)
     for points, wide in crack:
         s.bar(points, wide, gone=True, melt=.5)
     if len(joints):
@@ -1180,11 +1213,12 @@ def ahead(rng):
         doorway(other, rng, 0, 90, 282, x=0, lean=10, band=46, head=62, over=16, cap=False, stuff=stuff, grain=0)
         at = spot(x)
         made.merge(other, lambda p, n: ((p * q + at).astype(np.float32), n))
-    tone = lambda c, g: Paint(c, c, c, rough=1, glow=g, jitter=0, edge=0, wear=0)
+    # One atmospheric dye and light per traveller, including the gear.
     for k, (x, y, high) in enumerate(((800, -34, 104), (1010, 30, 88), (1180, -22, 74), (1480, 14, 58), (1640, -14, 52))):
         q = high * (x + 2603) / 3163 / 180
-        shade = tone((0x1a2438, 0x1e2a42, 0x24334e, 0x2f4262, 0x384e72)[k], .55)
-        cast(made, Frame(spot(x, y), yaw=180 if k != 3 else 14, size=q), GEAR[k], (shade,) * 5, fine=max(3.2, 7 * q))
+        c = (0x1a2438, 0x1e2a42, 0x24334e, 0x2f4262, 0x384e72)[k]
+        shades = tuple(Paint(c, c, c, finish=finish, glow=.55, jitter=0, edge=0, wear=0) for finish in OUTFIT)
+        cast(made, Frame(spot(x, y), yaw=180 if k != 3 else 14, size=q), GEAR[k], shades, fine=max(3.2, 7 * q), dressed=True)
     columns(made, rng, [(2560, sight(DOOR + s * d, 0, 2560)[0], 56) for s, d in ((-1, 200), (1, 200))], middle)
     columns(made, rng, [(2450, sight(-332 + s * 118, 0, 2450)[0], 60) for s in (-1, 1)], middle)
     columns(made, rng, [(1500, y, 80) for y in (-1500, -1180, 1460, 1760)], near)
@@ -1220,8 +1254,8 @@ def layer21(rng):
 
 # ── Layer 22: stacked for the way home ────────────────────────────────────
 
-CRATE = Stuff(0x2b3040, 0x35323c, vary=(5, .03, .04), line=.42, top=.30)
-SLAT = Stuff(0x4a5164, 0x55505a, vary=(5, .02, .04), line=.42, top=.34)
+CRATE = Stuff(0x2b3040, 0x35323c, vary=(5, .03, .04), line=.42, top=.30, finish=Finish('Wood'))
+SLAT = Stuff(0x4a5164, 0x55505a, vary=(5, .02, .04), line=.42, top=.34, finish=Finish('Wood'))
 CHALK = Stuff(0xd8e4f4, rough=1, vary=(0, 0, .03), line=0, top=0, mottle=.06, warm=0, glow=.10)
 
 
@@ -1239,12 +1273,13 @@ def arrow(model, f, r, rng, stuff=CHALK):
 def supply(model, rng, f, half, *, mark=True, tone=CRATE, seal_=None):
     """A crate of ours, black with age: a box, a frame around its front, and an arrow."""
     d, w, h = half
+    post, rail, runner = (SLAT.along(f.way(axis)) for axis in ((0, 0, 1), (0, 1, 0), (1, 0, 0)))
     cut(model, f, (0, 0, 0), (d, w - 1, h - 1), tone, rng, bevel=2.4, inset=0, grain=0)
     e = min(w, h) * .17
     for s in (-1, 1):
-        cut(model, f, (-d - 1.5, s * (w - e), 0), (3.4, e, h), SLAT, rng, bevel=1.8, inset=0, grain=0)
-        cut(model, f, (-d - 1.5, 0, s * (h - e)), (3., w - 2 * e - .6, e), SLAT, rng, bevel=1.8, inset=0, grain=0)
-        cut(model, f, (0, s * (w * .62), h), (d + 1, e * .8, 2.4), SLAT, rng, bevel=1.4, inset=0, grain=0)
+        cut(model, f, (-d - 1.5, s * (w - e), 0), (3.4, e, h), post, rng, bevel=1.8, inset=0, grain=0)
+        cut(model, f, (-d - 1.5, 0, s * (h - e)), (3., w - 2 * e - .6, e), rail, rng, bevel=1.8, inset=0, grain=0)
+        cut(model, f, (0, s * (w * .62), h), (d + 1, e * .8, 2.4), runner, rng, bevel=1.4, inset=0, grain=0)
     if mark:
         arrow(model, f.then((-d - .4, 0, 0)), min(w, h) * .50, rng)
 
@@ -1256,6 +1291,8 @@ def homeward(rng):
     mist(made, at=(350, 470), wide=250, tall=360, also=((-335, 420, 300, 420, .80),), glow=1.15, base=.12, colors=(0x121b2e, 0x456494, 0xcfe0f6), steps=5)
     for y in range(-1500, 1500, 236):
         mason.block(made, (642, y + rng.uniform(-9, 9), -14), (48, 116, 13), SLAB, rng, grain=0, hide=((1, 0, 0), (0, 0, -1)), bevel=5, inset=6)
+    post = near.finished(Finish('Iron'))
+    crate = near.finished(Finish('Wood'))
     line = np.array([(700, 362, -20), (2420, 512, 292)], float)
     tiny_stair(made, rng, line, 104, stone, rise=12)
     a, b = line
@@ -1266,13 +1303,13 @@ def homeward(rng):
             mason.block(made, p + (0, s * 136, -14), ((b - a)[0] / 18 - 3, 30, 40), middle, rng, spin=(5, 0, 0), bevel=4, inset=0, grain=0, chips=0)
             # Somebody has put lamps on both sides, and black crates between them.
             q = 1 + .5 * t
-            cut(made, Frame(p + (-40, s * 122, 27)), (0, 0, 9 * q), (3 * q, 3 * q, 10 * q), near, rng, bevel=0, inset=0, grain=0)
+            cut(made, Frame(p + (-40, s * 122, 27)), (0, 0, 9 * q), (3 * q, 3 * q, 10 * q), post, rng, bevel=0, inset=0, grain=0)
             cut(made, Frame(p + (-40, s * 122, 27)), (0, 0, 24 * q), (5.2 * q, 5.2 * q, 6.4 * q), HOT, rng, bevel=1.4 * q, inset=0, grain=0)
             if k > 1:
                 e = 25 * q
                 for j in range(1 + (k + (s > 0)) % 2):
                     f = Frame(p + (30, s * (156 + 3 * j), 27 + e + 2 * e * j), yaw=s * 4)
-                    cut(made, f, (0, 0, 0), (e * .9, e, e * .97), near, rng, bevel=2.4, inset=0, grain=0)
+                    cut(made, f, (0, 0, 0), (e * .9, e, e * .97), crate, rng, bevel=2.4, inset=0, grain=0)
     # A gate stands at the end. Behind it is the only thing that is really bright.
     top, y = b[2], b[1]
     for s in (-1, 1):
@@ -1342,10 +1379,10 @@ def chalk(model, rng, line, *, wide=8., z=2.6):
 
 # ── Layer 23: the sand runs up ────────────────────────────────────────────
 
-SAND = Stuff(0xa89a78, 0xb0a07c, vary=(3, .02, .03), line=.2, top=.30, rough=.95, mottle=.03)
+SAND = Stuff(0xa89a78, 0xb0a07c, vary=(3, .02, .03), line=.2, top=.30, polished=.95, mottle=.03, finish=Finish('Soil'))
 GRAIN = Stuff(0xffe9b4, glow=1.7, rough=1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, warm=0)
 GLASS = Stuff(0xcfe2fb, glow=.55, rough=.2, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, warm=0)
-BRONZE = Stuff(0x4c4a4e, 0x5a5048, rough=.5, metal=.45, line=.55, vary=(3, .02, .03))
+BRONZE = Stuff(0x4c4a4e, 0x5a5048, line=.55, vary=(3, .02, .03), finish=Finish('Bronze'))
 
 
 def dune(model, x, y, height, stops, *, glow=0., rough=.95, ripple=0., sun=(-.42, .55, .72), under=0.):
@@ -1363,7 +1400,7 @@ def dune(model, x, y, height, stops, *, glow=0., rough=.95, ripple=0., sun=(-.42
     quads = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)
     keep = np.maximum.reduce([z[:-1, :-1], z[1:, :-1], z[1:, 1:], z[:-1, 1:]]) > under
     used, back = np.unique(quads[keep], return_inverse=True)
-    model.join(np.zeros((0, 3), int), back.reshape(-1, 4), point=np.stack([xs, ys, z], -1).reshape(-1, 3)[used], normal=n.reshape(-1, 3)[used], dye=dye[used], rough=rough, glow=glow, wear=.2, spec=.1)
+    model.join(np.zeros((0, 3), int), back.reshape(-1, 4), point=np.stack([xs, ys, z], -1).reshape(-1, 3)[used], normal=n.reshape(-1, 3)[used], dye=dye[used], polished=rough, glow=glow, wear=.2, finish=Finish('Soil'))
 
 
 BULB = np.array([(0, 5), (.06, 7), (.13, 18), (.22, 40), (.33, 68), (.45, 93), (.58, 111), (.70, 118), (.82, 117), (.92, 109), (1, 94)], float)
@@ -1431,11 +1468,13 @@ def upward(rng):
     # Another one, half in the sand, that ran out long ago.
     y = sight(322, 0, 2080)[0]
     f = Frame((2080, y, 236), roll=13, size=.62)
+    glass = middle.finished(Finish('Crystal'))
+    bronze = middle.finished(Finish('Bronze'))
     for s in (-1, 1):
         cut(made, f, (0, 0, s * 176), (70, 128, 13), middle, rng, bevel=4, inset=0, grain=0)
-        spun(made, f.at, f.way((0, 0, s)), [(0, 0, 0), *((v * .62 * .84, q * .62 * 166, 0) for q, v in BULB)], middle, rng, sides=18)
+        spun(made, f.at, f.way((0, 0, s)), [(0, 0, 0), *((v * .62 * .84, q * .62 * 166, 0) for q, v in BULB)], glass, rng, sides=18)
         for w in (-1, 1):
-            cut(made, f, (0, w * 112, s * 86), (8, 8, 86), middle, rng, bevel=2, inset=0, grain=0)
+            cut(made, f, (0, w * 112, s * 86), (8, 8, 86), bronze, rng, bevel=2, inset=0, grain=0)
     columns(made, rng, [(1650, sight(-336 + s * 205, 0, 1650)[0], 70) for s in (-1, 1)], middle)
     columns(made, rng, [(1500, y, 80) for y in (-1500, -1180, 1420, 1720)], near)
     return made
@@ -1570,7 +1609,7 @@ def layer24(rng):
     hall = base(24, rng, [field, door, gills, *side], crown=lambda y, k: abs(y - left) < 190 or abs(y - DOOR) < 175)
     corbels(hall, rng, left, ((99, 220, 198), (220, 344, 198), (344, 452, 198), (452, 546, 172), (546, 640, 134)), 224)
     # The wall of names stands free. It is polished, and the sky of this place lies around it.
-    stone = Stuff(0x2b3344, rough=.46, line=.40, top=.20, vary=(0, 0, 0), mottle=.02, warm=0)
+    stone = slate(0x2b3344, rough=.46, line=.40, top=.20, vary=(0, 0, 0), mottle=.02, warm=0)
     x = NAMELESS[0] + 3
     for z0, z1, w in ((36, 98, 200), (98, 118, 186)):
         for k in range(3 if z0 < 90 else 1):
@@ -1600,7 +1639,7 @@ def layer24(rng):
                     emit(hall, [(x + 1, y - 1, z - 8), (x + 1, y + 1, z - 8), (x + 1, y + .6, z - 9 - h), (x + 1, y - .6, z - 9 - h)], np.tile((-1., 0, 0), (4, 1)), [(0, 1, 2, 3)], fresh, rng)
     # One line is still empty. It has been polished for somebody.
     z = NAMELESS[2]
-    cut(hall, front, (1, 0, z), (4, 150, 20), Stuff(0x1b212d, rough=.10, line=.16, top=.06, vary=(0, 0, 0), mottle=0, warm=0, spec=.6), rng, bevel=1.2, inset=0, grain=0)
+    cut(hall, front, (1, 0, z), (4, 150, 20), slate(0x1b212d, rough=.10, line=.16, top=.06, vary=(0, 0, 0), mottle=0, warm=0), rng, bevel=1.2, inset=0, grain=0)
     for s in (-1, 1):
         cut(hall, front, (0, 0, z + s * 23.4), (6, 157, 3.2), TRIM, rng, bevel=1.4, inset=0, grain=0)
         cut(hall, front, (0, s * 153.6, z), (6, 3.2, 20), TRIM, rng, bevel=1.4, inset=0, grain=0)
@@ -1643,10 +1682,11 @@ def bench(model, rng, at):
 
 # ── Layer 25: the Wailing Reach ───────────────────────────────────────────
 
-PIPE = Stuff(0x5a6c7e, 0x66707c, vary=(6, .03, .05), line=.40, top=.30)
-LIP = Stuff(0x7a9094, 0x848e8c, vary=(4, .02, .03), line=.42, top=.30)
+PIPE = slate(0x5a6c7e, 0x66707c, vary=(6, .03, .05), line=.40, top=.30)
+LIP = slate(0x7a9094, 0x848e8c, vary=(4, .02, .03), line=.42, top=.30)
 VOICE = Stuff(0x7ff0c8, glow=1.5, rough=1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, warm=0)
-WAIL = (Paint(0x18242a, 0x67808a, 0xc4d8d4, rough=.84, jitter=0, edge=.46, wear=.3), Paint(0x05090c, 0x0c151a, 0x1c2c32, rough=1, jitter=0, edge=0, wear=0))
+WAIL = (Paint(0x18242a, 0x67808a, 0xc4d8d4, finish=Finish('Stone'), jitter=0, edge=.46, wear=.3),
+        Paint(0x05090c, 0x0c151a, 0x1c2c32, finish=Finish('Stone'), jitter=0, edge=0, wear=0))
 
 
 def mouth(model, rng, at, high, *, yaw=0., open_=1., fine=2.3, glow=VOICE, paints=None):
@@ -1773,7 +1813,7 @@ def layer25(rng):
     nested(hall, rng, DOOR, 104, 282, 4, x=500, step=40, shrink=.84, first=1, light=.8)
     mason.block(hall, (690, DOOR, 100), (6, 100, 104), BLACK, rng, bevel=0, inset=0, grain=0, chips=0, hide=())
     # Whatever leads the choir stands at the end of the passage. No lamp reaches it, so it carries a little light of its own.
-    mouth(hall, rng, (672, DOOR + 4, 104), 96, open_=1.1, paints=(Paint(0x0a1518, 0x2c4c50, 0x6a9a94, rough=1, jitter=0, edge=.4, wear=0, glow=.30), WAIL[1]))
+    mouth(hall, rng, (672, DOOR + 4, 104), 96, open_=1.1, paints=(Paint(0x0a1518, 0x2c4c50, 0x6a9a94, finish=Finish('Stone'), jitter=0, edge=.4, wear=0, glow=.30), WAIL[1]))
     for y in (-900, 1010):
         doorway(hall, rng, y, 84, 282, lean=8, band=44)
     for y in (-650, 664, 860, -1110):

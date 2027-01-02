@@ -319,6 +319,111 @@ class FabricExport(unittest.TestCase):
         np.testing.assert_allclose(order[:, 0], .6)
         np.testing.assert_array_equal(order[:, 1], 1)
 
+    def test_deep_rejects_two_repeats_of_one_finish_on_one_face(self):
+        studio.clean()
+        plate = Model('Plate')
+        plate.join([], [(0, 1, 3, 2)], point=POINTS, normal=(0, -1, 0),
+                   spec=[-38., -38., -19., -19.], selector=Finish('Steel').selector)
+        with TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, 'one face'):
+            studio.export(plate, Path(folder))
+
+    def test_deep_bridge_and_plot_grain_follow_each_piece(self):
+        from deepset import works
+        studio.clean()
+        with TemporaryDirectory() as folder:
+            bridge = works.building('Bridge', 3, 'shallows')
+            (finish, light, _, order, _) = read(studio.export(bridge, Path(folder)))
+            # Order is the construction cue. Each rope run has its own cue.
+            def expect(at, profile):
+                self.assertTrue(np.any(at), profile)
+                self.assertTrue(np.allclose(1 - order[at, 1], profile.selector), profile)
+                self.assertTrue(np.allclose(light[at, 1] - 1, profile.width), profile)
+                self.assertTrue(np.allclose(1 - finish[at, 1], profile.metal), profile)
+
+            for cue in (.33, .82, .85):
+                with self.subTest(rope=cue):
+                    expect(np.isclose(order[:, 0], cue), Fabric('Cord', axis='y'))
+            expect(np.isclose(order[:, 0], .88), Fabric('Cord'))
+            for board in range(11):
+                with self.subTest(board=board):
+                    expect(np.isclose(order[:, 0], .40 + .035 * board), Finish('Wood', axis='x'))
+            expect(np.isclose(order[:, 0], .24), Finish('Wood'))
+            expect(np.isclose(order[:, 0], .03), Finish('Stone'))
+            # The last post and its brass cap share a cue.
+            last = np.isclose(order[:, 0], .30)
+            expect(last & (finish[:, 1] < .5), Finish('Bronze'))
+            expect(last & (finish[:, 1] > .5), Finish('Wood'))
+            expect(np.isclose(order[:, 0], .92), Finish('Iron'))
+            self.assertTrue(np.array_equal(light[:, 1] <= 1, light[:, 0] > 0))
+
+            plot = works.plot('Plot', 3)
+            finish, light, _, order, _ = read(studio.export(plot, Path(folder)))
+            cord = np.isclose(light[:, 1] - 1, Fabric('Cord').width)
+            for run, axis in zip(np.split(np.flatnonzero(cord), 4), 'yxyx'):
+                with self.subTest(plot=axis):
+                    expect(run, Fabric('Cord', axis=axis))
+            expect(~cord, Finish('Wood'))
+
+    def test_deep_tube_grain_turns_on_the_rail_and_around_the_drum(self):
+        from deepset import works
+        studio.clean()
+        model = Model('Winch')
+        rng = np.random.default_rng(9)
+        rail = [(0, -20, 0), (18, -14, 0), (18, 14, 0), (0, 20, 0)]
+        winding = [(0, 0, 20), (0, 0, 40), (20, 0, 40), (20, 0, 20), (0, 0, 20)]
+        wood, cord = works.YARDS['shallows'].wood, mason.Textile(0xb79a68, fabric=Fabric('Cord'))
+        works.tube(model, rail, 2., wood, rng, sides=6, order=.25)
+        works.tube(model, winding, 1., cord, rng, sides=5, order=.75)
+        self.assertEqual(model.count, 6 * len(rail) + 5 * len(winding))
+        with TemporaryDirectory() as folder:
+            surface, light, _, local, _ = read(studio.export(model, Path(folder)))
+            start = 0
+            for role, axes, sides, cue in (('Wood', 'xyx', 6, .25), ('Cord', 'zxzx', 5, .75)):
+                for axis in axes:
+                    stop = start + sides * 4
+                    span = slice(start, stop)
+                    profile = Finish(role, axis=axis)
+                    np.testing.assert_array_equal(1 - local[span, 1], profile.selector)
+                    np.testing.assert_array_equal(local[span, 0], cue)
+                    np.testing.assert_allclose(light[span, 1] - 1, profile.width)
+                    np.testing.assert_allclose(surface[span, 0], profile.roughness)
+                    start = stop
+            self.assertEqual(start, len(local))
+
+            # Recorded bends must not excuse an unrelated mixed face.
+            model.join([], [(0, 1, 3, 2)], point=POINTS, normal=(0, -1, 0),
+                       spec=wood.spec, selector=[wood.selector] * 3 + [wood.along('x').selector])
+            with self.assertRaisesRegex(ValueError, 'one face'):
+                studio.export(model, Path(folder))
+
+    def test_connected_clay_preserves_dye_and_assigns_each_face_one_finish(self):
+        studio.clean()
+        clay = Clay((-12, -8, -8), (12, 8, 8), 1.)
+        for tag, x in enumerate((-3, 3)):
+            clay.add(lambda p: np.linalg.norm(p - (x, 0, 0), axis=-1) - 5,
+                     clay.low, clay.low + clay.dims * clay.voxel, tag * 1000, melt=1)
+        paint = Paint(0x221818, 0x332f44, 0x686055, finish=Finish('Stone'))
+        plain, fitted = Model('Stone'), Model('Inlay')
+        plain.clay(clay, {0: paint, 1: paint})
+        fitted.clay(clay, {0: paint, 1: Paint(*paint.stops, finish=Finish('Gold'))})
+        for key in ('point', 'normal', 'dye', 'order', 'wear', 'glow', 'ember'):
+            np.testing.assert_array_equal(plain.field(key), fitted.field(key))
+        hall = Model('Hall')
+        hall.merge(fitted)
+        room, = hall.divide((['Wall'], lambda p: np.zeros(len(p), int)))
+        with TemporaryDirectory() as folder:
+            surface, light, _, local, _ = read(studio.export(room, Path(folder)))
+        roles = 1 - local[:, 1]
+        stone, gold = Finish('Stone'), Finish('Gold')
+        self.assertEqual(set(roles), {stone.selector, gold.selector})
+        first = np.cumsum([0] + [len(face) for face in (*room.tris[0], *room.quads[0])][:-1])
+        check_selectors('Inlay', 1 - light[:, 1], roles, first=first)
+        np.testing.assert_allclose(surface[roles == gold.selector, 0], gold.roughness)
+        for finish in (stone, gold):
+            use = roles == finish.selector
+            np.testing.assert_allclose(light[use, 1] - 1, finish.width)
+            np.testing.assert_allclose(1 - surface[use, 1], finish.metal)
+
     def test_deep_sheet_and_sculpture_keep_independent_finishes(self):
         studio.clean()
         model = Model('Fitting')

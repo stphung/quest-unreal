@@ -1,28 +1,32 @@
 """Layers 13 to 18. A drowned kingdom where everything points down, and the sea stands behind its gates."""
 import numpy as np
 
+from fabrics import Fabric, Finish
+
 from . import mason, noise, props, rig, shell
 from .kit import Clay, Lamp, Model, Paint, capsule, linear, mix
 from .mason import Stuff
 
-STONE = Stuff(0x637477, 0x77786c, vary=(5, .025, .045), line=.30)            # Above the tide,
-WET = Stuff(0x394a4d, 0x475044, rough=.62, vary=(6, .03, .04), line=.34)      # and below it.
-TRIM = Stuff(0x849695, 0x8c8c7b, line=.32, vary=(4, .02, .04))
-TIDE = Stuff(0x8a583e, 0x9c5733, vary=(5, .05, .06), often=.3)                # How high the water rises.
-RIM = Stuff(0x66777a, 0x707469, line=.30, vary=(4, .02, .04))
-SLAB = Stuff(0x333f46, 0x3d4841, rough=.44, top=.14, vary=(6, .03, .035))
-ROCK = Stuff(0x3a474d, 0x46504a, vary=(6, .03, .05))
-SOIL = Stuff(0x1d272c, vary=(2, .01, .01))
+STONE = Stuff(0x637477, 0x77786c, vary=(5, .025, .045), line=.30, finish=Finish('Stone'))            # Above the tide,
+WET = Stuff(0x394a4d, 0x475044, vary=(6, .03, .04), line=.34, finish=Finish('Stone'), polished=.62)      # and below it.
+TRIM = Stuff(0x849695, 0x8c8c7b, line=.32, vary=(4, .02, .04), finish=Finish('Stone'))
+TIDE = Stuff(0x8a583e, 0x9c5733, vary=(5, .05, .06), often=.3, finish=Finish('Stone'))                # How high the water rises.
+RIM = Stuff(0x66777a, 0x707469, line=.30, vary=(4, .02, .04), finish=Finish('Stone'))
+SLAB = Stuff(0x333f46, 0x3d4841, top=.14, vary=(6, .03, .035), finish=Finish('Stone'), polished=.44)
+ROCK = Stuff(0x3a474d, 0x46504a, vary=(6, .03, .05), finish=Finish('Rock'))
+SOIL = Stuff(0x1d272c, vary=(2, .01, .01), finish=Finish('Soil'))
 MORTAR = 0x1c282b
-RUST = Stuff(0x8a4c30, 0x5b3a30, rough=.80, metal=.25, vary=(6, .06, .07), line=.42, often=.25)
-VERDIGRIS = Stuff(0x4f7a6e, 0x7a6a45, rough=.52, metal=.45, vary=(6, .04, .04), line=.55, often=.2)
-BRONZE = Stuff(0xa07a42, 0x6f7d5c, rough=.44, metal=.55, vary=(3, .03, .04), line=.5, mottle=.04)
-GOLD = Stuff(0xd8a648, rough=.36, metal=.6, vary=(2, .02, .03), line=.5, mottle=.03)
-CLOTH = Stuff(0x4a5b60, 0x3f5250, rough=.9, vary=(4, .03, .04), line=.25)
+RUST = Stuff(0x8a4c30, 0x5b3a30, vary=(6, .06, .07), line=.42, often=.25, finish=Finish('Iron'), polished=.80)
+VERDIGRIS = Stuff(0x4f7a6e, 0x7a6a45, vary=(6, .04, .04), line=.55, often=.2, finish=Finish('Bronze'), polished=.52)
+BRONZE = Stuff(0xa07a42, 0x6f7d5c, vary=(3, .03, .04), line=.5, mottle=.04, finish=Finish('Bronze'))
+GOLD = Stuff(0xd8a648, vary=(2, .02, .03), line=.5, mottle=.03, finish=Finish('Gold'))
+# The sentry wears carved stone folds under a bronze cuirass.
+CLOTH = Stuff(0x4a5b60, 0x3f5250, vary=(4, .03, .04), line=.25, finish=Finish('Stone'))
+# Negative shapes for visor slits, pupils and keyholes.
 BLACK = Stuff(0x0f1a1c, rough=1, vary=(0, 0, 0), line=0, top=0, mottle=0, warm=0)
-SHELL = Stuff(0xa8a893, 0x8a9384, vary=(6, .04, .08), line=.3, mottle=0)
-CORAL = Paint(0x5b1f18, 0xc05a34, 0xf4b184, rough=.8, jitter=.05, edge=.5)
-BONE = Paint(0x5a5a50, 0xb4ab92, 0xeae2c8, rough=.75, jitter=.05, edge=.45)
+SHELL = Stuff(0xa8a893, 0x8a9384, vary=(6, .04, .08), line=.3, mottle=0, finish=Finish('Bone'))
+CORAL = Paint(0x5b1f18, 0xc05a34, 0xf4b184, jitter=.05, edge=.5, finish=Finish('Bone'), polished=.8)
+BONE = Paint(0x5a5a50, 0xb4ab92, 0xeae2c8, jitter=.05, edge=.45, finish=Finish('Bone'))
 
 TIDELINE = 184.
 
@@ -237,7 +241,7 @@ def kelp(model, rng, foot, long, *, wide=13., hang=False, sway=.22, light=1., gl
     z = foot[2] + (-1 if hang else 1) * v * long
     t = np.clip(.25 + .55 * v - .22 * (np.abs(u) < .3) + .25 * (np.abs(u) > .8), 0, 1) * rng.uniform(.8, 1.15)
     dye = mix(np.broadcast_to(linear(0x26331f), (*t.shape, 3)), np.broadcast_to(linear(0x76813f), (*t.shape, 3)), t) * light
-    props.sheet(model, np.stack([x, y, z], -1), dye=dye, rough=.5, glow=glow, thick=1.4)
+    props.sheet(model, np.stack([x, y, z], -1), dye=dye, glow=glow, thick=1.4, finish=Finish('Leaf'))
 
 
 def weeds(model, rng, spots):
@@ -277,7 +281,7 @@ def barnacles(model, rng, spots, ways, *, size=(4, 9), stuff=SHELL):
         r = rng.uniform(*size)
         h = r * rng.uniform(.6, 1.)
         spun(model, at, unit(way) + rng.normal(0, .15, 3), [(r, -1, 0), (r * .92, h * .3, .2), (r * .56, h, 1), (r * .36, h * .96, .5), (r * .28, h * .55, 0)], stuff, rng, sides=7, turned=rng.uniform(0, 1))
-        tone = Stuff(0x2a3331, vary=(0, 0, 0), line=0, top=0, mottle=0)
+        tone = Stuff(0x2a3331, vary=(0, 0, 0), line=0, top=0, mottle=0, finish=Finish('Skin'))
         spun(model, at, way, [(r * .32, h * .58, 0), (0, h * .56, 0)], tone, rng, sides=6)
 
 
@@ -289,7 +293,7 @@ def crust(model, rng, at, reach, count, *, size=(4, 9), way=(-1, 0, 0)):
     barnacles(model, rng, np.asarray(at) + q[:, :1] * side + q[:, 1:] * up, [way] * count, size=size)
 
 
-def pool(model, rng, at, rx, ry, *, z=.7, dye=0x1c3a3e, rim=0x24464a, seed=0, rough=.05, glow=0., wobble=.2, middle=None):
+def pool(model, rng, at, rx, ry, *, z=.7, dye=0x1c3a3e, rim=0x24464a, seed=0, glow=0., wobble=.2, middle=None):
     """Standing water with a thin light lip."""
     a = np.linspace(0, 2 * np.pi, 56, endpoint=False)
     r = 1 + wobble * noise.fbm(np.stack([np.cos(a) * 1.4 + seed * 7.7, np.sin(a) * 1.4, 0 * a], 1), 3, seed)
@@ -308,11 +312,11 @@ def pool(model, rng, at, rx, ry, *, z=.7, dye=0x1c3a3e, rim=0x24464a, seed=0, ro
         t = np.repeat(np.clip(1 - ring / .93, 0, 1) ** .8, 56)[:, None]
         color = color * (1 - t) + np.asarray(linear(middle))[None] * t
     color[-56 * 2:] = linear(rim)
-    water = Stuff(dye, rough=rough, spec=.5, wear=0., line=0, top=0, mottle=0)
+    water = Stuff(dye, wear=0., line=0, top=0, mottle=0, finish=Finish('Water', wear=1.))
     emit(model, p.reshape(-1, 3), n, quads, water, rng, dye=color, glow=glow)
 
 
-def sea(model, x0, x1, y0, y1, z, *, near=0x1c5b5c, away=0x5fb3a6, rough=.07, glow=.12, waves=1., cells=(46, 60), seed=3):
+def sea(model, x0, x1, y0, y1, z, *, near=0x1c5b5c, away=0x5fb3a6, glow=.12, waves=1., cells=(46, 60), seed=3):
     """Water that lies in a far room and holds the picture of what stands in it."""
     x, y = np.meshgrid(np.linspace(x0, x1, cells[0]), np.linspace(y0, y1, cells[1]), indexing='ij')
     p = np.stack([x, y, np.full_like(x, z)], -1).reshape(-1, 3)
@@ -323,7 +327,7 @@ def sea(model, x0, x1, y0, y1, z, *, near=0x1c5b5c, away=0x5fb3a6, rough=.07, gl
     color = mix(np.broadcast_to(linear(near), p.shape), np.broadcast_to(linear(away), p.shape), np.clip(t ** .7 + .10 * np.round(w * 2), 0, 1))
     i = np.arange(len(p)).reshape(x.shape)
     quads = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
-    water = Stuff(near, rough=rough, spec=.5, wear=0., line=0, top=0, mottle=0)
+    water = Stuff(near, wear=0., line=0, top=0, mottle=0, finish=Finish('Water', wear=1.))
     emit(model, p, n, quads, water, np.random.default_rng(seed), dye=color, glow=glow)
 
 
@@ -452,7 +456,7 @@ def mortar(model, x, holes=(), *, dye=MORTAR, pad=7., low=-6., high=640., edges=
         quads = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[ok]
         used, back = np.unique(quads, return_inverse=True)
         at = np.stack([np.full_like(y, x + .6 * (part % 2)), y, z], -1).reshape(-1, 3)[used]
-        model.join(np.zeros((0, 3), int), back.reshape(-1, 4), point=at, normal=(-1, 0, 0), dye=np.tile(linear(dye), (len(at), 1)), rough=.95, spec=.1, wear=1.)
+        model.join(np.zeros((0, 3), int), back.reshape(-1, 4), point=at, normal=(-1, 0, 0), dye=np.tile(linear(dye), (len(at), 1)), wear=1., finish=Finish('Stone'), polished=.95)
 
 
 def stud(model, at, r, stuff, rng, way=45.):
@@ -597,7 +601,7 @@ def sentry(model, rng, at, *, yaw=0., size=1.42, nod=6., metal=VERDIGRIS, trim=B
         spun(model, g(elbow), way, [(0, -6, 0), (6, -5, 0), (8.6, -1, .4), (9.4, 1, 1), (8.4, 4, .3), (6.4, long - 8, 0), (7.6, long - 4, 1), (5, long - 2, 0)], metal, rng, sides=12, size=size, **how)
         cut(model, g, hand + (-1.5, 0, 1 + 2.5 * s), (5.5, 6.5, 4.6), cloth if not sword else metal, rng, bevel=1.6 * size, inset=0, grain=0, **how)
     if sword:
-        edge = Stuff(0xa3bcb4, 0x8d6a50, rough=.36, metal=.55, line=.6, vary=(3, .02, .03), often=.2)
+        edge = Stuff(0xa3bcb4, 0x8d6a50, line=.6, vary=(3, .02, .03), often=.2, finish=Finish('WornSteel'))
         spun(model, g((-29, 0, 106)), up, [(0, -5, 0), (4, -3.5, 0), (5.4, 0, .6), (4, 3.5, 0), (0, 5, 0)], trim, rng, sides=9, size=size, **how)
         tube(model, g([(-29, 0, 104), (-29, 0, 84)]), 2.5 * size, cloth, rng, sides=7, **how)
         plate(model, [(-21, 2.5), (-19, -2.4), (-5, -4), (5, -4), (19, -2.4), (21, 2.5), (5, 3), (-5, 3)], trim, rng, frame=g.then((-32, 0, 83)), deep=6, bevel=1.3, band=1, split=0, **how)
@@ -631,7 +635,7 @@ def sentry(model, rng, at, *, yaw=0., size=1.42, nod=6., metal=VERDIGRIS, trim=B
                 r = 24.5 + 3.4 * np.sin(np.pi * q) ** .7 + 3 * np.sin(np.pi * (k + q) / lobes)
                 rim.append((np.cos(a) * r, 24 + np.sin(a) * r))
         inner = [(np.cos(a) * 9, 26 + np.sin(a) * 9) for a in np.linspace(np.pi * .94, np.pi * .06, 7)]
-        plate(model, rim + inner, trim, rng, frame=h.then((1, 0, 0)), deep=3.4, bevel=1.1, band=1.6, split=0, back=True, **how)
+        plate(model, rim + inner, trim.finished(Finish('Bone')), rng, frame=h.then((1, 0, 0)), deep=3.4, bevel=1.1, band=1.6, split=0, back=True, **how)
         for k in range(lobes + 1):
             a = np.pi * (.06 + .88 * k / lobes)
             q = np.array([np.cos(a), np.sin(a)])
@@ -803,7 +807,8 @@ def flooded_gate(model, rng, y, half, spring):
 def drowned_hall(rng, layer, level=-150.):
     """A nave that filled up long ago. Its light comes from the sea at the far end."""
     made = Model(f'DeepFar{layer:02d}')
-    grey, pale = Stuff(0x3f5452, 0x4d5b50, vary=(4, .02, .03)), Stuff(0x5a746f, vary=(3, .02, .02))
+    grey = Stuff(0x3f5452, 0x4d5b50, vary=(4, .02, .03), finish=Finish('Stone'))
+    pale = Stuff(0x5a746f, vary=(3, .02, .02), finish=Finish('Stone'))
     end = 2560.
     middle = sight(387, 0, end)[0]
     backdrop(made, x=2700, low=-420, middle=middle, wide=230, rise=60, glow=2.0, base=.06)
@@ -824,11 +829,12 @@ def drowned_hall(rng, layer, level=-150.):
     masonry(made, rng, pale, end, level - 40, 420, door, y0=middle - 1300, y1=middle + 1300, tall=(70, 110), grain=0, inset=8)
     portal(made, rng, middle, 84, 34, x=end - 10, band=44, stuff=pale, grain=0, foot=level - 40)
     # Somebody of stone stands before it, up to the belt in the water.
-    sentry(made, rng, (2380, sight(387, 0, 2380)[0], level - 90), size=1.12, shells=0, plinth=False, metal=grey, trim=grey, cloth=grey, light=.6)
+    armour = grey.finished(Finish('Bronze'))
+    sentry(made, rng, (2380, sight(387, 0, 2380)[0], level - 90), size=1.12, shells=0, plinth=False, metal=armour, trim=armour, cloth=grey, light=.6)
     # A wall keeps the sea from the dry side, where the watch still stands in its rows.
     for i in range(8):
         mason.block(made, (700 + i * 270, -20 - i * 14, 120), (134, 30, 460), WET, rng, grain=0, hide=((0, 0, -1),))
-    mason.paving(made, rng, Stuff(0x2e4043, rough=.35), 640, 2500, -1900, -30, row=(170, 240), grain=0, inset=8)
+    mason.paving(made, rng, Stuff(0x2e4043, finish=Finish('Stone'), polished=.35), 640, 2500, -1900, -30, row=(170, 240), grain=0, inset=8)
     m = sight(-336, 0, end)[0]
     masonry(made, rng, pale, end, 0, 520, [gate(m, 100, 190)], y0=-1900, y1=-40, tall=(80, 120), grain=0, inset=8)
     portal(made, rng, m, 100, 190, x=end - 10, band=44, stuff=pale, grain=0)
@@ -923,7 +929,7 @@ def dial(model, rng, y, z, burning=(2, 7)):
 
 def amphora(model, rng, at, high, *, lean=0., stuff=None, turned=0.):
     """A jar for a long time: oil, corn, or what nobody was meant to find."""
-    clay = stuff or (Stuff(0x7a5a46, 0x6b6a58, vary=(6, .05, .06), often=.3, line=.34) if rng.random() < .7 else Stuff(0x566a66, vary=(5, .04, .05), line=.3))
+    clay = stuff or (Stuff(0x7a5a46, 0x6b6a58, vary=(6, .05, .06), often=.3, line=.34, finish=Finish('Stone')) if rng.random() < .7 else Stuff(0x566a66, vary=(5, .04, .05), line=.3, finish=Finish('Stone')))
     f = Frame(at, roll=lean, yaw=turned, size=high / 100)
     up, u = f.way((0, 0, 1)), f.way((1, 0, 0))
     rows = [(0, 0, 0), (9, 0, 0), (11, 2, 1), (10, 5, .3), (16, 18, 0), (24, 36, 0), (28, 52, 0), (28.5, 56, .8), (28, 60, .2), (24, 72, 0), (14, 82, 0), (10, 87, .3), (10, 93, 0), (14, 96, .4), (14.5, 99, 1), (10, 100, 0), (8, 94, 0), (0, 90, 0)]
@@ -935,14 +941,19 @@ def amphora(model, rng, at, high, *, lean=0., stuff=None, turned=0.):
 def seal_hall(rng):
     """Behind the first wall stand more of them, one in the eye of the other, down to the water that they hold back."""
     made = Model('DeepFar14')
-    tones = [Stuff(0x2c4446, 0x34443f, vary=(4, .02, .03)), Stuff(0x3d5a5a, vary=(3, .02, .02)), Stuff(0x567a76, vary=(3, .02, .02)), Stuff(0x79a59d, vary=(2, .02, .02))]
+    tones = [
+        Stuff(0x2c4446, 0x34443f, vary=(4, .02, .03), finish=Finish('Stone')),
+        Stuff(0x3d5a5a, vary=(3, .02, .02), finish=Finish('Stone')),
+        Stuff(0x567a76, vary=(3, .02, .02), finish=Finish('Stone')),
+        Stuff(0x79a59d, vary=(2, .02, .02), finish=Finish('Stone')),
+    ]
     # Each stands lower than the last. A viewer who looks down on them sees their eyes in one line.
     for y0, z0, r0 in ((-402, 160, 1.), (1080, 178, 1.1), (-1010, 178, 1.1)):
         for k, (x, r) in enumerate(((880, 112), (1240, 96), (1680, 80), (2200, 64))):
             y, z = sight(y0, z0, x)
             r *= r0
             tone = tones[min(k, 3)]
-            trim = Stuff((0x6f9a92, 0x7fb0a6, 0x93c8bc, 0xaee0d2)[k], glow=(.10, .17, .28, .44)[k], vary=(3, .02, .05))
+            trim = Stuff((0x6f9a92, 0x7fb0a6, 0x93c8bc, 0xaee0d2)[k], glow=(.10, .17, .28, .44)[k], vary=(3, .02, .05), finish=Finish('Stone'))
             half = 190 + 70 * k
             low = z - 330 - 40 * k
             low = max(low, -40) if x < 700 else low
@@ -950,10 +961,11 @@ def seal_hall(rng):
             wheel(made, rng, trim, (x - 16, y, z), r - 5, r + 34, 44, 13, chips=0, grain=0, inset=6, start=.1 * k)
             for a in (45, 135, 225, 315):
                 f = Frame((x - 24, y, z), roll=a)
-                cut(made, f, (10, r + 34, 0), (12, 20, 13), VERDIGRIS if k < 2 else trim, rng, bevel=4, inset=4, grain=0)
+                cut(made, f, (10, r + 34, 0), (12, 20, 13), VERDIGRIS if k < 2 else trim.finished(Finish('Bronze')), rng, bevel=4, inset=4, grain=0)
         # The last eye is open, and its guard has not left it.
         y, z = sight(y0, z0 - 26, 2300)
-        sentry(made, rng, (2300, y + 12, z - 74), size=.62, shells=0, metal=tones[0], trim=tones[0], cloth=tones[0], light=.4)
+        armour = tones[0].finished(Finish('Bronze'))
+        sentry(made, rng, (2300, y + 12, z - 74), size=.62, shells=0, metal=armour, trim=armour, cloth=tones[0], light=.4)
         y, z = sight(y0, z0, 2420)
         a, r = np.meshgrid(np.linspace(0, 2 * np.pi, 41), np.linspace(1, 190, 10))
         t = np.clip(1.15 - r / 150, 0, 1)
@@ -1001,7 +1013,7 @@ def layer14(rng):
 
 # ── Layer 15: water that holds still ───────────────────────────────────────
 
-def ribbon(model, line, wide, dye, *, glow=0., light=1., turned=0., tip=.15, rough=.6):
+def ribbon(model, line, wide, dye, *, glow=0., light=1., turned=0., tip=.15, rough=.6, finish=None):
     """Cloth, hair or a leaf that floats: a strip along points, widest near its middle."""
     line = np.asarray(line, np.float64)
     m = len(line)
@@ -1015,12 +1027,17 @@ def ribbon(model, line, wide, dye, *, glow=0., light=1., turned=0., tip=.15, rou
     u = np.linspace(-1, 1, 4)
     at = line[:, None] + side[:, None] * (w[:, None] * u)[..., None] + np.array([1., 0, 0]) * (np.abs(u)[None, :] * w[:, None] * .3)[..., None]
     tone = np.asarray(linear(dye))[None, None] * (.8 + .5 * np.abs(u)[None, :, None]) * (1.1 - .4 * v[:, None, None]) * light
-    props.sheet(model, at, dye=tone, glow=glow, rough=rough, thick=1.2)
+    props.sheet(model, at, dye=tone, glow=glow, rough=rough, thick=1.2, finish=finish)
 
 
 def drowned(model, rng, at, size, *, robe, skin, hair, trim=0x8f4a34, yaw=0., lean=0., glow=0., fine=2.6, arms=((-35, 44, -64, 58), (35, 50, 62, 74)), drift=1., light=1.):
     """Somebody who hangs in the water as if it had stopped with them. The robe still falls and the hair still floats."""
-    paints = {0: Paint(*robe, rough=.7, glow=glow, jitter=.03, edge=.35), 1: Paint(*skin, rough=.6, glow=glow, jitter=.02, edge=.3), 2: Paint(trim, trim, trim, rough=.5, glow=glow, jitter=.02, edge=.5)}
+    paints = {
+        0: Paint(*robe, glow=glow, jitter=.03, edge=.35, finish=Fabric('WashedLinen')),
+        1: Paint(*skin, glow=glow + .13, jitter=.02, edge=.3, finish=Finish('Skin')),
+        2: Paint(trim, trim, trim, glow=glow, jitter=.02, edge=.5, finish=Fabric('Satin', axis='y')),
+        3: Paint(hair, hair, skin[0], glow=glow, jitter=.02, edge=.3, finish=Finish('Fur', axis='y')),
+    }
     f = Frame(at, yaw=yaw, roll=lean, size=size)
     reach = 142 * size
     c = Clay(np.asarray(at) - reach, np.asarray(at) + reach, fine * max(size, .7))
@@ -1058,25 +1075,23 @@ def drowned(model, rng, at, size, *, robe, skin, hair, trim=0x8f4a34, yaw=0., le
         line = np.stack([2 + 6 * t + 3 * np.sin(k * 2.), y, z], 1)
         for i in range(6):
             limb(line[i], line[i + 1], 7.2 * (1 - t[i]) ** .8 + 2.2, 7.2 * (1 - t[i + 1]) ** .8 + 2.2, 3, 2.5)
-    paints[1] = Paint(*skin, rough=.6, glow=glow + .13, jitter=.02, edge=.3)
-    paints[3] = Paint(hair, hair, skin[0], rough=.5, glow=glow, jitter=.02, edge=.3)
     model.clay(c, paints, shade=lambda p, n, dye, *_: dye * light)
     t = np.linspace(0, 1, 14)
     # Their eyes are shut.
-    shut = Stuff(robe[0], rough=1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, glow=glow * .6)
+    shut = Stuff(robe[0], line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, glow=glow * .6, finish=Finish('Skin'))
     for s in (-1, 1):
         q = np.linspace(-1, 1, 5)
         tube(model, f(np.stack([-17.6 + 1.6 * np.abs(q + s * .3), 1 + s * 4.6 + q * 2.6, 66 - 1.3 * (1 - q * q)], 1)), .75 * size, shut, rng, sides=5)
     for s, long in ((-1, 92), (1, 74)):
         y = s * 7 - drift * long * t * .30 + 6 * np.sin(t * 5 + s) * t
-        ribbon(model, f(np.stack([-14 - 5 * t, y, 3 - long * t], 1)), 5 * size, trim, glow=glow, light=light, tip=.45)
+        ribbon(model, f(np.stack([-14 - 5 * t, y, 3 - long * t], 1)), 5 * size, trim, glow=glow, light=light, tip=.45, finish=Fabric('Satin'))
 
 
 def fish(model, rng, at, long, dye, *, glow=0., way=1, light=1.):
     """Flat and quick to read: a body and a tail."""
     body = [(-.5, 0), (-.28, .17), (.06, .19), (.30, .05), (.5, .19), (.42, 0), (.5, -.17), (.30, -.05), (.06, -.20), (-.28, -.15)]
     q = np.array(body) * (long * way, long)
-    plate(model, q, Stuff(dye, glow=glow, rough=.4, vary=(4, .03, .04), line=.3), rng, frame=Frame(at, roll=rng.normal(0, 7), yaw=rng.normal(0, 14)), deep=long * .10, bevel=long * .035, band=1, split=0, back=True, light=light)
+    plate(model, q, Stuff(dye, glow=glow, vary=(4, .03, .04), line=.3, finish=Finish('Scales')), rng, frame=Frame(at, roll=rng.normal(0, 7), yaw=rng.normal(0, 14)), deep=long * .10, bevel=long * .035, band=1, split=0, back=True, light=light)
 
 
 def leviathan(model, rng, spine, thick, *, dye=0x0b272c, belly=0x5fa898, eye=0xf0e2a0):
@@ -1107,10 +1122,10 @@ def leviathan(model, rng, spine, thick, *, dye=0x0b272c, belly=0x5fa898, eye=0xf
     tone = mix(tone, np.broadcast_to(linear(belly), p.shape), np.clip(.55 * spots + .5 * np.clip(m1[..., 2] * 2.4 - 1.5, 0, 1), 0, 1)) * (1 + .25 * np.round(blot * 2)[..., None] / 2)
     i = np.arange(m * 41).reshape(m, 41)
     quads = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
-    skin = Stuff(dye, rough=.55, wear=0)
+    skin = Stuff(dye, wear=0, finish=Finish('Scales'))
     emit(model, p.reshape(-1, 3), n, quads, skin, rng, dye=tone.reshape(-1, 3), glow=.12)
-    dark = Stuff(dye, rough=.6, vary=(0, 0, 0), line=.4, glow=.08)
-    fin = Stuff(0x3d7c76, rough=.6, vary=(0, 0, 0), line=.5, glow=.10)
+    dark = Stuff(dye, vary=(0, 0, 0), line=.4, glow=.08, finish=Finish('Scales'))
+    fin = Stuff(0x3d7c76, vary=(0, 0, 0), line=.5, glow=.10, finish=Finish('Skin'))
     k = int(m * .74)
     f = at[k] - up[k] * r[k] * .62
     q = np.array([(0, .25), (.35, .30), (.80, .02), (1.0, -.42), (.72, -.36), (.52, -.30), (.30, -.32), (.05, -.16)]) * thick
@@ -1127,7 +1142,7 @@ def leviathan(model, rng, spine, thick, *, dye=0x0b272c, belly=0x5fa898, eye=0xf
         return at[k] + (side * np.cos(turn) + up[k] * np.sin(turn) * .86) * r[k] * 1.01, unit(side * np.cos(turn) + up[k] * np.sin(turn))
     # A long mouth, and above its corner a small eye under a heavy lid.
     lip = np.array([skin_at(q, h)[0] for q, h in zip(np.linspace(.985, .80, 12), (.10, .06, .02, -.03, -.08, -.12, -.15, -.16, -.15, -.10, -.02, .10))])
-    tube(model, lip, thick * .028, Stuff(0x061b1f, rough=1, line=0, top=0, vary=(0, 0, 0)), rng, sides=6)
+    tube(model, lip, thick * .028, Stuff(0x061b1f, line=0, top=0, vary=(0, 0, 0), finish=Finish('Skin')), rng, sides=6)
     spot, way = skin_at(.835, .42)
     spun(model, spot, way, [(thick * .135, -8, 0), (thick * .125, 1, .6), (thick * .085, 4, 1), (thick * .075, 1, 0)], fin, rng, sides=16)
     spun(model, spot, way, [(thick * .078, 0, 0), (thick * .06, 3, 0), (thick * .03, 4.6, 0), (0, 5, 0)], Stuff(eye, glow=1.1, rough=.2, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0), rng, sides=14)
@@ -1144,13 +1159,13 @@ def still_water(model, rng, y, low, high, z1):
     z = np.sin(a) * (17 + 3 * np.sin(u * 3.1)) - 1
     t = np.clip(v ** 3 + .10 * noise.value(np.stack([u.ravel() * 5, v.ravel() * 2, 0 * u.ravel()], 1), 4).reshape(u.shape), 0, 1)
     dye = mix(np.broadcast_to(linear(0x0c3f42), (*v.shape, 3)), np.broadcast_to(linear(0x9beadb), (*v.shape, 3)), t)
-    props.sheet(model, np.stack([x, y + u * (low - 1), z], -1), dye=dye, glow=.55, rough=.06, wear=0)
-    line = Stuff(0x8fe6d8, glow=.9, rough=.2, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0)
+    props.sheet(model, np.stack([x, y + u * (low - 1), z], -1), dye=dye, glow=.55, wear=0, finish=Finish('Water', wear=1.))
+    line = Stuff(0x8fe6d8, glow=.9, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, finish=Finish('Water'))
     h = np.linspace(.03, 1, 26)
     for s in (-1, 1):
         half = low + (high - low) * h
         tube(model, np.stack([np.full(26, 563.), y + s * (half - 1.5 - 1.6 * np.sin(h * 21 + s)), h * z1], 1), .8 + .7 * np.abs(np.sin(h * 9 + s)), line, rng, sides=4)
-    ball = Stuff(0x9fe6da, glow=.6, rough=.1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0)
+    ball = Stuff(0x9fe6da, glow=.6, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, finish=Finish('Water', wear=.7))
     # They rise in two strings from the lips of those who hang here.
     for y0, z0, x in ((y + 84, 330, 860), (y - 60, 344, 860), (y - 128, 96, 600), (y + 138, 150, 610)):
         for k in range(4):
@@ -1175,7 +1190,7 @@ def still_room(rng):
     leviathan(made, rng, [p(-735, 350, 1750), p(-630, 295, 1640), p(-540, 245, 1540), p(-440, 225, 1480), p(-325, 245, 1420), p(-214, 215, 1370), p(-120, 165, 1340)], 112)
     for y0, x, r, high in ((-548, 1950, 40, 560), (-405, 2050, 38, 700), (-262, 1900, 36, 470)):
         y0, z0 = sight(y0, -30, x)
-        pillar(made, rng, (x, y0, z0), r, high, Stuff(0x2a5d5e, vary=(3, .02, .03)))
+        pillar(made, rng, (x, y0, z0), r, high, Stuff(0x2a5d5e, vary=(3, .02, .03), finish=Finish('Stone')))
     shades = (0x1c4a4c, 0x23585a, 0x17393d)
     for _ in range(17):
         x = rng.uniform(900, 1250)
@@ -1184,7 +1199,7 @@ def still_room(rng):
     for k in range(15):
         x = rng.uniform(1100, 2100)
         y0, z0 = sight(rng.uniform(-620, -110), -40, x)
-        mason.rock(made, (x, y0, z0), (rng.uniform(60, 150), rng.uniform(80, 170), rng.uniform(50, 120)), Stuff(0x1d4144, vary=(3, .02, .03)), rng, grain=0)
+        mason.rock(made, (x, y0, z0), (rng.uniform(60, 150), rng.uniform(80, 170), rng.uniform(50, 120)), Stuff(0x1d4144, vary=(3, .02, .03), finish=Finish('Rock')), rng, grain=0)
     # The chamber on the right.
     y, z = np.meshgrid(np.linspace(80, 860, 60), np.linspace(-330, 640, 50))
     m, h = sight(400, 330, 1300)
@@ -1198,7 +1213,7 @@ def still_room(rng):
     for s in (-1, 1):
         for x in (760, 960):
             y0, z0 = sight(387 + s * (196 if x < 800 else 170), 0, x)
-            pillar(made, rng, (x, y0, z0 - 30), 38, 640, Stuff(0x1f5254, vary=(3, .02, .03), glow=.10))
+            pillar(made, rng, (x, y0, z0 - 30), 38, 640, Stuff(0x1f5254, vary=(3, .02, .03), glow=.10, finish=Finish('Stone')))
     # Beyond the outer doors there is only depth.
     for y0, y1 in ((-2300, -1000), (900, 2300)):
         y, z = np.meshgrid(np.linspace(y0, y1, 24), np.linspace(-300, 760, 20))
@@ -1267,7 +1282,13 @@ def bowl_frame(model, rng, y, half, z0, z1, *, band=46., stuff=TRIM, x=534., **h
 
 def throne(model, rng, f, *, fine=2.7, light=1.):
     """The King's own seat, of bone and coral. In its frame it stands on its feet. The hall decides which way is down."""
-    paints = {0: BONE, 1: Paint(0x45120f, 0xa03a26, 0xcf6a44, rough=.8, jitter=.05, edge=.5), 2: Paint(0x6a4a1c, 0xd8a648, 0xffe09a, rough=.36, metal=.55, jitter=.02, edge=.6), 3: Paint(0x3a1416, 0x8c3230, 0xc8604a, rough=.85, jitter=.03, edge=.4), 4: Paint(0x12262a, 0x274a4c, 0x4a7a76, rough=.5, jitter=.03, edge=.5)}
+    paints = {
+        0: BONE,
+        1: Paint(0x45120f, 0xa03a26, 0xcf6a44, jitter=.05, edge=.5, finish=Finish('Bone'), polished=.8),
+        2: Paint(0x6a4a1c, 0xd8a648, 0xffe09a, jitter=.02, edge=.6, finish=Finish('Gold')),
+        3: Paint(0x3a1416, 0x8c3230, 0xc8604a, jitter=.03, edge=.4, finish=Fabric('CutVelvet', axis='y')),
+        4: Paint(0x12262a, 0x274a4c, 0x4a7a76, jitter=.03, edge=.5, finish=Finish('Bone')),
+    }
     corners = np.array([f((x, y, z)) for x in (-92, 62) for y in (-140, 140) for z in (-10, 372)])
     c = Clay(corners.min(0), corners.max(0), fine)
     size = f.size
@@ -1360,14 +1381,16 @@ def throne(model, rng, f, *, fine=2.7, light=1.):
 
 def drop(model, rng, at, r, *, glow=.8, color=0xbdfff2):
     """Water that has left the pool. Its tail points at where it came from."""
-    ball = Stuff(color, glow=glow, rough=.08, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0)
+    ball = Stuff(color, glow=glow, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, finish=Finish('Water', wear=.9))
     spun(model, at, (0, 0, 1), [(0, -r * 3.2, 0), (r * .28, -r * 1.9, 0), (r * .75, -r * .7, 0), (r, .1 * r, 0), (r * .72, r * .75, 0), (0, r, 0)], ball, rng, sides=9)
 
 
 def hanging_nave(rng):
     """Behind it the whole court stands on the roof and looks at us with its head down."""
     made = Model('DeepFar16')
-    dark, mid, pale = Stuff(0x25403f, 0x2e4039, vary=(3, .02, .03)), Stuff(0x3a5b59, vary=(3, .02, .02)), Stuff(0x5f8a84, vary=(3, .02, .02))
+    dark = Stuff(0x25403f, 0x2e4039, vary=(3, .02, .03), finish=Finish('Stone'))
+    mid = Stuff(0x3a5b59, vary=(3, .02, .02), finish=Finish('Stone'))
+    pale = Stuff(0x5f8a84, vary=(3, .02, .02), finish=Finish('Stone'))
     level, end = -170., 2380.
     for y0 in (387, -372):
         middle, z0 = sight(y0, 300, end)
@@ -1383,8 +1406,10 @@ def hanging_nave(rng):
         for x, off, size in ((900, 128, 1.22), (1210, 122, 1.14), (1580, 116, 1.05), (1990, 106, .95)):
             m, top = sight(y0, 452, x)
             tone = dark if x < 1300 else mid
+            armour = tone.finished(Finish('Bronze'))
+            trim = Stuff(0x6f7f5c, vary=(3, .02, .03), finish=Finish('Bronze')) if x < 1300 else armour
             for s in (-1, 1):
-                sentry(made, rng, (x, m + s * off, top + 60 * size), yaw=s * 16, size=size, roll=180, shells=0, metal=tone, trim=Stuff(0x6f7f5c, vary=(3, .02, .03), rough=.5, metal=.4) if x < 1300 else mid, cloth=tone)
+                sentry(made, rng, (x, m + s * off, top + 60 * size), yaw=s * 16, size=size, roll=180, shells=0, metal=armour, trim=trim, cloth=tone)
                 pillar(made, rng, (x + 150, m + s * (off + 96), level - 20), 34, 700, mid if x < 1500 else pale, sides=16)
     for y0, lo, hi in ((-1010, -2300, -1500), (1085, 1380, 2300)):
         depth(made, 2250, lo, hi, middle=sight(y0, 280, 2250), wide=300, tall=260, glow=.55, light=0x86d2c6)
@@ -1442,8 +1467,8 @@ def layer16(rng):
 def ward(model, rng, y, z, r):
     """A round shield of bronze over the hole in the wall. Claws press it shut, chains pull it shut, and one small lock of gold keeps it shut."""
     x = 500.
-    heavy = Stuff(0x3f5f58, 0x5f5a3c, rough=.50, metal=.5, vary=(5, .04, .04), line=.6, often=.2)
-    dark = Stuff(0x2a4544, 0x3a3f30, rough=.55, metal=.45, vary=(4, .03, .03), line=.5)
+    heavy = Stuff(0x3f5f58, 0x5f5a3c, vary=(5, .04, .04), line=.6, often=.2, finish=Finish('Bronze'), polished=.50)
+    dark = Stuff(0x2a4544, 0x3a3f30, vary=(4, .03, .03), line=.5, finish=Finish('Bronze'), polished=.55)
     # Four leaves meet in a cross, and light stands in the joints between them.
     for q in range(4):
         a = np.linspace(q * np.pi / 2 + .035, (q + 1) * np.pi / 2 - .035, 13)
@@ -1480,13 +1505,15 @@ def ward(model, rng, y, z, r):
 
 def drag(model, rng, a, b, *, link=40., slack=14., ring=True):
     """A chain as thick as an arm, under load."""
-    chain(model, rng, a, b, link=link, thick=6.4, slack=slack, stuff=Stuff(0x6a4634, 0x4b3a34, rough=.72, metal=.35, vary=(6, .05, .05), line=.5, often=.25))
+    chain(model, rng, a, b, link=link, thick=6.4, slack=slack, stuff=Stuff(0x6a4634, 0x4b3a34, vary=(6, .05, .05), line=.5, often=.25, finish=Finish('Iron'), polished=.72))
 
 
 def cell(rng):
     """What is in there cannot be seen. What can be seen is that every wall looks at it."""
     made = Model('DeepFar17')
-    dark, mid, pale = Stuff(0x2a4342, 0x343f36, vary=(3, .02, .03)), Stuff(0x3f605d, vary=(3, .02, .02)), Stuff(0x66908a, vary=(3, .02, .02))
+    dark = Stuff(0x2a4342, 0x343f36, vary=(3, .02, .03), finish=Finish('Stone'))
+    mid = Stuff(0x3f605d, vary=(3, .02, .02), finish=Finish('Stone'))
+    pale = Stuff(0x66908a, vary=(3, .02, .02), finish=Finish('Stone'))
     # Behind the ward: light, very near.
     y, z = np.meshgrid(np.linspace(130, 670, 30), np.linspace(-20, 560, 30))
     t = np.clip(1.15 - np.hypot((y - 400) / 250, (z - 250) / 250), 0, 1)
@@ -1501,12 +1528,13 @@ def cell(rng):
         a = np.linspace(q * np.pi / 2 + .05, (q + 1) * np.pi / 2 - .05, 11)
         for r0, r1, front in ((r * .70, r - 5, x + 12), (r * .40, r * .70 - 8, x - 2)):
             c, i = np.column_stack([np.cos(a), np.sin(a)]) * r1, np.column_stack([np.cos(a), np.sin(a)])[::-1] * r0
-            plate(made, np.concatenate([c, i]), Stuff(0x2f4f4c, rough=.55, metal=.3, vary=(3, .02, .03)), rng, frame=Frame((front, m, high)), deep=20, bevel=6, band=6, split=0)
-    spun(made, (x - 8, m, high), (-1, 0, 0), [(r * .41, -20, 0), (r * .41, 0, .3), (r * .38, 6, 1), (r * .30, 8, .3), (r * .22, 8, 0), (r * .2, 18, 1), (0, 20, 0)], Stuff(0x365a55, rough=.55, metal=.3), rng, sides=26)
+            plate(made, np.concatenate([c, i]), Stuff(0x2f4f4c, vary=(3, .02, .03), finish=Finish('Bronze')), rng, frame=Frame((front, m, high)), deep=20, bevel=6, band=6, split=0)
+    spun(made, (x - 8, m, high), (-1, 0, 0), [(r * .41, -20, 0), (r * .41, 0, .3), (r * .38, 6, 1), (r * .30, 8, .3), (r * .22, 8, 0), (r * .2, 18, 1), (0, 20, 0)], Stuff(0x365a55, finish=Finish('Bronze')), rng, sides=26)
+    armour = dark.finished(Finish('Bronze'))
     for deg in (18, 90, 162, 234, 306):
         g = Frame((x - 10, m, high), roll=deg)
-        cut(made, g, (0, r + 24, 0), (26, 44, 26), dark, rng, bevel=7, inset=0, grain=0)
-        tube(made, g([(-24, r + 24, 0), (-36, r - 6, 0), (-30, r - 38, 0), (-8, r - 66, 0)]), np.array([20, 18, 13, 4.]), dark, rng, sides=7)
+        cut(made, g, (0, r + 24, 0), (26, 44, 26), armour, rng, bevel=7, inset=0, grain=0)
+        tube(made, g([(-24, r + 24, 0), (-36, r - 6, 0), (-30, r - 38, 0), (-8, r - 66, 0)]), np.array([20, 18, 13, 4.]), armour, rng, sides=7)
     y, z = np.meshgrid(np.linspace(m - 260, m + 260, 22), np.linspace(high - 260, high + 260, 22))
     t = np.clip(1.15 - np.hypot(y - m, z - high) / 280, 0, 1)
     props.sheet(made, np.stack([np.full_like(y, x + 90), y, z], -1), dye=mix(np.broadcast_to(linear(0x3fb8aa), (*y.shape, 3)), np.broadcast_to(linear(0xe8fff6), (*y.shape, 3)), t), glow=2.2, wear=0, rough=1)
@@ -1516,7 +1544,8 @@ def cell(rng):
     for q, s in ((-458, -1), (-243, 1)):
         for d, size in ((1010, 1.5), (1330, 1.45)):
             yy, zz = sight(q, 0, d)
-            sentry(made, rng, (d, yy + s * (d - 1010) * .06, max(low, zz - 60)), yaw=180 - s * 14, size=size, shells=0, metal=dark, trim=Stuff(0x57654a, rough=.5, metal=.4) if d < 1200 else mid, cloth=dark)
+            trim = Stuff(0x57654a, finish=Finish('Bronze')) if d < 1200 else mid.finished(Finish('Bronze'))
+            sentry(made, rng, (d, yy + s * (d - 1010) * .06, max(low, zz - 60)), yaw=180 - s * 14, size=size, shells=0, metal=armour, trim=trim, cloth=dark)
             pillar(made, rng, (d + 160, yy + s * (90 + (d - 1010) * .1), low - 10), 40, 760, mid)
     for q, lo, hi in ((-1010, -2300, -1500), (1085, 1380, 2300)):
         depth(made, 2250, lo, hi, middle=sight(q, 280, 2250), wide=300, tall=260, glow=.55, light=0x86d2c6)
@@ -1582,8 +1611,8 @@ def seat_wall(model, rng, y, *, half=243., top=487., x=520.):
     """Large smooth stones around the hole, cut so well that the seat is only there because they are not."""
     line = seat_line(0)
     mid = len(line) // 2
-    marble = Stuff(0x5d6f74, 0x6a6f66, rough=.55, vary=(4, .02, .035), line=.5)
-    lamp = Stuff(0xe2ad48, rough=.30, metal=.65, vary=(2, .02, .03), line=.6, mottle=.03, glow=.10)
+    marble = Stuff(0x5d6f74, 0x6a6f66, vary=(4, .02, .035), line=.5, finish=Finish('Stone'), polished=.55)
+    lamp = Stuff(0xe2ad48, vary=(2, .02, .03), line=.6, mottle=.03, glow=.10, finish=Finish('Gold'))
     cuts = [0, 101, 203, line[np.argmax(line[:, 0] * (line[:, 1] > 319))][1], top]
     for s in (-1, 1):
         side = line[:mid + 1] if s > 0 else line[mid:][::-1]
@@ -1671,9 +1700,9 @@ def arcade(model, rng, x, y0, y1, z, stuff, *, high=60., span=80.):
 def golden_city(rng):
     """Older than the world, and still lit. It goes down into the light in three steps."""
     made = Model('DeepFar18')
-    near = Stuff(0x5c4412, 0x4a3a14, rough=.6, vary=(4, .04, .04), line=.7, glow=.30)
-    mid = Stuff(0xb4861e, 0x9a7420, rough=.6, vary=(4, .04, .05), line=.6, glow=.62)
-    away = Stuff(0xe6b032, vary=(3, .03, .04), rough=.7, line=.4, glow=1.0)
+    near = Stuff(0x5c4412, 0x4a3a14, vary=(4, .04, .04), line=.7, glow=.30, finish=Finish('Stone'))
+    mid = Stuff(0xb4861e, 0x9a7420, vary=(4, .04, .05), line=.6, glow=.62, finish=Finish('Stone'))
+    away = Stuff(0xe6b032, vary=(3, .03, .04), line=.4, glow=1.0, finish=Finish('Stone'))
     # The light itself: a sun that hangs under the ground.
     m, h = sight(392, 330, 2650)
     y, z = np.meshgrid(np.linspace(-2400, 2600, 96), np.linspace(-820, 620, 60))
@@ -1715,7 +1744,7 @@ def layer18(rng):
     hole = Opening(y, lambda z, pad: half + pad if z < top + pad else None, top)
     door = gate(-350, 146, 250)
     side = [gate(-1010, 110, 250), gate(1085, 110, 250)]
-    gilt = Stuff(0xb07f35, 0x8c6a34, rough=.42, metal=.55, vary=(3, .03, .04), line=.5)
+    gilt = Stuff(0xb07f35, 0x8c6a34, vary=(3, .03, .04), line=.5, finish=Finish('Gold'))
     hall = base(18, rng, [hole, door, *side], line=gilt)
     seat_wall(hall, rng, y)
     portal(hall, rng, -350, 146, 250, band=54)
@@ -1726,7 +1755,7 @@ def layer18(rng):
         column(hall, rng, (482, q, 0), band=gilt, shells=3)
     # The last two of the guard stand in the door. They look at the root and not at the city.
     for q, turned in ((-446, 12), (-254, -12)):
-        sentry(hall, rng, (548, q, 0), yaw=turned, size=1.50, shells=3, trim=gilt, metal=Stuff(0x2f4844, 0x3b3a26, rough=.5, metal=.5, line=.5), cloth=Stuff(0x34434a, rough=.9), light=.7)
+        sentry(hall, rng, (548, q, 0), yaw=turned, size=1.50, shells=3, trim=gilt, metal=Stuff(0x2f4844, 0x3b3a26, line=.5, finish=Finish('Bronze')), cloth=Stuff(0x34434a, finish=Finish('Stone')), light=.7)
     # Three steps lead up to the seat that is not there.
     for k, (d, w, h) in enumerate(((470, 176, 7), (492, 156, 16))):
         for s in (-1, 0, 1):
