@@ -95,7 +95,7 @@ if scenery:
     wind.set_editor_property("output_type", ue.CustomMaterialOutputType.CMOT_FLOAT3)
     seconds = node(ue.MaterialExpressionScalarParameter, -782, 867)
     seconds.set_editor_property("parameter_name", "BreezeSeconds")
-    params = {"LocalXY": xy, "LocalZ": z, "Seconds": seconds}
+    params = {"LocalXY": xy, "LocalZ": z, "Seconds": graph.wind_time(seconds)}
     pins = []
     for key in params:
         pin = ue.CustomInput()

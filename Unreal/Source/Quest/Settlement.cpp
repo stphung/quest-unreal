@@ -414,6 +414,7 @@ void AMeadowHUD::HavenScene()
     Mesh Fires(false);
     TArray<VentCue> Sources;
     const bool Calm = QuestPreferences::ReducedMotion();
+    const float PreviousWind = HomeWind.Previous(Clock, !AtHome);
     const FRotationMatrix Frame(HomeCamera->GetActorRotation());
     for (int I = 0; I < Count; ++I)
     {
@@ -424,7 +425,8 @@ void AMeadowHUD::HavenScene()
             Room->SetNumberField(TEXT("tier"), Tier = Caller().Tier);
 #endif
         auto *Part = HomeParts[I + 1].Get();
-        if (Tier != HomeTiers[I])
+        const bool Rebuilt = Tier != HomeTiers[I];
+        if (Rebuilt)
         {
             Mesh HallGeometry(false);
             HomeVents[I].Reset();
@@ -443,6 +445,7 @@ void AMeadowHUD::HavenScene()
         // The vents sit on the building even while a new tier springs up.
         const V RoomScale(Size, Size, Size * (.56 + .44 * T + .24 * sin(T * UE_DOUBLE_PI)));
         Part->SetWorldTransform(FTransform(FQuat::Identity, O, RoomScale));
+        HomeCoats[I]->SetScalarParameterValue(TEXT("PreviousBreezeSeconds"), Rebuilt ? Clock : PreviousWind);
         HomeCoats[I]->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
         if (Tier > 0 && Part->GetNumSections() > 1)
             if (auto *Pond = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(1)))

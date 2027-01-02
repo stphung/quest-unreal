@@ -247,10 +247,35 @@ def finish_errors(material):
                 yield f'needs UV{index}.y for MF_PackedRole {name}. Restore the channel and rebuild Materials'
 
 
+def wind_errors(material):
+    # A scalar exposed elsewhere in the graph cannot provide velocity.
+    # Follow displacement back through Vision's local-to-world transform.
+    lib = ue.MaterialEditingLibrary
+    wind = lib.get_material_property_input_node(material, ue.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    if isinstance(wind, ue.MaterialExpressionTransform):
+        sources = lib.get_inputs_for_material_expression(material, wind)
+        wind = sources[0] if sources else None
+    if not isinstance(wind, ue.MaterialExpressionCustom):
+        yield 'needs the rooted wind expression on World Position Offset'
+        return
+    switch = inputs(material, wind).get('Seconds', (None, ''))[0]
+    if not isinstance(switch, ue.MaterialExpressionPreviousFrameSwitch):
+        yield 'needs Previous Frame Switch on wind time. Rebuild Materials'
+        return
+    pins = inputs(material, switch)
+    for pin, expected in [('Current Frame', 'BreezeSeconds'), ('Previous Frame', 'PreviousBreezeSeconds')]:
+        source = pins.get(pin, (None, ''))[0]
+        if (not isinstance(source, ue.MaterialExpressionScalarParameter)
+                or str(source.get_editor_property('parameter_name')) != expected):
+            yield f'needs {expected} on {pin} for wind velocity. Rebuild Materials'
+
+
 def material_errors(material):
     path = material.get_path_name()
     if path in FINISHES:
         yield from finish_errors(material)
+    if path in ('/Game/M_Verge.M_Verge', '/Game/M_Vision.M_Vision'):
+        yield from wind_errors(material)
     if path in USAGES:
         yield from usage_errors(material)
     if path not in PARAMETERS:

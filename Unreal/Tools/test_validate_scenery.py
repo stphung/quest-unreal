@@ -67,6 +67,10 @@ class Custom(Asset):
     pass
 
 
+class PreviousFrameSwitch(Asset):
+    pass
+
+
 class Append(Asset):
     pass
 
@@ -89,6 +93,14 @@ def surface(name, **properties):
     outputs = {key: (finish, value) for key, value in (
         ('MP_BASE_COLOR', 'BaseColor'), ('MP_ROUGHNESS', 'Roughness'), ('MP_METALLIC', 'Metallic'),
         ('MP_SPECULAR', 'Specular'), ('MP_NORMAL', 'Normal'), ('MP_AMBIENT_OCCLUSION', 'AmbientOcclusion'))}
+    if name in ('M_Vision', 'M_Verge'):
+        times = {'Current Frame': (Scalar('/Now', parameter_name='BreezeSeconds'), ''),
+                 'Previous Frame': (Scalar('/Then', parameter_name='PreviousBreezeSeconds'), '')}
+        clock = PreviousFrameSwitch('/Switch', inputs=times)
+        wind = Custom('/Wind', inputs={'Seconds': (clock, '')})
+        if name == 'M_Vision':
+            wind = Transform('/World', inputs={'': (wind, '')})
+        outputs['MP_WORLD_POSITION_OFFSET'] = wind, ''
     if name in ('M_Vision', 'M_Hide', 'M_Squall'):
         wear = Append('/Join', inputs=dict(A=(finish, 'BaseColor'), B=(finish, 'Roughness')))
         cover = Custom('/Growth', inputs=dict(Paint=(wear, ''), Relief=(finish, 'Normal')))
@@ -177,12 +189,14 @@ def fake_unreal():
     unreal.ComponentMobility = constants("STATIC STATIONARY MOVABLE")
     unreal.DynamicGlobalIlluminationMethod = constants("LUMEN SCREEN_SPACE")
     unreal.MaterialShadingModel = constants("MSM_DEFAULT_LIT MSM_UNLIT MSM_TWO_SIDED_FOLIAGE")
-    unreal.MaterialProperty = constants("MP_BASE_COLOR MP_ROUGHNESS MP_METALLIC MP_SPECULAR MP_NORMAL MP_AMBIENT_OCCLUSION")
+    unreal.MaterialProperty = constants("MP_BASE_COLOR MP_ROUGHNESS MP_METALLIC MP_SPECULAR MP_NORMAL MP_AMBIENT_OCCLUSION MP_WORLD_POSITION_OFFSET")
     unreal.MaterialExpressionMaterialFunctionCall = Call
     unreal.MaterialExpressionTextureCoordinate = UV
     unreal.MaterialExpressionComponentMask = Mask
     unreal.MaterialExpressionVectorParameter = Vector
     unreal.MaterialExpressionScalarParameter = Scalar
+    unreal.MaterialExpressionTransform = Transform
+    unreal.MaterialExpressionPreviousFrameSwitch = PreviousFrameSwitch
     unreal.MaterialExpressionTransformPosition = Transform
     unreal.MaterialExpressionWorldPosition = WorldPosition
     unreal.MaterialPositionTransformSource = constants('TRANSFORMPOSSOURCE_WORLD TRANSFORMPOSSOURCE_LOCAL')
@@ -381,6 +395,23 @@ class FinishTest(RuleTest):
                 mat.outputs['MP_METALLIC'] = mat.outputs['MP_ROUGHNESS']
                 self.check_asset(mat, 'Metallic', 'MF_Finish', 'rebuild')
         self.ignored(Material('/Game/Review/M_Meadow'), Material('/Game/M_Haze'))
+
+    def test_both_wind_graphs_need_the_actual_previous_sample(self):
+        for name in ('M_Verge', 'M_Vision'):
+            mat = surface(name)
+            wind = mat.outputs['MP_WORLD_POSITION_OFFSET'][0]
+            if name == 'M_Vision':
+                wind = wind.inputs[''][0]
+            pins = wind.inputs['Seconds'][0].inputs
+            pins['Previous Frame'] = pins['Current Frame']
+            self.check_asset(mat, 'PreviousBreezeSeconds')
+            wind.inputs['Seconds'] = pins['Current Frame']
+            self.check_asset(mat, 'Previous Frame Switch')
+
+    def test_unwired_vision_transform_reports_missing_displacement(self):
+        mat = surface('M_Vision')
+        mat.outputs['MP_WORLD_POSITION_OFFSET'][0].inputs.clear()
+        self.check_asset(mat, 'rooted wind')
 
     def test_open_and_split_outputs_and_unlit_surfaces(self):
         mat = surface('M_Verge')

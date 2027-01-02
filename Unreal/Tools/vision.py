@@ -98,7 +98,7 @@ vision = g.custom("Growing out of light", (tools / "vision.ush").read_text(), 3,
     "Detail": g.scalar("Detail", 1.), "Tint": g.vector("Tint", 1., .43, .075, 1.)},
     (("Base", 3), ("Mask", 1)))
 stir = g.custom("Flags, fire and leaves", (tools / "stir.ush").read_text(), 3,
-                {"LocalXY": xy, "LocalZ": z, "Seconds": seconds})
+                {"LocalXY": xy, "LocalZ": z, "Seconds": graph.wind_time(seconds)})
 turn = g.node(ue.MaterialExpressionTransform, transform_source_type=ue.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
               transform_type=ue.MaterialVectorCoordTransform.TRANSFORM_WORLD)
 assert edit.connect_material_expressions(stir, "", turn, "")
