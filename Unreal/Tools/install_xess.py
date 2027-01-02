@@ -27,6 +27,12 @@ def edit(path, changes):
 def adapt(plugin):
     # UE glue is MIT licensed. Let Quest observe the quality ratios queried
     # by the view extension and the real result of each SDK submission.
+    # The global pre-pass shaders are registered even with -XeSSDisabled.
+    # This module only maps their source path. Keep SDK startup disabled.
+    startup = "void OnStartupModule() override;"
+    edit(plugin / "Source/XeSSPrePass/Private/XeSSPrePassModule.h", [
+        (startup, startup + "\n\tvoid OnDisabledCommandlineOption() override { OnStartupModule(); }"),
+    ])
     private = plugin / "Source/XeSS/Private"
     register = "XeSSUpscalerViewExtension = FSceneViewExtensions::NewExtension<FXeSSUpscalerViewExtension>(XeSSUpscaler.Get());"
     remove = "XeSSUpscalerViewExtension = nullptr;"
