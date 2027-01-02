@@ -38,6 +38,8 @@ Lights Hang(AActor &Stage)
     };
     Lights Rig;
     Rig.Key = Light(FRotator(-31, -143, 0), 6.6, {1, .84, .61}, .8f, true, false);
+    // On returning from the shaft, the road sun lights the fog and translucent surfaces.
+    Rig.Key->SetForwardShadingPriority(1);
     Rig.Fill = Light(FRotator(-45, 24, 0), 1.58, {.52, .73, 1}, .36f, false, false);
     Rig.Face = Light(FRotator(-24, -39, 0), 2.02, {.81, .87, 1}, .39f, false, true);
     Rig.Rim = Light(FRotator(-7, 148, 0), 3.3, {1, .75, .49}, .43f, false, true);

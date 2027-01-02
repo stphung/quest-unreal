@@ -1997,7 +1997,7 @@ void FDeepPage::Welcome(const View &Who)
     const C Hue = Signal(Who);
     B.Box(X - 2, Top - 2, W + 4, Tall + 6, A(Coal, .55));
     QuestEnamel::Card(B, X, Top, W, Tall, Hue);
-    Sigil(B, {X + 52, Top + 52}, 32, Who);
+    Portrait(B, {X + 52, Top + 52}, 32, Who);
     const FString Name = Who->GetStringField(TEXT("name"));
     B.Text(Name, X + 98, Top + 40, 22, Ivory, false, true, W - 116);
     B.Text(FString::Printf(TEXT("%s  ·  %s"), *Who->GetStringField(TEXT("archetype")), *Who->GetStringField(TEXT("quality"))), X + 98, Top + 68, 15, Mute, false, false, W - 116);

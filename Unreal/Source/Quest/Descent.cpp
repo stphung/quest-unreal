@@ -792,6 +792,9 @@ void AMeadowHUD::DeepScene()
         S.Beyond = Distant(0, false, false, true);
         S.Beyond->SetWorldRotation(FRotator(-35, 150, 0));
         S.Moon = Distant(.45f, true, true, false, true);
+        // Forward shading uses one directional light. The camp moon yields to the rim below ground.
+        S.Moon->SetForwardShadingPriority(2);
+        S.Rim->SetForwardShadingPriority(1);
         S.Moon->SetWorldRotation(FRotator(-27, -131, 0));
         S.Night = Distant(0, true, true, false);
         S.Night->SetWorldRotation(FRotator(-40, 20, 0));

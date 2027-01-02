@@ -319,7 +319,8 @@ class Quest:
             self.fresh = False
         self.settle()
         if key.startswith("QuestPick:"):
-            spot = next(((x, y) for x, y, act in self.places if act == key), None)
+            # Use the topmost match, like FScreen::Top. A crew card stays put while its owner walks.
+            spot = next(((x, y) for x, y, act in reversed(self.places) if act == key), None)
             if not spot:
                 raise SystemExit(f"Nothing in the picture acts as {key}. " + describe(self.frame))
             answer = self.take(["click", str(spot[0]), str(spot[1])])

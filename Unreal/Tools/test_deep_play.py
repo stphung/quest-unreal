@@ -289,7 +289,9 @@ class SquadTest(unittest.TestCase):
         crew = [{"id": 12}, {"id": 7}]
         deep = dict(mode="Deploy", rows=[{"kind": "BRK"}], selected=0, modal=None,
                     active=0, capacity=2, ready=2, world={"orders": [{}]})
-        places = [(100, 200, "QuestPick:crew:0,0:SpaceBar"), (100, 300, "QuestPick:crew:1,0:SpaceBar")]
+        # A moving person and the stationary card drawn over the scene offer the same action.
+        places = [(765, 550, "QuestPick:crew:1,0:SpaceBar"),
+                  (100, 200, "QuestPick:crew:0,0:SpaceBar"), (100, 300, "QuestPick:crew:1,0:SpaceBar")]
         sent = []
 
         def ask(_, words, patience):
