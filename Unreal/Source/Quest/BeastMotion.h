@@ -21,6 +21,7 @@ class UBeastMotion : public UAnimInstance
     GENERATED_BODY()
 
   public:
+    FTransform Preview(const Bestiary::Form &Shape, const Bestiary::Cue &Action, TArray<FTransform> &Local);
     void Advance(const Bestiary::Form &Shape, const Bestiary::Cue &Action);
 #if !UE_BUILD_SHIPPING
     bool MatchesGraph();

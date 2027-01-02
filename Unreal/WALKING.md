@@ -91,7 +91,7 @@ On level ground, the largest frame-to-frame displacement of a bearing sole point
 
 ## What the walk does now
 
-Regular road travel feeds distance into [the native animation graph](Source/Quest/HeroMotion.cpp). Quinn's shared mannequin loop covers two strides. The graph blends it with guard and plays a greatsword cleave, rise, crosscut or thrust in the montage slot. Contact comes from the queued game cue, including a held impact frame. The animation never sends an attack or changes its result.
+Regular road travel feeds distance into [the native animation graph](Source/Quest/HeroMotion.cpp). Quinn's shared mannequin loop covers two strides. The graph blends it with guard. Both heroes play the same cleave, rise, crosscut and thrust in the montage slot for the starter blade and greatsword. The starter uses the source grip line to orient the blade, then blends the idle arm from the left clavicle through the fingers. The bare hand and fitted glove follow the animated palm. Contact comes from the queued game cue, including a held impact frame. The animation never sends an attack or changes its result.
 
 On the road, Stride Warping fits the loop to the crossing. Foot Placement receives the component travel removed from the in-place clip. It locks and releases the foot goals and adjusts the pelvis. Unreal Leg IK uses the separate mannequin IK feet to solve the visible legs. The graph runs on the equipped body. Measure its real ankles and palms after fitting the weapon and clothes.
 

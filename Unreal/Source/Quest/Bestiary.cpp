@@ -2556,23 +2556,30 @@ FTransform Control(const FReferenceSkeleton &Ref, FName Model, const Form &Shape
     return M.Placement(Position, Action.Size);
 }
 
-FVector GuardPoint(USkeletalMeshComponent *Rig, const Form &Shape, Cue Action, double UntilHit, bool Live)
+FVector GuardPoint(USkeletalMeshComponent *Rig, const Form &Shape, Cue Action, double UntilHit, bool Live, bool Short)
 {
-    // A serpent lunges more than a blade length during the swing. Chasing
-    // the current head turns the flat into the cut. Use the same neck pose
-    // and placement as its own attack, sampled at the hero's contact time.
-    if (Live && Action.HurtTime + UntilHit >= 0. && Action.HurtTime + UntilHit < .94 &&
-        Rig->GetBoneIndex(TEXT("Coil4")) != INDEX_NONE)
+    const bool Hook = Short && Rig->GetBoneIndex(TEXT("ScytheNear")) != INDEX_NONE;
+    const FName Target = Hook ? TEXT("ScytheNear") : Rig->GetBoneIndex(TEXT("Head")) != INDEX_NONE ? TEXT("Head") : TEXT("Body");
+    const bool Coil = Rig->GetBoneIndex(TEXT("Coil4")) != INDEX_NONE;
+    // Chasing a moving joint can reverse a cut. Even the idle motion
+    // matters on a short blade. Sample the opponent at the same cue
+    // through the windup and follow-through.
+    if (Live && (Short || (Coil && Action.HurtTime + UntilHit >= 0. && Action.HurtTime + UntilHit < .94)))
     {
         Action.Clock += UntilHit;
         Action.HurtTime += UntilHit;
         Action.HitTime = Rowan::Contact;
         Action.Approach = 0.;
         Skeleton Sample(Rig);
-        const T World = Control(Sample.Ref, Sample.Model, Shape, Action, Sample.Local, nullptr);
-        return World.GetLocation() + Sample.At(TEXT("Coil4")) * Action.Size;
+        const T World = CastChecked<UBeastMotion>(Rig->GetAnimInstance())->Preview(Shape, Action, Sample.Local);
+        FVector Aim = Sample.At(Coil && Action.HurtTime < .94 ? FName(TEXT("Coil4")) : Target);
+        // The hare's head pivot is at the neck. Meet the near cheek
+        // before a diving head can engulf the whole working blade.
+        if (Short && Sample.Has(TEXT("Cottontail")) && Sample.Has(TEXT("EarNear")))
+            Aim = FMath::Lerp(Aim, Sample.At(TEXT("EarNear")), .25);
+        return World.GetLocation() + Aim * Action.Size;
     }
-    return Joint(Rig, Rig->GetBoneIndex(TEXT("Head")) != INDEX_NONE ? TEXT("Head") : TEXT("Body")).GetLocation();
+    return Joint(Rig, Target).GetLocation();
 }
 
 static FVector Trace(USkinnedMeshComponent *Rig, const Cue &Action)

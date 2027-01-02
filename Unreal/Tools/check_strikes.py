@@ -230,8 +230,10 @@ def record(move, port, reuse, figure, contact=False):
     expected_hands = {(key + suffix, i) for key, gear in WARDROBE.items() if gear and gear[0] == "Greatsword"
                       for suffix in HEIGHTS for i in range(90)}
     assert set(hands) == expected_hands, (path, "missing greatsword samples")
-    assert {(name, p.frame) for name, poses in rows.items() for p in poses if p.stance} == expected_hands, (
-        path, "missing or unexpected greatsword leg samples")
+    expected_legs = expected_hands | {(key + suffix, i) for key, gear in WARDROBE.items() if not gear
+                                      for suffix in HEIGHTS for i in range(90)}
+    assert {(name, p.frame) for name, poses in rows.items() for p in poses if p.stance} == expected_legs, (
+        path, "missing or unexpected starter or greatsword leg samples")
     print(f"{STROKES[move]} minimum spacing, glove gap and pommel gap (cm)",
           *(f"{min(values):.2f}" for values in zip(*hands.values())))
     if contact:
@@ -356,10 +358,10 @@ def check(takes, verbose):
                         swipes.append(window)
                         if window > 20 or stats["reach"] < 55:
                             problems.append((name, move, "folded or flat swipe", window, stats["reach"]))
-                # A planted two-handed stroke transfers weight through both
-                # knees and pelvis. It must not slide a boot to prove a step.
+                # Both weapons play the same planted strikes. Measure both
+                # knees and pelvis and reject sliding either ankle.
                 motion = ("chest", "shift", "height")
-                if label == "Greatsword":
+                if label in ("Starter", "Greatsword"):
                     knees, slip = planted_transfer(swing)
                     stats.update(knees=knees, slip=slip)
                     motion += ("knees",)

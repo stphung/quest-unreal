@@ -1861,7 +1861,7 @@ void Blade(Mesh &M, const Piece &Weapon, double Palm = 1.)
     const Finish Gem = Worn ? Stone(Weapon) : Bronze;
     const V Axis = Spear ? LanceAxis : Up;
     const double End = Weapon.BladeEnd();
-    const double Pommel = Spear ? -62 : Great ? GreatswordPommel : -22;
+    const double Pommel = Spear ? -62 : Great ? GreatswordPommel : SwordPommel;
     // Leave room for the thumb to meet the fingertips across the welt.
     // Smaller hands already scale the whole shaft in Fit. Cut the core
     // and the binding together, before adding any of the metal fittings.

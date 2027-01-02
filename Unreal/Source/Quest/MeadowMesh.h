@@ -12,6 +12,7 @@ using V = FVector;
 inline const V LanceAxis(.29,0,1);
 inline constexpr double LanceTip = 175;
 // Palm centres in cm. Leave room for the rear gauntlet to turn on the grip.
+inline constexpr double SwordPommel = -22.;
 inline constexpr double GreatswordPommel = -37.;
 inline constexpr double PommelRise = 6.;
 inline constexpr double GreatswordLip = GreatswordPommel + PommelRise;

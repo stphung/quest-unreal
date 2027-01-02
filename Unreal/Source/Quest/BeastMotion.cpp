@@ -4,6 +4,7 @@
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimNodeSpaceConversions.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimationPoseData.h"
 #include "AnimNodes/AnimNode_SequenceEvaluator.h"
 #include "AnimNodes/AnimNode_TwoWayBlend.h"
 #include "BoneControllers/AnimNode_SkeletalControlBase.h"
@@ -156,6 +157,38 @@ void UBeastMotion::DestroyAnimInstanceProxy(FAnimInstanceProxy *Proxy)
     delete static_cast<FBeastGraph *>(Proxy);
 }
 
+static float StrikeSample(const UAnimSequence *Clip, float Contact, const Bestiary::Cue &Action, float &Time)
+{
+    const float Swing = FMath::Clamp(float(Action.HurtTime), 0.f, 1.f);
+    Time = Swing <= Rowan::Contact ? Contact * Swing / Rowan::Contact :
+        FMath::Lerp(Contact, Clip->GetPlayLength(), (Swing - Rowan::Contact) / (1.f - Rowan::Contact));
+    return FMath::SmoothStep(0.f, .065f, Swing) * (1.f - FMath::SmoothStep(.84f, .96f, Swing));
+}
+
+// Sample the same opponent at impact without advancing its graph or moving its mesh.
+FTransform UBeastMotion::Preview(const Bestiary::Form &Shape, const Bestiary::Cue &Action, TArray<FTransform> &Local)
+{
+    const auto &Control = GetProxyOnGameThread<FBeastGraph>().Control;
+    const auto &Bones = GetRequiredBones();
+    if (Clip)
+    {
+        float Time;
+        const float Weight = StrikeSample(Clip, Contact, Action, Time);
+        FMemMark Scope(FMemStack::Get());
+        FCompactPose Pose;
+        Pose.SetBoneContainer(&Bones);
+        FBlendedCurve Curves;
+        Curves.InitFrom(Bones);
+        UE::Anim::FStackAttributeContainer Attributes;
+        FAnimationPoseData Sample(Pose, Curves, Attributes);
+        Clip->GetAnimationPose(Sample, FAnimExtractContext(double(Time), false));
+        for (auto Index : Pose.ForEachBoneIndex())
+            Local[Bones.MakeMeshPoseIndex(Index).GetInt()].BlendWith(Pose[Index], Weight);
+    }
+    return Bestiary::Control(Bones.GetReferenceSkeleton(), Control.Model, Shape, Action, Local,
+                             Clip ? &Control.ContactPose : nullptr);
+}
+
 void UBeastMotion::Advance(const Bestiary::Form &Shape, const Bestiary::Cue &Action)
 {
     auto *Rig = GetSkelMeshComponent();
@@ -187,12 +220,10 @@ void UBeastMotion::Advance(const Bestiary::Form &Shape, const Bestiary::Cue &Act
     Graph.Blend.Alpha = 0.f;
     if (Clip)
     {
-        const float Swing = FMath::Clamp(float(Action.HurtTime), 0.f, 1.f);
-        const float Time = Swing <= Rowan::Contact ? Contact * Swing / Rowan::Contact :
-            FMath::Lerp(Contact, Clip->GetPlayLength(), (Swing - Rowan::Contact) / (1.f - Rowan::Contact));
+        float Time;
+        Graph.Blend.Alpha = StrikeSample(Clip, Contact, Action, Time);
         Graph.Strike.SetExplicitTime(Time);
         Graph.Contact.SetExplicitTime(Contact);
-        Graph.Blend.Alpha = FMath::SmoothStep(0.f, .065f, Swing) * (1.f - FMath::SmoothStep(.84f, .96f, Swing));
     }
     Control.Model = Model;
     Control.Shape = Shape;
