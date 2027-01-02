@@ -20,6 +20,7 @@
 #include "BoneControllers/AnimNode_LegIK.h"
 #include "TwoBoneIK.h"
 #include "AnimationCoreLibrary.h"
+#include "AnimationRuntime.h"
 
 namespace
 {
@@ -271,7 +272,9 @@ struct FHeroFit
 
 struct FHeroGraph final : FAnimInstanceProxy
 {
-    FAnimNode_SequenceEvaluator_Standalone Guard, Walk;
+    FAnimNode_SequenceEvaluator_Standalone Guard, Walk, Balance;
+    TArray<float> ArmWeights;
+    FVector BackGrip;
     FAnimNode_TwoWayBlend Locomotion;
     FAnimNode_Slot Strike;
     FRoutePose Route;
@@ -282,7 +285,7 @@ struct FHeroGraph final : FAnimInstanceProxy
     FHeroIK Contacts;
     FCompactHeapPose Base;
     FTransform Anchors[2];
-    bool Planted = false;
+    bool Planted = false, Balancing = false;
     bool Fitting = false;
     FAnimNode_ConvertComponentToLocalSpace Result;
 
@@ -291,6 +294,7 @@ struct FHeroGraph final : FAnimInstanceProxy
     void Initialize(UAnimInstance *Owner) override
     {
         FAnimInstanceProxy::Initialize(Owner);
+        Balance.Initialize_AnyThread(FAnimationInitializeContext(this));
         Locomotion.A.SetLinkNode(&Guard);
         Locomotion.B.SetLinkNode(&Walk);
         Strike.Source.SetLinkNode(&Locomotion);
@@ -333,12 +337,16 @@ struct FHeroGraph final : FAnimInstanceProxy
     void CacheBones() override
     {
         Result.CacheBones_AnyThread(FAnimationCacheBonesContext(this));
+        Balance.CacheBones_AnyThread(FAnimationCacheBonesContext(this));
+        ArmWeights.Reset();
     }
 
     void UpdateAnimationNode(const FAnimationUpdateContext &Context) override
     {
         UpdateCounter.Increment();
         Result.Update_AnyThread(Context);
+        if (Balancing)
+            Balance.Update_AnyThread(Context);
     }
 
     bool Evaluate(FPoseContext &Output) override
@@ -360,6 +368,30 @@ struct FHeroGraph final : FAnimInstanceProxy
                     Stance.Feet[Right]->ScaleTranslation(Fit.Scale);
                 }
                 Fit.Apply(Output.Pose, Stance, false);
+            }
+            if (Balancing)
+            {
+                // Read the two-handed strike line before freeing the off arm.
+                // Keep the idle local to the animated shoulder on the visible rig.
+                FPoseContext IdlePose(Output);
+                Balance.Evaluate_AnyThread(IdlePose);
+                if (ArmWeights.Num() != Output.Pose.GetNumBones())
+                {
+                    const FBoneContainer &Bones = Output.Pose.GetBoneContainer();
+                    const auto Root = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.GetPoseBoneIndexForBoneName(TEXT("clavicle_l"))));
+                    ArmWeights.SetNum(Output.Pose.GetNumBones());
+                    for (auto I : Output.Pose.ForEachBoneIndex())
+                        ArmWeights[I.GetInt()] = I == Root || Bones.BoneIsChildOf(I, Root) ? 1.f : 0.f;
+                }
+                FCompactPose Action;
+                Action.SetBoneContainer(&Output.Pose.GetBoneContainer());
+                Action.CopyBonesFrom(Output.Pose);
+                FAnimationRuntime::BlendTwoPosesTogetherPerBone(Action, IdlePose.Pose, ArmWeights, Output.Pose);
+                FCSPose<FCompactPose> Source;
+                Source.InitPose(MoveTemp(Action));
+                const auto &Bones = Output.Pose.GetBoneContainer();
+                const auto Hand = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.GetPoseBoneIndexForBoneName(TEXT("hand_l"))));
+                BackGrip = (Fit.Grip[0] * Source.GetComponentSpaceTransform(Hand)).GetLocation();
             }
             Base.CopyBonesFrom(Output.Pose);
         }
@@ -489,7 +521,7 @@ void UHeroMotion::Bind()
             return (Grips[Right] * ComponentPose.GetComponentSpaceTransform(Index)).GetLocation();
         };
         const FVector Front = Grip(true);
-        Contacts.Add({Time, Front.Z, (Front - Grip(false)).GetSafeNormal()});
+        Contacts.Add({Time, Front, (Front - Grip(false)).GetSafeNormal()});
     }
 }
 
@@ -552,6 +584,9 @@ void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, const 
     }
     Graph.Fitting = false;
     Graph.Fit.Scale = Route.GetScale3D().X;
+    Graph.Balancing = Step.Balance;
+    Graph.Balance.SetSequence(Idle);
+    Graph.Balance.SetExplicitTime(FMath::Fmod(Now, double(Idle->GetPlayLength())));
     Graph.Guard.SetSequence(Step.Idle ? Idle : Guard);
     Graph.Guard.SetExplicitTime(Step.Idle ? FMath::Fmod(Now, double(Idle->GetPlayLength())) : 0.);
     Graph.Planted = !Step.Idle && Step.Weight == 0.f;
@@ -611,6 +646,12 @@ FTransform UHeroMotion::Helmet(const FVector &Pivot, double Size, double Scale) 
     const auto &Head = Rest[GetSkelMeshComponent()->GetBoneIndex(TEXT("head"))];
     const FTransform Socket(Head.GetRotation(), Pivot, FVector(Scale));
     return FTransform(FQuat::Identity, Pivot * (1. - Size), FVector(Size)).GetRelativeTransform(Socket);
+}
+
+FVector UHeroMotion::StrikeGrip() const
+{
+    const auto &Graph = GetProxyOnGameThread<FHeroGraph>();
+    return Graph.Balancing ? Graph.BackGrip : Palm(false).GetLocation();
 }
 
 FTransform UHeroMotion::Palm(bool Right) const

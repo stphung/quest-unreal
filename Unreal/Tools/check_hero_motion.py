@@ -48,6 +48,13 @@ def cases(frame):
         # Keep a low natural guard in the engine suite even when the
         # recorded armory encounter draws a taller enemy.
         suits = check_strikes.wardrobe(dict(frame, enemy="Sunny Beetle", boss=False), figure)
+        starter = dict(suits["FitBare"], enemy="Grass Mantis")
+        for suffix in ("", "Dive", "Cancel", "Miss", "Skip", "Block"):
+            result[figure + "Starter" + suffix] = starter
+        result[figure + "StarterBeetle"] = suits["FitBare"]
+        result[figure + "StarterWind"] = dict(starter, enemy="Flower Serpent")
+        result[figure + "StarterHare"] = dict(starter, enemy="Grass Hare", studyReply=.1)
+        result[figure + "StarterBoar"] = dict(starter, enemy="Field Boar", studyReply=.38)
         for kit in ("Legendary", "God"):
             result[figure + kit + "Beetle"] = suits["Fit" + kit]
     return result
@@ -76,6 +83,35 @@ def check_low_guard(logs, names):
         if spread > check_strikes.MAX_CONTACT_SPREAD_CM:
             raise ValueError(f"{name} contact spread {spread:.2f} cm across {hits}")
         print(name, "contact spread (cm)", round(spread, 3))
+
+
+def check_starter(text, shots, move):
+    """A playing montage can still be the outgoing stroke or have zero weight."""
+    expected = {name for name in shots if "Starter" in name}
+    seen = set()
+    for line in text.splitlines():
+        if "Quest starter " not in line:
+            continue
+        name, mesh, age, clip, position, weight, mark, hit = line.split("Quest starter ", 1)[1].split()
+        age, position, weight, mark = map(float, (age, position, weight, mark))
+        if name not in expected or name in seen or not all(map(math.isfinite, (age, position, weight, mark))):
+            raise ValueError(f"Invalid starter sample in {line}")
+        seen.add(name)
+        foe = shots[name]["enemy"]
+        models = {"Grass Mantis": "LeafMantis", "Grass Hare": "GrassHare", "Sunny Beetle": "SunBeetle",
+                  "Flower Serpent": "GrassAdder", "Field Boar": "FieldBoar"}
+        if mesh != models[foe]:
+            raise ValueError(f"{name} expected {models[foe]}, saw {mesh}")
+        if "studyReply" in shots[name] and abs(age - shots[name]["studyReply"] - .4) > .001:
+            raise ValueError(f"{name} enemy at wrong phase {age}")
+        if name.endswith(("Miss", "Cancel")):
+            if hit != "0" or weight != 0 or clip != "None":
+                raise ValueError(f"{name} retained an attack without a cue")
+        elif (hit != "1" or clip != "Hero" + move or abs(weight - 1) > .001
+              or mark <= 0 or abs(position - mark) > .001):
+            raise ValueError(f"{name} missed the authored strike or the posed target in {line}")
+    if seen != expected:
+        raise ValueError(f"Missing starter measurements for {expected - seen}")
 
 
 def check_rivals(text, expected):
@@ -122,6 +158,7 @@ def check(log, expected):
     if has_presentation_error(text):
         raise ValueError(f"Unreal reported a presentation error in {log}")
     check_rivals(text, expected)
+    check_starter(text, expected, log.stem.removeprefix("Motion"))
     for line in text.splitlines():
         if "Quest deflection " in line:
             name, index, position = line.split("Quest deflection ", 1)[1].split()

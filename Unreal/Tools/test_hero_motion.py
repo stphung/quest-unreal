@@ -35,6 +35,22 @@ class MotionLog(unittest.TestCase):
         with redirect_stdout(StringIO()):
             check(self.path, [name])
 
+    def test_starter_requires_fitted_contact_on_the_selected_clip(self):
+        cases = {"femaleStarterReply": {"enemy": "Grass Hare", "studyReply": .1}}
+        line = "Quest starter femaleStarterReply GrassHare 0.50000 HeroThrust 1.2 1.0 1.2 1"
+        check_hero_motion.check_starter(line, cases, "Thrust")
+        for bad in ("", line + "\n" + line, line.replace("GrassHare", "FieldBoar"), line.replace("0.50000", ".38"),
+                    line.replace("HeroThrust", "HeroCut"), line.replace("1.2 1.0", ".8 1.0"),
+                    line.replace("1.0", "0"), line.replace("1.0", "nan"), line[:-1] + "0"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check_hero_motion.check_starter(bad, cases, "Thrust")
+        cancelled = {"femaleStarterCancel": {"enemy": "Grass Hare"}}
+        line = "Quest starter femaleStarterCancel GrassHare 100 None 0 0 0 0"
+        check_hero_motion.check_starter(line, cancelled, "Thrust")
+        for bad in (line.replace("None", "HeroCut"), line[:-1] + "1"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check_hero_motion.check_starter(bad, cancelled, "Thrust")
+
     def test_complete_log(self):
         self.verify(self.rows)
 

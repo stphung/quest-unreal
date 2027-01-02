@@ -8,6 +8,7 @@
 #include "GripStudy.h"
 #include "VisibleSections.h"
 #include "HeroMotion.h"
+#include "Animation/AnimMontage.h"
 #include "BeastMotion.h"
 #include "NiagaraComponent.h"
 #include "LegIK.h"
@@ -353,7 +354,8 @@ static double HandleDiameter(const FProcMeshSection &Section, FVector Axis, doub
 // constraints, body turn, armor attachments and both leg solves.
 // Editor evidence only. The combat event and the weapon's aim both precede
 // this measurement. A nominal guard point can't detect a ducking opponent.
-static bool TouchesOpponent(USkeletalMeshComponent *Rig, FVector Start, FVector End)
+static bool TouchesOpponent(USkeletalMeshComponent *Rig, FVector Start, FVector End,
+                            UProceduralMeshComponent *Blade = nullptr)
 {
     const auto &Lod = Rig->GetSkinnedAsset()->GetResourceForRendering()->LODRenderData[0];
     auto *Weights = Rig->GetSkinWeightBuffer(0);
@@ -368,6 +370,20 @@ static bool TouchesOpponent(USkeletalMeshComponent *Rig, FVector Start, FVector 
     Rig->CacheRefToLocalMatrices(Matrices);
     for (uint32 I = 0; I < Lod.GetNumVertices(); ++I)
         Points.Add(FVector(USkinnedMeshComponent::GetSkinnedVertexPosition(Rig, I, Lod, *Weights, Matrices)));
+    if (Blade)
+    {
+        // A ray or a pommel crossing the guard cannot certify a short strike.
+        // Measure only the working blade against the final skinned surface.
+        const auto Space = Blade->GetComponentTransform();
+        Meadow::GripStudy::Surface Edge(Blade, Space), Skin;
+        Edge.Faces.RemoveAll([](const Meadow::GripStudy::Face &Face) { return Face.Bounds.Min.Z < 24.; });
+        const auto Relative = Rig->GetComponentTransform().GetRelativeTransform(Space);
+        for (auto &Point : Points)
+            Point = Relative.TransformPosition(Point);
+        for (int32 I = 0; I + 2 < Triangles->Num(); I += 3)
+            Skin.Add(Points[Triangles->Get(I)], Points[Triangles->Get(I + 1)], Points[Triangles->Get(I + 2)]);
+        return Edge.Touches(Skin);
+    }
     FVector Hit, Normal;
     for (int32 I = 0; I + 2 < Triangles->Num(); I += 3)
         if (FMath::SegmentTriangleIntersection(Start, End, Points[Triangles->Get(I)], Points[Triangles->Get(I + 1)],
@@ -567,7 +583,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     // Read the joints after the graph and the equipment fit have both run.
     const auto *MotionPlayer = CastChecked<UHeroMotion>(Mannequin->GetAnimInstance());
     const FVector Center = MotionPlayer->Landmark(TEXT("pelvis"));
-    if (Long)
+    if (Long || !Piece.Worn())
     {
         const FVector Front = Mannequin->GetBoneLocation(TEXT("calf_l"));
         const FVector Back = Mannequin->GetBoneLocation(TEXT("calf_r"));
@@ -591,17 +607,29 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector AxisAt = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const FVector Across = FVector::CrossProduct(AxisAt, Bevel);
     const FVector RearPalm = VisibleSupportGrip().GetLocation();
-    if (Long && FParse::Param(FCommandLine::Get(), TEXT("QuestMotionAudit")))
+    if ((Long || !Piece.Worn()) && FParse::Param(FCommandLine::Get(), TEXT("QuestMotionAudit")))
     {
         if (Frame == 0 && !CheckLegPlacement(WalkBuild))
             UE_LOG(LogTemp, Error, TEXT("Quest leg placement failed for %s"), *Name);
         const auto *Player = Cast<UHeroMotion>(Mannequin->GetAnimInstance());
         const double Along = FMath::Clamp((Grip - RearPalm) | Direction,
                                            Meadow::MinGreatswordSpacing, Meadow::GreatswordSpacing);
-        const double Slip = FVector::Distance(RearPalm, Grip - Along * Direction);
+        const double Slip = Long ? FVector::Distance(RearPalm, Grip - Along * Direction) :
+                                   FVector::Distance(MotionPlayer->Landmark(TEXT("Grip")), Grip);
         const bool Check = FMath::Abs(HitTime - ContactTime) < .07;
         auto *Opponent = StrikeTarget();
-        const bool Crossed = Check && Opponent && TouchesOpponent(Opponent, Grip + 24. * Direction, Tip);
+        const bool Crossed = Check && Opponent && TouchesOpponent(Opponent, Grip + 24. * Direction, Tip,
+                                                                   Long ? nullptr : Sword.Get());
+        if (!Long && Frame == 23)
+        {
+            const auto *Montage = MotionPlayer->GetCurrentActiveMontage();
+            const auto *Playing = Montage ? MotionPlayer->GetActiveInstanceForMontage(Montage) : nullptr;
+            UE_LOG(LogTemp, Display, TEXT("Quest starter %s %s %.5f %s %.5f %.5f %.5f %d"),
+                   *Name, Opponent ? *GetNameSafe(Opponent->GetSkinnedAsset()) : TEXT("None"), HurtTime,
+                   Montage ? *GetNameSafe(Montage->GetFirstAnimReference()) : TEXT("None"),
+                   Playing ? Playing->GetPosition() : 0., Playing ? Playing->GetWeight() : 0.,
+                   Gesture.Played ? MotionPlayer->ContactFor(Gesture.Move).Time : 0., int(Crossed));
+        }
         // The in-game camera sees the attack cross contact between frames 60
         // and 61. Read the actual effect component after the HUD has posed it.
         if (Name.Contains(TEXT("Rival")) && Frame >= 12)

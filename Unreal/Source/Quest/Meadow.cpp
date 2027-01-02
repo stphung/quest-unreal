@@ -894,8 +894,7 @@ void AMeadowHUD::Pose()
     if (Appearance && !Model.IsEmpty())
     {
         const auto &Steel = Appearance->Weapon;
-        const double Edge = Steel.Is(TEXT("Dagger"))                                  ? 12.
-                            : !Steel.Worn()                                           ? 31.
+        const double Edge = !Steel.Worn() || Steel.Is(TEXT("Dagger"))                  ? 12.
                             : Steel.Is(TEXT("Greatsword")) || Steel.Is(TEXT("Spear")) ? 89.
                             : Steel.Is(TEXT("Axe")) || Steel.Is(TEXT("Mace"))         ? 50.
                                                                                       : 65.;
@@ -979,8 +978,9 @@ void AMeadowHUD::Pose()
     const Rowan::Weapon Kit{Great, Heavy, Spear, Short, Axe};
     const bool OnRoad = !Acting && !AtRoster && !(OnLocation ? LastScene.Z == 1 : FromScene.Z == 1) && !Fish && !InAisle() && !LedHands;
     const bool LiveBlow = Gesture.Played && HitTime < 1.067;
-    const bool NativeGuard = OnRoad && Great && (Beast || Studying || LiveBlow);
     const bool Drive = Gesture.Move == Rowan::Stroke::Drive;
+    const bool Cross = Gesture.Move == Rowan::Stroke::Cross;
+    const bool NativeGuard = OnRoad && (Great || !Weapon.Worn()) && (Beast || Studying || LiveBlow);
     // Journey holds progress at zero through the last hit and its recovery.
     // Keep the stance and reach until the hero actually starts to leave.
     const double Swing = NativeGuard && LiveBlow && (Travel == 0.f || Travel >= 1.f) ? HitTime : -1.;
@@ -1312,7 +1312,7 @@ void AMeadowHUD::Pose()
     RightHand->Pose(FMath::Lerp(RightHaft, Bucket.Weight > Grip ? 4.8 : 3.5, Tool), HoldsRight, Acting ? Staged->Right : None);
     Palms.Right = RightHand->Wrist();
     Palms.ContinuingGrip = Palms.SharedGrip;
-    Palms.SharedGrip = NativeGuard && Carrying == 0.;
+    Palms.SharedGrip = NativeGuard && Great && Carrying == 0.;
     Palms.RightSlant = RightHand->GripSlant();
     const double Shift = 6 * Share + 22 * Stooping + (K.Shift + Action.Shift) * (1 - Walk) - 7 * Flinch - 6 * Stagger +
                          Rest * (-3.8 + 1.2 * Breath - .31 * Lift + 6 * Follow);
@@ -1523,6 +1523,7 @@ void AMeadowHUD::Pose()
     auto *Animation = CastChecked<UHeroMotion>(Mannequin->GetAnimInstance());
     FVector Mark = FVector::ZeroVector;
     double Meet = 0.;
+    FVector ContactGrip = FVector::ZeroVector;
     FHeroIK Goals;
     FVector Distance;
     FQuat RouteFacing;
@@ -1537,9 +1538,11 @@ void AMeadowHUD::Pose()
         double Extension = 0.;
         if (auto *Opponent = Swing >= 0. ? StrikeTarget() : nullptr)
         {
-            Meet = Motion(Swing, .19, ContactTime) * (1. - Motion(Swing, ContactTime, .59));
+            // A one-handed sweep turns through a wider arc. Start aiming
+            // in the windup so the bevel is already leading into contact.
+            Meet = Motion(Swing, !Great && Cross ? .12 : .19, ContactTime) * (1. - Motion(Swing, ContactTime, .59));
             Mark = Bestiary::GuardPoint(Opponent, Shape, LiveCue, (ContactTime - Swing) / SwingRate,
-                                        Meet > 0. && Opponent == BeastRig.Get());
+                                        Meet > 0. && Opponent == BeastRig.Get(), !Great);
 #if WITH_EDITOR
             // A fitting can move the opponent's guard without altering game data.
             if (Studying && Run.Frame->HasField(TEXT("studyHeight")))
@@ -1547,9 +1550,22 @@ void AMeadowHUD::Pose()
 #endif
             // A low guard spends part of the reach below the lead hand.
             // Use the marker pose so the lunge never chases the current wrist.
-            const double GripHeight = HeroOrigin.Z + Playback->ContactFor(Gesture.Move).GripHeight * SuitScale;
-            const FVector2D Span(Mark.Y - HeroOrigin.Y, FMath::Max(0., GripHeight - Mark.Z));
-            Extension = Span.Size() - (88. * Limbs.Reach + Weapon.BladeEnd() - 4.);
+            const double GripHeight = HeroOrigin.Z + Playback->ContactFor(Gesture.Move).Grip.Z * SuitScale;
+            const double GripDrop = GripHeight - Mark.Z;
+            const FVector Span(Great ? 0. : Mark.X, Mark.Y - HeroOrigin.Y, Great ? FMath::Max(0., GripDrop) : GripDrop);
+            const double Range = 88. * Limbs.Reach + Weapon.BladeEnd() - 4.;
+            Extension = Span.Size() - Range;
+            if (!Great)
+            {
+                // All strokes must share a reachable point on the near side
+                // of a low guard. Preserve the lunge to the original joint.
+                Extension = FMath::Clamp(Extension, 18., 45.);
+                ContactGrip = HeroOrigin + Playback->ContactFor(Gesture.Move).Grip * SuitScale + FVector(0., Extension, -.32 * Extension);
+                const double Top = HeroOrigin.Z + Limbs.Ribs.Z - .32 * 45.;
+                const double Forward = FMath::Sqrt(FMath::Max(0., FMath::Square(Range) -
+                    FMath::Square(Mark.X) - FMath::Square(Mark.Z - Top)));
+                Mark.Y = FMath::Min(Mark.Y, HeroOrigin.Y + 45. + Forward);
+            }
         }
         FHeroStep Path{Route, float(Strides), float(Walking),
                        WalkPath.Far / FMath::Max(1.f, WalkPath.Strides),
@@ -1560,6 +1576,7 @@ void AMeadowHUD::Pose()
             const FQuat PivotTurn = FRotator(0, WalkPath.FootYaw(Travel, false, HeelRise), 0).Quaternion();
             Path.RearPivot.Emplace(PivotTurn, PivotTurn.RotateVector({Limbs.RearAnkle.X, -34., Limbs.RearAnkle.Z + HeelRise}));
         }
+        Path.Balance = NativeGuard && !TwoHands;
         Playback->Advance(Path, Clock, Swing, Gesture, Extension, Meet);
         Base = HeroOrigin + Playback->Point(TEXT("pelvis")) - FVector(0, 0, 116);
         Hips = Playback->Turn(TEXT("pelvis"));
@@ -1836,13 +1853,12 @@ void AMeadowHUD::Pose()
     }
     // Keep the lead elbow out of the cut plane. A horizontal sweep
     // lets the elbow hang below the hilt.
-    const bool Cross = Gesture.Move == Rowan::Stroke::Cross;
     const double GripLoad = Swing >= 0. ? EdgeSet : 0.;
     const double ElbowOut = Action.Elbow * ActionWeight + (Cross ? 0. : 4. * GripLoad);
     if (NativeGuard && Carrying < 1.)
     {
         FVector Main = HeroOrigin + Playback->Palm(true).GetLocation() * SuitScale;
-        const FVector Back = HeroOrigin + Playback->Palm(false).GetLocation() * SuitScale;
+        const FVector Back = HeroOrigin + Playback->StrikeGrip() * SuitScale;
         FVector Axis = (Main - Back).GetSafeNormal();
         // A sweep swings across the encounter. The other cuts travel
         // vertically. Keep the bevel and both grips in the same plane.
@@ -1859,22 +1875,29 @@ void AMeadowHUD::Pose()
         const FVector Right = HeroRig->GetBoneLocationByName(TEXT("SwordArm"), Space);
         const double ArmSpan = 94. * Limbs.Reach;
         double Reach = EdgeLength;
+        FQuat CutPlane = FQuat::Identity;
         if (Meet > 0.)
         {
-            const FVector BladeAim = (Mark - Main).GetSafeNormal();
+            const FVector AimOrigin = !Great && Cross ? ContactGrip : Main;
+            const FVector BladeAim = (Mark - AimOrigin).GetSafeNormal();
             const FVector Cue = Playback->ContactFor(Gesture.Move).Axis;
             const FVector Reference = Cross ? Cue : FVector::VectorPlaneProject(Cue, Plane).GetSafeNormal();
-            const FVector Aimed = Drive ? BladeAim : FQuat::FindBetweenNormals(Reference, BladeAim).RotateVector(Axis);
+            const FQuat AimLine = FQuat::FindBetweenNormals(Reference, BladeAim);
+            if (!Great && !Drive)
+                CutPlane = FQuat::Slerp(FQuat::Identity, AimLine, Meet);
+            const FVector Aimed = Drive ? BladeAim : AimLine.RotateVector(Axis);
             Axis = FMath::Lerp(Axis, Aimed, Meet).GetSafeNormal();
             // Let a charging foe meet the blade closer to the hilt. Forcing
             // tip contact with a diving head lifts the hands over the helmet.
             const double Length = Weapon.BladeEnd();
             const double MinReach = Length - FMath::Max(0., Mark.Z - 8.) / FMath::Max(.01, -BladeAim.Z);
-            Reach = FMath::Clamp((Mark - Main).Size(), FMath::Clamp(MinReach, 28., Length - 4.), Length - 4.);
-            Main = FMath::Lerp(Main, Mark - Reach * BladeAim, Meet);
+            Reach = FMath::Clamp((Mark - AimOrigin).Size(), FMath::Clamp(MinReach, 28., Length - 4.), Length - 4.);
+            // Translate the authored sweep as a whole. Chasing the moving
+            // wrist here turns the flat toward a charging opponent.
+            Main += (Mark - Reach * BladeAim - AimOrigin) * Meet;
         }
         const FVector StrikePoint = Main + Axis * FMath::Lerp(EdgeLength, Reach, Meet);
-        if (Meet > 0. || (Cross && GripLoad > 0.))
+        if (Great && (Meet > 0. || (Cross && GripLoad > 0.)))
         {
             // Pivot about the cutting point. As a sweep passes across
             // the shoulder, leave a wrist's depth above it so the rear
@@ -1892,9 +1915,9 @@ void AMeadowHUD::Pose()
         }
         // During recovery the blade can run parallel to a blended plane normal.
         // Blend complete grip rotations instead. Both keep the same shaft axis.
-        FQuat Held = FRotationMatrix::MakeFromZX(Axis, Plane).ToQuat();
+        FQuat Held = FRotationMatrix::MakeFromZX(Axis, CutPlane.RotateVector(Plane)).ToQuat();
         if (Cross && Align > 0.)
-            Held = FQuat::Slerp(Held, FRotationMatrix::MakeFromZX(Axis, FVector::UpVector).ToQuat(), Align);
+            Held = FQuat::Slerp(Held, FRotationMatrix::MakeFromZX(Axis, CutPlane.RotateVector(FVector::UpVector)).ToQuat(), Align);
         // Incoming and deflected strokes can point below the target line.
         // Use the evaluated shaft and translate both grip targets together.
         if (Swing >= 0.)
@@ -1902,8 +1925,11 @@ void AMeadowHUD::Pose()
             Main.Z += GroundLift(Main.Z + Axis.Z * Weapon.BladeEnd());
             // A rising cut folds the pommel back across the guard shoulder.
             // Keep the shared hilt ahead of the plate as the arms settle.
-            const FVector Butt = Main + Axis * Meadow::GreatswordPommel - Left;
-            const double GripClearance = !Palms.Bare ? Meadow::GreatswordSpacing :
+            const FVector TipOfGrip = Main + Axis * (Great ? Meadow::GreatswordPommel : Meadow::SwordPommel - Meadow::PommelRise);
+            const FVector FreeShoulder = Great ? Left : FMath::ClosestPointOnSegment(TipOfGrip,
+                HeroOrigin + Playback->Point(TEXT("upperarm_l")), HeroOrigin + Playback->Point(TEXT("lowerarm_l")));
+            const FVector Butt = TipOfGrip - FreeShoulder;
+            const double GripClearance = !Great ? -Meadow::SwordPommel + Meadow::PommelRise : !Palms.Bare ? Meadow::GreatswordSpacing :
                                          Drive ? -Meadow::GreatswordPommel : Meadow::GreatswordSpacing + 2. * Meadow::PommelRise;
             const double Room = FMath::Square(GripClearance) - Butt.X * Butt.X - Butt.Z * Butt.Z;
             if (Room > 0.)
@@ -1920,6 +1946,12 @@ void AMeadowHUD::Pose()
         for (int Round = 0; Round < 4; ++Round)
         {
             Main -= SwordSide.Short(Main - Right, Held, Chest, GripLoad, ElbowOut, ShoulderSlide, ArmSpan - Reserve * GripLoad);
+            if (!Great)
+            {
+                if (Cross && Meet > 0.)
+                    Main += (Main - Right).GetSafeNormal() * Meet * FMath::Max(0., .8 * ArmSpan - FVector::Distance(Main, Right));
+                break;
+            }
             Main -= GuardSide.Short(Main - Axis * Meadow::GreatswordSpacing - Left, Held, Chest, 1.,
                                     .45 * Action.Coil, Slide, ArmSpan);
         }
@@ -2115,7 +2147,13 @@ void AMeadowHUD::Pose()
     Palms.LeftSlant = LeftHand->GripSlant();
     if (Walking > 0.)
         Free = FMath::Lerp(Free, HeroOrigin + Playback->Palm(false).GetLocation() * SuitScale, Walking * (1. - Support));
-    if (Relaxed)
+    if (NativeGuard && !TwoHands && HoldsLeft == 0.)
+    {
+        const FTransform Palm = Animation->Palm(false);
+        Free = HeroOrigin + Palm.GetLocation() * SuitScale;
+        LeftWrist = Palm.GetRotation();
+    }
+    else if (Relaxed)
     {
         const FTransform Palm = Animation->Palm(false);
         Free = FMath::Lerp(Free, HeroOrigin + Palm.GetLocation() * SuitScale, Relaxed);
@@ -2543,6 +2581,9 @@ void AMeadowHUD::Review()
             const auto &Shot = Shots[Index];
             if (MotionAudit && F >= 14 && (Shot.EndsWith(TEXT("Dive")) || Shot.EndsWith(TEXT("Wind"))))
                 HurtTime = FMath::Max(0.f, (Shot.EndsWith(TEXT("Dive")) ? .325f : .235f) + (F - HeroFrame - 12) / 30.f);
+            double Reply;
+            if (MotionAudit && F >= HeroFrame && Run.Frame->TryGetNumberField(TEXT("studyReply"), Reply))
+                HurtTime = Reply + (F - HeroFrame) / 30.;
             if (MotionAudit && Shot.EndsWith(TEXT("Block")))
             {
                 // A hasted strike is still recovering when the next one is blocked.

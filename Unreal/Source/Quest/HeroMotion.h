@@ -11,14 +11,14 @@ struct FHeroStep
     float Strides, Weight, Stride;
     FVector Handoff;
     TOptional<FTransform> RearPivot;
-    bool Idle = false, Portrait = false;
+    bool Idle = false, Portrait = false, Balance = false;
 };
 
 // Component-space grip sampled at the authored Contact marker.
 struct FHeroContact
 {
     float Time;
-    double GripHeight;
+    FVector Grip;
     FVector Axis;
 };
 
@@ -50,6 +50,7 @@ class UHeroMotion : public UAnimInstance
     void Constrain(const FHeroIK &Goals);
     static double ScaleFor(bool Aspen) { return Aspen ? 1.194 : 1.245; }
     FTransform Helmet(const FVector &Pivot, double Size, double Scale) const;
+    FVector StrikeGrip() const;
     FTransform Palm(bool Right) const;
     FVector Landmark(FName Bone) const;
     void Advance(const FHeroStep &Step, double Now, float Swing, const Rowan::Phrase &Gesture, double Extension, double Meet);
