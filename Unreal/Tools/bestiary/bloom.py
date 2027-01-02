@@ -100,6 +100,7 @@ def viper(m,kind='grass'):
         return centre+offset+lift*norm, norm, weight
     # A band of varnished diamonds runs down the spine between tulip scales.
     rings=44
+    flanks={coils[3]:'Flank3',coils[4]:'Flank4'}
     for i in range(15*7+1):
         sec=frame(i/7)
         start=len(m.coords)
@@ -109,6 +110,11 @@ def viper(m,kind='grass'):
             colour=tint(night,body,.28+.56*cos(a))
             if cos(a)>.65: colour=tint(0x674132,belly,.39)
             m.vertex(p,satin(colour),w,.79+.17*n.z)
+        # At each joint the ring belongs entirely to that coil. Mark its
+        # near side on the skin itself, at three quarters of a turn.
+        if i%7==0 and weights[i//7] in flanks:
+            coil=weights[i//7]
+            m.pivot(flanks[coil],m.coords[start+3*rings//4],coil)
         if i:
             for j in range(rings):
                 v=start+j

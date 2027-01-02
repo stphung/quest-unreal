@@ -788,9 +788,13 @@ art.build()
             (tools / "validated").touch()
 
         project(self.stage)
+        # The Windows verifier supplies UE-LocalDataCachePath. Use the
+        # default cache for this barrier on every host.
+        default_cache = {prefix + key: "" for prefix in ("UE_", "UE-")
+                         for key in ("ZenDataPath", "ZenSubprocessDataPath", "LocalDataCachePath")}
         with patch.object(art, "editor", commandlet), patch.object(art, "staging_project", project), \
                 patch.object(art, "importers", return_value=3), \
-                patch.dict(os.environ, UE_ZenDataPath="", UE_ZenSubprocessDataPath="", UE_LocalDataCachePath=""):
+                patch.dict(os.environ, default_cache):
             art.import_assets(self.stage, dirty)
         self.assertEqual(len({p for p, _ in requested}), 3)
         self.assertEqual(sorted(n for _, some in requested for n in some), sorted(names))

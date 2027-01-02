@@ -472,6 +472,7 @@ class ResultTests(Scratch):
     def test_frame_preparation_keeps_a_thread_override_and_runs_even_if_the_editor_did_not_build(self):
         probe = "import os; print(os.environ['RUST_TEST_THREADS'])"
         with patch.object(host, "MAC", True), patch.object(host, "capacity", return_value=host.Capacity(12, 24, 14)), \
+                patch.object(host, "refresh_mac_objects"), \
                 patch.dict(os.environ, QUEST_ENGINE_WORKERS="2", QUEST_BLENDER_JOBS="5"):
             os.environ.pop("RUST_TEST_THREADS", None)
             for limit in ("4", "3"):
