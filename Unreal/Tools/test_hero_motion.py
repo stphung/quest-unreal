@@ -38,6 +38,20 @@ class MotionLog(unittest.TestCase):
     def test_complete_log(self):
         self.verify(self.rows)
 
+    def test_low_guard_compares_contact_points_on_all_four_strokes(self):
+        logs = [self.path.with_name(f"stroke{i}.log") for i in range(4)]
+        # Identical tips do not imply identical contacts along the blade.
+        prefix = "Quest gesture heroBeetle 23 .38 " + "0 " * 13
+        hit = prefix + "0 135 73 1 1"
+        for log in logs:
+            log.write_text(hit)
+        logs[0].write_text(prefix + "0 132 73 1 1")
+        check_hero_motion.check_low_guard(logs, ["heroBeetle"])
+        for bad in ("", hit + "\n" + hit, prefix + "nan 135 73 1 1", prefix + "0 129 75 1 1"):
+            logs[0].write_text(bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check_hero_motion.check_low_guard(logs, ["heroBeetle"])
+
     def test_planted_feet(self):
         with self.assertRaises(ValueError):
             self.verify(self.rows, slide=True)

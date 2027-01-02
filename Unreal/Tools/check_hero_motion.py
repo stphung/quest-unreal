@@ -1,6 +1,7 @@
 """Exercise the live AnimInstance, fitted grips and animated targets in the editor."""
 import argparse
 from copy import deepcopy
+from itertools import combinations
 import json
 import math
 import os
@@ -44,7 +45,37 @@ def cases(frame):
                 # the two runs exercise opposite ends of its presentation scale.
                 result[label + "RivalBoarMiss"] = dict(shot, enemy="Field Boar", boss=figure == "male")
                 result[label + "RivalHareMiss"] = dict(shot, enemy="Grass Hare", boss=figure == "female")
+        # Keep a low natural guard in the engine suite even when the
+        # recorded armory encounter draws a taller enemy.
+        suits = check_strikes.wardrobe(dict(frame, enemy="Sunny Beetle", boss=False), figure)
+        for kit in ("Legendary", "God"):
+            result[figure + kit + "Beetle"] = suits["Fit" + kit]
     return result
+
+
+def check_low_guard(logs, names):
+    """A body intersection alone can hide a cleave that stops short of the other cuts."""
+    points = {name: [] for name in names}
+    for log in logs:
+        seen = set()
+        for kind, fields, line in check_strikes.measurements(log.read_text(errors="replace").splitlines()):
+            if kind != "gesture" or fields[0] not in points or fields[1] != "23":
+                continue
+            name = fields[0]
+            point = tuple(map(float, fields[16:19]))
+            if name in seen or len(fields) != 21 or not all(map(math.isfinite, point)):
+                raise ValueError(f"Invalid contact in {log}: {line}")
+            points[name].append(point)
+            seen.add(name)
+        if seen != points.keys():
+            raise ValueError(f"Missing contact for {points.keys() - seen} in {log}")
+    for name, hits in points.items():
+        if len(hits) != len(check_strikes.STROKES):
+            raise ValueError(f"Incomplete quartet for {name}")
+        spread = max(math.dist(a, b) for a, b in combinations(hits, 2))
+        if spread > check_strikes.MAX_CONTACT_SPREAD_CM:
+            raise ValueError(f"{name} contact spread {spread:.2f} cm across {hits}")
+        print(name, "contact spread (cm)", round(spread, 3))
 
 
 def check_rivals(text, expected):
@@ -239,6 +270,8 @@ def main():
     shots = outfits()
     check_stowed(shots)
     rehearse(ROOT, shots, batch=args.batch)
+    check_low_guard([ROOT / f"Saved/ArtReview/Motion{move}.log" for move in ("Cut", "Rise", "Cross", "Thrust")],
+                    [name for name in shots if name.endswith("Beetle")])
     for move in ("Cut", "Rise", "Cross"):
         for name, angle in edges(ROOT / f"Saved/ArtReview/Motion{move}.log", shots).items():
             if angle > check_strikes.MAX_EDGE_DEGREES:
