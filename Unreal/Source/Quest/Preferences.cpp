@@ -117,6 +117,12 @@ void Tell(FName Name, int To)
             Unreal.SetVSyncEnabled(To != 0);
         Unreal.ApplyNonResolutionSettings();
     }
+#if PLATFORM_WINDOWS
+    // Changing the stored nits alone doesn't wake the engine's HDR setting
+    // sink. Reapply the current selection so the scene and UI follow it.
+    if ((Name == Option::White || Name == Option::Peak) && Unreal.IsHDREnabled())
+        Unreal.SetHDREnabled(true);
+#endif
 }
 
 TArray<TPair<int, FString>> WindowSizes()

@@ -31,6 +31,9 @@ class UQuestUserSettings : public UGameUserSettings
     void PreviewHDR(bool Enable);
     bool TestingHDR() const { return HDRTrial; }
     bool HDRReady() const;
+#if PLATFORM_WINDOWS && WITH_EDITOR
+    void LogOutput(const FString &Label);
+#endif
     void FollowHDR();
     void Keep();
     void Revert();
@@ -69,6 +72,9 @@ class UQuestUserSettings : public UGameUserSettings
     double ProbeAfter = 0., OutputDeadline = 0.;
     void *LastScreen = nullptr, *HDRScreen = nullptr;
     bool HasHeadroom = false, ActiveHeadroom = false, HDRTrial = false;
+#if PLATFORM_WINDOWS
+    TSharedPtr<struct FQuestWindowsOutput> WindowsOutput;
+#endif
     int LastHz = 0, AppliedHz = 0;
     void *RateScreen = nullptr;
     uint32 RateRevision = 0;

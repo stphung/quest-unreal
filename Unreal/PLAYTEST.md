@@ -238,6 +238,29 @@ Frame intervals include limiter waits. World scale is Unreal’s estimate. Only 
 
 For a live handoff, choose **Match display** and a background limit of 30. Move the same window between different refresh rates. Check the reported rate and effective cap after each move. Start a field measurement, move the window again, then repeat by switching apps. Each interruption should discard the sample and keep Custom. Confirm the background limit lifts when you return.
 
+For #525, keep Windows and driver settings as you found them. On a Windows SDR desktop run the following checks one at a time after building. Each uses a disposable hero with 115% SDR brightness, 150 nit paper white, a 600 nit peak and a stale request for HDR.
+
+```sh
+python3 -B Unreal/Tools/check_hdr.py --case sdr
+python3 -B Unreal/Tools/check_hdr.py --case nohdr --case offscreen
+```
+
+The first two use a real 1440 × 810 window. The last has no presentation surface. Check `Saved/Playtests/Output-*/Shots/SDR.png` and both game logs per run. The window trials test recovery in SDR. They do not exercise an HDR preview.
+
+To verify HDR, use a physical display with HDR already active and a second SDR display. Keep the game in front. For a private drive from a Python prompt in `Unreal/Tools`, use a fresh name and keep its logs.
+
+```python
+from playtest import Game
+game = Game("HDRPanel01")
+game.home.mkdir(parents=True)
+game.start(True, ["-dx12", "-LogCmds=LogD3D12RHI Verbose"], game.home / "Display.ini")
+```
+
+1. Open Display. Check SDR brightness. Start an HDR trial, cancel it, then let another trial expire. Repeat with a focus change. Confirm brightness and the SDR controls return each time.
+2. Keep HDR for this session. Check the active display, scene, window, buffer format and increasing present count with `game.send(["output Before", "wait 1", "output After"])`. In the game log look for `Quest output`, `Quest swap` and D3D12’s color space selection. The linear and PQ flags report support. They cannot tell which space the driver selected or how the panel looks.
+3. Inspect peak, paper white, dark detail, text and each color-vision filter in Sunny Fields and the Small Dungeon. Match the active peak override and scene paper white to the chosen values. Keep HDR evidence in scRGB EXR using `game.send([f"shot {game.home / 'Peak.exr'}"])`. Inspect the physical image as well.
+4. With authorization, move the window between outputs and disconnect the HDR screen during both preview and accepted play. Check for safe return to SDR and the original brightness. Use `game.stop()` to quit. Reopen with the same `game.start` line after a trial and after accepting. Both launches must start in SDR with the chosen calibration retained.
+
 For #524, compare the same paused view in Sunny Fields, the Small Dungeon and a fishing spot. Quest picks the spot each run. Compare shots from the same run. Run each case on Windows after building. Close other games and editors first. The DX12 case needs hardware ray tracing and virtual shadows. Use a 1440 × 810 window that fits the desktop and keep Quest in front. The test briefly minimizes the game and checks that Unreal really lost focus. Omit `--window` to run offscreen and exercise the menu’s focus-loss command.
 
 ```sh

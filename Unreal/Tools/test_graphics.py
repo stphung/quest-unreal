@@ -6,6 +6,7 @@ import re
 import unittest
 
 from check_display import measure, reflex_timing
+from check_hdr import evidence, sdr
 from check_paths import opaque, read_pool, verify
 
 
@@ -34,6 +35,30 @@ class FrameTiming(unittest.TestCase):
             reflex_timing("\n".join([key + "5", frame, key + "20", key + "20", last, key + "3"]), "A")
         self.assertIn("input-to-flip unavailable", log.getvalue())
         self.assertIn("Reflex timing unavailable", log.getvalue())
+
+
+class DisplayOutput(unittest.TestCase):
+    # A 10-bit swap chain may report PQ support on an SDR desktop.
+    screen = ("Quest output Start dx12 1 allowed 1 screen 1 desktop 0 offered 0 trial 0 requested 0 "
+              "enabled 0 scene 0 window 0 ready 0 gamma 2.530 peak 0 override 1 white 150 view 203\n")
+    swap = "Quest swap Start active 1 format 24 linear 0 pq 1 count 279\n"
+
+    def test_output_needs_both_readings_from_this_run(self):
+        for text in [self.screen, self.swap, self.screen + self.swap * 2, self.screen + self.swap.replace("Start", "Prior")]:
+            with self.assertRaises(AssertionError):
+                evidence(text, "Start")
+
+    def test_sdr_requires_real_window_and_unchanged_brightness(self):
+        row = evidence(self.screen + self.swap, "Start")
+        sdr(row, "sdr")
+        for bad in [dict(active=0), dict(scene=1), dict(offered=1), dict(desktop=1), dict(requested=1),
+                    dict(white=203), dict(gamma=2.2), dict(allowed=0)]:
+            with self.assertRaises(AssertionError):
+                sdr({**row, **bad}, "sdr")
+        with self.assertRaises(AssertionError):
+            sdr(row, "nohdr")
+        with self.assertRaises(AssertionError):
+            sdr(row, "offscreen")
 
 
 class RendererPaths(unittest.TestCase):

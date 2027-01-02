@@ -12,7 +12,12 @@
 #elif PLATFORM_WINDOWS
 #include "GenericPlatform/GenericWindow.h"
 #include "Widgets/SWindow.h"
+#include "Async/Future.h"
+#include "HAL/IConsoleManager.h"
+#include "Rendering/SlateRenderer.h"
+#include "RHICommandList.h"
 #include "Windows/WindowsHWrapper.h"
+#include <dxgi1_6.h>
 #endif
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -70,6 +75,36 @@ double UQuestUserSettings::PreviewLeft() const
     return IsPreviewing() ? FMath::Max(0., PreviewEnds - FPlatformTime::Seconds()) : 0.;
 }
 
+#if PLATFORM_WINDOWS
+static HMONITOR WindowMonitor();
+
+// Match the window to the current DXGI output list that Unreal refreshes on
+// WM_DISPLAYCHANGE. The swap chain can still point to an old DXGI factory.
+static bool DesktopHDR(const FDisplayInformationArray &Displays, FIntRect Rect)
+{
+    const FDisplayInformation *Match = nullptr;
+    for (const auto &Display : Displays)
+        if (Display.DesktopCoordinates == Rect)
+        {
+            if (Match) // Ambiguous mirrored outputs.
+                return false;
+            Match = &Display;
+        }
+    return Match && Match->bHDRSupported;
+}
+
+static bool DesktopHDR(HMONITOR Screen)
+{
+    MONITORINFO Info{};
+    Info.cbSize = sizeof(Info);
+    if (!Screen || !GetMonitorInfoW(Screen, &Info))
+        return false;
+    const auto &R = Info.rcMonitor;
+    FDisplayInformationArray Displays;
+    RHIGetDisplaysInformation(Displays);
+    return DesktopHDR(Displays, FIntRect(R.left, R.top, R.right, R.bottom));
+}
+#else
 // Metal reports RHI support even on an SDR monitor. Resolve the active
 // display through the same viewport Unreal uses for its window mode.
 static const FMonitorInfo *CurrentScreen()
@@ -114,15 +149,190 @@ static FQuestDisplayRange DisplayRange(const FMonitorInfo &Screen)
 #endif
 }
 
+#endif
+
+#if PLATFORM_WINDOWS
+namespace
+{
+struct FPresented
+{
+    UPTRINT Chain = 0;
+    uint32 Count = 0;
+    DXGI_FORMAT Format = DXGI_FORMAT_UNKNOWN;
+    bool Linear = false, PQ = false;
+    UPTRINT Owner = 0;
+    double At = 0.;
+
+    bool Matches(EDisplayOutputFormat Output) const
+    {
+        using E = EDisplayOutputFormat;
+        if (Output == E::HDR_ACES_1000nit_ScRGB || Output == E::HDR_ACES_2000nit_ScRGB)
+            return Linear && Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+        if (Output == E::HDR_ACES_1000nit_ST2084 || Output == E::HDR_ACES_2000nit_ST2084)
+            return PQ && Format == DXGI_FORMAT_R10G10B10A2_UNORM;
+        return false;
+    }
+};
+
+// Query the chain that Slate actually uses. The engine owns format selection,
+// resize, color space and Present. Never request a desktop change.
+static FPresented ReadChain(FRHIViewport &Viewport, HWND Expected)
+{
+    auto *Chain = static_cast<IDXGISwapChain1 *>(Viewport.GetNativeSwapChain());
+    TRefCountPtr<IDXGISwapChain4> DXGI;
+    DXGI_SWAP_CHAIN_DESC1 Desc{};
+    HWND Owner = nullptr;
+    FPresented Result;
+    if (!Chain || FAILED(Chain->GetHwnd(&Owner)) || !Owner || Owner != Expected ||
+        FAILED(Chain->QueryInterface(IID_PPV_ARGS(DXGI.GetInitReference()))) ||
+        FAILED(Chain->GetDesc1(&Desc)) || FAILED(Chain->GetLastPresentCount(&Result.Count)))
+        return {};
+    const auto CanPresent = [&](DXGI_COLOR_SPACE_TYPE Space) {
+        UINT Support = 0;
+        return SUCCEEDED(DXGI->CheckColorSpaceSupport(Space, &Support)) &&
+               (Support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) != 0;
+    };
+    Result.Chain = reinterpret_cast<UPTRINT>(Chain);
+    Result.Owner = reinterpret_cast<UPTRINT>(Owner);
+    Result.At = FPlatformTime::Seconds();
+    Result.Format = Desc.Format;
+    Result.Linear = CanPresent(DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709);
+    Result.PQ = CanPresent(DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
+    return Result;
+}
+// Read on the RHI queue, beside Present. Hold the viewport only for the
+// duration of that command. Resize and teardown need exclusive ownership.
+static TFuture<FPresented> SamplePresentation()
+{
+    const auto Promise = MakeShared<TPromise<FPresented>>();
+    auto Future = Promise->GetFuture();
+    if (WindowMonitor() && RHIGetInterfaceType() == ERHIInterfaceType::D3D12 && FSlateApplication::IsInitialized() &&
+        FSlateApplication::Get().GetRenderer())
+    {
+        const auto Window = GEngine->GameViewport->GetWindow();
+        const auto Renderer = FSlateApplication::Get().GetRenderer();
+        const auto Owner = static_cast<HWND>(Window->GetNativeWindow()->GetOSWindowHandle());
+        FViewportRHIRef Viewport = static_cast<FRHIViewport *>(Renderer->GetViewportResource(*Window));
+        if (Viewport)
+        {
+            ENQUEUE_RENDER_COMMAND(QuestPresentation)([Viewport, Owner, Promise](FRHICommandListImmediate &List) {
+                List.EnqueueLambda([Viewport, Owner, Promise](FRHICommandListImmediate &) {
+                    Promise->SetValue(ReadChain(*Viewport.GetReference(), Owner));
+                });
+            });
+            return Future;
+        }
+    }
+    Promise->SetValue(FPresented{});
+    return Future;
+}
+} // namespace
+
+// Owned by a single HDR session. Replacing the session discards any outstanding
+// reading. A compatible chain alone cannot show that it has presented a frame.
+struct FQuestWindowsOutput
+{
+    TFuture<FPresented> Pending;
+    FPresented Last;
+    double CheckAfter = 0., FreshUntil = 0., RecoverBy = 0.;
+
+    void Observe(FPresented Current)
+    {
+        const bool Advanced = Current.Chain && Current.Chain == Last.Chain && Current.Owner == Last.Owner &&
+                              Current.Format == Last.Format && Current.Count > Last.Count;
+        FreshUntil = Advanced ? Current.At + 1. : 0.;
+        Last = Current;
+    }
+
+    void Poll(double Now)
+    {
+        if (Pending.IsValid() && Pending.IsReady())
+            Observe(Pending.Consume());
+        if (!Pending.IsValid() && Now >= CheckAfter)
+        {
+            Pending = SamplePresentation();
+            CheckAfter = Now + .25;
+        }
+    }
+
+    // A resize can interrupt an accepted session. Give the same screen a
+    // chance to resume, but never extend the initial trial or a failed probe.
+    bool LostOutput(bool Active, bool InFront, double Now)
+    {
+        if (Active || !InFront)
+            RecoverBy = 0.;
+        else if (RecoverBy == 0.)
+            RecoverBy = Now + 5.;
+        return RecoverBy != 0. && Now >= RecoverBy;
+    }
+
+    bool Presenting(UPTRINT Owner, double Now) const
+    {
+        return Owner && Owner == Last.Owner && Now < FreshUntil;
+    }
+
+    bool Ready(EDisplayOutputFormat Output, UPTRINT Owner, double Now) const
+    {
+        return Presenting(Owner, Now) && Last.Matches(Output);
+    }
+};
+#endif
+
+#if PLATFORM_WINDOWS && WITH_EDITOR
+void UQuestUserSettings::LogOutput(const FString &Label)
+{
+    const auto *View = GEngine->GameViewport->Viewport;
+    const auto Window = GEngine->GameViewport->GetWindow();
+    const auto *Override = IConsoleManager::Get().FindConsoleVariable(TEXT("r.HDR.Display.OverrideOSMaxLuminance"));
+    const auto *White = IConsoleManager::Get().FindConsoleVariable(TEXT("r.HDR.PaperWhite"));
+    const auto Screen = WindowMonitor();
+    UE_LOG(LogTemp, Display,
+           TEXT("Quest output %s dx12 %d allowed %d screen %d desktop %d offered %d trial %d requested %d ")
+           TEXT("enabled %d scene %d window %d ready %d gamma %.3f peak %.1f override %d white %.1f view %.1f"),
+           *Label, int(RHIGetInterfaceType() == ERHIInterfaceType::D3D12), int(IsHDRAllowed()), int(Screen != nullptr),
+           int(DesktopHDR(Screen)), int(CanUseHDR()), int(TestingHDR()), int(IsHDREnabled()), int(::IsHDREnabled()),
+           int(View->GetSceneHDREnabled()), int(Window && Window->GetIsHDR()), int(HDRReady()), GEngine->DisplayGamma,
+           HDRGetDisplayMaximumLuminance(), Override->GetInt(), White->GetFloat(), View->GetHDRPaperWhiteInNits());
+    SamplePresentation().Next([Label](FPresented P) {
+        UE_LOG(LogTemp, Display, TEXT("Quest swap %s active %d format %d linear %d pq %d count %u"),
+               *Label, int(P.Chain != 0), int(P.Format), int(P.Linear), int(P.PQ), P.Count);
+    });
+}
+#endif
+
 bool UQuestUserSettings::CanUseHDR()
 {
     if (!IsHDRAllowed() || !SupportsHDRDisplayOutput() || !FApp::CanEverRender() ||
         FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")))
         return false;
+    const double Now = FPlatformTime::Seconds();
+#if PLATFORM_WINDOWS
+    if (RHIGetInterfaceType() != ERHIInterfaceType::D3D12)
+        return false;
+    const auto Screen = WindowMonitor();
+    if (!Screen)
+        return false;
+    if (Screen != LastScreen || Now >= ProbeAfter)
+    {
+        if (Screen != LastScreen && !IsHDREnabled())
+            WindowsOutput.Reset();
+        LastScreen = Screen;
+        ActiveHeadroom = DesktopHDR(Screen);
+        ProbeAfter = Now + 1.;
+    }
+    if (!ActiveHeadroom || IsHDREnabled())
+        return ActiveHeadroom;
+    // A layered or not-yet-presenting window cannot try HDR.
+    if (!WindowsOutput)
+        WindowsOutput = MakeShared<FQuestWindowsOutput>();
+    WindowsOutput->Poll(Now);
+    const auto Window = GEngine->GameViewport->GetWindow();
+    const auto Owner = reinterpret_cast<UPTRINT>(Window->GetNativeWindow()->GetOSWindowHandle());
+    return WindowsOutput->Presenting(Owner, Now);
+#else
     const auto *Screen = CurrentScreen();
     if (!Screen || !Screen->NativeHandle)
         return false;
-    const double Now = FPlatformTime::Seconds();
     if (Screen->NativeHandle != LastScreen || Now >= ProbeAfter)
     {
         LastScreen = Screen->NativeHandle;
@@ -132,6 +342,7 @@ bool UQuestUserSettings::CanUseHDR()
         ProbeAfter = Now + 1.;
     }
     return HasHeadroom;
+#endif
 }
 
 static bool HasHDROutput(bool ActiveHeadroom, bool SceneHDR, bool OutputHDR, EDisplayOutputFormat Format)
@@ -147,7 +358,17 @@ static bool HasHDROutput(bool ActiveHeadroom, bool SceneHDR, bool OutputHDR, EDi
 bool UQuestUserSettings::HDRReady() const
 {
     const auto *View = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
-    return View && HasHDROutput(ActiveHeadroom, View->GetSceneHDREnabled(), ::IsHDREnabled(), View->GetDisplayOutputFormat());
+    if (!View || !HasHDROutput(ActiveHeadroom, View->GetSceneHDREnabled(), ::IsHDREnabled(), View->GetDisplayOutputFormat()))
+        return false;
+#if PLATFORM_WINDOWS
+    const auto Window = GEngine->GameViewport->GetWindow();
+    if (!Window || !Window->GetIsHDR() || !WindowsOutput || !HDRScreen || HDRScreen != WindowMonitor())
+        return false;
+    const auto Owner = reinterpret_cast<UPTRINT>(Window->GetNativeWindow()->GetOSWindowHandle());
+    return WindowsOutput->Ready(View->GetDisplayOutputFormat(), Owner, FPlatformTime::Seconds());
+#else
+    return true;
+#endif
 }
 
 void UQuestUserSettings::PreviewHDR(bool Enable)
@@ -160,6 +381,11 @@ void UQuestUserSettings::PreviewHDR(bool Enable)
     SetHDREnabled(Enable);
     HDRTrial = Enable && IsHDREnabled();
     HDRScreen = HDRTrial ? LastScreen : nullptr;
+#if PLATFORM_WINDOWS
+    WindowsOutput.Reset();
+    if (HDRTrial)
+        WindowsOutput = MakeShared<FQuestWindowsOutput>();
+#endif
     if (HDRTrial)
     {
         const double Now = FPlatformTime::Seconds();
@@ -172,8 +398,25 @@ void UQuestUserSettings::FollowHDR()
 {
     if (!IsHDREnabled())
         return;
-    if (!CanUseHDR() || LastScreen != HDRScreen || (HDRTrial && !FApp::HasFocus()) ||
-        (!HDRReady() && FPlatformTime::Seconds() >= OutputDeadline))
+    if (!CanUseHDR() || LastScreen != HDRScreen || (HDRTrial && !FApp::HasFocus()))
+    {
+        PreviewHDR(false);
+        return;
+    }
+    const double Now = FPlatformTime::Seconds();
+#if PLATFORM_WINDOWS
+    if (WindowsOutput)
+    {
+        WindowsOutput->Poll(Now);
+        if (!HDRTrial)
+        {
+            if (WindowsOutput->LostOutput(HDRReady(), FApp::HasFocus(), Now))
+                PreviewHDR(false);
+            return;
+        }
+    }
+#endif
+    if (!HDRReady() && Now >= OutputDeadline)
         PreviewHDR(false);
 }
 
@@ -181,6 +424,12 @@ void UQuestUserSettings::Keep()
 {
     if (HDRTrial)
     {
+#if PLATFORM_WINDOWS
+        // Re-read this monitor before Keep, even during the one-second menu cache.
+        ProbeAfter = 0.;
+        if (!FApp::HasFocus())
+            return;
+#endif
         if (!CanUseHDR() || HDRScreen != LastScreen || !HDRReady() || PreviewLeft() <= 0.)
             return;
         HDRTrial = false;
@@ -243,6 +492,11 @@ void UQuestUserSettings::LoadSettings(bool bForceReload)
         Super::LoadSettings(bForceReload);
     else
         ScalabilityQuality = Scalability::GetQualityLevels();
+#if PLATFORM_WINDOWS
+    // Unreal can preload an old user's HDR switch before the window exists.
+    if (!HDRScreen && IsHDREnabled())
+        SetHDREnabled(false);
+#endif
 }
 
 void UQuestUserSettings::SaveSettings()
@@ -432,6 +686,59 @@ bool FQuestGraphicsOutput::RunTest(const FString &Parameters)
     TestEqual(TEXT("Unknown frequency"), WholeHz({0, 0}), 0);
     TestEqual(TEXT("Unavailable denominator"), WholeHz({120, 0}), 0);
     TestEqual(TEXT("Default driver rate"), WholeHz({1, 1}), 0);
+    const FIntRect Left(0, 0, 1920, 1080), Right(1920, 0, 3840, 1080);
+    FDisplayInformationArray Displays;
+    TestFalse(TEXT("No connected display"), DesktopHDR(Displays, Left));
+    auto &First = Displays.AddDefaulted_GetRef();
+    First.DesktopCoordinates = Left;
+    First.bHDRSupported = false;
+    auto &Second = Displays.AddDefaulted_GetRef();
+    Second.DesktopCoordinates = Right;
+    Second.bHDRSupported = true;
+    TestFalse(TEXT("HDR on a different screen"), DesktopHDR(Displays, Left));
+    TestTrue(TEXT("Window moved to HDR"), DesktopHDR(Displays, Right));
+    auto &Mirror = Displays.AddDefaulted_GetRef();
+    Mirror.DesktopCoordinates = Right;
+    Mirror.bHDRSupported = true;
+    TestFalse(TEXT("Ambiguous monitor"), DesktopHDR(Displays, Right));
+
+    const auto Linear = EDisplayOutputFormat::HDR_ACES_1000nit_ScRGB;
+    const auto PQ = EDisplayOutputFormat::HDR_ACES_2000nit_ST2084;
+    FQuestWindowsOutput Output;
+    auto Take = [&](FPresented Snapshot, double At) {
+        Snapshot.At = At;
+        Output.Observe(Snapshot);
+    };
+    FPresented P{1, 41, DXGI_FORMAT_R16G16B16A16_FLOAT, true, true, 7};
+    Take(P, 1.);
+    TestFalse(TEXT("No new present"), Output.Ready(Linear, 7, 1.1));
+    ++P.Count;
+    Take(P, 1.2);
+    TestTrue(TEXT("Presented scRGB"), Output.Ready(Linear, 7, 1.3));
+    TestFalse(TEXT("New window with same monitor"), Output.Ready(Linear, 8, 1.3));
+    TestFalse(TEXT("Wrong buffer for PQ"), Output.Ready(PQ, 7, 1.3));
+    TestFalse(TEXT("Stale measurement"), Output.Ready(Linear, 7, 2.4));
+    P = {2, 43, DXGI_FORMAT_R10G10B10A2_UNORM, true, true, 7};
+    Take(P, 3.);
+    TestFalse(TEXT("New chain must present"), Output.Ready(PQ, 7, 3.1));
+    P.PQ = false;
+    ++P.Count;
+    Take(P, 3.2);
+    TestFalse(TEXT("Missing PQ present support"), Output.Ready(PQ, 7, 3.3));
+    P.PQ = true;
+    ++P.Count;
+    Take(P, 3.4);
+    TestTrue(TEXT("Presented PQ"), Output.Ready(PQ, 7, 3.5));
+    Take(P, 3.6);
+    TestFalse(TEXT("Stopped presenting"), Output.Ready(PQ, 7, 3.7));
+    Take({}, 3.8);
+    TestFalse(TEXT("Swap chain unavailable"), Output.Ready(PQ, 7, 3.9));
+    TestFalse(TEXT("A resize can resume"), Output.LostOutput(false, true, 5.));
+    TestFalse(TEXT("Presentation recovered"), Output.LostOutput(true, true, 6.));
+    TestFalse(TEXT("A separate stall gets a new deadline"), Output.LostOutput(false, true, 11.));
+    TestTrue(TEXT("A persistent stall must return to SDR"), Output.LostOutput(false, true, 16.));
+    TestFalse(TEXT("Paused in the background"), Output.LostOutput(false, false, 40.));
+    TestFalse(TEXT("Resuming in front"), Output.LostOutput(false, true, 50.));
 #endif
     using Format = EDisplayOutputFormat;
     const auto Extended = Format::HDR_ACES_1000nit_ScRGB;
