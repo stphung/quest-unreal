@@ -132,6 +132,8 @@ def run(game, case, window):
     def unchanged():
         assert preferences() == saved, settings
 
+    views = {}
+
     def capture(label, quality):
         # Measure settled frames before the screenshot, memory dump or instrumented frame.
         name = scene + label
@@ -142,6 +144,8 @@ def run(game, case, window):
         game.send([f"scene {base}.scene"])
         actual = written(base.with_suffix(".scene")).decode().splitlines()
         assert actual[0] == f"1 1 {place}" and actual[2] == "clear", actual[:4]
+        # The game chooses the fishing spot. Match the hero, location and weather within this run.
+        assert len(actual) >= 4 and actual[3] and views.setdefault(scene, actual[:4]) == actual[:4], actual
         game.shot(name)
         flags, live = resources(game, base.with_suffix(".pool"))
         passes = profile(game, base.with_suffix(".gpu.json"))

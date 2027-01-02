@@ -238,7 +238,7 @@ Frame intervals include limiter waits. World scale is Unreal’s estimate. Only 
 
 For a live handoff, choose **Match display** and a background limit of 30. Move the same window between different refresh rates. Check the reported rate and effective cap after each move. Start a field measurement, move the window again, then repeat by switching apps. Each interruption should discard the sample and keep Custom. Confirm the background limit lifts when you return.
 
-For #524, compare the same paused view in Sunny Fields, the Small Dungeon and Rushing Creek. Run each case on Windows after building. Close other games and editors first. The DX12 case needs hardware ray tracing and virtual shadows. Use a 1440 × 810 window that fits the desktop and keep Quest in front. The test briefly minimizes the game and checks that Unreal really lost focus. Omit `--window` to run offscreen and exercise the menu’s focus-loss command.
+For #524, compare the same paused view in Sunny Fields, the Small Dungeon and a fishing spot. Quest picks the spot each run. Compare shots from the same run. Run each case on Windows after building. Close other games and editors first. The DX12 case needs hardware ray tracing and virtual shadows. Use a 1440 × 810 window that fits the desktop and keep Quest in front. The test briefly minimizes the game and checks that Unreal really lost focus. Omit `--window` to run offscreen and exercise the menu’s focus-loss command.
 
 ```sh
 python3 -B Unreal/Tools/check_paths.py --case dx12 --window
