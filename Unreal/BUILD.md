@@ -108,7 +108,9 @@ If only `python3` is still missing, run `python -B Unreal/Tools/verify.py setup`
 
 ## Where the two computers differ
 
-[host.py](Tools/host.py) holds every folder, program and system call that differs. The other tools ask it, and [its test](Tools/test_host.py) fails if one names a platform itself. [play.py](Tools/play.py) is the only launcher. `play.sh`, `play.cmd` and `Play Quest.command` just start it. [Compiler.h](Source/Quest/Compiler.h) quiets the few Visual Studio warnings that a Mac never shows. `.gitattributes` gives every file the same bytes on both.
+Keep platform paths, programs and system calls in [host.py](Tools/host.py). The [portability checks](Tools/test_host.py) cover top-level Python tools, Departure 07 scripts and tracked Python files nested under `Unreal/Tools`, including `deepset`, `company` and `bestiary`. Stage new generator files before running the checks. For Cycles, [ask Blender which devices the driver supports](Tools/deepset/studio.py) before assigning a backend. The guard permits backend comparisons and flags literal assignments to `compute_device_type` in nested generators.
+
+[play.py](Tools/play.py) is the only launcher. `play.sh`, `play.cmd` and `Play Quest.command` just start it. [Compiler.h](Source/Quest/Compiler.h) quiets the few Visual Studio warnings that a Mac never shows. `.gitattributes` gives every file the same bytes on both.
 
 Both render the reference film of the departure, [a Mac with Metal and a PC with Direct3D](../Cinematics/Departure-07/README.md#how-both-computers-draw-it). Two jobs still need one particular computer:
 

@@ -140,6 +140,7 @@ To keep a portable offline copy with the videos, run `python3 Unreal/Tools/progr
 | --- | --- |
 | Original game | Quest’s tests and progression simulator check the Rust rules. They cannot catch missing Unreal controls. |
 | Bridge | The library compiles the Rust modules, including the input handlers. Tests step the game, press keys, claim rewards, save and load accounts. |
+| Generator portability | `make check-fast` [scans tracked nested Python generators](Tools/test_host.py) for platform dependencies and fixed Cycles backends. [Device tests](Tools/test_build_art.py) simulate driver support and CPU fallback. Check the [Deep build log](BUILD.md#choose-art-workers) to see which device a real bake used. |
 | Full progression | A fresh character plays to the Vessel launch requirements on an isolated test clock. The policy uses the normal actions. Only the clock is accelerated. |
 | Import | A second process uses the normal bridge to copy and open those checkpoints, compare the source files, and check unlocked and locked actions. |
 | Viewport | Unreal drives its actual keyboard queue. These tests catch lost or repeated presses, rendering errors, timing drift and broken panel transitions. |
