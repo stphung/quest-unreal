@@ -653,6 +653,10 @@ def can_start(name, partner=""):
             return setup_room(machine, len(together)) and (
                 other != HEADLESS_EDITORS or machine.limit("QUEST_HEADLESS_GAMES", 2) == 2)
         if together == HEADLESS_EDITORS:
+            # Separate Linux homes install separate Zen servers. Launching the
+            # second can stop the first on the shared worktree cache port.
+            if host.LINUX:
+                return False
             machine = host.capacity()
             # Allow 6 GiB for Sequencer and 5 GiB for validation.
             return (machine.available >= 11 and machine.cpus >= 8

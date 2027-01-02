@@ -599,8 +599,14 @@ def apart(zen=None):
 def free_port():
     """A port that no program holds, for Unreal's tool server. A busy one is an error in the log,
     and with a fixed number two checkouts could not check at the same time."""
-    with socket.create_server(("127.0.0.1", 0)) as server:
-        return server.getsockname()[1]
+    # UE 5.9 Trace/Control.cpp binds before MCP. If 1985 is busy it
+    # chooses 0x8000..0x9fff, inside Linux's ephemeral port range.
+    for _ in range(32):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            port = server.getsockname()[1]
+            if not LINUX or (port not in (1985, 8000) and not 0x8000 <= port <= 0x9fff):
+                return port
+    raise OSError("No free Linux tool port outside Unreal Trace's control range")
 
 
 def physical_memory():
@@ -711,7 +717,10 @@ def headless_games(count):
     Only for rehearsals that draw nothing and wait for no clock. The checker budgets viewport games separately.
     """
     machine = capacity()
-    return machine.limit("QUEST_HEADLESS_GAMES", min(count, machine.available // 5), threads=4)
+    # Rehearsals share one home. On Linux a second editor can try to execute
+    # the Zen utility while the first is still copying it (ETXTBSY).
+    maximum = 1 if LINUX else min(count, machine.available // 5)
+    return machine.limit("QUEST_HEADLESS_GAMES", maximum, threads=4)
 
 
 def free_gpu_memory():

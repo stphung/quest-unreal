@@ -830,6 +830,14 @@ with path.open("x") as stream:
                 seen.add(path)
         self.assertEqual(stale.read_text(), "stale")
 
+    def test_linux_validators_cannot_replace_each_others_zen_server(self):
+        with patch.object(host, "LINUX", True), patch.object(host, "capacity", return_value=host.Capacity(8, 16, 13)):
+            for first, other in (("assets", "fabric-pattern"), ("fabric-pattern", "assets")):
+                with patch.dict(os.environ, QUEST_HEADLESS_GAMES="2"), verify.turn(script(first, "", heavy=True)):
+                    self.assertFalse(verify.can_start(other))
+                self.assertTrue(verify.can_start(other))
+
+    @patch.object(host, "LINUX", False)
     def test_headless_editors_share_only_with_room_for_both(self):
         with patch.dict(os.environ, QUEST_HEADLESS_GAMES="2"), patch.object(host, "capacity") as capacity:
             for first, other in (("assets", "fabric-pattern"), ("fabric-pattern", "assets")):
@@ -846,6 +854,7 @@ with path.open("x") as stream:
                         capacity.return_value = machine
                         self.assertFalse(verify.can_start(other))
 
+    @patch.object(host, "LINUX", False)
     def test_headless_checks_meet_after_smoke_and_report_independently(self):
         checks = [script("compile", "", heavy=True), script("smoke", "", heavy=True, after=("compile",)),
                   script("assets", "", heavy=True, after=("compile", "smoke")),
