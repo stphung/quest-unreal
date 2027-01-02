@@ -23,12 +23,15 @@ bool Visible(const FString &Path, bool Panel)
         Image.SizeX != 1600 || Image.SizeY != 900)
         return false;
     const auto Pixels = Image.AsBGRA8();
-    auto Percent = [&](FIntRect Area, auto Matches) {
+    auto PercentAt = [&](FIntRect Area, auto Matches) {
         int32 Count = 0;
         for (int Y = Area.Min.Y; Y < Area.Max.Y; ++Y)
             for (int X = Area.Min.X; X < Area.Max.X; ++X)
-                Count += Matches(Pixels[Y * Image.SizeX + X]);
+                Count += Matches(Y * Image.SizeX + X);
         return 100. * Count / Area.Area();
+    };
+    auto Percent = [&](FIntRect Area, auto Matches) {
+        return PercentAt(Area, [&](int32 I) { return Matches(Pixels[I]); });
     };
     auto Red = [](FColor C) { return C.R > C.G + 35 && C.R > C.B + 50; };
     if (Panel)
@@ -45,8 +48,16 @@ bool Visible(const FString &Path, bool Panel)
     });
     const double Hair = Percent(Hero, Red);
     const double Grass = Percent({730, 390, 1060, 545}, [](FColor C) { return C.G > C.B + 27 && C.G > C.R - 15; });
-    UE_LOG(LogTemp, Display, TEXT("Quest field coverage armour %.2f hair %.2f grass %.2f"), Armour, Hair, Grass);
-    return Armour > 5 && Hair > .45 && Grass > 30;
+    // The temporary texture is still green. On the clear hill left of the hero,
+    // count alternating corners at the projected size of its checker pattern.
+    const double Checks = PercentAt({447, 347, 541, 413}, [&](int32 I) {
+        const int J = I + 9 * Image.SizeX;
+        const int A = Pixels[I].G, B = Pixels[I + 15].G;
+        const int C = Pixels[J].G, D = Pixels[J + 15].G;
+        return FMath::Min(A, D) > FMath::Max(B, C) + 12 || FMath::Min(B, C) > FMath::Max(A, D) + 12;
+    });
+    UE_LOG(LogTemp, Display, TEXT("Quest field coverage armour %.2f hair %.2f grass %.2f checkerboard %.2f"), Armour, Hair, Grass, Checks);
+    return Armour > 5 && Hair > .45 && Grass > 30 && Checks < 5;
 }
 }
 
