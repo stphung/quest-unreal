@@ -1,6 +1,8 @@
 """Layers 1 to 3. Old limestone halls where the cold air still finds its way down."""
 import numpy as np
 
+from fabrics import Finish
+
 from . import mason, props, rig, shell
 from .kit import Clay, Lamp, Model, capsule, linear, mix, noise
 from .mason import Stuff
@@ -36,6 +38,7 @@ def padlock(model, rng, at, size, open_):
     for r, d, stuff in ((.40, -.25, BRASS), (.27, -.29, IRON)):
         corners = np.array([(x + d * s + k * 7, y + a * s, z + s * .56 + b * s) for k in (0, 1) for a, b in ((0, -r * 1.12), (-r, 0), (r, 0), (0, r * 1.12))], np.float64)
         mason.hew(model, corners, stuff, rng, wonky=(0, 0, 0), chips=0, bevel=3, inset=0, grain=0)
+    # The black keyhole is a silhouette over the metal plate.
     hole = Stuff(0x120c10, rough=1., vary=(0, 0, 0), line=0, top=0, mottle=0, warm=0)
     for a, b, w, h in ((0, .62, .085, .085), (0, .46, .045, .15)):
         mason.block(model, (x - .315 * s, y + a * s, z + b * s), (3, w * s, h * s), hole, rng, chips=0, bevel=4 if w > .06 else 2, inset=0, grain=0, wonky=(0, 0, 0))
@@ -52,12 +55,12 @@ def padlock(model, rng, at, size, open_):
 def tablet(model, rng, y):
     """The patrol's own map, cut into one great slab. Only the last way still glows."""
     x = 520.
-    mason.block(model, (x, y, 214), (17, 132, 206), Stuff(0x8a857c, line=.34, vary=(2, .01, .02), mottle=.08), rng, spin=(0, 2.5, -1.6), wonky=(0, .03, .03), chips=3, bite=(.04, .10), bevel=8, inset=9, grain=16)
+    mason.block(model, (x, y, 214), (17, 132, 206), Stuff(0x8a857c, line=.34, vary=(2, .01, .02), mottle=.08, finish=Finish('Stone')), rng, spin=(0, 2.5, -1.6), wonky=(0, .03, .03), chips=3, bite=(.04, .10), bevel=8, inset=9, grain=16)
     # Carved grooves are dark strokes with a light lower lip.
     def groove(points, hot):
         for (a, b), (c, d) in zip(points, points[1:]):
             mid, half = ((a + c) / 2, (b + d) / 2), (abs(c - a) / 2 + 4.2, abs(d - b) / 2 + 4.2)
-            deep = Stuff(0xffa23c, glow=1.3, rough=1, line=.0, top=0, mottle=0, vary=(0, 0, 0), wear=0) if hot else Stuff(0x2c2a36, line=.0, top=0, vary=(0, 0, 0), mottle=0)
+            deep = Stuff(0xffa23c, glow=1.3, rough=1, line=.0, top=0, mottle=0, vary=(0, 0, 0), wear=0) if hot else Stuff(0x2c2a36, line=.0, top=0, vary=(0, 0, 0), mottle=0, finish=Finish('Stone'))
             mason.block(model, (x - 18.5 - mid[1] * .044, y + mid[0], mid[1]), (1.6, *half), deep, rng, chips=0, bevel=0, inset=0, grain=0, wonky=(0, 0, 0), hide=((1, 0, 0),))
     groove([(-96, 60), (-96, 128), (-52, 128), (-52, 96), (-14, 96)], False)
     groove([(-96, 350), (-96, 300), (-30, 300), (-30, 246), (-70, 246), (-70, 196)], False)
@@ -87,7 +90,7 @@ def pikes(model, rng, y):
 
 def rift(model, rng, y, color=0xff4326):
     """The Red Fault: the whole wall has split, and something burns behind it."""
-    dark = Stuff(0x3a2a30, 0x4a2c2c, vary=(4, .03, .05))
+    dark = Stuff(0x3a2a30, 0x4a2c2c, vary=(4, .03, .05), finish=Finish('Rock'))
     for side in (-1, 1):
         for k in range(22):
             z = k / 21 * 600
@@ -120,8 +123,8 @@ def rift(model, rng, y, color=0xff4326):
 def far(rng, layer):
     """Three rows of barrack vaults, and a stair to one slit of daylight."""
     made = Model(f'DeepFar{layer:02d}')
-    grey = Stuff(0x6d6a70, 0x646e7c)
-    mason.paving(made, rng, Stuff(0x5c5a62), 640, 2300, -1700, 1700, row=(150, 220), grain=0, inset=8)
+    grey = Stuff(0x6d6a70, 0x646e7c, finish=Finish('Stone'))
+    mason.paving(made, rng, Stuff(0x5c5a62, finish=Finish('Stone')), 640, 2300, -1700, 1700, row=(150, 220), grain=0, inset=8)
     for k, (x, half, spring, step_) in enumerate(((1010, 118, 214, 330), (1560, 112, 208, 318), (2250, 118, 214, 340))):
         shift = (25, 190, 60)[k]
         bays = [shift + step_ * i for i in range(-6, 7)]

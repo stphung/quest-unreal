@@ -1,6 +1,8 @@
 """The Gateway at the bottom of the Deep: a ring that the root has grown, and the morning behind it."""
 import numpy as np
 
+from fabrics import Finish
+
 from . import mason, noise, root, works
 from .kit import Clay, Model, linear, mix
 from .kit import step as smooth
@@ -43,19 +45,19 @@ def ring(name):
     def shade(p, n_, dye, part, edge, cavity):
         q = np.hypot(p[:, 1], p[:, 2])
         return mix(dye, pale * (.6 + .5 * edge)[:, None], .42 * smooth(330, 250, q))
-    p = made.clay(clay, root.PAINTS, shade=shade, keep=lambda p: p[:, 2] > FOOT - 18)
+    p = made.clay(clay, root.BARK_PAINTS, shade=shade, keep=lambda p: p[:, 2] > FOOT - 18)
     q = np.hypot(p[:, 1], p[:, 2])
     a, b, _ = noise.cells(p * .022 + .3 * noise.fbm(p * .02, 2, 3)[:, None], 6)
     vein = np.clip(1 - (b - a) / .07, 0, 1) * smooth(400, 285, q)
     lip = smooth(256, 243, q)
     made.parts['ember'][-1] = np.clip(.55 * vein + .6 * lip, 0, .8).astype(np.float32)
     # Six stones, one for every core. All of them had to wake before this opened.
-    gold = Stuff(0xe0b070, rough=.34, metal=.35, line=.7)
+    gold = Stuff(0xe0b070, line=.7, finish=Finish('Gold'))
     for i, hue in enumerate(HUES.values()):
         a = np.pi / 2 - np.pi / 6 - np.pi / 3 * i
         c, s = np.cos(a), np.sin(a)
         at = np.array([-44, c * RING, s * RING])
-        glass = Stuff(hue, rough=.2, wear=.2, line=.6, top=.1, vary=(4, .05, .05), glow=.85)
+        glass = Stuff(hue, wear=.2, line=.6, top=.1, vary=(4, .05, .05), glow=.85, finish=Finish('Crystal'))
         mason.hull(made, [at + (x, c * u - s * v, s * u + c * v) for x, w in ((-15, .55), (0, 1), (10, .7)) for u, v in ((-24 * w, 0), (24 * w, 0), (0, -15 * w), (0, 15 * w), (13 * w, 11 * w), (-13 * w, 11 * w), (13 * w, -11 * w), (-13 * w, -11 * w))],
                    glass, rng, bevel=1.6, inset=0, grain=9, hide=())
         t = np.linspace(0, 2 * np.pi, 21)
@@ -63,7 +65,7 @@ def ring(name):
         for w in (-1, 1):
             works.tube(made, [at + (-2, c * 26 * w, s * 26 * w), at + (-9, c * 21 * w, s * 21 * w), at + (-15, c * 13 * w, s * 13 * w)], [3.4, 3, 1.6], gold, rng, sides=6)
     # Three steps, as if somebody had always known that people would come.
-    stone, trim = Stuff(0x8f7aa4, 0xb094b8, vary=(8, .04, .05), line=.42, top=.30), Stuff(0x6a5480, line=.4)
+    stone, trim = Stuff(0x8f7aa4, 0xb094b8, vary=(8, .04, .05), line=.42, top=.30, finish=Finish('Stone')), Stuff(0x6a5480, line=.4, finish=Finish('Stone'))
     for k, (deep, wide, high) in enumerate(((112, 218, 16), (78, 184, 32), (44, 150, 48))):
         y = -wide
         while y < wide:

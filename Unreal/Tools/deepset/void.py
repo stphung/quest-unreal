@@ -2,24 +2,24 @@
 import bmesh
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 
 from . import mason, noise, props, rig, root, shell
 from .kit import Lamp, Model, linear, mix
 from .mason import Stuff, Textile
 from .reach import Frame, cut, emit, lantern, plate, portal, ribbon, sight, spun, stud, surround, tube, unit
 
-STONE = Stuff(0x5d4e77, 0x4b426b, rough=.70, vary=(6, .03, .04), line=.72, top=.36, warm=.3, mottle=.07)     # What still stands,
-SLAB = Stuff(0x40354f, 0x37304c, rough=.50, vary=(5, .03, .03), line=.85, top=.22, warm=.3)                  # what people walk on,
-TRIM = Stuff(0x8b7a9d, 0x786b90, rough=.62, vary=(4, .02, .04), line=.60, top=.30, warm=.3)                  # what was once cut with care,
-ROCK = Stuff(0x3a304d, 0x443752, vary=(6, .03, .04), line=.95, top=.42, warm=.3)                             # and what lies under it.
-SOIL = Stuff(0x150f1d, vary=(1, .01, .01), line=0, top=0, warm=0)
-BONE = Stuff(0xc9bcd0, 0xb0a2bf, rough=.6, vary=(4, .02, .03), line=.4, warm=.5)
-ISLE = Stuff(0x4c4457, 0x3d3648, vary=(5, .02, .04), line=.62, top=.5, warm=.2)
-WOOD = Stuff(0x7a5236, 0x67503c, vary=(5, .05, .06), line=.45, warm=.6)
-BEAM = Stuff(0x54382a, vary=(4, .04, .05), line=.5, warm=.6)
-BRASS = Stuff(0xa9773a, rough=.42, metal=.55, vary=(2, .02, .03), line=.5, mottle=.03)
-IRON = Stuff(0x3c3f4b, rough=.55, metal=.5, line=.6, vary=(4, .02, .03))
+STONE = Stuff(0x5d4e77, 0x4b426b, polished=.70, vary=(6, .03, .04), line=.72, top=.36, warm=.3, mottle=.07, finish=Finish('Stone'))  # What still stands,
+SLAB = Stuff(0x40354f, 0x37304c, polished=.50, vary=(5, .03, .03), line=.85, top=.22, warm=.3, finish=Finish('Stone'))  # what people walk on,
+TRIM = Stuff(0x8b7a9d, 0x786b90, polished=.62, vary=(4, .02, .04), line=.60, top=.30, warm=.3, finish=Finish('Stone'))  # what was once cut with care,
+ROCK = Stuff(0x3a304d, 0x443752, vary=(6, .03, .04), line=.95, top=.42, warm=.3, finish=Finish('Rock'))  # and what lies under it.
+SOIL = Stuff(0x150f1d, vary=(1, .01, .01), line=0, top=0, warm=0, finish=Finish('Soil'))
+BONE = Stuff(0xc9bcd0, 0xb0a2bf, vary=(4, .02, .03), line=.4, warm=.5, finish=Finish('Bone'))
+ISLE = Stuff(0x4c4457, 0x3d3648, vary=(5, .02, .04), line=.62, top=.5, warm=.2, finish=Finish('Rock'))
+WOOD = Stuff(0x7a5236, 0x67503c, vary=(5, .05, .06), line=.45, warm=.6, finish=Finish('Wood'))
+BEAM = Stuff(0x54382a, vary=(4, .04, .05), line=.5, warm=.6, finish=Finish('Wood'))
+BRASS = Stuff(0xa9773a, vary=(2, .02, .03), line=.5, mottle=.03, finish=Finish('Bronze'))
+IRON = Stuff(0x3c3f4b, line=.6, vary=(4, .02, .03), finish=Finish('Iron'))
 NIGHT = 0x130b1b
 ROSE = Stuff(0xffb2e8, glow=1.35, rough=1, line=0, top=0, vary=(0, 0, 0), mottle=0, wear=0, warm=0)
 EMBER = Stuff(0xe58fd0, glow=.9, rough=1, line=0, top=0, vary=(3, .03, .04), mottle=0, wear=0, warm=0)
@@ -389,19 +389,22 @@ def eclipse(model, sky, x, y, z, r, *, rim=0xffe3fa, thin=.018):
 def crate(model, rng, f, s, *, mark=False, lid=True):
     """Ours, from the camp: planks in a frame, with iron at the corners."""
     n = 4
+    post, front, side = (BEAM.along(f.way(axis)) for axis in ((0, 0, 1), (0, 1, 0), (1, 0, 0)))
     for k in range(n):
         w = 2 * s / n
         cut(model, f, (0, -s + w * (k + .5), s), (s * .93, w / 2 - .5, s * .95), WOOD, rng, bevel=1.4, inset=0, grain=0, hide=((0, 0, -1), (1, 0, 0)), wonky=(0, 0, .02))
     for h in (.14, 1.86):
-        cut(model, f, (-s * .96, 0, s * h), (s * .09, s, s * .14), BEAM, rng, bevel=1.6, inset=0, grain=0)
+        cut(model, f, (-s * .96, 0, s * h), (s * .09, s, s * .14), front, rng, bevel=1.6, inset=0, grain=0)
         for q in (-1, 1):
-            cut(model, f, (0, q * s * .96, s * h), (s, s * .09, s * .14), BEAM, rng, bevel=1.6, inset=0, grain=0)
+            cut(model, f, (0, q * s * .96, s * h), (s, s * .09, s * .14), side, rng, bevel=1.6, inset=0, grain=0)
     for q in (-1, 1):
-        cut(model, f, (-s * .98, q * s * .86, s), (s * .10, s * .14, s * .99), BEAM, rng, bevel=1.6, inset=0, grain=0)
+        cut(model, f, (-s * .98, q * s * .86, s), (s * .10, s * .14, s * .99), post, rng, bevel=1.6, inset=0, grain=0)
         for h in (.14, 1.86):
             cut(model, f, (-s * 1.06, q * s * .86, s * h), (s * .06, s * .17, s * .17), IRON, rng, bevel=1.2, inset=0, grain=0)
     long = np.hypot(1.44, 1.44) * s
-    cut(model, f, (-s * .99, 0, s), (s * .07, long * .5, s * .12), BEAM, rng, spin=(0, 0, 45 * rng.choice([-1, 1])), bevel=1.4, inset=0, grain=0)
+    spin = (0, 0, 45 * rng.choice([-1, 1]))
+    brace = BEAM.along(f.way(mason.turn(*spin)[:, 1]))
+    cut(model, f, (-s * .99, 0, s), (s * .07, long * .5, s * .12), brace, rng, spin=spin, bevel=1.4, inset=0, grain=0)
     if mark:
         q = np.array([(0, .52), (.42, 0), (0, -.52), (-.42, 0)]) * s
         plate(model, q, BRASS, rng, frame=f.then((-s * 1.14, 0, s)), deep=4, bevel=1.4, band=1.4, split=0)
@@ -620,9 +623,9 @@ def tuft(model, rng, at, size, count=6, *, flower=0):
         t = np.linspace(0, 1, 5)
         foot = np.asarray(at) + (rng.uniform(-5, 5), rng.uniform(-6, 6), -1)
         line = foot + np.column_stack([rng.uniform(-.3, .1) * long * t, lean * long * t ** 1.5, long * t * (1 - .22 * abs(lean) * t)])
-        ribbon(model, line, size * .085, rng.choice([0x5c8a34, 0x84a83c, 0x47752f]), tip=.12, rough=.8)
+        ribbon(model, line, size * .085, rng.choice([0x5c8a34, 0x84a83c, 0x47752f]), tip=.12, rough=.8, finish=Finish('Grass'))
         if k < flower:
-            spun(model, line[-1] + (0, 0, 1), (-.8, 0, .6), [(0, -1, 0), (size * .13, 1.2, .5), (size * .15, 2.4, 1), (size * .05, 1.8, 0), (0, 2.6, 0)], Stuff(rng.choice([0xfff0d8, 0xffc45c]), rough=.8, line=0, mottle=0), rng, sides=6)
+            spun(model, line[-1] + (0, 0, 1), (-.8, 0, .6), [(0, -1, 0), (size * .13, 1.2, .5), (size * .15, 2.4, 1), (size * .05, 1.8, 0), (0, 2.6, 0)], Stuff(rng.choice([0xfff0d8, 0xffc45c]), line=0, mottle=0, finish=Finish('Leaf')), rng, sides=6)
 
 
 DOOR = -322., 74., 212.  # Y, half its width, and where the arch begins.
@@ -690,6 +693,12 @@ def almond(u, half, high, *, upper=True, droop=.16):
     return np.stack([u * half, (h if upper else -h) - droop * high * u], -1)
 
 
+# The iris and hollow belong to the same eye. Its reflected lights and
+# hairline veins use the untextured glow of the surrounding hall.
+EYE = Finish('Crystal')
+SHARD = ROSE.finished(EYE)
+
+
 def iris(model, rng, x, y, z, r, pupil, *, power=1.):
     """Thin shards in three layers around a hole. They turn a little more in each layer, as if it had just found us."""
     ramp = [(0., 0xfff2fb), (.10, 0xffb0e4), (.34, 0xf060b8), (.68, 0x8c2f86), (1., 0x34123f)]
@@ -710,14 +719,14 @@ def iris(model, rng, x, y, z, r, pupil, *, power=1.):
             c = tone(np.array([i, m, o, m, i, o]))
             shade = rng.uniform(.75, 1.15)
             c = c * np.array([1.25, 1.1, 1.0, .5, .62, .5])[:, None] * shade
-            emit(model, p, np.tile((-1., 0, 0), (6, 1)), (), ROSE, rng, tris=[(0, 1, 2), (4, 3, 5)], dye=np.clip(c, 0, 1), glow=1.25 * power)
+            emit(model, p, np.tile((-1., 0, 0), (6, 1)), (), SHARD, rng, tris=[(0, 1, 2), (4, 3, 5)], dye=np.clip(c, 0, 1), glow=1.25 * power)
     # The hole itself. It is the black sun of the halls above.
     a = np.linspace(0, 2 * np.pi, 49)
     q = np.array([0., .5, 1.])
     p = np.stack([np.full((3, 49), x - 18.), y + np.outer(q, np.cos(a)) * pupil, z + np.outer(q, np.sin(a)) * pupil], -1)
-    props.sheet(model, p, dye=np.broadcast_to(linear(0x050308), (3, 49, 3)), glow=0, wear=0, rough=1)
+    props.sheet(model, p, dye=np.broadcast_to(linear(0x050308), (3, 49, 3)), glow=0, wear=0, finish=EYE)
     p = np.stack([np.stack([np.full(49, x - 19.), y + np.cos(a) * pupil * k, z + np.sin(a) * pupil * k], -1) for k in (.985, 1.035)])
-    props.sheet(model, p, dye=np.broadcast_to(linear(0xfff0fa), (2, 49, 3)), glow=2.2, wear=0, rough=1)
+    props.sheet(model, p, dye=np.broadcast_to(linear(0xfff0fa), (2, 49, 3)), glow=2.2, wear=0, finish=EYE)
 
 
 def ball(model, rng, x, y, z, half, high, look, r, *, power=1.):
@@ -731,7 +740,7 @@ def ball(model, rng, x, y, z, half, high, look, r, *, power=1.):
     t = np.clip(np.exp(-np.maximum(d - r * .9, 0) / 24.), 0, 1)[..., None]
     fold = .8 + .3 * noise.value(np.stack([np.cos(a) * 5, np.sin(a) * 5, 0 * a], 1).astype(np.float32), 4)[None, :, None]
     c = np.asarray(linear(0x160a1d)) * (1 - t) + np.asarray(linear(0x6e2664)) * t * fold
-    props.sheet(model, np.stack([x + 18 * (1 - q[:, None]) * np.ones(97), y + p[..., 0], z + p[..., 1]], -1), dye=c, glow=power, wear=0, rough=1)
+    props.sheet(model, np.stack([x + 18 * (1 - q[:, None]) * np.ones(97), y + p[..., 0], z + p[..., 1]], -1), dye=c, glow=power, wear=0, finish=EYE)
     for t in (2.78, 3.0, 3.22, 3.46, 3.7, 2.5, -.32, -.08, .16, .42):
         t = t + rng.normal(0, .04)
         i = np.argmin(np.abs(a - t))
@@ -1128,11 +1137,13 @@ def wound(model, rng, y, z, high, wide, sky):
         fade = fade * fade * (3 - 2 * fade)
         dye = dye * (1 - fade) + sky(across, rise) * fade
         props.sheet(model, np.stack([np.full_like(across, 2584.), across, rise], -1), dye=dye, glow=np.interp(at, (0, .4, .54, 1.2, 2.4), (1.8, 1.8, 1.35, 1.08, 1.)).ravel(), wear=0, rough=1)
-    # Splinters of the dark still hang in it.
+    # These dark splinters still have cut faces. The light in each split
+    # comes from the same EMBER core as on the nearer rocks.
+    dark = Stuff(0x24102c, finish=Finish('Rock'), **PLAIN)
     for _ in range(16):
         q, side = rng.uniform(.12, .88), rng.choice([-1, 1])
         w = wide * np.sin(np.pi * q) * rng.uniform(1.3, 3.0)
-        splinter(model, rng, (2560, y + np.interp(q, t, line) + side * w, z + (q - .5) * high), (-side, rng.uniform(-.5, .5)), wide * rng.uniform(.5, 1.3), wide * rng.uniform(.10, .2), stuff=Stuff(0x24102c, **PLAIN), power=.7)
+        splinter(model, rng, (2560, y + np.interp(q, t, line) + side * w, z + (q - .5) * high), (-side, rng.uniform(-.5, .5)), wide * rng.uniform(.5, 1.3), wide * rng.uniform(.10, .2), stuff=dark, power=.7)
 
 
 def origin(rng):

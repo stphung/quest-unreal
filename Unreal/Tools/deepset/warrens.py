@@ -2,44 +2,45 @@
 import bmesh
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish, TROUSERS
 
-from . import mason, props, rig, root, shell
+from . import mason, props, rig, root, shell, works
 from .kit import Clay, Lamp, Model, Paint, linear, mix, noise, step
 from .mason import Stuff, Textile
 from .sdf import capsule
 
-EARTH = Stuff(0x62544a, 0x56504e, vary=(5, .03, .04), top=.22)
-FIELD = Stuff(0x776a5c, 0x5f625f, vary=(6, .03, .055), line=.26)
-FLAG = Stuff(0x443f40, 0x3d4856, top=.20, vary=(8, .03, .05))
-TRIM = Stuff(0x8a7860, 0x74705f, line=.30)
-OAK = Stuff(0x6a4a34, 0x5a4236, vary=(5, .05, .07), line=.32)
-DARKOAK = Stuff(0x4a352b, 0x40342f, vary=(5, .04, .05), line=.3)
-IRON = Stuff(0x3a3c44, rough=.55, metal=.5, line=.6, vary=(4, .02, .03))
-BRASS = Stuff(0xa9773a, rough=.42, metal=.55, vary=(2, .02, .03), line=.5, mottle=.03)
-CLAYPOT = Stuff(0x8c5a42, 0x7a6048, vary=(6, .05, .06), line=.3)
-SOIL = Stuff(0x2b2320, vary=(2, .01, .01))
-MOSS = Stuff(0x59603a, 0x6f673b, vary=(6, .05, .06), line=.34, top=.34, often=.18)
-BARK = Stuff(0x5d4136, 0x4f3a34, vary=(4, .03, .04), line=.1, mottle=.10)
+EARTH = Stuff(0x62544a, 0x56504e, vary=(5, .03, .04), top=.22, finish=Finish('Rock'))
+FIELD = Stuff(0x776a5c, 0x5f625f, vary=(6, .03, .055), line=.26, finish=Finish('Stone'))
+FLAG = Stuff(0x443f40, 0x3d4856, top=.20, vary=(8, .03, .05), finish=Finish('Stone'))
+TRIM = Stuff(0x8a7860, 0x74705f, line=.30, finish=Finish('Stone'))
+OAK = Stuff(0x6a4a34, 0x5a4236, vary=(5, .05, .07), line=.32, finish=Finish('Wood'))
+DARKOAK = Stuff(0x4a352b, 0x40342f, vary=(5, .04, .05), line=.3, finish=Finish('Wood'))
+IRON = Stuff(0x3a3c44, line=.6, vary=(4, .02, .03), finish=Finish('Iron'))
+BRASS = Stuff(0xa9773a, vary=(2, .02, .03), line=.5, mottle=.03, finish=Finish('Bronze'))
+CLAYPOT = Stuff(0x8c5a42, 0x7a6048, vary=(6, .05, .06), line=.3, finish=Finish('Stone'))
+SOIL = Stuff(0x2b2320, vary=(2, .01, .01), finish=Finish('Soil'))
+MOSS = Stuff(0x59603a, 0x6f673b, vary=(6, .05, .06), line=.34, top=.34, often=.18, finish=Finish('Grass'))
+BARK = Stuff(0x5d4136, 0x4f3a34, vary=(4, .03, .04), line=.1, mottle=.10, finish=Finish('Bark'))
 ROPE = Textile(0x8d7552, vary=(2, .02, .03), line=0, fabric=Fabric('Cord'))
-GHOST = Stuff(0x9a8870, 0x8c7a6a, vary=(4, .03, .04), line=.16, top=.24, rough=.6)
-WET = Stuff(0x5d6460, 0x4f5c5e, vary=(6, .03, .04), line=.36, rough=.34, top=.3)
-SLATE = Stuff(0x6d7680, 0x5c6a72, vary=(8, .03, .05), line=.32, top=.24)
-FRESH = Stuff(0x7c4c33, 0x6a4334, vary=(4, .04, .05), line=.1, top=.2, rough=.95)
+GHOST = Stuff(0x9a8870, 0x8c7a6a, vary=(4, .03, .04), line=.16, top=.24, finish=Finish('Leaf'))
+WET = Stuff(0x5d6460, 0x4f5c5e, vary=(6, .03, .04), line=.36, top=.3, finish=Finish('Stone'), polished=.34)
+SLATE = Stuff(0x6d7680, 0x5c6a72, vary=(8, .03, .05), line=.32, top=.24, finish=Finish('Stone'))
+FRESH = Stuff(0x7c4c33, 0x6a4334, vary=(4, .04, .05), line=.1, top=.2, finish=Finish('Rock'))
 WAX = Textile(0xb29a66, 0xa58d5c, vary=(3, .03, .03), line=.30, top=.2, fabric=Fabric('Canvas', .92, 1.))
-ICE = Stuff(0x2b7d95, 0x4399ad, vary=(5, .05, .07), line=.5, top=.4, rough=.22, spec=.6, warm=0, glow=.12)
-WATER = Stuff(0x1f6f6c, glow=.5, rough=.12, spec=.5, line=0, top=0, vary=(0, 0, 0), wear=0)
+ICE = Stuff(0x2b7d95, 0x4399ad, vary=(5, .05, .07), line=.5, top=.4, warm=0, glow=.12, finish=Finish('Ice'))
+WATER = Finish('Water')
 RUNE = Stuff(0x7ff0da, glow=1.6, rough=.9, line=0, top=0, vary=(0, 0, 0), wear=0, mottle=0, warm=0)
-STEM = Stuff(0xa49a84, vary=(3, .02, .03), line=.1, rough=.8)
-TEAL = Stuff(0x276b65, vary=(4, .03, .04), line=.12, top=.2, rough=.55, warm=.2, glow=.3)
-SPOT = Stuff(0x8fdcc6, vary=(2, .02, .02), line=.1, top=.1, rough=.6, warm=0, glow=.45)
-UMBER = Stuff(0x74493a, 0x6d5138, vary=(5, .04, .05), line=.14, top=.2, rough=.6)
-CREAM = Stuff(0xc2b193, vary=(2, .02, .03), line=.1, top=.1, rough=.7)
+STEM = Stuff(0xa49a84, vary=(3, .02, .03), line=.1, finish=Finish('Leaf'))
+TEAL = Stuff(0x276b65, vary=(4, .03, .04), line=.12, top=.2, warm=.2, glow=.3, finish=Finish('Leaf'))
+SPOT = Stuff(0x8fdcc6, vary=(2, .02, .02), line=.1, top=.1, warm=0, glow=.45, finish=Finish('Leaf'))
+UMBER = Stuff(0x74493a, 0x6d5138, vary=(5, .04, .05), line=.14, top=.2, finish=Finish('Leaf'))
+# Mushroom spots, washing pegs and crockery share one dye.
+CREAM, PEG, DISH = (Stuff(0xc2b193, vary=(2, .02, .03), line=.1, top=.1, finish=Finish(name)) for name in ('Leaf', 'Wood', 'Stone'))
 
 SUN = 0xffdba6  # What is left of the evening when it reaches our floor.
 
-COB = Paint(0x3a3032, 0x83705f, 0xb39f82, rough=.94, jitter=0, edge=.30, wear=1.)
-TURF = Paint(0x20241c, 0x4b5434, 0x8c8a4c, rough=.95, jitter=0, edge=.55, wear=.6)
+COB = Paint(0x3a3032, 0x83705f, 0xb39f82, jitter=0, edge=.30, wear=1., finish=Finish('Soil'))
+TURF = Paint(0x20241c, 0x4b5434, 0x8c8a4c, jitter=0, edge=.55, wear=.6, finish=Finish('Grass'))
 
 
 # ── Shapes that this street is made of ─────────────────────────────────────
@@ -159,7 +160,7 @@ def bend(points, steps=7):
     return np.array(out + [points[-1]])
 
 
-def tube(model, rng, line, r, stuff, *, sides=7, order=0., tone=None, light=1.):
+def tube(model, rng, line, r, stuff, *, sides=7, order=0., tone=None, light=1., rotation=None):
     """Rope, stem or thin root along a line. `r` is one radius or one for every point."""
     line = np.asarray(line, np.float64)
     r = np.broadcast_to(np.asarray(r, np.float64), len(line)) if np.ndim(r) == 0 or len(np.atleast_1d(r)) == len(line) else np.interp(np.linspace(0, 1, len(line)), np.linspace(0, 1, len(r)), r)
@@ -185,7 +186,8 @@ def tube(model, rng, line, r, stuff, *, sides=7, order=0., tone=None, light=1.):
     tone = stuff.draw(rng) if tone is None else tone
     t = np.repeat(np.linspace(0, 1, len(line)), sides)
     dye = stuff.paint(tone, p, n, .3 + .4 * t, np.zeros(len(p)), np.zeros(len(p)), int(rng.integers(1 << 20))) * light
-    model.join(np.zeros((0, 3), int), quads, point=p, normal=n, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow, spec=stuff.spec, selector=stuff.selector, wear=stuff.wear, order=order)
+    selector = works.tube_grain(model, line if rotation is None else line @ rotation.T, quads, sides, stuff)
+    model.join(np.zeros((0, 3), int), quads, point=p, normal=n, dye=dye, rough=stuff.rough, metal=stuff.metal, glow=stuff.glow, spec=stuff.spec, selector=selector, wear=stuff.wear, order=order)
 
 
 def square(four):
@@ -218,12 +220,14 @@ def ring(model, rng, stuff, x, y, z, r, band, deep, count, *, span=(0, 360), swe
         pad = gap / 2 / r
         four = square([(y + np.cos(b) * q, z + np.sin(b) * q * high) for b in (a0 + pad, a1 - pad) for q in (r, out)])
         corners = [(px, *c) for px in (f, f + deep) for c in four]
-        mason.hew(model, corners, stuff, rng, wonky=(0, .015, .015), order=order, hide=how.get('hide', ((1, 0, 0),)), **{k: v for k, v in how.items() if k != 'hide'})
+        middle = (a0 + a1) * .5
+        tangent = (0, -np.sin(middle), high * np.cos(middle))
+        mason.hew(model, corners, stuff.along(tangent), rng, wonky=(0, .015, .015), order=order, hide=how.get('hide', ((1, 0, 0),)), **{k: v for k, v in how.items() if k != 'hide'})
 
 
 def wheel(model, at, profile, stuff, rng, **how):
     """A turned form that looks at us: its axis runs along X, and height counts towards the viewer."""
-    mason.lathe(model, (0, 0, 0), profile, stuff, rng, low=-90, high=90, **how)
+    mason.lathe(model, (0, 0, 0), profile, stuff.along((1, 0, 0)), rng, low=-90, high=90, **how)
     for key in ('point', 'normal'):
         part = model.parts[key][-1]
         part[:] = np.column_stack([-part[:, 2], part[:, 1], part[:, 0]]) + (np.asarray(at, np.float32) if key == 'point' else 0)
@@ -476,6 +480,7 @@ def washing(model, rng, a, b, things, *, sag=34., glow=.10):
     tube(model, rng, at(np.linspace(0, 1, 22)), 1.7, ROPE, sides=5)
     long = np.linalg.norm(b - a)
     for kind, t, wide, high, color in things:
+        fabric = TROUSERS if kind == 'trousers' else Fabric('WashedLinen')
         half = wide / long / 2
         sway = rng.uniform(-.5, .5)
         parts = {'sheet': [(-1, 1, 0, 1, 1.)], 'trousers': [(-1, 1, 0, .30, 1.), (-1, -.10, .26, 1, .90), (.10, 1, .26, 1, .97)],
@@ -492,23 +497,24 @@ def washing(model, rng, a, b, things, *, sag=34., glow=.10):
             dye = base * (.86 + .20 * np.cos(u * 5.1 + sway * 6) * (.4 + .6 * v))[..., None]
             if kind == 'sheet':
                 dye = np.where((np.abs(v - .86) < .035)[..., None], base * .45, dye)
-            props.sheet(model, grid, dye=np.clip(dye, .01, .8), glow=glow, thick=2.4)
+            props.panel(model, grid, fabric=fabric, dye=np.clip(dye, .01, .8), glow=glow, thick=2.4)
         for s in (-1, 1):
             p = at(t + s * half * (.55 if kind == 'shirt' else .9))
-            mason.block(model, p + (-2, 0, -1), (2.6, 1.8, 5), CREAM, rng, bevel=.8, inset=0, chips=0, grain=0, wonky=(0, 0, 0), hide=())
+            mason.block(model, p + (-2, 0, -1), (2.6, 1.8, 5), PEG, rng, bevel=.8, inset=0, chips=0, grain=0, wonky=(0, 0, 0), hide=())
 
 
 def doll(model, rng, at, high, face, rag, *, fallen=False):
     """Carved with a knife, dressed in a rag, and always looking at the fire pit."""
     first = len(model.parts['point'])
-    wood = Stuff(0x9a7a55, 0x86694a, vary=(4, .03, .05), line=.3)
+    R = mason.turn(np.degrees(face)) @ (mason.turn(0, 0, 82) if fallen else np.eye(3))
+    wood = Stuff(0x9a7a55, 0x86694a, vary=(4, .03, .05), line=.3, finish=Finish('Wood')).along(R[:, 2])
+    cloth = Textile(rag, vary=(2, .02, .03), line=.2, fabric=Fabric('WashedLinen', axis='xyz'[np.argmax(np.abs(R[:, 2]))]))
     h = high
-    mason.lathe(model, (0, 0, 0), [(h * .21, 0, 1), (h * .20, h * .05, .35), (h * .13, h * .34, 0), (h * .12, h * .50, 0), (h * .07, h * .58, 0)], Stuff(rag, vary=(2, .02, .03), line=.2, rough=.95), rng, sides=9)
+    mason.lathe(model, (0, 0, 0), [(h * .21, 0, 1), (h * .20, h * .05, .35), (h * .13, h * .34, 0), (h * .12, h * .50, 0), (h * .07, h * .58, 0)], cloth, rng, sides=9)
     mason.lathe(model, (0, 0, h * .56), [(h * .05, 0, 0), (h * .13, h * .09, 0), (h * .15, h * .20, 0), (h * .12, h * .33, 0), (h * .04, h * .41, 0), (0, h * .415, 0)], wood, rng, sides=10)
     for s in (-1, 1):
-        tube(model, rng, [(0, s * h * .10, h * .47), (-h * .03, s * h * .22, h * .38), (-h * .07, s * h * .28, h * .26)], [h * .035, h * .03, h * .035], wood, sides=5)
+        tube(model, rng, [(0, s * h * .10, h * .47), (-h * .03, s * h * .22, h * .38), (-h * .07, s * h * .28, h * .26)], [h * .035, h * .03, h * .035], wood, sides=5, rotation=R)
         mason.block(model, (-h * .137, s * h * .055, h * .77), (h * .018, h * .022, h * .03), DARKOAK, rng, bevel=0, inset=0, grain=0, chips=0, hide=(), wonky=(0, 0, 0))
-    R = mason.turn(np.degrees(face)) @ (mason.turn(0, 0, 82) if fallen else np.eye(3))
     for key in ('point', 'normal'):
         for part in model.parts[key][first:]:
             part[:] = part @ R.T.astype(np.float32) + (np.asarray(at, np.float32) + (0, 0, h * .17 * fallen) if key == 'point' else 0)
@@ -619,7 +625,7 @@ def tendrils(model, rng, lines, *, low=(400, -760, -10), high=(590, 760, 660)):
     c = Clay(low, high, 4.6)
     for points, r in lines:
         root.limb(c, rng, points, r, 4.6, 1000 * root.BARK, 6, 3)
-    model.clay(c, root.PAINTS)
+    model.clay(c, root.BARK_PAINTS)
 
 
 def fringe(model, rng, spots=(-905, -800, -655, -500, -442, 455, 515, 600, 740, 880, 1010)):
@@ -636,9 +642,9 @@ def fringe(model, rng, spots=(-905, -800, -655, -500, -442, 455, 515, 600, 740, 
 # ── What lies beyond ───────────────────────────────────────────────────────
 
 GLASS = Stuff(0xffc067, glow=1.15, wear=0, line=0, top=0, vary=(3, .03, .05), mottle=0, rough=.6)
-FARWALL = Stuff(0x75614a, 0x69604e, vary=(4, .03, .05), line=.2)
-FARTRIM = Stuff(0x8b7a62, vary=(4, .03, .04), line=.2, glow=.10)
-FARTURF = Stuff(0x5a5c3a, 0x66583a, vary=(4, .03, .04), line=.3, top=.4)
+FARWALL = Stuff(0x75614a, 0x69604e, vary=(4, .03, .05), line=.2, finish=Finish('Rock'))
+FARTRIM = Stuff(0x8b7a62, vary=(4, .03, .04), line=.2, glow=.10, finish=Finish('Stone'))
+FARTURF = Stuff(0x5a5c3a, 0x66583a, vary=(4, .03, .04), line=.3, top=.4, finish=Finish('Grass'))
 
 
 def beyond(y, z, x):
@@ -648,7 +654,7 @@ def beyond(y, z, x):
 
 
 def far_home(made, rng, x, y, z, wide, high, *, lit=2, deep=110., pale=0., smoke=True):
-    wall = Stuff(FARWALL.base, FARWALL.odd, vary=(4, .03, .05), line=.2, glow=.05 + pale)
+    wall = Stuff(FARWALL.base, FARWALL.odd, vary=(4, .03, .05), line=.2, glow=.05 + pale, finish=Finish('Soil'))
     a = np.linspace(0, np.pi, 13)
     shape = np.column_stack([y + np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .8 * wide / 2, z + np.sin(a) ** .8 * high])
     plate(made, shape, wall, rng, front=x, deep=deep, bevel=7, inset=0, grain=0)
@@ -680,8 +686,8 @@ def far_forest(rng, layer):
             (2350, .16, tuple((y + rng.uniform(-50, 50), rng.uniform(330, 480), rng.uniform(120, 190)) for y in range(-1500, 1700, 210))))
     for x, pale, spots in rows:
         for k, (y, high, r) in enumerate(spots):
-            cap = Stuff((0x6d4a3c, 0x7d7058, 0x5f5a48)[k % 3], vary=(4, .03, .04), line=.3, top=.3, rough=.8)
-            toadstool(made, rng, (x + rng.uniform(-40, 40), y, 0), r, high, lean=rng.uniform(-.06, .06, 2), cap=cap, dots=Stuff(0xa89a7c, line=.1), count=0 if x > 1500 else 5)
+            cap = Stuff((0x6d4a3c, 0x7d7058, 0x5f5a48)[k % 3], vary=(4, .03, .04), line=.3, top=.3, finish=Finish('Leaf'))
+            toadstool(made, rng, (x + rng.uniform(-40, 40), y, 0), r, high, lean=rng.uniform(-.06, .06, 2), cap=cap, dots=Stuff(0xa89a7c, line=.1, finish=Finish('Leaf')), count=0 if x > 1500 else 5)
             for part, dye in list(zip(made.parts['glow'], made.parts['dye']))[-(1 if x > 1500 else 6):]:
                 part[:] = np.maximum(part, .03 + pale)
             if k % 2 == 0:
@@ -698,12 +704,12 @@ def far_pipes(rng, layer):
     for shape in mosaic(rng, (620, -200), (2400, 1500), (170, 260), gap=6):
         plate(made, shape, FLAG, rng, front=-2 - abs(rng.normal(0, 2)), deep=20, axis=2, bevel=6, inset=0, grain=0)
     for x, top, pale in ((1200, 262, 0), (1700, 250, .05), (2200, 150, .12)):
-        hill = Stuff(0x5f5046, 0x57504c, vary=(4, .03, .04), line=.2, glow=pale)
+        hill = Stuff(0x5f5046, 0x57504c, vary=(4, .03, .04), line=.2, glow=pale, finish=Finish('Rock'))
         for y in np.arange(110, 1600, 150):
             mason.rock(made, (x + rng.uniform(-30, 30), y + rng.uniform(-30, 30), top * .36), (110, 124, top * .60 * rng.uniform(.85, 1.1)), hill, rng, cuts=9, grain=0, bevel=9)
     for at, r, n, way, pale in (((1150, 380, 340), 88, 4, (20, -6, 8), .04), ((1640, 790, 352), 104, 5, (-34, 4, -20), .12)):
         first = len(made.parts['point'])
-        stone = Stuff(0x7d858c, 0x6b757d, vary=(5, .03, .04), line=.24, glow=pale)
+        stone = Stuff(0x7d858c, 0x6b757d, vary=(5, .03, .04), line=.24, glow=pale, finish=Finish('Stone'))
         for i in range(n):
             ring(made, rng, stone, i * 62, 0, 0, r, 32, 58, 11, span=(8 * i, 360 + 8 * i - (62 if i == 0 else 0)), high=1.12, chips=0, inset=0, grain=0, hide=())
         mason.block(made, (n * 62, 0, 0), (3, r + 14, r + 22), Stuff(0x17131a, line=0, glow=0), rng, chips=0, bevel=0, inset=0, hide=())
@@ -737,7 +743,7 @@ def far(rng, layer, *, lit=1, most=9e9, colors=(0x5a3d22, 0xe89a48, 0xffdc9a)):
         for y in spots:
             if y > most or x == 1480 and -440 < y < -60:
                 continue  # The stairs are here.
-            mason.rock(made, (x + rng.uniform(-20, 30), y + rng.uniform(-30, 30), high * .35), (70, 130, high * .75), Stuff(FARWALL.base, FARWALL.odd, vary=(4, .03, .05), line=.2, glow=.04 + pale), rng, cuts=8, lean=(-.8, 0, .4),
+            mason.rock(made, (x + rng.uniform(-20, 30), y + rng.uniform(-30, 30), high * .35), (70, 130, high * .75), Stuff(FARWALL.base, FARWALL.odd, vary=(4, .03, .05), line=.2, glow=.04 + pale, finish=Finish('Rock')), rng, cuts=8, lean=(-.8, 0, .4),
                        spin=rng.uniform(-8, 8), hide=((1, 0, 0), (0, 0, -1)), grain=0)
     for x, z, w, h, pale, spots in ((1010, 0, 270, 236, .02, (-740, 560)), (1500, 88, 210, 176, .06, (-960, -690, -292, 232, 470, 800)), (1980, 126, 160, 136, .12, (-1200, -900, -640, -440, -270, 60, 290, 520, 780, 1050)),
                                     (2400, 166, 118, 102, .20, range(-1400, 1500, 165))):
@@ -827,10 +833,10 @@ def street(hall, rng, lamps):
     # The house on the left: a door for the street, and one for the loft.
     home(hall, rng, -425, 330, 408, door=(-50, 104, 90), windows=[(79, 146, 29), (22, 292, 55), (-78, 280, 25)], seed=4, stones=((40, 30), (132, 70), (-130, 210), (112, 262)))
     ring(hall, rng, TRIM, 432, -475, 104, 91, 27, 44, 13, span=(-30, 210))
-    round_door(hall, rng, 476, -475, 104, 88, Stuff(0x4c6a5b, 0x5a6a50, vary=(4, .04, .05), line=.34))
+    round_door(hall, rng, 476, -475, 104, 88, Stuff(0x4c6a5b, 0x5a6a50, vary=(4, .04, .05), line=.34, finish=Finish('Wood')))
     mason.block(hall, (432, -475, 7), (30, 84, 8), TRIM, rng, chips=1)
     ring(hall, rng, OAK, 440, -403, 292, 55, 15, 34, 11, span=(-90, 270), bevel=3.5, inset=0, chips=0)
-    round_door(hall, rng, 478, -403, 292, 53, Stuff(0x6f8a8c, 0x64807c, vary=(4, .04, .05), line=.34), planks=5, hinge=-1)
+    round_door(hall, rng, 478, -403, 292, 53, Stuff(0x6f8a8c, 0x64807c, vary=(4, .04, .05), line=.34, finish=Finish('Wood')), planks=5, hinge=-1)
     lit_window(hall, rng, 474, -346, 146, 28)
     lit_window(hall, rng, 478, -503, 280, 24)
     balcony(hall, rng, 392, 470, -386, 176, 224)
@@ -842,7 +848,7 @@ def street(hall, rng, lamps):
     home(hall, rng, 378, 344, 322, door=(-88, 100, 88), windows=[(76, 182, 35)], seed=9, stones=((30, 60), (118, 130), (20, 246)))
     ring(hall, rng, TRIM, 432, 290, 100, 89, 26, 44, 13, span=(-28, 208))
     mason.block(hall, (432, 290, 6), (28, 82, 8), TRIM, rng, chips=1)
-    round_door(hall, rng, 452, 290, 100, 85, Stuff(0x47596e, 0x4d6470, vary=(4, .04, .05), line=.34), ajar=-58, hinge=-1)
+    round_door(hall, rng, 452, 290, 100, 85, Stuff(0x47596e, 0x4d6470, vary=(4, .04, .05), line=.34, finish=Finish('Wood')), ajar=-58, hinge=-1)
     lit_window(hall, rng, 480, 454, 182, 34)
     parlour(hall, rng, 292)
     barrel(hall, rng, (440, -196, 0))
@@ -872,14 +878,14 @@ def forest(hall, rng, lamps):
     home(hall, rng, -452, 300, 262, door=(-32, 92, 80), windows=[(86, 158, 28)], seed=14, stones=((46, 40), (30, 206), (-122, 150)))
     ring(hall, rng, TRIM, 436, -484, 92, 81, 25, 42, 12, span=(-28, 208))
     mason.block(hall, (612, -484, 92), (4, 90, 90), Stuff(0x1b1716, line=0), rng, chips=0, bevel=0, inset=0)
-    round_door(hall, rng, 478, -484, 92, 78, Stuff(0x6b5a48, 0x5a5048, vary=(4, .04, .05), line=.34), missing=(3,))
+    round_door(hall, rng, 478, -484, 92, 78, Stuff(0x6b5a48, 0x5a5048, vary=(4, .04, .05), line=.34, finish=Finish('Wood')), missing=(3,))
     for a, b, t in ((-484, 118, -9), (-482, 66, 7)):
         mason.block(hall, (446, a, b), (5, 104, 11), OAK, rng, spin=(0, 0, t), bevel=3, inset=3, chips=1, hide=())
     lit_window(hall, rng, 478, -366, 158, 27, lit=0)
     # Its roof was only the beginning.
     toadstool(hall, rng, (552, -300, 0), 172, 392, lean=(-.06, .05), cap=UMBER, dots=CREAM, count=9)
     toadstool(hall, rng, (520, -590, 150), 96, 214, lean=(-.10, -.10), cap=GHOST, dots=CREAM, count=6)
-    toadstool(hall, rng, (585, 236, 0), 112, 408, lean=(0, .06), cap=Stuff(0x7a6450, 0x6a5a50, vary=(4, .03, .04), line=.2, top=.2, rough=.6), dots=CREAM)
+    toadstool(hall, rng, (585, 236, 0), 112, 408, lean=(0, .06), cap=Stuff(0x7a6450, 0x6a5a50, vary=(4, .03, .04), line=.2, top=.2, finish=Finish('Leaf')), dots=CREAM)
     toadstool(hall, rng, (560, 590, 0), 150, 372, lean=(-.04, .08), cap=UMBER, dots=CREAM, count=9)
     toadstool(hall, rng, (470, 660, 0), 60, 176, lean=(-.06, -.05))
     toadstool(hall, rng, (430, -318, 0), 26, 74, lean=(-.05, .10), count=4)
@@ -1008,8 +1014,9 @@ def moved(model, rng, y=-392., z=264.):
     ring(model, rng, FRESH, 566, y - 16, z - 12, 152, 330, 50, 11, high=high, chips=0, inset=0, grain=0, light=1.7, gap=-5.)
 
 
-HIDE = Paint(0x060508, 0x100e13, 0x2c2830, rough=.62, jitter=0, edge=.4, wear=0)
-CLAWS = Paint(0x3a322c, 0x8a7a60, 0xc8b890, rough=.4, jitter=0, edge=.4, wear=0)
+HIDE = Paint(0x060508, 0x100e13, 0x2c2830, jitter=0, edge=.4, wear=0, finish=Finish('Skin'))
+HORN = Finish('Horn')
+CLAWS = Paint(0x3a322c, 0x8a7a60, 0xc8b890, jitter=0, edge=.4, wear=0, finish=HORN)
 
 
 def keeper(model, rng, mouth):
@@ -1030,12 +1037,12 @@ def keeper(model, rng, mouth):
         # Bristles along its back.
         q = -150 + k * 24
         h = -78 + 62 * (1 - ((q + 54) / 98) ** 2)
-        limb(a(1034, q, h + 24), a(1030, q * 1.10, h + 66 + 9 * (k % 2)), 9, 1.6, melt=6)
+        limb(a(1034, q, h + 24), a(1030, q * 1.10, h + 66 + 9 * (k % 2)), 9, 1.6, part=3, melt=6)
     # A long jaw, and two horns that touch the roof.
     limb(a(975, -52, -8), a(948, -54, -28), 27, 17)
     for s, tip in ((-1, 58), (1, 66)):
-        limb(a(985, -52 + s * 26, 22), a(978, -52 + s * 56, 44), 11, 8)
-        limb(a(978, -52 + s * 56, 44), a(968, -52 + s * 50, 44 + tip * .6), 8, 2.6)
+        limb(a(985, -52 + s * 26, 22), a(978, -52 + s * 56, 44), 11, 8, part=2)
+        limb(a(978, -52 + s * 56, 44), a(968, -52 + s * 50, 44 + tip * .6), 8, 2.6, part=2)
     limb(a(1010, -128, -50), a(905, -146, -46), 30, 23)
     limb(a(905, -146, -46), a(836, -122, -82), 22, 19)
     limb(a(836, -122, -82), a(806, -112, -90), 22, 19, melt=10)
@@ -1046,7 +1053,8 @@ def keeper(model, rng, mouth):
         limb(p1, p2, 9.5, 7.5, melt=4)
         limb(p2, p2 + (-36, dy * .14, -6), 8, 2.2, 1, melt=0)
     c.erode(3., .05, 2, 5)
-    model.clay(c, {0: HIDE, 1: CLAWS})
+    # Tip part 1 shares the hide's palette. Its raw ID also seeds its own noise.
+    model.clay(c, {0: HIDE, 1: CLAWS}, finishes={1: HORN, 2: HORN, 3: Finish('Fur')}, paint_ids={2: 0, 3: 0})
     for s in (-1, 1):
         q, t = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 2 * np.pi, 25))
         py, pz = np.cos(t) * q * 14.5, np.sin(t) * q * 8 * (1 - .35 * np.abs(np.cos(t)) ** 3)
@@ -1082,7 +1090,7 @@ def bundle(model, rng, at, wide, high, deep=26., spin=0.):
     for a in (-.2, .24):
         tube(model, rng, [(x - deep - 2, y + a * wide, z), (x - deep - 3, y + a * wide * .97, z + high * .5), (x - deep * .86, y + a * wide * .94, z + high + 1), (x + deep * .5, y + a * wide * .94, z + high + 2)], [2.8] * 3, ROPE, sides=6)
     tube(model, rng, [(x - deep - 2, y - wide * .52, z + high * .46), (x - deep - 5, y, z + high * .52), (x - deep - 2, y + wide * .52, z + high * .48)], [2.8] * 3, ROPE, sides=6)
-    wheel(model, (x - deep - 5, y + .02 * wide, z + high * .52), [(9, -2, 0), (9, 3, 1), (6.5, 5, .3), (0, 5, 0)], Stuff(0x8c2f28, rough=.4, line=.3, vary=(2, .03, .03)), rng, sides=11, wobble=.12)
+    wheel(model, (x - deep - 5, y + .02 * wide, z + high * .52), [(9, -2, 0), (9, 3, 1), (6.5, 5, .3), (0, 5, 0)], Stuff(0x8c2f28, line=.3, vary=(2, .03, .03), finish=Finish('Bone')), rng, sides=11, wobble=.12)
     pose(model, first, (x, y, z), mason.turn(spin))
 
 
@@ -1108,9 +1116,9 @@ def dragged(hall, rng, lamps):
     home(hall, rng, 408, 452, 336, door=((-120, 92, 73), (112, 98, 78)), seed=23, stones=((-8, 262), (176, 190), (-196, 200)), tear=slit, coarse=1.12)
     ring(hall, rng, TRIM, 430, 288, 92, 74, 25, 44, 12, span=(-40, 220))
     ring(hall, rng, TRIM, 426, 520, 98, 79, 26, 46, 13, span=(-40, 220))
-    slashed(hall, rng, 474, 288, 92, 71, Stuff(0x4c6f49, 0x446a50, vary=(5, .06, .05), line=.36), gone=(), hinge=-1)
+    slashed(hall, rng, 474, 288, 92, 71, Stuff(0x4c6f49, 0x446a50, vary=(5, .06, .05), line=.36, finish=Finish('Wood')), gone=(), hinge=-1)
     first = len(hall.parts['point'])
-    slashed(hall, rng, 474, 520, 98, 76, Stuff(0x9a5a34, 0x87512f, vary=(5, .06, .05), line=.36), gone=(), hinge=1)
+    slashed(hall, rng, 474, 520, 98, 76, Stuff(0x9a5a34, 0x87512f, vary=(5, .06, .05), line=.36, finish=Finish('Wood')), gone=(), hinge=1)
     pose(hall, first, (474, 594, 98), mason.turn(64, 0, 0) @ mason.turn(0, 0, 7), (8, -2, -4))
     ruin(hall, rng, 408)
     bundle(hall, rng, (430, 668, 0), 74, 52, spin=-10)
@@ -1129,7 +1137,7 @@ def dragged(hall, rng, lamps):
 
 def ruin(model, rng, y):
     """The room behind both doors. The lamp has fallen over and still burns."""
-    plaster = Stuff(0x94724e, vary=(2, .01, .02), line=0)
+    plaster = Stuff(0x94724e, vary=(2, .01, .02), line=0, finish=Finish('Stone'))
     mason.block(model, (690, y, 140), (8, 196, 146), plaster, rng, chips=0, inset=0, grain=50, hide=((1, 0, 0),))
     for s in (-1, 1):
         mason.block(model, (610, y + s * 196, 140), (84, 8, 146), plaster, rng, chips=0, inset=0, grain=50, hide=())
@@ -1145,18 +1153,19 @@ def ruin(model, rng, y):
 
 def stakes(model, rng):
     """Stakes through the roots, with rags on them. It was not meant to come further than this."""
+    tip = Stuff(TRIM.base, TRIM.odd, line=TRIM.line, finish=Finish('Wood'))
     for y, lean, high, rag in ((-656, .16, 176, 0x9a3a2c), (-612, -.10, 138, 0x8d7a5a), (-690, .30, 120, 0x8d7a5a)):
         x = 424 - .1 * abs(y + 650)
         top = np.array([x + 4, y + lean * high, high])
         tube(model, rng, [(x, y, -4), (x + 2, y + lean * high * .5, high * .5), top], [8, 7.5, 7], OAK, sides=7)
-        mason.lathe(model, top, [(7.5, -3, 0), (6, 6, 0), (0, 24, 0)], TRIM, rng, sides=7, lean=(0, lean))
+        mason.lathe(model, top, [(7.5, -3, 0), (6, 6, 0), (0, 24, 0)], tip, rng, sides=7, lean=(0, lean))
         for k, h in enumerate((.80, .72)):
             c = top * h + np.array([x, y, 0]) * (1 - h)
             ring_ = [(c[0] + np.cos(a) * 9.5, c[1] + np.sin(a) * 9.5, c[2] + 2 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 9)]
-            tube(model, rng, ring_, [3.4] * 3, Stuff(rag, line=.1, rough=.95), sides=5)
+            tube(model, rng, ring_, [3.4] * 3, Textile(rag, line=.1, fabric=Fabric('WashedLinen', axis='y')), sides=5)
         long = high * .30
         tail = np.array([(-7, 0), (7, 0), (11, -long * .7), (3, -long), (-6, -long * .8)])
-        plate(model, tail + (c[1] + 4, c[2]), Stuff(rag, vary=(2, .03, .03), line=.12, rough=.95), rng, front=c[0] - 13, deep=5, bevel=2, inset=0, grain=0, tilt=(.1, .12))
+        plate(model, tail + (c[1] + 4, c[2]), Textile(rag, vary=(2, .03, .03), line=.12, fabric=Fabric('WashedLinen')), rng, front=c[0] - 13, deep=5, bevel=2, inset=0, grain=0, tilt=(.1, .12))
     for a in range(5):
         y = -700 + a * 30
         tube(model, rng, [(438, y - 40, 2), (424, y - 10, 13 + 4 * (a % 2)), (412, y + 22, 9), (430, y + 60, 0)], [7, 9, 8, 4], BARK, sides=8)
@@ -1193,7 +1202,7 @@ def traveller(model, rng, at, high, *, pack=1., lamp=False):
     if pack:
         mason.block(model, (x + h * .20, y, z + h * .62), (h * .10, h * .19 * pack, h * .19), Textile(0x8a7450, line=.3), rng, bevel=5, inset=0, chips=2, hide=())
         first = len(model.parts['point'])
-        mason.lathe(model, (0, 0, 0), [(h * .05, -h * .25 * pack, 1), (h * .062, 0, 0), (h * .05, h * .25 * pack, 1), (0, h * .25 * pack, 0)], WAX, rng, sides=10)
+        mason.lathe(model, (0, 0, 0), [(h * .05, -h * .25 * pack, 1), (h * .062, 0, 0), (h * .05, h * .25 * pack, 1), (0, h * .25 * pack, 0)], WAX.finished(Fabric('Canvas', .92, 1., axis='y')), rng, sides=10)
         pose(model, first, (0, 0, 0), mason.turn(0, 0, 90), (x + h * .20, y, z + h * .87))
     if lamp:
         lantern(model, rng, (x - h * .20, y + h * .15, z + h * .24), .8, z + h * .44)
@@ -1210,7 +1219,7 @@ def otherside(model, rng):
     for points, r in (([(830, 266, 90), (790, 214, 34), (770, 160, -6)], 25), ([(830, 306, 90), (790, 356, 32), (776, 412, -6)], 25), ([(820, 280, 80), (750, 276, 26), (716, 296, -6)], 22),
                       ([(846, 290, 400), (840, 372, 500), (850, 500, 570)], 23), ([(850, 380, 508), (850, 410, 580), (850, 420, 690)], 12), ([(846, 270, 440), (840, 200, 520), (850, 140, 640)], 20)):
         root.limb(c, rng, points, r, 8, 1000 * root.BARK, 12)
-    model.clay(c, root.PAINTS)
+    model.clay(c, root.BARK_PAINTS)
     home(model, rng, 590, 250, 290, x=1030, door=(-34, 86, 72), windows=[(62, 128, 26)], seed=4, stones=(), coarse=1.9)
     ring(model, rng, TRIM, 970, 556, 86, 73, 23, 40, 12, span=(-30, 210))
     round_door(model, rng, 1010, 556, 86, 70, OAK)
@@ -1290,7 +1299,7 @@ def cart(model, rng, at):
     pot(model, rng, (x - 4, y - 38, z + 106), 12, 28)
     # The bedding, rolled.
     first = len(model.parts['point'])
-    mason.lathe(model, (0, 0, 0), [(0, -44, 0), (12, -44, 1), (14, 0, 0), (12, 44, 1), (0, 44, 0)], Stuff(0x7d4038, 0x6d3a3a, vary=(2, .02, .03), line=.2, rough=.95), rng, sides=11)
+    mason.lathe(model, (0, 0, 0), [(0, -44, 0), (12, -44, 1), (14, 0, 0), (12, 44, 1), (0, 44, 0)], Textile(0x7d4038, 0x6d3a3a, vary=(2, .02, .03), line=.2, fabric=Fabric('MilledWool', axis='y')), rng, sides=11)
     pose(model, first, (0, 0, 0), mason.turn(0, 0, 90), (x - 20, y + 34, z + 142))
 
 
@@ -1320,7 +1329,7 @@ def mirrored(hall, rng, lamps):
     # The one home with a lamp.
     home(hall, rng, -412, 340, 316, door=(-46, 100, 86), windows=[(86, 150, 32)], seed=31, stones=((36, 40), (20, 236), (-136, 150)))
     ring(hall, rng, TRIM, 432, -458, 100, 87, 26, 44, 13, span=(-30, 210))
-    round_door(hall, rng, 476, -458, 100, 84, Stuff(0x8a4a34, 0x7c4630, vary=(5, .05, .05), line=.34))
+    round_door(hall, rng, 476, -458, 100, 84, Stuff(0x8a4a34, 0x7c4630, vary=(5, .05, .05), line=.34, finish=Finish('Wood')))
     mason.block(hall, (432, -458, 6), (28, 80, 8), TRIM, rng, chips=1)
     lit_window(hall, rng, 474, -326, 150, 31)
     chimney(hall, rng, (560, -350, 292), 74)
@@ -1352,7 +1361,7 @@ def spring(model, rng):
     y, x = 394 + np.cos(aa) * 40 * qq, 443 + np.sin(aa) * 15 * qq
     lip = np.exp(-((qq - .80) / .10) ** 2) * (.5 + .5 * np.sin(aa * 5 + 1))
     dye = mix(np.broadcast_to(linear(0x1f8a80), (*x.shape, 3)), np.broadcast_to(linear(0xc4fff0), (*x.shape, 3)), np.clip(lip + .8 * (1 - qq) ** 3, 0, 1))
-    props.sheet(model, np.stack([x, y, 21 + 1.2 * np.sin(qq * 9)], -1), dye=dye, glow=.75, wear=0, rough=.15, thick=1.)
+    props.sheet(model, np.stack([x, y, 21 + 1.2 * np.sin(qq * 9)], -1), dye=dye, glow=.75, wear=0, finish=WATER, thick=1.)
     n = 11
     for i in range(n):
         t = 2 * np.pi * (i + .5) / n
@@ -1364,7 +1373,7 @@ def spring(model, rng):
     fall = np.stack([430 - 22 * np.sin(np.clip(v * 2.2, 0, 1) * np.pi / 2), 394 + u * (15 - 3 * v) + 1.5 * np.sin(v * 9 + u * 3), 21 - 126 * np.clip(v - .12, 0, 1) ** 1.25], -1)
     lines = np.clip(np.sin(u * 7 + 2 * np.sin(v * 5)) * 1.4 - .3, 0, 1)
     dye = mix(np.broadcast_to(linear(0x2a9488), (*u.shape, 3)), np.broadcast_to(linear(0xd4fff4), (*u.shape, 3)), np.clip(lines + step(.85, 1, v), 0, 1))
-    props.sheet(model, fall, dye=dye, glow=.55, wear=0, rough=.2, thick=1.5)
+    props.sheet(model, fall, dye=dye, glow=.55, wear=0, finish=WATER, thick=1.5)
     for k in range(7):
         button(model, rng, np.array([400 - rng.uniform(0, 22), 394 + (k - 3) * 9, -104 + rng.uniform(0, 4)]), np.array([0, 0, 1.]), rng.uniform(6, 11), 6, Stuff(0xbff4e6, glow=.35, line=0, warm=0), sides=8)
 
@@ -1377,7 +1386,7 @@ def pit(model, rng, at):
         mason.rock(model, (x + np.sin(t) * 17, y + np.cos(t) * 27, z + 6), (9, 11, 9), FIELD, rng, cuts=7, bevel=2.5)
     for k in range(4):
         t = k * 1.7 + .4
-        tube(model, rng, [(x + np.sin(t) * 12, y + np.cos(t) * 20, z + 4), (x - np.sin(t) * 3, y - np.cos(t) * 5, z + 15)], [4.4, 3.4], Stuff(0x2f2a2c, line=.3), sides=6)
+        tube(model, rng, [(x + np.sin(t) * 12, y + np.cos(t) * 20, z + 4), (x - np.sin(t) * 3, y - np.cos(t) * 5, z + 15)], [4.4, 3.4], Stuff(0x2f2a2c, line=.3, finish=Finish('Wood')), sides=6)
     rags = (0xa8452f, 0x3d6a78, 0xc08a34, 0x7a5a78, 0x8f7f63)
     for i, t in enumerate(np.linspace(-.35, np.pi + .35, 7)):
         doll(model, rng, (x + np.sin(t) * 34, y - np.cos(t) * 66, z + 1), 44 + rng.uniform(-5, 7), np.arctan2(np.cos(t) * 66, -np.sin(t) * 34) + np.pi, rags[i % 5], fallen=i == 5)
@@ -1385,7 +1394,7 @@ def pit(model, rng, at):
 
 def parlour(model, rng, y):
     """What the open door shows: a table for four, with one plate too many."""
-    plaster = Stuff(0x8a6f52, vary=(2, .01, .02), line=0)
+    plaster = Stuff(0x8a6f52, vary=(2, .01, .02), line=0, finish=Finish('Stone'))
     mason.block(model, (688, y + 22, 104), (8, 104, 112), plaster, rng, chips=0, inset=0, grain=50, hide=((1, 0, 0),))
     for a in (-84, 128):
         mason.block(model, (604, y + a, 104), (88, 8, 112), plaster, rng, chips=0, inset=0, grain=50, hide=())
@@ -1397,7 +1406,7 @@ def parlour(model, rng, y):
     for a in (6, 74):
         mason.block(model, (606, y + a, 35), (6, 6, 35), DARKOAK, rng, chips=0, inset=0, bevel=2, hide=())
     pot(model, rng, (600, y + 52, 79), 8, 17)
-    pot(model, rng, (606, y + 26, 79), 11, 8, CREAM)
+    pot(model, rng, (606, y + 26, 79), 11, 8, DISH)
 
 
 def build(layer):

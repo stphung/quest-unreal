@@ -5,7 +5,7 @@ by hand and a little too small for what is under it.
 """
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 
 from . import mason, noise, root, shell, works
 from .kit import Clay, Lamp, Model, linear, mix, ramp
@@ -18,9 +18,9 @@ UP = np.array([0, 0, 1.])
 FIRE = (-50., -372.)
 # Where the bark keeps a place for each core. Descent.cpp hangs the small ones here.
 GEMS = ((168, 238, 146), (166, 174, 214), (172, 226, 286), (174, 144, 350), (180, 204, 416), (190, 138, 488))
-TURF = Stuff(0x66793c, 0x7d8a44, rough=.95, line=.12, top=.10, vary=(8, .05, .05))
-STONE = Stuff(0x857a6c, 0x8d7f63, vary=(6, .03, .05), line=.34, top=.32)
-ROCK = Stuff(0x5a4c44, 0x6a5644, vary=(7, .04, .05), line=.32, top=.30)
+TURF = Stuff(0x66793c, 0x7d8a44, line=.12, top=.10, vary=(8, .05, .05), finish=Finish('Grass'))
+STONE = Stuff(0x857a6c, 0x8d7f63, vary=(6, .03, .05), line=.34, top=.32, finish=Finish('Stone'))
+ROCK = Stuff(0x5a4c44, 0x6a5644, vary=(7, .04, .05), line=.32, top=.30, finish=Finish('Rock'))
 ROPE = Textile(0xcdb27c, fabric=Fabric('Cord'), line=.2)
 YARD = works.YARDS['shallows']
 
@@ -87,13 +87,13 @@ def tree(name):
         # Moss on whatever looks up.
         lie = smooth(.35, .8, n[:, 2]) * smooth(-.15, .35, noise.fbm(p * .018, 3, 8)) * smooth(30, 90, p[:, 2])
         return mix(dye, moss * (.75 + .5 * noise.fbm(p * .07, 2, 4))[:, None], .85 * lie)
-    p = made.clay(clay, root.PAINTS, shade=shade, keep=lambda p: (p[:, 2] < 776) & (p[:, 2] > -34))
+    p = made.clay(clay, root.BARK_PAINTS, shade=shade, keep=lambda p: (p[:, 2] < 776) & (p[:, 2] > -34))
     made.parts['wear'][0] *= .44
     a, b, _ = noise.cells(np.stack([p[:, 0] * .016, p[:, 1] * .016, p[:, 2] * .0062], 1) + .25 * noise.fbm(p * .02, 2, 3)[:, None], 12)
     vein = np.clip(1 - (b - a) / .055, 0, 1) ** 1.2 * smooth(.12, .42, noise.fbm(p * .006, 2, 44) + .05) * (np.hypot(p[:, 0] - cx, p[:, 1] - cy) < 235)
     made.parts['ember'] = [(.75 * vein).astype(np.float32)]
     # Garlands and the first gold leaves.
-    leaf = [Stuff(c, rough=.8, line=.25, vary=(10, .07, .07), top=.18) for c in (0x7f9a42, 0x98a446, 0xd9a43c)]
+    leaf = [Stuff(c, line=.25, vary=(10, .07, .07), top=.18, finish=Finish('Leaf'), polished=.8) for c in (0x7f9a42, 0x98a446, 0xd9a43c)]
     for k in range(26):
         line = arms[k % 2]
         t = rng.uniform(.1, .72) * (len(line) - 1)
@@ -121,7 +121,7 @@ def leaves(made, at, rng, stuff, count, size):
         n = fold if fold[0] < 0 else -fold
         tone = stuff.draw(rng)
         dye = stuff.paint(tone, p, np.tile(n, (4, 1)).astype(np.float32), np.array([.1, .7, 1, .5], np.float32), np.array([0, .7, .7, .3], np.float32), np.zeros(4, np.float32), 3)
-        made.join([(0, 1, 2), (0, 2, 3)] if n is fold else [(2, 1, 0), (3, 2, 0)], np.zeros((0, 4), int), point=p, normal=n, dye=dye, rough=.8, spec=.2, wear=.4)
+        made.join([(0, 1, 2), (0, 2, 3)] if n is fold else [(2, 1, 0), (3, 2, 0)], np.zeros((0, 4), int), point=p, normal=n, dye=dye, rough=stuff.rough, metal=stuff.metal, spec=stuff.spec, selector=stuff.selector, wear=.4)
 
 
 # ── The ground ─────────────────────────────────────────────────────────────
@@ -135,7 +135,7 @@ def height(x, y):
 def ground(name):
     rng = np.random.default_rng(7)
     made = Model(name)
-    shell.well(made, rng, STONE, Stuff(0x6b5f55, 0x7a6a55, vary=(6, .04, .05), line=.32))
+    shell.well(made, rng, STONE, Stuff(0x6b5f55, 0x7a6a55, vary=(6, .04, .05), line=.32, finish=Finish('Stone')))
     # Trodden earth between the places where people work, grass everywhere else.
     x, y = np.meshgrid(np.arange(-262, 1000, 13.), np.arange(-1500, 1501, 13.), indexing='ij')
     x = x + rng.uniform(-3, 3, x.shape) * (x > -255)
@@ -160,7 +160,8 @@ def ground(name):
     quads = np.stack([k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]], -1).reshape(-1, 4)
     mx, my = x.ravel()[quads].mean(1), y.ravel()[quads].mean(1)
     open_ = (np.hypot(mx - 30, my) < 158) | ((mx < 30) & (np.abs(my) < 158))
-    made.join(np.zeros((0, 3), int), quads[~open_], point=flat, normal=n.reshape(-1, 3), dye=dye.reshape(-1, 3), rough=.95, spec=.1, wear=1.)
+    # The same soil continues under the grass. The blades and overhang have their own finish.
+    made.join(np.zeros((0, 3), int), quads[~open_], point=flat, normal=n.reshape(-1, 3), dye=dye.reshape(-1, 3), finish=Finish('Soil'), wear=1.)
     # Tufts where nobody walks, thicker in front, where they frame the picture.
     for _ in range(760):
         gx, gy = rng.uniform(-262, 760), rng.uniform(-1250, 1250)
@@ -179,8 +180,8 @@ def ground(name):
             q = rng.uniform(24, 34)
             mason.rock(made, (ax + (bx - ax) * t + rng.uniform(-14, 14), ay + (by - ay) * t + rng.uniform(-9, 9), 1), (q, q * rng.uniform(.8, 1.2), 6), STONE, rng, cuts=9, bevel=2)
     # The cut through the ground: turf that hangs over, earth, stones and roots.
-    soil = Stuff(0x6a4c38, 0x7a5a40, vary=(6, .04, .05), line=.22, top=.24, rough=.95)
-    dark = Stuff(0x15100f, line=0, mottle=0, vary=(0, 0, 0))
+    soil = Stuff(0x6a4c38, 0x7a5a40, vary=(6, .04, .05), line=.22, top=.24, finish=Finish('Soil'))
+    dark = Stuff(0x15100f, line=0, mottle=0, vary=(0, 0, 0))  # Shadow backing behind the cut.
     for side in (-1, 1):
         mason.block(made, (-196, side * 830, -82), (8, 668, 76), dark, rng, chips=0, bevel=0, inset=0, grain=0, wonky=(0, 0, 0))
         gy = side * 166.
@@ -198,13 +199,13 @@ def ground(name):
         gx = -262 - 17 * np.sin(np.pi * np.minimum(v * 1.25, 1)) + 5 * v
         gz = height(np.full(u.shape, -255.), gy) + 2 - drop * v ** 1.3
         tone = .62 - .34 * v + .3 * noise.fbm(np.stack([gx.ravel(), gy.ravel(), gz.ravel()], 1) * .05, 2, 5).reshape(u.shape)
-        sheet(made, np.stack([gx, gy, gz], -1), dye=ramp((0x24301a, 0x5d7236, 0x9aa850), tone.ravel()).reshape(*u.shape, 3), thick=4.)
+        sheet(made, np.stack([gx, gy, gz], -1), dye=ramp((0x24301a, 0x5d7236, 0x9aa850), tone.ravel()).reshape(*u.shape, 3), thick=4., finish=Finish('Grass'))
     clay = Clay((-310, -1160, -160), (-200, 1160, 0), 4.)
     for _ in range(13):
         gy = rng.choice([-1, 1]) * rng.uniform(210, 1080)
         drift = rng.choice([-1, 1]) * rng.uniform(20, 70)
         root.limb(clay, rng, [(-240, gy - drift * .4, -12), (-279, gy, -30), (-283, gy + drift * .5, -62), (-280, gy + drift * .8, -98), (-262, gy + drift * 1.5, -140)], rng.uniform(4, 8), 2., 1000 * root.BARK, 6, 2)
-    made.clay(clay, root.PAINTS)
+    made.clay(clay, root.BARK_PAINTS)
     return made
 
 
@@ -223,7 +224,7 @@ def tuft(made, at, rng, size):
         tone += [0, 0, .6, .6, 1]
         front = np.cross(p[i + 1] - p[i], p[i + 4] - p[i])[0] < 0
         tris += [q if front else q[::-1] for q in ((i, i + 1, i + 2), (i, i + 2, i + 3), (i + 3, i + 2, i + 4))]
-    made.join(tris, np.zeros((0, 4), int), point=np.array(p, np.float32), normal=(-.45, 0, .89), dye=mix(np.tile(base, (len(p), 1)), np.tile(tip, (len(p), 1)), np.array(tone)), rough=.9, spec=.12, wear=.3)
+    made.join(tris, np.zeros((0, 4), int), point=np.array(p, np.float32), normal=(-.45, 0, .89), dye=mix(np.tile(base, (len(p), 1)), np.tile(tip, (len(p), 1)), np.array(tone)), finish=Finish('Grass'), wear=.3)
 
 
 # ── The winch ──────────────────────────────────────────────────────────────
@@ -249,9 +250,11 @@ def winch(name):
         cy, x = s * 49., 30.
         for i in range(n):
             a0, a1 = 2 * np.pi * i / n + .025, 2 * np.pi * (i + 1) / n - .025
+            middle = (a0 + a1) / 2
+            felloe = YARD.wood.along((0, -np.sin(middle), np.cos(middle)))
             for dx in (-7.5, 7.5):
-                corners = [(x + dx + w, cy + np.cos(a) * r, top + np.sin(a) * r) for a in (a0, (a0 + a1) / 2, a1) for r in (33, 47) for w in (-3.8, 3.8)]
-                mason.hull(made, corners, YARD.wood, rng, bevel=1.8, inset=0, grain=16, hide=((1, 0, 0),))
+                corners = [(x + dx + w, cy + np.cos(a) * r, top + np.sin(a) * r) for a in (a0, middle, a1) for r in (33, 47) for w in (-3.8, 3.8)]
+                mason.hull(made, corners, felloe, rng, bevel=1.8, inset=0, grain=16, hide=((1, 0, 0),))
             if i % 2 == 0:
                 works.beam(made, (x, cy, top), (x, cy + np.cos(a0 + .3) * 36, top + np.sin(a0 + .3) * 36), 9, 8, YARD.beam, rng, up=(1, 0, 0))
         t = np.linspace(0, 2 * np.pi, 33)
@@ -296,7 +299,8 @@ def cut(made, rng, at, way, r):
     """The sawn end of a log, with its rings."""
     end = Model('')
     rings = [(r * q, .5 + .5 * (1 - q), k % 2 * .9) for k, q in enumerate((1, .9, .74, .6, .44, .3, .14, 0))]
-    mason.lathe(end, (0, 0, 0), [(r * 1.02, -1, 0), *rings], Stuff(0xc8a06a, 0x8a5e38, line=.55, rough=.85, wear=.5), rng, sides=14)
+    wood = Stuff(0xc8a06a, 0x8a5e38, line=.55, wear=.5, finish=Finish('Wood'))
+    mason.lathe(end, (0, 0, 0), [(r * 1.02, -1, 0), *rings], wood.along(way), rng, sides=14)
     way = np.asarray(way, float) / np.linalg.norm(way)
     side = np.cross((0, 0, 1.), way)
     side /= np.linalg.norm(side)
@@ -360,12 +364,14 @@ def hearth(name):
     for i in range(n):
         a = 2 * np.pi * (i + rng.uniform(-.2, .2)) / n
         mason.rock(made, (fx + np.cos(a) * 52, fy + np.sin(a) * 52, 5), (rng.uniform(13, 18), rng.uniform(13, 18), rng.uniform(11, 16)), STONE, rng, cuts=11, bevel=2)
-    ash = Stuff(0x2a2426, rough=.98, line=0)
+    ash = Stuff(0x2a2426, line=0, finish=Finish('Soil'), polished=.98)
     mason.lathe(made, (fx, fy, 0), [(48, 1, 0), (32, 5, 0), (0, 9, 0)], ash, rng, sides=14)
-    coal, hot = Stuff(0x2c1c18, line=.3), Stuff(0xff5316, glow=1.35, rough=1, line=0, top=0, wear=0, vary=(8, .04, .05))
+    char = Stuff(0x2c1c18, line=.3, finish=Finish('Wood'))
+    coal = char.finished(Finish('Rock'))
+    hot = Stuff(0xff5316, glow=1.35, line=0, top=0, wear=0, vary=(8, .04, .05), finish=Finish('Rock'), polished=1.)
     for i in range(6):
         a = 2 * np.pi * i / 6 + .3
-        works.beam(made, (fx + np.cos(a) * 42, fy + np.sin(a) * 42, 6), (fx + np.cos(a) * 3, fy + np.sin(a) * 3, 40), 11, 11, coal if i % 2 else Stuff(0x482316, line=.25), rng)
+        works.beam(made, (fx + np.cos(a) * 42, fy + np.sin(a) * 42, 6), (fx + np.cos(a) * 3, fy + np.sin(a) * 3, 40), 11, 11, char if i % 2 else Stuff(0x482316, line=.25, finish=Finish('Wood')), rng)
     for i in range(13):
         a, q = rng.uniform(0, 2 * np.pi), rng.uniform(0, 28)
         mason.rock(made, (fx + np.cos(a) * q, fy + np.sin(a) * q, 9), rng.uniform(4, 8), hot, rng, cuts=8, bevel=.8)
@@ -383,7 +389,7 @@ def hearth(name):
     works.chain(made, top - (0, 0, 6), top - (0, 0, 60), YARD.iron, rng, link=13, thick=1.7)
     pot = top - (0, 0, 112)
     mason.lathe(made, pot, [(0, 0, 0), (15, 1, 0), (27, 10, 0), (31, 23, .1), (27, 36, .2), (25, 40, .6), (29, 43, 1), (26, 45, .6), (22, 41, 0)], YARD.iron, rng, sides=20)
-    mason.lathe(made, pot + (0, 0, 38), [(25, 0, 0), (0, 1.5, 0)], Stuff(0xb8743a, rough=.4, line=0), rng, sides=16)
+    mason.lathe(made, pot + (0, 0, 38), [(25, 0, 0), (0, 1.5, 0)], Stuff(0xb8743a, line=0, finish=Finish('Water'), polished=.4), rng, sides=16)
     works.tube(made, [pot + (0, np.cos(a) * 27, 40 + np.sin(a) * 22) for a in np.linspace(0, np.pi, 11)], 1.8, YARD.iron, rng, sides=5)
     works.beam(made, pot + (-8, 6, 36), pot + (-26, 22, 76), 5, 3.4, YARD.wood, rng)
     # Logs to sit on, a stump with an axe, and what is left of supper.
@@ -436,9 +442,9 @@ def booth(name):
     for i in range(12):
         y = by - 164 + i * 29.6
         works.beam(made, (bx + 82, y, 8), (bx + 82, y + rng.uniform(-1, 1), 296), 28.6, 7, YARD.wood, rng, up=(1, 0, 0), hide=((1, 0, 0),))
-    paper = Stuff(0xe6d3a6, 0xd8b88a, rough=.95, line=.30, vary=(5, .05, .05), often=.3)
-    ink = Stuff(0x4a3a30, rough=1, line=0, mottle=0)
-    seal = Stuff(0xb03a2e, rough=.5, line=.4)
+    paper = Stuff(0xe6d3a6, 0xd8b88a, line=.30, vary=(5, .05, .05), often=.3, finish=Finish('Linen'))
+    ink = Stuff(0x4a3a30, line=0, mottle=0, finish=Finish('Linen'))
+    seal = Stuff(0xb03a2e, line=.4, finish=Finish('Bone'))
     for i in range(13):
         y, z = by - 138 + (i % 5) * 66 + rng.uniform(-9, 9), 118 + (i // 5) * 62 + rng.uniform(-7, 7)
         w, h, tilt = rng.uniform(17, 26), rng.uniform(22, 29), rng.uniform(-9, 9)
@@ -463,10 +469,10 @@ def booth(name):
     works.beam(made, (bx - 62, by - 88, 30), (bx - 62, by + 88, 32), 11, 9, YARD.wood, rng, up=(1, 0, 0))
     for s in (-1, 1):
         mason.block(made, (bx - 40, by + s * 17, 97), (15, 16.5, 3), paper, rng, spin=(0, 0, s * -7), bevel=1, inset=0, grain=10, chips=0)
-    mason.block(made, (bx - 40, by, 93.6), (17, 36, 1.4), Stuff(0x7a2f28, line=.4), rng, bevel=.6, inset=0, grain=0, chips=0)
+    mason.block(made, (bx - 40, by, 93.6), (17, 36, 1.4), Stuff(0x7a2f28, line=.4, finish=Finish('Leather')), rng, bevel=.6, inset=0, grain=0, chips=0)
     mason.lathe(made, (bx - 52, by + 74, 93), [(10, 0, 0), (9, 4, .4), (7, 10, 0), (3, 14, .6), (2, 18, 0), (3, 20, 1), (0, 22, 0)], YARD.brass, rng, sides=13)
     mason.lathe(made, (bx - 50, by - 52, 93), [(6, 0, 0), (7, 4, 0), (4, 9, .5), (4.6, 11, 1), (0, 10.4, 0)], YARD.iron, rng, sides=10)
-    works.tube(made, [(bx - 50, by - 52, 100), (bx - 46, by - 46, 116), (bx - 44, by - 39, 130)], [.9, 2.8, .6], paper, rng, sides=5)
+    works.tube(made, [(bx - 50, by - 52, 100), (bx - 46, by - 46, 116), (bx - 44, by - 39, 130)], [.9, 2.8, .6], paper.finished(Finish('Feather')), rng, sides=5)
     for _ in range(26):
         a, q = rng.uniform(0, 2 * np.pi), rng.uniform(0, 15)
         mason.lathe(made, (bx - 52 + np.cos(a) * q * .8, by - 86 + np.sin(a) * q, 93 + max(0, 8 - q * .6) * rng.uniform(.2, 1)), [(4, 0, 0), (4.2, .9, 1), (0, 1.1, 0)], YARD.brass, rng, sides=8)
@@ -474,7 +480,7 @@ def booth(name):
         works.lantern(made, (bx - 112, by + y, 214), YARD, rng, size=1.2)
         works.beam(made, (bx - 98, by + y, 252), (bx - 116, by + y, 246), 6, 6, YARD.beam, rng)
     # The sign: three swords and a way down.
-    mason.hull(made, [(bx - 130 + d, by + y, 300 + z) for d in (0, 8) for y, z in ((-74, -30), (74, -30), (-82, 0), (82, 0), (-62, 34), (62, 34))], YARD.wood, rng, bevel=3, inset=3, grain=22, hide=())
+    mason.hull(made, [(bx - 130 + d, by + y, 300 + z) for d in (0, 8) for y, z in ((-74, -30), (74, -30), (-82, 0), (82, 0), (-62, 34), (62, 34))], YARD.wood.along('y'), rng, bevel=3, inset=3, grain=22, hide=())
     mason.hull(made, [(bx - 133 + d, by + y, 302 + z) for d in (0, 5) for y, z in ((-5, 22), (5, 22), (-5, -2), (5, -2))], YARD.brass, rng, bevel=1, inset=0, grain=0, hide=())
     mason.hull(made, [(bx - 133 + d, by + y, 302 + z) for d in (0, 5) for y, z in ((-17, 0), (17, 0), (0, -22))], YARD.brass, rng, bevel=1, inset=0, grain=0, hide=())
     for s in (-1, 1):
@@ -490,7 +496,7 @@ def booth(name):
         mason.hull(made, [(124.6 + d, y + 4 + w, 204 + z) for d in (-1.6, 1.6) for w, z in ((-3, 0), (3, 0), (-7, 10), (7, 10), (0, 34))], YARD.iron, rng, bevel=.7, inset=0, grain=0, hide=())
     for y, c in ((772, 0x9a332c), (846, 0x3f6f86)):
         shield = Model('')
-        mason.lathe(shield, (0, 0, 0), [(33, -3, 0), (35, 0, .5), (33, 4, 1), (30, 4.4, 0), (12, 8, 0), (10.4, 9, .4), (9, 13, 1), (0, 15, 0)], Stuff(c, line=.5, rough=.7), rng, sides=22)
+        mason.lathe(shield, (0, 0, 0), [(33, -3, 0), (35, 0, .5), (33, 4, 1), (30, 4.4, 0), (12, 8, 0), (10.4, 9, .4), (9, 13, 1), (0, 15, 0)], Stuff(c, line=.5, finish=Finish('Wood')), rng, sides=22)
         lean = np.radians(14)
         turn = np.array([[0, np.sin(lean), -np.cos(lean)], [-1, 0, 0], [0, np.cos(lean), np.sin(lean)]], np.float32)
         made.merge(shield, lambda p, m, y=y: (p @ turn.T + np.array([86, y, 36], np.float32), m @ turn.T))
@@ -499,7 +505,7 @@ def booth(name):
     for a in (.4, 2.5, 4.6):
         works.beam(made, (zx + np.cos(a) * 27, zy + np.sin(a) * 27, -2), (zx - np.cos(a) * 9, zy - np.sin(a) * 9, 96), 6, 6, YARD.iron, rng)
     mason.lathe(made, (zx, zy, 78), [(9, 0, 0), (22, 8, 0), (28, 20, .2), (30, 27, 1), (26, 27, .4), (20, 18, 0), (0, 16, 0)], YARD.iron, rng, sides=14)
-    hot = Stuff(0xff8a30, glow=2.0, rough=1, line=0, top=0, wear=0, vary=(8, .04, .05))
+    hot = Stuff(0xff8a30, glow=2.0, line=0, top=0, wear=0, vary=(8, .04, .05), finish=Finish('Rock'), polished=1.)
     for _ in range(12):
         a, q = rng.uniform(0, 2 * np.pi), rng.uniform(0, 19)
         mason.rock(made, (zx + np.cos(a) * q, zy + np.sin(a) * q, 98), rng.uniform(4, 8), hot, rng, cuts=8, bevel=.8)

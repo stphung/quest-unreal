@@ -346,18 +346,34 @@ def export(model, folder, lamps=()):
     n = len(p)
     # UV3.x already controls when a building appears. Preserve it and all
     # ember/edge weights. Named finishes use the other half of this UV.
-    spec, selector = f('spec'), f('selector')
     from fabrics import check_selectors
     index = np.empty(len(data.loops), np.int32)
     data.loops.foreach_get('vertex_index', index)
     first = np.empty(len(data.polygons), np.int32)
     data.polygons.foreach_get('loop_start', first)
-    check_selectors(model.name, spec[index], selector[index], first=first)
-    rows = [(f('rough'), f('metal')), (f('glow'), spec), (f('ember'), f('wear')), (f('order'), np.maximum(selector, 0))]
+    rough, metal, spec, selector = (f(key)[index] for key in ('rough', 'metal', 'spec', 'selector'))
+    if model.seams:
+        # Blender reverses each face in place(). Only clay boundaries and
+        # tube bends have a recorded owner. Other mixed selectors must fail.
+        def varies(a):
+            return np.minimum.reduceat(a, first) != np.maximum.reduceat(a, first)
+        end = np.append(first[1:], len(index))
+        for i in np.flatnonzero(varies(selector) | ((selector[first] >= 0) & varies(spec))):
+            at = slice(first[i], end[i])
+            key = tuple(index[at][::-1])
+            if key in model.seams:
+                edge, metal[at], selector[at], spec[at] = model.seams[key]
+                rough[at] = edge[::-1]
+    check_selectors(model.name, spec, selector, first=first)
+    # A named repeat describes one physical width. Painted specular can vary.
+    if np.any((spec[first] < 0) & (np.minimum.reduceat(spec, first) != np.maximum.reduceat(spec, first))):
+        raise ValueError(f'{model.name} mixes grain widths on one face')
+    rows = [(rough, metal), (f('glow')[index], spec), (f('ember')[index], f('wear')[index]),
+            (f('order')[index], np.maximum(selector, 0))]
     _repair_normals(data, model, index)
     for title, (a, b) in zip(('Finish', 'Glow', 'Ember', 'Order'), rows):
         layer = data.uv_layers.new(name=title, do_init=False)
-        layer.data.foreach_set('uv', np.column_stack([a[index], 1 - b[index]]).astype(np.float32).ravel())
+        layer.data.foreach_set('uv', np.column_stack([a, 1 - b]).astype(np.float32).ravel())
     # Unreal keeps eight bits of every color. A dark tone survives better as its root.
     data.color_attributes['dye'].data.foreach_set('color', np.column_stack([np.sqrt(np.clip(f('dye'), 0, 1)), np.ones(n)]).astype(np.float32).ravel())
     for key in ('glow', 'ember', 'rough', 'metal'):

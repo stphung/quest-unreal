@@ -6,6 +6,8 @@ behind them, and a cliff that goes up past the ceiling.
 """
 import numpy as np
 
+from fabrics import Finish
+
 from . import abyss, hollows, mason, reach, shell, void, warrens
 from .kit import Model
 from .mason import Stuff
@@ -59,7 +61,7 @@ def scatter(model, rng, stuff, spots, size):
 def of_shallows(model, rng):
     """Bricks at first, and the hill that they were cut from."""
     ledge(model, rng, shell.SLAB, shell.ROCK, shell.SOIL)
-    cliff(model, rng, Stuff(0x5b5862, 0x6a6466, vary=(6, .03, .05), line=.28, top=.30))
+    cliff(model, rng, Stuff(0x5b5862, 0x6a6466, vary=(6, .03, .05), line=.28, top=.30, finish=Finish('Rock')))
     # Dressed stones that never got as far as the wall.
     for x, y, z, w, turned in ((-150, 1222, 16, 40, 18), (-40, 1232, 18, 46, -11), (-46, 1244, 50, 34, 24), (128, 1236, 20, 48, 9), (300, 1230, 20, 52, -14), (306, 1240, 58, 40, 12)):
         mason.block(model, (x, y, z), (32, w, 18), shell.LIME, rng, spin=(turned, rng.uniform(-2, 2), rng.uniform(-3, 3)), chips=1, hide=((0, 0, -1),))
@@ -87,7 +89,7 @@ def of_hollows(model, rng):
 def of_reach(model, rng):
     """A reef. The tide has left its colors on the lower stones."""
     ledge(model, rng, reach.SLAB, reach.ROCK, reach.SOIL)
-    cliff(model, rng, Stuff(0x435458, 0x50605a, vary=(7, .03, .05), line=.32, top=.30, rough=.62), tall=96., flat=1.05)
+    cliff(model, rng, Stuff(0x435458, 0x50605a, vary=(7, .03, .05), line=.32, top=.30, finish=Finish('Rock'), polished=.62), tall=96., flat=1.05)
     for at, size in (((-150, 1216, 0), 40), ((30, 1226, 4), 56), ((-64, 1284, 108), 34), ((236, 1232, 6), 62), ((250, 1318, 236), 44)):
         reach.coral(model, rng, at, size)
     for foot, long in (((-186, 1240, 10), 118), ((-20, 1262, 90), 150), ((-8, 1282, 96), 120), ((120, 1240, 4), 190), ((132, 1262, 20), 150), ((330, 1270, 180), 210)):
@@ -97,7 +99,7 @@ def of_reach(model, rng):
 def of_abyss(model, rng):
     """Blocks as large as carts, left where the last of the builders let go."""
     ledge(model, rng, abyss.SLAB, abyss.ROCK, abyss.SOIL)
-    cliff(model, rng, Stuff(0x465066, 0x50525f, vary=(6, .02, .04), line=.32, top=.28), tall=140., wide=150., cuts=6, lean=(-.5, -.2, .2))
+    cliff(model, rng, Stuff(0x465066, 0x50525f, vary=(6, .02, .04), line=.32, top=.28, finish=Finish('Rock')), tall=140., wide=150., cuts=6, lean=(-.5, -.2, .2))
     for x, y, z, half, turned in ((-150, 1236, 30, (40, 56, 32), 12), (30, 1246, 42, (48, 62, 44), -9), (34, 1262, 118, (40, 48, 34), 17), (220, 1240, 48, (54, 60, 50), 6), (226, 1268, 146, (46, 56, 50), -13)):
         mason.block(model, (x, y, z), half, abyss.WALL, rng, spin=(turned, rng.uniform(-3, 3), rng.uniform(-4, 4)), chips=2, hide=((0, 0, -1), (1, 0, 0)))
 

@@ -167,6 +167,10 @@ Import `Finish` from [fabrics.py](Tools/fabrics.py). Give the recruit’s plate 
 
 For an axle use `mason.Stuff(0x496076, finish=Finish('Steel', scale=.75, wear=.2))`. The scale shortens the repeat on this part and wear lowers its roughness. Deep’s `Paint` and `props.sheet` accept the same finish. The profile supplies roughness and metallic values. Set the dye and glow locally. Leave the finish unset for intentional legacy paint and use the textile helpers for cloth.
 
+On Deep structures, point wood grain down each beam and cord along each run. `works.tube_grain` uses each segment’s direction, including the bends in a closed coil. Use `stuff.finished(Finish('Stone'))` to reuse a dye on a different substrate. A wet or glazed surface can set `polished=.34` to keep its chosen roughness under the grain.
+
+For a connected sculpture, use `Model.clay(..., finishes={tag: Finish('Horn')})` to give one part its own surface. If the new tag divides an existing colour, map it back to that original part with `paint_ids` so the seeded dye stays the same. A boundary face takes its most common finish, with ties resolved inside the sculpture. The exporter writes the chosen profile at the face corners, preserving shared points, normals, room cuts, glow, wear and construction order. Leave light cards, painted shadows and other deliberate effects on their original channels.
+
 Steel has index zero. Inside Blender, a missing selection is `-1`. The exporter checks the selection against the repeat and rejects faces that mix roles. It writes the original spare channel for paint. Unreal distinguishes steel by its negative repeat. Run `python3 -B Unreal/Tools/check_fabrics.py` to read these channels back from the FBX files.
 
 ### Choose a textile

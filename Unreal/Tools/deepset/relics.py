@@ -1,7 +1,7 @@
 """What the company breaks and what it finds: seals, cores, and the uncut rock below."""
 import numpy as np
 
-from fabrics import Fabric
+from fabrics import Fabric, Finish
 
 from . import mason, noise, root, works
 from .kit import Clay, Model, linear, mix
@@ -108,16 +108,16 @@ def _on_side(lid, angle, z, r=BORE):
 
 
 def _shallows(lid, rng):
-    stone = Stuff(0x7d7466, 0x8d7a62, vary=(6, .03, .05), line=.34, top=.32)
-    iron = Stuff(0x3d404c, rough=.55, metal=.5, line=.7, vary=(3, .02, .02))
-    brass = Stuff(0xb08038, rough=.42, metal=.55, line=.6, vary=(2, .02, .02))
+    stone = Stuff(0x7d7466, 0x8d7a62, vary=(6, .03, .05), line=.34, top=.32, finish=Finish('Stone'))
+    iron = Stuff(0x3d404c, line=.7, vary=(3, .02, .02), finish=Finish('Iron'))
+    brass = Stuff(0xb08038, line=.6, vary=(2, .02, .02), finish=Finish('Bronze'))
     lid.stones(stone, high=-8, courses=2, bevel=4.5, chips=1, hub_high=5)
     lid.hoop(-24, 13, 4, iron, pins=brass)
     lid.hoop(-74, 13, 4, iron, pins=brass)
     lid.seams(_light(0xffa050))
     # The company's own sign: down.
     front = lid.parts[1]
-    _medal(front, (-BORE - 3, 0, -49), 25, brass, Stuff(0x34384a, rough=.7, line=.5), rng)
+    _medal(front, (-BORE - 3, 0, -49), 25, brass, Stuff(0x34384a, line=.5, finish=Finish('Stone')), rng)
 
 
 def _medal(model, at, size, metal, back, rng):
@@ -135,11 +135,11 @@ def _medal(model, at, size, metal, back, rng):
 
 def _warrens(lid, rng):
     """A round door that somebody laid flat and shut."""
-    green = Stuff(0x5d7a3a, 0x6f8a44, vary=(7, .05, .06), line=.38, top=.24)
-    rim = Stuff(0x7a5636, vary=(4, .04, .05), line=.4)
-    brass = Stuff(0xc08a3c, rough=.4, metal=.55, line=.6, vary=(2, .02, .02))
-    iron = Stuff(0x43404a, rough=.6, metal=.45, line=.6, vary=(3, .02, .02))
-    lid.stones(rim, high=-16, r=BORE - 9, bevel=3.4, chips=0, hub=brass, hub_high=12)
+    green = Stuff(0x5d7a3a, 0x6f8a44, vary=(7, .05, .06), line=.38, top=.24, finish=Finish('Wood'))
+    rim = Stuff(0x7a5636, vary=(4, .04, .05), line=.4, finish=Finish('Wood'))
+    brass = Stuff(0xc08a3c, line=.6, vary=(2, .02, .02), finish=Finish('Bronze'))
+    iron = Stuff(0x43404a, line=.6, vary=(3, .02, .02), finish=Finish('Iron'))
+    lid.stones(rim.along('y'), high=-16, r=BORE - 9, bevel=3.4, chips=0, hub=brass, hub_high=12)
     # Staves on its side, planks on its face.
     n = 42
     for i in range(n):
@@ -159,13 +159,13 @@ def _warrens(lid, rng):
     front.merge(made, lambda p, m: (p @ turn.T + np.array([-BORE + 1, 0, -50], np.float32), m @ turn.T))
     for i in range(11):
         a = rng.uniform(0, 2 * np.pi)
-        moss = Stuff(0x7d8c40, 0x93a04c, vary=(9, .05, .06), rough=.95, line=.1)
+        moss = Stuff(0x7d8c40, 0x93a04c, vary=(9, .05, .06), line=.1, finish=Finish('Grass'))
         mason.rock(lid.at(a), (*(np.array([np.cos(a), np.sin(a)]) * rng.uniform(88, 118)), -7), (rng.uniform(9, 19), rng.uniform(9, 19), 5), moss, rng, cuts=9, bevel=2)
 
 
 def _hollows(lid, rng):
-    stone = Stuff(0x5f5a86, 0x7a6aa8, vary=(8, .05, .05), line=.36, top=.24)
-    gem = Stuff(0x8a6ae0, 0x5fb0e8, rough=.24, wear=.25, vary=(14, .07, .07), line=.55, top=.22, ember=.42)
+    stone = Stuff(0x5f5a86, 0x7a6aa8, vary=(8, .05, .05), line=.36, top=.24, finish=Finish('Stone'))
+    gem = Stuff(0x8a6ae0, 0x5fb0e8, wear=.25, vary=(14, .07, .07), line=.55, top=.22, ember=.42, finish=Finish('Crystal'))
     lid.stones(stone, high=-10, bevel=7, chips=2, hub_high=3, courses=1)
     lid.seams(_light(0xa080ff), wide=4)
     # It grew shut. Crystals hold the stones together.
@@ -182,8 +182,8 @@ def _hollows(lid, rng):
 
 
 def _reach(lid, rng):
-    stone = Stuff(0x5b7d76, 0x6d9184, vary=(6, .04, .05), line=.36, top=.28)
-    bronze = Stuff(0x9a7a3e, 0x4f9a86, rough=.45, metal=.5, line=.6, vary=(3, .03, .03), often=.25)
+    stone = Stuff(0x5b7d76, 0x6d9184, vary=(6, .04, .05), line=.36, top=.28, finish=Finish('Stone'))
+    bronze = Stuff(0x9a7a3e, 0x4f9a86, line=.6, vary=(3, .03, .03), often=.25, finish=Finish('Bronze'))
     lid.stones(stone, high=-10, bevel=4, chips=1, hub=bronze, hub_high=6)
     # Fluted like the columns of the kingdom.
     n = 32
@@ -194,22 +194,22 @@ def _reach(lid, rng):
     lid.hoop(-86, 10, 7, bronze)
     lid.seams(_light(0x60ffe0))
     front = lid.parts[1]
-    _medal(front, (-BORE - 6, 0, -51), 29, bronze, Stuff(0x2f5a58, rough=.6, line=.4), rng)
+    _medal(front, (-BORE - 6, 0, -51), 29, bronze, Stuff(0x2f5a58, line=.4, finish=Finish('Stone')), rng)
     for k in range(12):
         a = 2 * np.pi * k / 12
         u, v = np.cos(a), np.sin(a)
         mason.hull(front, [(-BORE - q, u * r + s * v * w, -51 + v * r - s * u * w) for q in (4, 10) for r, w in ((31, 3.4), (43, .6)) for s in (-1, 1)], bronze, rng, bevel=.8, inset=0, grain=0, chips=0, hide=((1, 0, 0),), wonky=(0, 0, 0))
-    coral = Stuff(0xd07a5c, 0xe0a070, rough=.8, vary=(8, .06, .06))
+    coral = Stuff(0xd07a5c, 0xe0a070, vary=(8, .06, .06), finish=Finish('Bone'))
     for i in range(16):
         a = np.pi + rng.uniform(-1.3, 1.3)
-        mason.lathe(lid.at(a), _on_side(lid, a, rng.uniform(-88, -58), BORE + 2), [(5, -2, 0), (5.4, 1, .3), (3, 5, 1), (1.6, 3, 0)], coral if i % 4 == 0 else Stuff(0xb8c4b0, rough=.8), rng, sides=7)
+        mason.lathe(lid.at(a), _on_side(lid, a, rng.uniform(-88, -58), BORE + 2), [(5, -2, 0), (5.4, 1, .3), (3, 5, 1), (1.6, 3, 0)], coral if i % 4 == 0 else Stuff(0xb8c4b0, finish=Finish('Bone')), rng, sides=7)
 
 
 def _abyss(lid, rng):
     """A vault. Whoever closed it meant it."""
-    iron = Stuff(0x3a4258, 0x4a5570, rough=.52, metal=.45, line=.75, vary=(5, .03, .035), top=.3)
-    edge = Stuff(0x59637c, rough=.45, metal=.5, line=.7, vary=(3, .02, .03))
-    bone = Stuff(0xc8c0a8, rough=.7, line=.4, vary=(4, .03, .04))
+    iron = Stuff(0x3a4258, 0x4a5570, line=.75, vary=(5, .03, .035), top=.3, finish=Finish('Iron'))
+    edge = Stuff(0x59637c, line=.7, vary=(3, .02, .03), finish=Finish('Iron'))
+    bone = Stuff(0xc8c0a8, line=.4, vary=(4, .03, .04), finish=Finish('Bone'))
     lid.stones(iron, high=-10, bevel=3, chips=0, hub=edge, hub_high=8, courses=3)
     for z in (-13, -50, -88):
         lid.hoop(z, 9, 6, edge, pins=bone if z == -50 else edge)
@@ -233,9 +233,9 @@ def _abyss(lid, rng):
 
 def _void(lid, rng):
     """It never touches itself. Only the pull between the stones holds it."""
-    pale = Stuff(0xa892b8, 0xc8a8c8, vary=(8, .04, .05), line=.4, top=.30, rough=.6)
-    dark = Stuff(0x4a3462, 0x5c3f70, vary=(8, .05, .05), line=.4)
-    gold = Stuff(0xd8a868, rough=.35, metal=.5, line=.6)
+    pale = Stuff(0xa892b8, 0xc8a8c8, vary=(8, .04, .05), line=.4, top=.30, finish=Finish('Stone'), polished=.6)
+    dark = Stuff(0x4a3462, 0x5c3f70, vary=(8, .05, .05), line=.4, finish=Finish('Stone'))
+    gold = Stuff(0xd8a868, line=.6, finish=Finish('Gold'))
     lid.stones(pale, high=-10, gap=.06, r=BORE - 4, bevel=5, chips=1, hub=dark, hub_high=10, courses=2)
     lid.seams(_light(0xff80d8), wide=6.5, z=-16)
     lid.hoop(-50, 4, 3, gold, r=BORE - 2)
@@ -277,7 +277,7 @@ def _setting(made, rng, wide, layer):
     The middle of the core is at 0, 0, 0.
     """
     hot = mason.srgb(HUES[layer])
-    crust = Stuff(0x4a3f48, 0x5a4a50, vary=(8, .04, .05), line=.42, top=.26)
+    crust = Stuff(0x4a3f48, 0x5a4a50, vary=(8, .04, .05), line=.42, top=.26, finish=Finish('Rock'))
     for ring, (n, q, x, size) in enumerate(((13, 1.10, 14, 25), (11, .72, 34, 24))):
         for i in range(n):
             a = 2 * np.pi * (i + .5 * ring) / n + rng.uniform(-.1, .1)
@@ -298,13 +298,13 @@ def _setting(made, rng, wide, layer):
 
     def shade(p, n_, dye, part, edge, cavity):
         return mix(dye, linear(HUES[layer]) * .4, .45 * np.clip(1.5 - np.linalg.norm(p[:, 1:], axis=1) / wide, 0, 1))
-    p = made.clay(clay, {BARK: root.PAINTS[root.BARK]}, shade=shade)
+    p = made.clay(clay, {BARK: root.BARK_PAINTS[root.BARK]}, shade=shade)
     c, d, _ = noise.cells(p * .034, 40 + layer)
     made.parts['ember'][-1] = np.clip(np.clip(1 - (d - c) / .07, 0, 1) * np.clip(1.9 - np.linalg.norm(p[:, 1:], axis=1) / wide, 0, 1), 0, .7).astype(np.float32)
 
 
 def _glass(color, odd=None, ember=.5, **how):
-    return Stuff(color, odd, **{**dict(rough=.2, wear=.2, vary=(7, .06, .07), line=.5, top=.16, mottle=.03, ember=ember), **how})
+    return Stuff(color, odd, **{**dict(finish=Finish('Crystal'), polished=.2, wear=.2, vary=(7, .06, .07), line=.5, top=.16, mottle=.03, ember=ember), **how})
 
 
 def _star(made, rng, stuff, hot, n, long, thick, *, x=16, spread=1.25, inner=0.):
@@ -325,8 +325,8 @@ def _fault(made, rng):
 
 def _mirror(made, rng):
     """Mirror Scar: one round mirror, broken across, and every piece still shows something."""
-    glass = Stuff(0xb8e8f0, 0x7fc0d8, rough=.12, metal=.6, wear=.0, line=.45, top=.05, vary=(8, .08, .08), mottle=.05, ember=.16)
-    frame, hot = Stuff(0x8fb4c4, rough=.3, metal=.6, line=.7), _glass(0x9ff4ff, None, 1.)
+    glass = Stuff(0xb8e8f0, 0x7fc0d8, wear=.0, line=.45, top=.05, vary=(8, .08, .08), mottle=.05, ember=.16, finish=Finish('Crystal'), polished=.12)
+    frame, hot = Stuff(0x8fb4c4, line=.7, finish=Finish('Steel')), _glass(0x9ff4ff, None, 1.)
     n = 9
     knot = np.array([19., -17.])
     cuts = np.sort(2 * np.pi * (np.arange(n) + rng.uniform(-.28, .28, n)) / n)
@@ -352,8 +352,8 @@ def _mirror(made, rng):
 
 def _mouth(made, rng):
     """Black Mouth: a stone without light, with teeth all around, and one spark that it swallowed."""
-    tooth = Stuff(0x43335f, 0x7a5cb0, rough=.22, wear=.2, line=.8, top=.2, vary=(8, .06, .05), ember=.05)
-    black, hot = Stuff(0x120c1c, rough=.12, line=.7, vary=(6, .02, .02), mottle=.02), _glass(0xb48aff, None, 1.)
+    tooth = Stuff(0x43335f, 0x7a5cb0, wear=.2, line=.8, top=.2, vary=(8, .06, .05), ember=.05, finish=Finish('Crystal'))
+    black, hot = Stuff(0x120c1c, line=.7, vary=(6, .02, .02), mottle=.02, finish=Finish('Crystal'), polished=.12), _glass(0xb48aff, None, 1.)
     for ring, (n, r, x, long) in enumerate(((15, 60, 6, 52), (12, 45, 12, 36))):
         for i in range(n):
             a = 2 * np.pi * (i + .5 * ring) / n
@@ -372,7 +372,7 @@ def _mouth(made, rng):
 
 def _throne(made, rng):
     """Hollow Throne: a crown that still waits, and the light of a head that is not there."""
-    gold = Stuff(0xe8a838, 0xffd27a, rough=.32, metal=.3, line=.8, top=.25, vary=(4, .04, .05))
+    gold = Stuff(0xe8a838, 0xffd27a, line=.8, top=.25, vary=(4, .04, .05), finish=Finish('Gold'))
     amber, gem = _glass(0xffb840, 0xffe08a, .9), _glass(0xff8a3a, None, .6)
     t = np.linspace(0, 2 * np.pi, 37)
     for z, r, thick in ((-34, 50, 5.5), (-20, 48, 3.4), (-44, 51, 3.4)):
@@ -397,7 +397,7 @@ def _throne(made, rng):
 
 def _wail(made, rng):
     """Wailing Reach: a fan of pipes that the wind plays."""
-    pipe, lip = Stuff(0x5fa890, 0x4f8f8a, rough=.34, metal=.3, line=.6, vary=(7, .05, .05)), Stuff(0xe0e8c8, rough=.4, line=.5)
+    pipe, lip = Stuff(0x5fa890, 0x4f8f8a, line=.6, vary=(7, .05, .05), finish=Finish('Bronze')), Stuff(0xe0e8c8, line=.5, finish=Finish('Bone'))
     hot = _glass(0x7ff0c8, None, 1.)
     n = 9
     for i in range(n):
@@ -422,8 +422,8 @@ def _wail(made, rng):
 
 def _wound(made, rng):
     """Origin Wound: a flower of light. Everything above it grew out of this."""
-    petal, pearl = Stuff(0xf0a0d0, 0xffd0e8, rough=.32, wear=.2, line=.6, top=.12, vary=(6, .05, .05), ember=.16), _glass(0xffe8f8, None, 1.15)
-    gold = Stuff(0xe8c088, rough=.35, metal=.5, line=.6)
+    petal, pearl = Stuff(0xf0a0d0, 0xffd0e8, wear=.2, line=.6, top=.12, vary=(6, .05, .05), ember=.16, finish=Finish('Crystal'), polished=.35), _glass(0xffe8f8, None, 1.15)
+    gold = Stuff(0xe8c088, line=.6, finish=Finish('Gold'))
     for ring, (n, size, x, open_) in enumerate(((11, 1.30, 14, .8), (9, 1.0, 8, .95), (7, .68, 2, 1.1))):
         for i in range(n):
             a = 2 * np.pi * (i + .5 * ring) / n + .2
@@ -444,7 +444,8 @@ def _wound(made, rng):
             far, tone = u.reshape(-1), petal.draw(rng)
             edge = np.clip(np.maximum(np.abs(v), u) * 1.3 - .4, 0, 1).reshape(-1)
             dye = mix(petal.paint(tone, flat, normal, far, edge, np.zeros(len(flat), np.float32), 3), linear(0x8a1a6e), .85 * (1 - far) ** 1.2) * (.78 + .5 * edge * far)[:, None]
-            made.join(np.zeros((0, 3), int), quads, point=flat, normal=normal, dye=dye, rough=.35, spec=.4, wear=.2, ember=(.34 * (1 - far) ** 3 + .10 * edge * far ** 2).astype(np.float32))
+            made.join(np.zeros((0, 3), int), quads, point=flat, normal=normal, dye=dye, rough=petal.rough, metal=petal.metal, spec=petal.spec, selector=petal.selector, wear=petal.wear,
+                      ember=(.34 * (1 - far) ** 3 + .10 * edge * far ** 2).astype(np.float32))
     mason.lathe(made, (-20, 0, 0), [(0, -20, 0), (9, -17.6, 0), (16.5, -9.6, 0), (19, 0, 0), (16.5, 9.6, 0), (9, 17.6, 0), (0, 20, 0)], pearl, rng, sides=20)
     for i in range(12):
         a = 2 * np.pi * i / 12
@@ -482,8 +483,8 @@ def bedrock(name, tier):
     rng = np.random.default_rng(5200 + tier)
     made = Model(name)
     base, odd = CRUST[kind]
-    rock = Stuff(base, odd, vary=(7, .05, .05), line=.30, top=.30, often=.2)
-    dark = Stuff(0x0d0b12, line=0, mottle=0, vary=(0, 0, 0))
+    rock = Stuff(base, odd, vary=(7, .05, .05), line=.30, top=.30, often=.2, finish=Finish('Rock'))
+    dark = Stuff(0x0d0b12, line=0, mottle=0, vary=(0, 0, 0))  # Occlusion behind the rocks and under the seal.
     mason.block(made, (-176, 0, 250), (6, 1240, 400), dark, rng, chips=0, bevel=0, inset=0, grain=0, wonky=(0, 0, 0))
     # Under a seal the camera looks down past the uppermost stones.
     mason.block(made, (120, 0, 644), (300, 200, 6), dark, np.random.default_rng(1), chips=0, bevel=0, inset=0, grain=0, wonky=(0, 0, 0))
@@ -505,13 +506,13 @@ def bedrock(name, tier):
         for _ in range(count):
             make(np.array([-262 + rng.uniform(-8, 10), rng.uniform(-900, 900), rng.uniform(-90, 560)]))
     if kind == 'hollows':
-        gem_ = Stuff(0x8a6ae0, 0x5fb0e8, rough=.24, wear=.25, vary=(14, .07, .07), line=.55, ember=.16)
+        gem_ = Stuff(0x8a6ae0, 0x5fb0e8, wear=.25, vary=(14, .07, .07), line=.55, ember=.16, finish=Finish('Crystal'))
         scatter(17, lambda q: [mason.crystal(made, q + (14, 0, 0), (-1, rng.uniform(-1, 1), rng.uniform(-.6, 1)), rng.uniform(5, 11), rng.uniform(24, 52), gem_, rng, sides=5) for _ in range(3)])
     elif kind == 'shallows':
-        ore = Stuff(0xc08a48, rough=.4, metal=.5, line=.6)
+        ore = Stuff(0xc08a48, line=.6, finish=Finish('Bronze'))
         scatter(16, lambda q: [mason.rock(made, q + rng.uniform(-20, 20, 3) * (.1, 1, .6), rng.uniform(5, 10), ore, rng, cuts=7, bevel=1) for _ in range(3)])
     elif kind == 'abyss':
-        bone = Stuff(0xa8a490, rough=.75, line=.4)
+        bone = Stuff(0xa8a490, line=.4, finish=Finish('Bone'))
 
         def rib(q):
             side = rng.choice([-1, 1])
@@ -519,7 +520,7 @@ def bedrock(name, tier):
                 works.tube(made, [q + (4, side * k * 21, 0), q + (-12, side * (k * 21 + 7), 36), q + (-10, side * (k * 21 + 26), 66 - 5 * k), q + (6, side * (k * 21 + 44), 78 - 7 * k)], [4.4, 4, 3, 1.4], bone, rng, sides=6)
         scatter(6, rib)
     elif kind == 'reach':
-        shell = Stuff(0xd8c8a8, 0xd08868, rough=.55, line=.5)
+        shell = Stuff(0xd8c8a8, 0xd08868, line=.5, finish=Finish('Bone'))
         scatter(20, lambda q: mason.lathe(made, q, [(9, -3, 0), (10, 0, .2), (7, 4, 1), (3, 7, .3), (0, 8, 0)], shell, rng, sides=9, lean=(-.6, 0)))
     elif kind == 'void':
         seam = _light(0xff80d8, .3)
@@ -529,7 +530,7 @@ def bedrock(name, tier):
         for k in range(9):
             y, z0 = rng.uniform(-820, 820), rng.uniform(260, 620)
             root.limb(clay, rng, [(-236, y, z0), (-268, y + rng.uniform(-50, 50), z0 - 90), (-270, y + rng.uniform(-90, 90), z0 - 200), (-240, y + rng.uniform(-120, 120), z0 - 330)], rng.uniform(9, 15), 3, 1000 * root.BARK, 8, 3)
-        made.clay(clay, root.PAINTS)
+        made.clay(clay, root.BARK_PAINTS)
     return made
 
 
@@ -543,16 +544,17 @@ def crate(name):
 
 def _from_shallows(made, yard, rng):
     """The good pots of the old kitchen, a blanket and a bottle of lamp oil."""
-    copper = Stuff(0xc0703c, rough=.38, metal=.5, line=.55, vary=(3, .03, .04))
+    copper = Stuff(0xc0703c, line=.55, vary=(3, .03, .04), finish=Finish('Bronze'))
     pot = [(0, 0, 0), (11, 0, 1), (13.6, 3, .3), (14.4, 12, 0), (13.4, 20, .3), (15.4, 22, 1), (12.4, 22, .3), (11, 14, 0), (0, 12, 0)]
     mason.lathe(made, (-2, -5, 35), pot, copper, rng, sides=18)
     for s in (-1, 1):
         works.tube(made, [(-2, -5 + s * 14, 51), (-2, -5 + s * 21, 52), (-2, -5 + s * 21, 45), (-2, -5 + s * 14, 44)], 1.5, yard.iron, rng, sides=5)
-    mason.lathe(made, (3, 12, 34), [(0, 0, 0), (6, 0, .3), (6.6, 14, 0), (2.4, 21, 0), (2.4, 28, 1), (0, 28, 0)], Stuff(0x5c7f55, rough=.2, spec=.6, line=.5), rng, sides=12)
+    mason.lathe(made, (3, 12, 34), [(0, 0, 0), (6, 0, .3), (6.6, 14, 0), (2.4, 21, 0), (2.4, 28, 1), (0, 28, 0)], Stuff(0x5c7f55, line=.5, finish=Finish('Crystal')), rng, sides=12)
     roll = Textile(0x9a3b32, 0x7d3040, fabric=Fabric('MilledWool', .75, .2, 'y'), line=.22)
     works.tube(made, [(12, -18, 41), (12.5, 0, 42), (12, 19, 41)], [7, 7.6, 7], roll, rng, sides=10)
+    ties = yard.wood.finished(Finish('Leather'))
     for y in (-10, 10):
-        works.tube(made, [(12, y - 1.6, 41.5), (12, y + 1.6, 41.5)], 8.2, yard.wood, rng, sides=10)
+        works.tube(made, [(12, y - 1.6, 41.5), (12, y + 1.6, 41.5)], 8.2, ties, rng, sides=10)
 
 
 def _from_warrens(made, yard, rng):
@@ -568,17 +570,17 @@ def _from_hollows(made, yard, rng):
     from . import hollows
     hollows.cluster(made, rng, (-2, -3, 38), 6.2, 46, count=6, spread=.9, glow=1.1, lean=(-.12, -.10))
     hollows.cluster(made, rng, (4, 12, 38), 4.2, 27, count=3, spread=.9, glow=.9, lean=(0, .4))
-    mason.lathe(made, (8, -13, 34), [(0, 0, 0), (9, 0, 0), (10, 4, .4), (6.6, 9, 0), (7.2, 11, 1), (3.6, 15, 0), (4, 16.4, 1), (0, 21, 0)], hollows.BONE, rng, sides=14, lean=(-.2, -.3))
+    mason.lathe(made, (8, -13, 34), [(0, 0, 0), (9, 0, 0), (10, 4, .4), (6.6, 9, 0), (7.2, 11, 1), (3.6, 15, 0), (4, 16.4, 1), (0, 21, 0)], hollows.BONE.finished(Finish('Stone')), rng, sides=14, lean=(-.2, -.3))
 
 
 def _from_reach(made, yard, rng):
     """Jars that were sealed with wax, and silver from under the fish."""
     from . import reach
-    clay, green = Stuff(0xa8704a, 0x8c6a4c, vary=(5, .04, .05), line=.36), Stuff(0x5b9188, vary=(5, .04, .05), line=.36)
+    clay, green = Stuff(0xa8704a, 0x8c6a4c, vary=(5, .04, .05), line=.36, finish=Finish('Stone')), Stuff(0x5b9188, vary=(5, .04, .05), line=.36, finish=Finish('Stone'))
     for at, high, lean, stuff in (((-3, -7, 31), 44, -5, clay), ((4, 10, 31), 36, 9, green)):
         reach.amphora(made, rng, at, high, lean=lean, stuff=stuff)
-        mason.lathe(made, (at[0], at[1] - np.sin(np.radians(lean)) * high * .97, at[2] + high * .97), [(0, -1, 0), (5.2, -1, .4), (5, 3, .5), (0, 4, 0)], Stuff(0x9c2f34, rough=.4, line=.4), rng, sides=10)
-    silver = Stuff(0xc9d4da, rough=.28, metal=.6, line=.5)
+        mason.lathe(made, (at[0], at[1] - np.sin(np.radians(lean)) * high * .97, at[2] + high * .97), [(0, -1, 0), (5.2, -1, .4), (5, 3, .5), (0, 4, 0)], Stuff(0x9c2f34, line=.4, finish=Finish('Bone')), rng, sides=10)
+    silver = Stuff(0xc9d4da, line=.5, finish=Finish('Steel'))
     mason.lathe(made, (-10, 9, 35), [(0, 0, 0), (4, 0, .4), (3, 3, 0), (9, 9, 0), (9.6, 11, 1), (8, 10.4, .2), (0, 6, 0)], silver, rng, sides=14)
     works.tube(made, [(-17, -14, 35), (-19, -4, 31), (-19, 5, 30), (-16, 14, 35)], 1.6, reach.GOLD, rng, sides=5)
 
@@ -599,9 +601,9 @@ def _from_abyss(made, yard, rng):
 def _from_void(made, yard, rng):
     """A geode from between the islands. The dark shell has light in it, and that light has grown edges."""
     from . import void, warrens
-    shell = Stuff(0x4a3a66, 0x3a3158, rough=.75, vary=(5, .03, .04), line=.9, top=.45, warm=.1)
+    shell = Stuff(0x4a3a66, 0x3a3158, vary=(5, .03, .04), line=.9, top=.45, warm=.1, finish=Finish('Rock'))
     mason.lathe(made, (-1, 0, 33), [(0, 0, 0), (12, 0, 0), (17.5, 5, .2), (18, 12, .2), (15.4, 17, 1), (12.4, 16.6, .6), (10, 12, 0), (0, 10, 0)], shell, rng, sides=11, flutes=5, deep=1.8, wobble=.08)
-    violet = Stuff(0x8a5ccc, 0x7a68dc, rough=.34, vary=(7, .04, .04), line=.7, top=.3, warm=0, mottle=.1)
+    violet = Stuff(0x8a5ccc, 0x7a68dc, vary=(7, .04, .04), line=.7, top=.3, warm=0, mottle=.1, finish=Finish('Crystal'), polished=.34)
     for at, r, long, way in (((-2, -1, 43), 6.6, 37, (-.10, .04, 1)), ((-1, 8, 44), 4.8, 25, (-.12, .55, 1)), ((-2, -9, 44), 5.0, 28, (-.16, -.50, 1)),
                              ((-9, 2, 44), 4.4, 18, (-.75, .12, 1)), ((6, -4, 44), 4.4, 22, (.5, -.22, 1)), ((-8, -7, 44), 3.2, 14, (-.7, -.6, 1)), ((-7, 9, 44), 3.0, 13, (-.6, .8, 1))):
         warrens.shard(made, at, way, r, long, violet, rng, sides=6, tip=0xf3d2ff, base=.40, shine=(.02, .34), belly=.26, pale=.55)

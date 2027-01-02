@@ -1,14 +1,14 @@
 """Things that people made: cloth, iron, timber, lamps, and the hoist."""
 import numpy as np
 
-from fabrics import Fabric, require_fabric
+from fabrics import Fabric, Finish, require_fabric
 
 from .kit import Clay, Paint, box, capsule, linear, noise, surface
 
-IRON = Paint(0x0f1020, 0x3b3e55, 0x9aa0b4, rough=.55, metal=.45, spec=.4, jitter=.05, edge=.6)
-BRONZE = Paint(0x2b1512, 0xa3632d, 0xf2c071, rough=.46, metal=.5, spec=.45, jitter=.04, edge=.6)
-WOOD = Paint(0x1e1016, 0x744a33, 0xc9945c, rough=.86, jitter=.16, edge=.5)
-ROPE = Paint(0x2a1c1a, 0x94704a, 0xdcbf8a, rough=.95, jitter=.05, edge=.4)
+IRON = Paint(0x0f1020, 0x3b3e55, 0x9aa0b4, jitter=.05, edge=.6, finish=Finish('Iron'))
+BRONZE = Paint(0x2b1512, 0xa3632d, 0xf2c071, jitter=.04, edge=.6, finish=Finish('Bronze'))
+WOOD = Paint(0x1e1016, 0x744a33, 0xc9945c, jitter=.16, edge=.5, finish=Finish('Wood'))
+ROPE = Paint(0x2a1c1a, 0x94704a, 0xdcbf8a, jitter=.05, edge=.4, finish=Fabric('Cord'))
 
 
 def sheet(model, at, *, dye, rough=.93, wear=1., glow=0., metal=0., order=0., thick=2.2, finish=None):
@@ -68,7 +68,7 @@ def banner(model, at, wide, long, *, cloth=(0x14162e, 0x2c3563, 0x5b6ba0), trim=
 
 
 def torch(model, at, *, size=1., order=0., wall=26.):
-    """An iron basket on a wall bracket. The game puts a moving flame inside the rim."""
+    """A bronze basket on an iron wall bracket. The game puts a moving flame inside the rim."""
     x, y, z = at
     c = Clay((x - 24 * size, y - 26 * size, z - 62 * size), (x + wall + 4, y + 26 * size, z + 58 * size), 1.7 * size ** .5)
     lo, hi = c.low, c.low + c.dims * c.voxel
