@@ -12,6 +12,8 @@
 #include "Misc/PackageName.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
+#include "Engine/Texture2D.h"
+#include "Engine/Texture2DArray.h"
 #include "Interfaces/Interface_AsyncCompilation.h"
 #endif
 
@@ -163,6 +165,12 @@ bool UQuestGameplayAssets::Prime()
                                  TEXT("M_Haze"), TEXT("M_Contact"), TEXT("M_Defeat"), TEXT("M_Hide"), TEXT("M_Squall"),
                                  TEXT("M_Sea"), TEXT("M_Vision"), TEXT("M_Spume"), TEXT("M_Trail"), TEXT("M_Smoke")})
         Add(UMaterialInterface::StaticClass(), TEXT("/Game"), Surface);
+#if WITH_EDITOR
+    // M_Verge can render while its finish textures still use checkerboard
+    // proxies. Include them in the same startup compilation check as the meshes.
+    Add(UTexture2DArray::StaticClass(), TEXT("/Game"), TEXT("T_Grain"));
+    Add(UTexture2D::StaticClass(), TEXT("/Game"), TEXT("T_Fieldwork"));
+#endif
     for (const TCHAR *Hero : {TEXT("Rowan"), TEXT("Aspen")})
         Add(USkeletalMesh::StaticClass(), TEXT("/Game/Figures"), Hero);
     for (const TCHAR *Action : {TEXT("Guard"), TEXT("Walk"), TEXT("Idle"), TEXT("Cut"), TEXT("Rise"), TEXT("Cross"), TEXT("Thrust")})
@@ -224,8 +232,8 @@ bool UQuestGameplayAssets::Prime()
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/StaticMesh.h"
-#include "Engine/Texture2D.h"
 #include "Gale.h"
+#include "GameplayAssetTests.h"
 #include "Misc/AutomationTest.h"
 #include "TextureResource.h"
 
@@ -308,6 +316,15 @@ bool FQuestStreamingTest::RunTest(const FString &Parameters)
     Icons.Start(FSoftObjectPath(TEXT("/Game/T_Armory.T_Armory")));
     Icons.FinishStartup();
     TestTrue(TEXT("Reopening resolves the real equipment atlas"), Icons.Get() && !Icons.Get()->IsCompiling());
+
+    // A warm texture cache would otherwise hide a missing startup dependency.
+    FTestWorldWrapper World;
+    if (!PrimeTestWorld(World, *this))
+        return false;
+    const auto *Grain = Startup<UTexture2DArray>(World.GetTestWorld(), TEXT("/Game/T_Grain.T_Grain"));
+    const auto *Fieldwork = Startup<UTexture2D>(World.GetTestWorld(), TEXT("/Game/T_Fieldwork.T_Fieldwork"));
+    TestTrue(TEXT("The first field has the compiled finish array"), Grain && !Grain->IsDefaultTexture());
+    TestTrue(TEXT("The first field has the compiled painted finish"), Fieldwork && !Fieldwork->IsDefaultTexture());
 #endif
 
     // Exercise the actual shot decision with a stalled handle, even if the
