@@ -1,0 +1,107 @@
+diff --git a/Unreal/Tools/play.py b/Unreal/Tools/play.py
+index 80a8f39..dd9e356 100644
+--- a/Unreal/Tools/play.py
++++ b/Unreal/Tools/play.py
+@@ -8,8 +8,10 @@ from __future__ import annotations
+ import os
+ from pathlib import Path
+ import re
++import shutil
+ import subprocess
+ import sys
++from tempfile import TemporaryDirectory
+ import threading
+ 
+ from bridge import cargo_environment
+@@ -63,6 +65,29 @@ def kept_settings():
+     return file.is_file() and b"[Quest.Preferences]" in file.read_bytes().replace(b"\0", b"")
+ 
+ 
++def understudies(saves, home):
++    """Take only the active account. Never follow links out of the save folder."""
++    if saves.is_symlink():
++        raise Stop(1, "The hero folder cannot be a link.")
++    marker = saves / ".active-account"
++    account = marker.read_text(encoding="utf-8").strip() if not marker.is_symlink() and marker.is_file() else ""
++    last = saves / account if re.fullmatch(r"import-[0-9]{1,39}", account) else saves
++    if last.is_symlink() or not last.is_dir():
++        last = saves
++    files = [path for path in last.iterdir() if not path.is_symlink() and path.is_file()] if last.is_dir() else []
++    if not any(path.suffix == ".json" and b'"character_name"' in path.read_bytes() for path in files):
++        return None
++    copy = Path(home) / "Saved/QuestProfiles"
++    target = copy if last == saves else copy / account
++    target.mkdir(parents=True)
++    if target != copy:
++        (copy / ".active-account").write_text(account, encoding="utf-8")
++    for path in files:
++        if path.name != ".active-account":
++            shutil.copy2(path, target)
++    return copy
++
++
+ def play(options):
+     env = dict(os.environ)
+     terminal = terminal_folder("QUEST_DIR", Path.home() / ".quest")
+@@ -94,22 +119,16 @@ def play(options):
+         if scene not in SCENES:
+             raise Stop(1, "Choose Pond, Return, Entrance, Escape, Trail, Room or Handoff.")
+     account = env.get("QUEST_PLAYTEST") or "Debug"
+-    if command == "--debug" and not re.fullmatch(r"[A-Za-z0-9_-]+", account):
++    if (command == "--debug" or command == "--departure" and "QUEST_PLAYTEST" in env) and not re.fullmatch(r"[A-Za-z0-9_-]+", account):
+         raise Stop(1, "Name QUEST_PLAYTEST with letters, digits, - and _ only.")
+     if not host.EDITOR.is_file():
+         raise Stop(1, "Set UE_ROOT to your UE_5.9 installation.")
+ 
+-    # The standalone screening and wardrobe export never load a game or save.
+-    if command == "--departure":
+-        film = "Quest-Departure-07.mp4"
+-        if not ((REPO / "Cinematics/Departure-07" / film).is_file() or (ROOT / "Content/Movies" / film).is_file()
+-                or any(option.startswith("-QuestDepartureFile=") for option in options)):
+-            raise Stop(1, "Film missing. Run bash Cinematics/Departure-07/render.sh from the repository root first.")
+-    if command in ("--departure", "--departure-parts"):
++    # The film's wardrobe export never loads a game or a save.
++    if command == "--departure-parts":
+         compile_game(None)
+-        host.become([host.EDITOR, PROJECT, "-game", *(
+-            ("-QuestDeparture", "-nosplash", "-nop4", *WINDOW, *options) if command == "--departure" else
+-            ("-QuestDepartureParts", "-nullrhi", "-unattended", "-nosplash", "-nosound", "-nop4"))], env)
++        host.become([host.EDITOR, PROJECT, "-game", "-QuestDepartureParts", "-nullrhi", "-unattended", "-nosplash",
++                     "-nosound", "-nop4"], env)
+         return
+     if not (REPO / "QuestCore/src/lib.rs").is_file():
+         raise Stop(1, "QuestCore is missing. From the quest-unreal repository root, run "
+@@ -124,7 +143,7 @@ def play(options):
+     if command == "--build":
+         return
+ 
+-    playing = command in (None, "--debug")
++    playing = command in (None, "--debug", "--departure")
+     run = ["-game", "-QuestRelease", "-nosplash", "-nop4"]
+     # An ordinary game keeps the settings that the player chose in its menu.
+     if not playing or not kept_settings():
+@@ -139,6 +158,24 @@ def play(options):
+         env.pop(name, None)
+     env.update(QUEST_DIR=str(ROOT / "Saved/QuestProfiles"), QUEST_BRIDGE_RELEASE="1")
+ 
++    if command == "--departure":
++        # The end of Act I with the last hero, or an ordinary game where there is none yet.
++        # A test names its own heroes, as for --debug.
++        tested = "QUEST_PLAYTEST" in env
++        source = ROOT / "Saved/Playtests" / account / "Saved/QuestProfiles" if tested else Path(env["QUEST_DIR"])
++        (ROOT / "Saved").mkdir(exist_ok=True)
++        with TemporaryDirectory(prefix="Showing-", dir=ROOT / "Saved") as home:
++            saves = understudies(source, home)
++            if saves:
++                env.update(QUEST_DIR=str(saves), QUEST_UNREAL_SAVE="1", QUEST_UNREAL_ROSTER="1",
++                           QUEST_CLI_DIR=str(Path(home) / "Terminal"))
++                env.pop("QUEST_IMPORT_REVIEW", None)
++                env.pop("QUEST_IMPORT_SOURCE", None)
++                # Keep the copy only for the lifetime of this particular showing.
++                raise Stop(subprocess.run([host.EDITOR, PROJECT, *run, "-QuestScene=Departure", *options], env=env).returncode)
++        if tested:
++            raise Stop(1, f"The test account {account} has no hero yet.")
++        command = None
+     if command == "--check":
+         run += ["-QuestCheck", *QUIET, "-stdout", "-FullStdOutLogOutput"]
+         check(run + options, env)
