@@ -11,6 +11,7 @@
 #include "Algo/AnyOf.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "AudioDevice.h"
+#include "Containers/Ticker.h"
 #include "Enamel.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/FileManager.h"
@@ -19,11 +20,15 @@
 #include "Meadow.h"
 #include "QuestUserSettings.h"
 #include "RHICommandList.h"
+#include "RenderTargetPool.h"
+#include "RenderUtils.h"
+#include "Misc/StringOutputDevice.h"
 #include "Reel.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
+#include "Widgets/SWindow.h"
 
 extern ENGINE_API float GAverageFPS;
 extern ENGINE_API float GAverageMS;
@@ -323,6 +328,23 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     else if (Verb == TEXT("disconnect"))
         Keys.DeviceChanged(EInputDeviceConnectionState::Disconnected, PLATFORMUSERID_NONE,
                            FInputDeviceId::CreateFromInternalId(int(Number(0))));
+    else if (Verb == TEXT("minimize"))
+    {
+        const auto Window = Keys.GetWindow();
+        if (!Window || !FApp::HasFocus() || Window->IsWindowMinimized())
+            return TEXT("expected a foreground game window");
+        // A minimized game need not draw another HUD frame to receive a command.
+        Window->Minimize();
+        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak = Window.ToWeakPtr()](float) {
+            if (const auto Game = Weak.Pin())
+            {
+                UE_LOG(LogTemp, Display, TEXT("Quest window minimized %d focus %d"),
+                       int(Game->IsWindowMinimized()), int(FApp::HasFocus()));
+                Game->Restore();
+            }
+            return false;
+        }), 1.5f);
+    }
     else if (Verb == TEXT("refocus"))
     {
         Keys.LostFocus(Keys.Viewport);
@@ -548,6 +570,24 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
                FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), LiveScale(), Sharpness ? Sharpness->GetFloat() : -1.f,
                int(FApp::HasFocus()), RenderTarget(), Value(Option::Counter),
                FPlatformTime::ToMilliseconds64(GInputLatencyTime.load()));
+    }
+    else if (Verb == TEXT("resources"))
+    {
+        // Capture the renderer's effective capabilities separately from
+        // the requested settings and the instrumented GPU frame.
+        using namespace QuestPreferences;
+        FStringOutputDevice Out;
+        Out.SetAutoEmitLineTerminator(true);
+        Out.Logf(TEXT("dx12 %d"), int(RHIGetInterfaceType() == ERHIInterfaceType::D3D12));
+        Out.Logf(TEXT("rays_allowed %d"), int(IsRayTracingAllowed()));
+        Out.Logf(TEXT("rays_enabled %d"), int(IsRayTracingEnabled(GMaxRHIShaderPlatform)));
+        Out.Logf(TEXT("hardware %d"), int(Offered(Option::Hardware)));
+        Out.Logf(TEXT("lumen %d"), int(DoesPlatformSupportLumenGI(GMaxRHIShaderPlatform)));
+        Out.Logf(TEXT("virtual_supported %d"), int(Supported(Option::Shadows, 2)));
+        Out.Logf(TEXT("virtual_enabled %d"), int(UseVirtualShadowMaps(GMaxRHIShaderPlatform)));
+        Out.Logf(TEXT("csm %d"), IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.MaxCSMResolution"))->GetInt());
+        GRenderTargetPool.DumpMemoryUsage(Out);
+        FFileHelper::SaveStringToFile(Out, *Rest, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
     else if (Verb == TEXT("display"))
     {

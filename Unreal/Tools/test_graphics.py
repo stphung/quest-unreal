@@ -6,6 +6,7 @@ import re
 import unittest
 
 from check_display import measure, reflex_timing
+from check_paths import opaque, read_pool, verify
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,37 @@ class FrameTiming(unittest.TestCase):
             reflex_timing("\n".join([key + "5", frame, key + "20", key + "20", last, key + "3"]), "A")
         self.assertIn("input-to-flip unavailable", log.getvalue())
         self.assertIn("Reflex timing unavailable", log.getvalue())
+
+
+class RendererPaths(unittest.TestCase):
+    def test_water_cannot_establish_the_opaque_reflection_method(self):
+        tree = [{"Name": "Scene", "Children": [
+            {"Name": "SingleLayerWater", "Children": [{"Name": "SSR RayMarch"}]},
+            {"Name": "LumenReflections", "Children": [{"Name": "TraceVoxels(Scene)"}]}]}]
+        self.assertEqual(list(opaque(tree)), ["Scene", "Scene/LumenReflections",
+                                              "Scene/LumenReflections/TraceVoxels(Scene)"])
+
+    def test_only_active_allocations_count(self):
+        rows = ("dx12 1\nPooled Render Targets:\n"
+                "512.000MB 64x64 1mip(s) Shadow.Virtual.PhysicalPagePool (R32_UINT) Unused frames: 3\n"
+                "9.875MB 64x64 1mip(s) Lumen.Reflections.SpecularAndSecondMoment (FloatRGBA) Unused frames: 2\n")
+        with self.assertRaises(AssertionError):
+            read_pool(rows)
+        flags, live = read_pool(rows + "521.875MB total, 9.875MB used, 512.000MB unused, 2 render targets\n")
+        self.assertEqual(flags, {"dx12": 1})
+        self.assertEqual(live, [("Lumen.Reflections.SpecularAndSecondMoment", 9.875)])
+
+    def test_settings_alone_cannot_prove_an_ultra_frame(self):
+        flags = dict(dx12=1, lumen=1, rays_allowed=1, hardware=1, rays_enabled=1, virtual_supported=1, virtual_enabled=1)
+        state = dict(preset=(5, 2), render=(1, 1, 1, 0), screen=(100, 0), smoothing=(4,))
+        passes = "RenderVirtualShadowMaps\nLumenReflections/ReflectionHardwareRayTracingRGS"
+        live = [("Shadow.Virtual.PhysicalPagePool", 512.), ("Lumen.Reflections.NumFramesAccumulated", 1.)]
+        verify("dx12", 5, state, flags, passes, live)
+        for wrong in ("", passes + "\nSSR RayMarch", passes.splitlines()[1], passes.replace("LumenReflections", "GI")):
+            with self.assertRaises(AssertionError):
+                verify("dx12", 5, state, flags, wrong, live)
+        with self.assertRaises(AssertionError):
+            verify("dx12", 5, state, flags, passes, live[:1])
 
 
 class Graphics(unittest.TestCase):

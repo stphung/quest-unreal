@@ -238,6 +238,19 @@ Frame intervals include limiter waits. World scale is Unreal’s estimate. Only 
 
 For a live handoff, choose **Match display** and a background limit of 30. Move the same window between different refresh rates. Check the reported rate and effective cap after each move. Start a field measurement, move the window again, then repeat by switching apps. Each interruption should discard the sample and keep Custom. Confirm the background limit lifts when you return.
 
+For #524, compare the same paused view in Sunny Fields, the Small Dungeon and a fishing spot. Quest picks the spot each run. Compare shots from the same run. Run each case on Windows after building. Close other games and editors first. The DX12 case needs hardware ray tracing and virtual shadows. Use a 1440 × 810 window that fits the desktop and keep Quest in front. The test briefly minimizes the game and checks that Unreal really lost focus. Omit `--window` to run offscreen and exercise the menu’s focus-loss command.
+
+```sh
+python3 -B Unreal/Tools/check_paths.py --case dx12 --window
+python3 -B Unreal/Tools/check_paths.py --case software --case maps
+```
+
+Each run keeps a unique private `Saved/Playtests/Paths-*` folder. Compare the Before, High, Ultra and Restored shots. Check the shadows near the hero and the trees, the lit floor between the torches, and reflections on the water and pier. Frame times come from consecutive game frames before each screenshot and GPU profile.
+
+- The software case uses `-noraytracing`. The maps case disables virtual shadow support in the test process. Both use the normal Graphics controls.
+- Open the `.gpu.json` captures from Epic’s runtime profiler to see the passes. Check opaque reflections separately from water, translucent and capture passes. Compare the support flags and active renderer with the menu and the saved Custom mix.
+- The `.pool` files cover Unreal’s pooled render targets. Targets unused for more than two frames can remain cached. Check the repeated Ultra and restored views for new live allocations. The pool accounts for only part of GPU memory.
+
 For MetalFX frame generation, run `python3 -B Unreal/Tools/check_frame_generation.py` separately on a supported Mac with an unlocked 60 Hz or faster display that fits both 1280 × 720 and 1440 × 810 windows. Keep Quest in front through the restart. The check uses a disposable hero and private settings. It exercises a letterboxed view, the 120 fps limit, borderless fullscreen, fixed world scales, VSync restoration, incompatibilities and restart. The offscreen test checks that generation is unavailable without display delivery.
 
 - Add `--require-hdr` to require active HDR, a successful screenshot and continued generation. The test also tries HDR whenever the display offers it. Inspect `Graphics.png`, `Combat.png`, `Fullscreen.png` and, with HDR, `FullscreenHDR.png` in `Unreal/Saved/Screenshots/MetalFX`. Unreal 5.9 cannot read back the Apple HDR format directly. Quest converts the viewport to linear float before saving. PNG previews have limited highlight range. Check peak brightness on the actual display.
