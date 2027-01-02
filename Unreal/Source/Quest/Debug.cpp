@@ -571,6 +571,12 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
                int(FApp::HasFocus()), RenderTarget(), Value(Option::Counter),
                FPlatformTime::ToMilliseconds64(GInputLatencyTime.load()));
     }
+#if PLATFORM_WINDOWS
+    else if (Verb == TEXT("output"))
+    {
+        UQuestUserSettings::Get().LogOutput(Rest);
+    }
+#endif
     else if (Verb == TEXT("resources"))
     {
         // Capture the renderer's effective capabilities separately from

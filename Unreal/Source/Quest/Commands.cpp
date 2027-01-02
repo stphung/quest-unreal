@@ -2,6 +2,7 @@
 #include "Enamel.h"
 #include "GameplayAudio.h"
 #include "Preferences.h"
+#include "QuestUserSettings.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 
@@ -260,7 +261,9 @@ void AMeadowHUD::UseMenu(UQuestViewport &Keys)
         {
             if (Command == TEXT("Enter"))
                 QuestPreferences::KeepWindow();
-            if (Command == TEXT("Escape"))
+            // The window can regain focus before the next frame polls FApp.
+            if (Command == TEXT("Escape") ||
+                (PLATFORM_WINDOWS && Command == TEXT("Menu:Away") && UQuestUserSettings::Get().TestingHDR()))
                 QuestPreferences::RestoreWindow();
         }
         else if (Command == TEXT("Menu:Away") || Command == TEXT("Menu:Lost"))
