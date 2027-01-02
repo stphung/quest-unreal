@@ -368,6 +368,12 @@ class HostTests(unittest.TestCase):
                     self.assertIn("ModelContextProtocolPort=", text)
         self.assertNotEqual(host.free_port(), 0)
 
+    def test_linux_tool_port_avoids_unreal_trace_control(self):
+        with mock.patch.object(host, "LINUX", True), mock.patch.object(host.socket, "create_server") as create:
+            server = create.return_value.__enter__.return_value
+            server.getsockname.side_effect = [("127.0.0.1", port) for port in (39815, 32768, 40959, 41000)]
+            self.assertEqual(host.free_port(), 41000)
+
     def test_only_one_process_holds_a_lock(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "lock"
@@ -423,6 +429,14 @@ class HostTests(unittest.TestCase):
             windows.kernel32.GlobalMemoryStatusEx.side_effect = memory_status
             self.assertEqual(host.physical_memory(), (48, 20))
 
+    def test_linux_rehearsals_do_not_race_the_same_zen_install(self):
+        with mock.patch.object(host, "LINUX", True), \
+                mock.patch.object(host, "capacity", return_value=host.Capacity(12, 32, 24)), \
+                mock.patch.dict(os.environ, QUEST_HEADLESS_GAMES="3"):
+            self.assertEqual(host.headless_games(2), 1)
+            self.assertEqual(host.headless_games(5), 1)
+
+    @mock.patch.object(host, "LINUX", False)
     def test_headless_games_overlap_only_with_room_for_each(self):
         for cpus, available, count, expected in ((12, 13, 2, 2), (12, 9.9, 2, 1), (12, 60, 2, 2), (4, 60, 2, 1),
                                                  (12, 60, 9, 3), (8, 1, 2, 1)):
