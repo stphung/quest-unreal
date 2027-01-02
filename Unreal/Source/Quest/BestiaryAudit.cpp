@@ -115,6 +115,22 @@ bool Audit(USkeletalMeshComponent *Rig)
             Rest += FString::Printf(TEXT("%s\t%s\t%s\t%.7f\t%.7f\t%.7f\n"), *Mesh->GetName(),
                                     *Ref.GetBoneName(I).ToString(), *Name, Point.X, Point.Y, Point.Z);
         }
+        if (Mesh->GetName() == TEXT("GrassAdder") || Mesh->GetName() == TEXT("EmberAdder"))
+        {
+            // A stale import can still hit the shaft through the middle
+            // of the neck. Check each near-side pivot on its own coil.
+            for (int32 Ring : {3, 4})
+            {
+                const int32 Coil = Ref.FindBoneIndex(*FString::Printf(TEXT("Coil%d"), Ring));
+                const int32 Flank = Ref.FindBoneIndex(*FString::Printf(TEXT("Flank%d"), Ring));
+                if (Coil == INDEX_NONE || Flank == INDEX_NONE || Ref.GetParentIndex(Flank) != Coil ||
+                    Space[Flank].GetLocation().Y <= Space[Coil].GetLocation().Y)
+                {
+                    UE_LOG(LogTemp, Error, TEXT("Missing or misplaced Flank%d on %s"), Ring, *Mesh->GetName());
+                    ++Errors;
+                }
+            }
+        }
     };
     for (const TCHAR *Path : {TEXT("/Game/Figures/Rowan.Rowan"), TEXT("/Game/Figures/Aspen.Aspen"),
                               TEXT("/Game/Figures/Captain.Captain"), TEXT("/Game/Legends/StormLeviathan.StormLeviathan")})
