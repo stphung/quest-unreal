@@ -471,7 +471,6 @@ void UHeroMotion::Bind()
     checkf(StridesPerLoop > 0, TEXT("Rebuild walk with source foot markers"));
     LeadPhase = Cue(Walk, TEXT("LeadHeel")) / Walk->GetPlayLength();
     Contacts.Reset();
-    Axes.Reset();
 
     // Sample the retargeted grip line at the marker once. The current pose
     // stays free to swing through that line, including after a held hit.
@@ -480,7 +479,7 @@ void UHeroMotion::Bind()
         FMemMark Scope(FMemStack::Get());
         const FBoneContainer &Required = GetRequiredBones();
         FCompactPose Pose;
-        const float Time = Contacts.Add_GetRef(Cue(Clip, TEXT("Contact")));
+        const float Time = Cue(Clip, TEXT("Contact"));
         SampleMotion(Clip, Required, Time, Pose);
         FCSPose<FCompactPose> ComponentPose;
         ComponentPose.InitPose(MoveTemp(Pose));
@@ -489,7 +488,8 @@ void UHeroMotion::Bind()
             const auto Index = Required.MakeCompactPoseIndex(FMeshPoseBoneIndex(Bones.FindBoneIndex(Name)));
             return (Grips[Right] * ComponentPose.GetComponentSpaceTransform(Index)).GetLocation();
         };
-        Axes.Add((Grip(true) - Grip(false)).GetSafeNormal());
+        const FVector Front = Grip(true);
+        Contacts.Add({Time, Front.Z, (Front - Grip(false)).GetSafeNormal()});
     }
 }
 
@@ -575,7 +575,7 @@ void UHeroMotion::Advance(const FHeroStep &Step, double Now, float Swing, const 
     if (Swing >= 0.f && Swing < 1.067f)
     {
         UAnimSequence *Clip = Strikes[int32(Gesture.Move)].Get();
-        const float Contact = Contacts[int32(Gesture.Move)];
+        const float Contact = ContactFor(Gesture.Move).Time;
         // A deflected blade returns along the incoming take. Keep the same
         // foot locks, impact marker and recovery deadline as a clean hit.
         const float Finish = Gesture.Blocked ? 0.f : Clip->GetPlayLength();

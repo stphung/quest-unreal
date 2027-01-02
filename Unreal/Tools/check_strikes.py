@@ -258,6 +258,7 @@ def lost_spear_grips(poses):
 
 
 MAX_EDGE_DEGREES = 8
+MAX_CONTACT_SPREAD_CM = 3
 
 
 def angle_error(poses, frame, single_edge):
@@ -391,7 +392,7 @@ def check(takes, verbose):
                 if (abs(a.chest - b.chest) < 5 and abs(a.step - b.step) < 4 and
                         math.dist(a.shoulder, b.shoulder) < 5 and abs(a.z - b.z) < 5):
                     problems.append((name, i, j, "same body pose at contact"))
-                if a.time != b.time or offset > 3 or change < 15:
+                if a.time != b.time or offset > MAX_CONTACT_SPREAD_CM or change < 15:
                     problems.append((name, i, j, "gesture mismatch", offset, change))
                 farthest, closest = max(farthest, offset), min(closest, change)
             print(f"{name:14} {label:13} hit at {contact.time:.3f}s  "

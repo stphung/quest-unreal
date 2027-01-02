@@ -1545,7 +1545,11 @@ void AMeadowHUD::Pose()
             if (Studying && Run.Frame->HasField(TEXT("studyHeight")))
                 Mark.Z = GuardZ;
 #endif
-            Extension = Mark.Y - HeroOrigin.Y - (88. * Limbs.Reach + Weapon.BladeEnd() - 4.);
+            // A low guard spends part of the reach below the lead hand.
+            // Use the marker pose so the lunge never chases the current wrist.
+            const double GripHeight = HeroOrigin.Z + Playback->ContactFor(Gesture.Move).GripHeight * SuitScale;
+            const FVector2D Span(Mark.Y - HeroOrigin.Y, FMath::Max(0., GripHeight - Mark.Z));
+            Extension = Span.Size() - (88. * Limbs.Reach + Weapon.BladeEnd() - 4.);
         }
         FHeroStep Path{Route, float(Strides), float(Walking),
                        WalkPath.Far / FMath::Max(1.f, WalkPath.Strides),
@@ -1858,7 +1862,7 @@ void AMeadowHUD::Pose()
         if (Meet > 0.)
         {
             const FVector BladeAim = (Mark - Main).GetSafeNormal();
-            const FVector Cue = Playback->GripAxis(Gesture.Move);
+            const FVector Cue = Playback->ContactFor(Gesture.Move).Axis;
             const FVector Reference = Cross ? Cue : FVector::VectorPlaneProject(Cue, Plane).GetSafeNormal();
             const FVector Aimed = Drive ? BladeAim : FQuat::FindBetweenNormals(Reference, BladeAim).RotateVector(Axis);
             Axis = FMath::Lerp(Axis, Aimed, Meet).GetSafeNormal();

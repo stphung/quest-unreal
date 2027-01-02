@@ -14,6 +14,14 @@ struct FHeroStep
     bool Idle = false, Portrait = false;
 };
 
+// Component-space grip sampled at the authored Contact marker.
+struct FHeroContact
+{
+    float Time;
+    double GripHeight;
+    FVector Axis;
+};
+
 enum class EHeroGuide : uint8 { None, Forward, Rear };
 
 // Goals are expressed in centimetres about the standing mark, before the
@@ -47,7 +55,7 @@ class UHeroMotion : public UAnimInstance
     void Advance(const FHeroStep &Step, double Now, float Swing, const Rowan::Phrase &Gesture, double Extension, double Meet);
     FVector Point(FName Bone) const;
     FQuat Turn(FName Bone) const;
-    FVector GripAxis(Rowan::Stroke Move) const { return Axes[int32(Move)]; }
+    const FHeroContact &ContactFor(Rowan::Stroke Move) const { return Contacts[int32(Move)]; }
 
   private:
     FAnimInstanceProxy *CreateAnimInstanceProxy() override;
@@ -58,8 +66,7 @@ class UHeroMotion : public UAnimInstance
     UPROPERTY() TArray<TObjectPtr<UAnimSequence>> Strikes;
     double LastTime = -1.;
     float StridesPerLoop = 1, LeadPhase = 0;
-    TArray<float> Contacts;
-    TArray<FVector> Axes;
+    TArray<FHeroContact> Contacts;
     TArray<FTransform> Rest;
     FTransform Grips[2];
 };
