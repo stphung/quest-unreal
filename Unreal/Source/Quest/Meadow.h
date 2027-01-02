@@ -310,6 +310,11 @@ class AMeadowHUD : public AHUD
     int32 ReviewFrame = 0;
     void FinishAudit();
 #if WITH_EDITOR
+    bool AdvanceSmoke();
+    TFuture<FString> SmokeFallback;
+    double SmokeDeadline = 0;
+    FString SmokePath;
+    int32 SmokeTicks = 0;
     bool StartAudit(FString &TakeName);
     int32 AuditIndex = INDEX_NONE;
     bool MoreAudits = false;

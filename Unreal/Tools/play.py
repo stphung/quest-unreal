@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -225,6 +226,12 @@ def check(options, env):
     """The Mac editor exits with 0 even when the session fails, so read its log."""
     log = ROOT / "Saved/Checks/play.log"
     log.parent.mkdir(parents=True, exist_ok=True)
+    shots = ROOT / "Saved/Screenshots" / host.EDITOR_FOLDER
+    shots.mkdir(parents=True, exist_ok=True)
+    # Never let an earlier run supply either image. Keep failed runs for diagnosis.
+    capture = Path(tempfile.mkdtemp(prefix="smoke-", dir=shots))
+    print(f"Checking captures in {capture}", flush=True)
+    env = dict(env, QUEST_SMOKE_DIR=capture.as_posix())
     command = [str(host.EDITOR), str(PROJECT), *options, f"-ModelContextProtocolPort={host.free_port()}"]
     with log.open("wb") as kept:
         editor = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -243,6 +250,13 @@ def check(options, env):
     script("editor_log.py", str(log), "Quest live session reached")
     if status:
         raise Stop(status, f"Unreal exited with {status}. Read {log}")
+    images = [capture / f"Live-{kind}.png" for kind in ("Field", "Panel")]
+    for image in images:
+        if not image.is_file() or not image.stat().st_size:
+            raise Stop(1, f"Missing smoke capture {image}")
+    for image in images:
+        image.replace(shots / image.name)
+    capture.rmdir()
 
 
 def main():

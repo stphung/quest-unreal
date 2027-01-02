@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -174,6 +175,43 @@ class ResultTests(Scratch):
             check = script("smoke", code, expect="session reached", editor=editor)
             self.assertEqual(self.results(check)[2]["smoke"][0], expected)
 
+    @staticmethod
+    def report(paths):
+        return dict(succeeded=len(paths), succeededWithWarnings=0, failed=0, notRun=0, inProcess=0,
+                    tests=[dict(fullTestPath=path, testDisplayName=path.split(".")[-1], state="Success", errors=0)
+                           for path in paths])
+
+    def test_controller_report_must_match_the_run(self):
+        path = "Quest.Environment.Fabrics"
+        target = f"Name={{Fabrics}} Path={{{path}}}"
+        output = (f"LogAutomationController: Display: Test Started. {target}\n"
+                  f"LogAutomationController: Display: Test Completed. Result={{Success}} {target}\n")
+        report = self.root / "index.json"
+        good = self.report([path])
+        row = good["tests"][0]
+        for data in (self.report([]), self.report([path, path]), self.report(["Quest.Environment.Woodland"]),
+                     dict(good, failed=1), dict(good, inProcess=1), dict(good, notRun=1),
+                     *(dict(good, tests=[dict(row, **change)]) for change in
+                       (dict(errors=1), dict(state="Fail"), dict(state="Skipped"), dict(testDisplayName="Another"))),
+                     {}, None, "broken"):
+            report.write_text(json.dumps(data), encoding="utf-8-sig")
+            with self.subTest(data=data):
+                self.assertTrue(verify.automation_errors([path], output, report))
+        report.write_text(json.dumps(good), encoding="utf-8-sig")
+        self.assertEqual([], verify.automation_errors([path], output, report))
+        # A valid old report and fresh log must not satisfy a new invocation.
+        command = (sys.executable, "-c", f"print({output!r}); print('**** TEST COMPLETE. EXIT CODE: 0 ****')")
+        child = replace(self.fabrics, command=command, automation=(path,), needs=(), after=())
+        self.assertIn("invalid automation report", self.results(child)[2][child.name][1])
+
+    def test_editor_registration(self):
+        source = Path(__file__).resolve().parents[1] / "Source/Quest"
+        registered = [name for file in source.glob("*.cpp")
+                      for name in re.findall(r'IMPLEMENT_\w+_AUTOMATION_TEST\(\w+,\s*"(Quest\.[^"]+)"',
+                                             file.read_text(encoding="utf-8"))]
+        # NameEntry needs the client viewport and a disposable account.
+        self.assertCountEqual(registered, [*verify.EDITOR_PATHS, "Quest.Input.NameEntry"])
+
     def test_fabrics_requires_clean_start_execution_success_and_exit(self):
         check = self.fabrics
         target = "Name={Fabrics} Path={Quest.Environment.Fabrics}"
@@ -197,12 +235,19 @@ class ResultTests(Scratch):
         clearance = (start + done).replace("Environment.Fabrics", "Motion.Clearance").replace("Fabrics", "Clearance")
         required = surfaces + audio + graphics + scenes + [streaming, clearance]
         others = "".join(required) + hud
-        # Keep a real process and log per case. A successful fixture only
-        # has to print a literal string, so it needn't start an interpreter.
-        printf = None if host.WINDOWS else shutil.which("printf")
+        # Exercise the real process, status and report boundary.
+        writer = self.root / "controller.py"
+        writer.write_text("import pathlib,sys\n"
+                          "folder = pathlib.Path(sys.argv[-1].split('=', 1)[1])\n"
+                          f"(folder / 'index.json').write_text({json.dumps(self.report(check.automation))!r})\n"
+                          "print(sys.argv[1])\nprint('**** TEST COMPLETE. EXIT CODE: 0 ****')\n"
+                          "sys.exit(int(sys.argv[2]))\n")
         for output, code, expected in (
             (start + done + others, 0, "PASS"),
             (others + start + done, 0, "PASS"),
+            (start + done + start + done + others, 0, "FAIL"),
+            (start + done + others + done.replace("Success", "Skipped"), 0, "FAIL"),
+            (start + done + others + error, 0, "FAIL"),
             (start + done, 0, "FAIL"),
             (start + done + "".join(surfaces), 0, "FAIL"),
             (start + done + others.replace("Scenes.Owners", "Scenes.Other"), 0, "FAIL"),
@@ -218,8 +263,7 @@ class ResultTests(Scratch):
             (start + done + others, 1, "FAIL"),
         ):
             with self.subTest(output=output, code=code):
-                command = ((printf, "%s\n", output) if printf and not code else
-                           (sys.executable, "-S", "-c", f"print({output!r}); raise SystemExit({code})"))
+                command = (sys.executable, "-S", str(writer), output, str(code))
                 child = replace(check, command=command, needs=(), after=())
                 self.assertEqual(self.results(child)[2][check.name][0], expected)
 

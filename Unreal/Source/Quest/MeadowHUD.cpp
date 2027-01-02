@@ -134,6 +134,10 @@ bool AMeadowHUD::ShowNotice() const
 
 void AMeadowHUD::DrawHUD()
 {
+#if WITH_EDITOR
+    if (SmokeTicks == 1)
+        UE_LOG(LogTemp, Display, TEXT("Quest smoke first HUD draw at tick %d"), SmokeTicks);
+#endif
     DrawnEffects.Init(false, BoardEffects.Num());
     ON_SCOPE_EXIT
     {

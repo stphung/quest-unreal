@@ -25,6 +25,14 @@ with open(os.environ["CALLS"], "a", encoding="utf-8") as calls:
 FINISHED = "Quest live session reached Zone 1 at level 3"
 
 
+CAPTURES = """
+if "QUEST_SMOKE_DIR" in os.environ:
+    from pathlib import Path
+    for kind in ("Field", "Panel"):
+        (Path(os.environ["QUEST_SMOKE_DIR"]) / f"Live-{kind}.png").write_bytes(b"checked by editor")
+"""
+
+
 class PlayTest(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
@@ -44,7 +52,7 @@ class PlayTest(unittest.TestCase):
         self.editor = engine / host.EDITOR.relative_to(host.ENGINE)
         self.compiler = engine / host.BUILD.relative_to(host.ENGINE)
         self.cargo = self.root / "bin/cargo"
-        self.program(self.editor, 'print(os.environ["EDITOR_SAYS"])')
+        self.program(self.editor, CAPTURES + 'print(os.environ["EDITOR_SAYS"])')
         self.program(self.compiler)
         self.program(self.cargo, 'print("intermediates", os.environ.get("CARGO_BUILD_BUILD_DIR"))')
         tools = self.root / "Unreal/Tools"
@@ -290,6 +298,17 @@ class PlayTest(unittest.TestCase):
             self.assertIn("Unknown option", result.stdout)
             self.assertEqual("", calls, options)
 
+    def test_session_marker_cannot_pass_with_missing_or_stale_captures(self):
+        self.program(self.editor, 'print(os.environ["EDITOR_SAYS"])')
+        folder = self.root / "Unreal/Saved/Screenshots" / host.EDITOR_FOLDER
+        folder.mkdir(parents=True)
+        for stale in (False, True):
+            if stale:
+                for name in ("Field", "Panel"):
+                    (folder / f"Live-{name}.png").write_bytes(b"old")
+            with self.subTest(stale=stale):
+                self.assertNotEqual(0, self.play("--check")[0].returncode)
+
     def test_a_check_fails_unless_the_session_finishes_cleanly(self):
         # The stand-in exits with 0 each time, as the Mac editor does.
         self.assertEqual(0, self.play("--check")[0].returncode)
@@ -304,7 +323,7 @@ class PlayTest(unittest.TestCase):
         # As the trace server does, which holds the editor's output until the editor is gone.
         helper = (f"import sys, time; sys.path.insert(0, {str(Path(host.__file__).parent)!r}); import host\n"
                   "for _ in range(200):\n    if not host.alive(int(sys.argv[1])): break\n    time.sleep(.1)")
-        self.program(self.editor, f"import os, subprocess\nprint({FINISHED!r}, flush=True)\n"
+        self.program(self.editor, CAPTURES + f"import os, subprocess\nprint({FINISHED!r}, flush=True)\n"
                                   f"subprocess.Popen([sys.executable, '-X', 'utf8', '-c', {helper!r}, str(os.getpid())])")
         start = time.monotonic()
         self.assertEqual(0, self.play("--check")[0].returncode)
