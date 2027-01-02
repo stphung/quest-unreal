@@ -894,7 +894,9 @@ void AMeadowHUD::Pose()
     if (Appearance && !Model.IsEmpty())
     {
         const auto &Steel = Appearance->Weapon;
-        const double Edge = !Steel.Worn() || Steel.Is(TEXT("Dagger"))                  ? 12.
+        // Keep the same approach to the working end as the starter.
+        // A shared stopping mark left the dagger short of a coiling adder.
+        const double Edge = Steel.OneHandedBlade()                                ? 12. + Steel.BladeEnd() - Meadow::Piece{}.BladeEnd()
                             : Steel.Is(TEXT("Greatsword")) || Steel.Is(TEXT("Spear")) ? 89.
                             : Steel.Is(TEXT("Axe")) || Steel.Is(TEXT("Mace"))         ? 50.
                                                                                       : 65.;
@@ -980,7 +982,7 @@ void AMeadowHUD::Pose()
     const bool LiveBlow = Gesture.Played && HitTime < 1.067;
     const bool Drive = Gesture.Move == Rowan::Stroke::Drive;
     const bool Cross = Gesture.Move == Rowan::Stroke::Cross;
-    const bool NativeGuard = OnRoad && (Great || !Weapon.Worn()) && (Beast || Studying || LiveBlow);
+    const bool NativeGuard = OnRoad && (Great || Weapon.OneHandedBlade()) && (Beast || Studying || LiveBlow);
     // Journey holds progress at zero through the last hit and its recovery.
     // Keep the stance and reach until the hero actually starts to leave.
     const double Swing = NativeGuard && LiveBlow && (Travel == 0.f || Travel >= 1.f) ? HitTime : -1.;
@@ -1540,7 +1542,7 @@ void AMeadowHUD::Pose()
         {
             // A one-handed sweep turns through a wider arc. Start aiming
             // in the windup so the bevel is already leading into contact.
-            Meet = Motion(Swing, !Great && Cross ? .12 : .19, ContactTime) * (1. - Motion(Swing, ContactTime, .59));
+            Meet = Motion(Swing, !Great && Cross ? .10 : .19, ContactTime) * (1. - Motion(Swing, ContactTime, .59));
             Mark = Bestiary::GuardPoint(Opponent, Shape, LiveCue, (ContactTime - Swing) / SwingRate,
                                         Meet > 0. && Opponent == BeastRig.Get(), !Great);
 #if WITH_EDITOR
@@ -1561,9 +1563,13 @@ void AMeadowHUD::Pose()
                 // of a low guard. Preserve the lunge to the original joint.
                 Extension = FMath::Clamp(Extension, 18., 45.);
                 ContactGrip = HeroOrigin + Playback->ContactFor(Gesture.Move).Grip * SuitScale + FVector(0., Extension, -.32 * Extension);
+                // When the entire blade fits below the ribs the cleave
+                // also needs room for the wrist to roll over the guard.
                 const double Top = HeroOrigin.Z + Limbs.Ribs.Z - .32 * 45.;
+                const double GuardDrop = Top - Mark.Z;
+                const double Low = GuardDrop + FMath::Clamp(GuardDrop - Weapon.BladeEnd(), 0., Meadow::PommelRise);
                 const double Forward = FMath::Sqrt(FMath::Max(0., FMath::Square(Range) -
-                    FMath::Square(Mark.X) - FMath::Square(Mark.Z - Top)));
+                    FMath::Square(Mark.X) - FMath::Square(Low)));
                 Mark.Y = FMath::Min(Mark.Y, HeroOrigin.Y + 45. + Forward);
             }
         }
@@ -1878,7 +1884,10 @@ void AMeadowHUD::Pose()
         FQuat CutPlane = FQuat::Identity;
         if (Meet > 0.)
         {
-            const FVector AimOrigin = !Great && Cross ? ContactGrip : Main;
+            // Keep the longer sword's tip moving past a diving opponent.
+            // Aiming from the moving wrist can reverse the arc at contact.
+            const FVector AimOrigin = !Great && Cross ? ContactGrip :
+                                      Weapon.Is(TEXT("Sword")) && !Drive ? FVector(0., ContactGrip.Y, ContactGrip.Z) : Main;
             const FVector BladeAim = (Mark - AimOrigin).GetSafeNormal();
             const FVector Cue = Playback->ContactFor(Gesture.Move).Axis;
             const FVector Reference = Cross ? Cue : FVector::VectorPlaneProject(Cue, Plane).GetSafeNormal();
@@ -1890,8 +1899,11 @@ void AMeadowHUD::Pose()
             // Let a charging foe meet the blade closer to the hilt. Forcing
             // tip contact with a diving head lifts the hands over the helmet.
             const double Length = Weapon.BladeEnd();
+            // A diving opponent can engulf the exposed part of a short
+            // blade. Pull the hand back far enough to present the bevel.
             const double MinReach = Length - FMath::Max(0., Mark.Z - 8.) / FMath::Max(.01, -BladeAim.Z);
-            Reach = FMath::Clamp((Mark - AimOrigin).Size(), FMath::Clamp(MinReach, 28., Length - 4.), Length - 4.);
+            const double Exposed = !Great && Weapon.Worn() ? 44. : 28.;
+            Reach = FMath::Clamp((Mark - AimOrigin).Size(), FMath::Clamp(MinReach, Exposed, Length - 4.), Length - 4.);
             // Translate the authored sweep as a whole. Chasing the moving
             // wrist here turns the flat toward a charging opponent.
             Main += (Mark - Reach * BladeAim - AimOrigin) * Meet;

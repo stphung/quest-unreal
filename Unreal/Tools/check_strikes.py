@@ -27,6 +27,8 @@ STROKES = ("FirstCut", "ReturnCut", "Crosscut", "Drive")
 # The original take uses a low Beetle. Exercise the same rig at middle
 # height and at the upper end of Bestiary::GuardHeight's clamped range.
 HEIGHTS = {"": None, "Mid": 105, "High": 139}
+BLADES = {"Starter", "Dagger", "Sword"}
+PLANTED = BLADES | {"Greatsword"}
 WARDROBE = {
     "Bare": [],
     "Common": ["Dagger", "Leather Armor", "Cap", "Handwraps", "Shoes", "Pendant", "Loop"],
@@ -230,10 +232,11 @@ def record(move, port, reuse, figure, contact=False):
     expected_hands = {(key + suffix, i) for key, gear in WARDROBE.items() if gear and gear[0] == "Greatsword"
                       for suffix in HEIGHTS for i in range(90)}
     assert set(hands) == expected_hands, (path, "missing greatsword samples")
-    expected_legs = expected_hands | {(key + suffix, i) for key, gear in WARDROBE.items() if not gear
-                                      for suffix in HEIGHTS for i in range(90)}
+    expected_legs = {(key + suffix, i) for key, gear in WARDROBE.items()
+                     if (gear[0] if gear else "Starter") in PLANTED
+                     for suffix in HEIGHTS for i in range(90)}
     assert {(name, p.frame) for name, poses in rows.items() for p in poses if p.stance} == expected_legs, (
-        path, "missing or unexpected starter or greatsword leg samples")
+        path, "missing or unexpected planted leg samples")
     print(f"{STROKES[move]} minimum spacing, glove gap and pommel gap (cm)",
           *(f"{min(values):.2f}" for values in zip(*hands.values())))
     if contact:
@@ -358,10 +361,10 @@ def check(takes, verbose):
                         swipes.append(window)
                         if window > 20 or stats["reach"] < 55:
                             problems.append((name, move, "folded or flat swipe", window, stats["reach"]))
-                # Both weapons play the same planted strikes. Measure both
+                # For the shared planted strikes, measure both
                 # knees and pelvis and reject sliding either ankle.
                 motion = ("chest", "shift", "height")
-                if label in ("Starter", "Greatsword"):
+                if label in PLANTED:
                     knees, slip = planted_transfer(swing)
                     stats.update(knees=knees, slip=slip)
                     motion += ("knees",)

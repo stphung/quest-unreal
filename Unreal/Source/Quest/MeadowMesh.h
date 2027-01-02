@@ -1067,6 +1067,10 @@ struct Piece
 {
     FString Model, Rarity;
     bool operator==(const Piece &) const = default;
+    bool OneHandedBlade() const
+    {
+        return !Worn() || Is(TEXT("Dagger")) || Is(TEXT("Sword"));
+    }
     double BladeEnd() const
     {
         return Is(TEXT("Spear")) ? LanceTip : Is(TEXT("Greatsword")) ? 157

@@ -444,7 +444,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         if (Studying && FMath::Abs(HitTime - ContactTime) < .0001)
             if (auto *Opponent = StrikeTarget())
             {
-                const FVector Mark = Bestiary::GuardPoint(Opponent, Shape, LiveCue, 0., false);
+                const FVector Mark = Bestiary::GuardPoint(Opponent, Shape, LiveCue, 0., false, Piece.OneHandedBlade());
                 UE_LOG(LogTemp, Display, TEXT("Quest guard mark %s %d %.3f %.3f %.3f"),
                        *Name, Frame, Mark.X, Mark.Y, Mark.Z);
             }
@@ -583,7 +583,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     // Read the joints after the graph and the equipment fit have both run.
     const auto *MotionPlayer = CastChecked<UHeroMotion>(Mannequin->GetAnimInstance());
     const FVector Center = MotionPlayer->Landmark(TEXT("pelvis"));
-    if (Long || !Piece.Worn())
+    if (Long || Piece.OneHandedBlade())
     {
         const FVector Front = Mannequin->GetBoneLocation(TEXT("calf_l"));
         const FVector Back = Mannequin->GetBoneLocation(TEXT("calf_r"));
@@ -607,7 +607,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
     const FVector AxisAt = Pose.GetRotation().RotateVector(Shaft).GetSafeNormal();
     const FVector Across = FVector::CrossProduct(AxisAt, Bevel);
     const FVector RearPalm = VisibleSupportGrip().GetLocation();
-    if ((Long || !Piece.Worn()) && FParse::Param(FCommandLine::Get(), TEXT("QuestMotionAudit")))
+    if ((Long || Piece.OneHandedBlade()) && FParse::Param(FCommandLine::Get(), TEXT("QuestMotionAudit")))
     {
         if (Frame == 0 && !CheckLegPlacement(WalkBuild))
             UE_LOG(LogTemp, Error, TEXT("Quest leg placement failed for %s"), *Name);
@@ -615,7 +615,7 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         const double Along = FMath::Clamp((Grip - RearPalm) | Direction,
                                            Meadow::MinGreatswordSpacing, Meadow::GreatswordSpacing);
         const double Slip = Long ? FVector::Distance(RearPalm, Grip - Along * Direction) :
-                                   FVector::Distance(MotionPlayer->Landmark(TEXT("Grip")), Grip);
+                                   FVector::Distance(Palms.Bare ? MotionPlayer->Landmark(TEXT("Grip")) : RightGlove->GetComponentLocation(), Grip);
         const bool Check = FMath::Abs(HitTime - ContactTime) < .07;
         auto *Opponent = StrikeTarget();
         const bool Crossed = Check && Opponent && TouchesOpponent(Opponent, Grip + 24. * Direction, Tip,
@@ -624,7 +624,8 @@ void AMeadowHUD::TraceStrike(const FString &Name, int Frame)
         {
             const auto *Montage = MotionPlayer->GetCurrentActiveMontage();
             const auto *Playing = Montage ? MotionPlayer->GetActiveInstanceForMontage(Montage) : nullptr;
-            UE_LOG(LogTemp, Display, TEXT("Quest starter %s %s %.5f %s %.5f %.5f %.5f %d"),
+            UE_LOG(LogTemp, Display, TEXT("Quest blade cue %s %s %s %.5f %s %.5f %.5f %.5f %d"),
+                   Piece.Worn() ? *Piece.Model : TEXT("Starter"),
                    *Name, Opponent ? *GetNameSafe(Opponent->GetSkinnedAsset()) : TEXT("None"), HurtTime,
                    Montage ? *GetNameSafe(Montage->GetFirstAnimReference()) : TEXT("None"),
                    Playing ? Playing->GetPosition() : 0., Playing ? Playing->GetWeight() : 0.,
