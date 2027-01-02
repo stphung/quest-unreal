@@ -102,14 +102,14 @@ def controls(game, active, available=True):
         assert (button in live) == present, (button, live)
 
 
-def run(game, case):
+def run(game, case, window):
     settings = game.home / "Graphics.ini"
     saved = CUSTOM.replace("ResolutionScale=100", "ResolutionScale=83\nDynamicTarget=60")
     if case != "installed":
         saved = saved.replace("AntiAliasing=4", "AntiAliasing=7\nXeSSQuality=1")
     settings.write_text(saved, encoding="utf-8")
     options = ["-dx12", "-NoSplash", "-ModelContextProtocolStartServer", *CASES[case]]
-    game.start(True, options, settings)
+    game.start(window, options, settings)
     game.send(["type Laurel", "key Enter", "key Enter"])
     game.skip_opening()
     game.send(["send Debug:Do:speed:0", "send Debug:Do:foe", "wait 2"])
@@ -163,7 +163,13 @@ def run(game, case):
     kept(4, 3)
     game.send(["press " + XESS, step("XeSSQuality", -1), COMPARE, HIGH])
     assert display(game)["smoothing"] == (4,)
-    lose_focus(game)
+    if window:
+        lose_focus(game)
+    else:
+        # No desktop focus is possible offscreen. Exercise the menu event
+        # separately and leave native focus verification to the window run.
+        assert display(game)["screen"][1] == 0
+        game.send(["send Menu:Away"])
     kept(7, 2)
     controls(game, True)
     game.send(["press Menu:Tab:0"])
@@ -191,7 +197,7 @@ def run(game, case):
     game.process.wait(30)
     kept(7, 2)
 
-    game.start(True, options, settings)
+    game.start(window, options, settings)
     game.send(["key Enter"])
     resume_hero(game, "Laurel", game.frame())
     game.send(["send Debug:Do:speed:0", "send Debug:Do:foe", "wait 2"])
@@ -209,16 +215,18 @@ def run(game, case):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=CASES, required=True)
+    parser.add_argument("--offscreen", action="store_true", help="test menu interruption without desktop focus")
     args = parser.parse_args()
     if not host.WINDOWS or not __debug__:
         parser.error("Requires Windows and Python assertions")
     sys.path.insert(0, str(host.ENGINE / "Extras/AgentTools/mcp"))
     deck = ROOT / "Saved/Playtests"
     deck.mkdir(parents=True, exist_ok=True)
-    game = Game(Path(tempfile.mkdtemp(prefix=f"XeSS-{args.case}-", dir=deck)).name)
+    label = args.case + ("-offscreen" if args.offscreen else "")
+    game = Game(Path(tempfile.mkdtemp(prefix=f"XeSS-{label}-", dir=deck)).name)
     print("Keeping evidence in", game.home, flush=True)
     try:
-        run(game, args.case)
+        run(game, args.case, not args.offscreen)
     finally:
         if game.running():
             close(game)
@@ -229,4 +237,4 @@ if __name__ == "__main__":
                            r"|Out of (?:video )?memory|Failed to allocate|Ensure condition failed",
                            path.read_text(errors="replace"), re.I)
         assert not faults, (path, faults[0])
-    print("Verified XeSS", args.case)
+    print("Verified XeSS", label)
