@@ -1,4 +1,4 @@
-"""Keep the differences between a Mac and a Windows PC in host.py."""
+"""Keep platform differences in host.py and let Blender choose available devices."""
 import ast
 import os
 from pathlib import Path
@@ -10,6 +10,7 @@ import time
 import unittest
 from unittest import mock
 
+import check_syntax
 import host
 import stand_in
 
@@ -28,9 +29,24 @@ SYSTEM = re.compile(r"#import\b|#include <(?:Metal|Foundation|Core\w+|AppKit|sim
 
 
 def scripts():
-    """Every Python tool. The film has two with the same names as others, so its own begin with film/."""
-    return {prefix + path.stem: path.read_text(encoding="utf-8")
-            for prefix, folder in (("", TOOLS), ("film/", FILM)) for path in folder.glob("*.py")}
+    """Keep package paths and the film prefix so modules with the same name stay distinct."""
+    texts = {prefix + path.stem: path.read_text(encoding="utf-8")
+             for prefix, folder in (("", TOOLS), ("film/", FILM)) for path in folder.glob("*.py")}
+    for name in check_syntax.tracked("Unreal/Tools/*/*.py"):
+        path = REPO / name
+        texts[path.relative_to(TOOLS).with_suffix("").as_posix()] = path.read_text(encoding="utf-8")
+    return texts
+
+
+def fixed_backends(text):
+    """Allow backend comparisons and driver probes. Reject assigning a literal Cycles backend."""
+    if "compute_device_type" not in text:
+        return
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Constant):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Attribute) and t.attr == "compute_device_type" for t in targets):
+                yield node.lineno, node.value.value
 
 
 class HostTests(unittest.TestCase):
@@ -239,11 +255,25 @@ class HostTests(unittest.TestCase):
                 self.assertEqual(options, [])
             self.assertEqual(start.call_count, 3)
 
+    def test_platform_guard_covers_nested_generators(self):
+        # The two vanguards must not hide each other. Company also has a second level.
+        texts = scripts()
+        for name in ("deepset/studio", "company/physique/base", "company/vanguard", "bestiary/vanguard"):
+            with self.subTest(name):
+                self.assertIn(name, texts.keys())
+
+    def test_cycles_backend_must_come_from_available_devices(self):
+        self.assertEqual(list(fixed_backends("prefs.compute_device_type = 'METAL'")), [(1, "METAL")])
+        self.assertEqual(list(fixed_backends("prefs.compute_device_type: str = ('CUDA')")), [(1, "CUDA")])
+        self.assertEqual(list(fixed_backends("if kind == 'OPTIX': prefs.compute_device_type = kind")), [])
+
     def test_no_other_tool_names_a_platform(self):
         for name, text in scripts().items():
-            if name not in ("host", "stand_in") and not name.startswith("test_"):
+            if name not in ("host", "stand_in") and not Path(name).name.startswith("test_"):
                 with self.subTest(name):
                     self.assertEqual([], PLATFORM.findall(text), "Move this into host.py")
+                    if "/" in name and not name.startswith("film/"):
+                        self.assertEqual([], list(fixed_backends(text)), "Ask Blender which devices are usable")
 
     def test_only_the_drawing_code_names_a_graphics_system(self):
         # Each computer draws the film its own way. The scene, camera, timing and shaders are shared.
