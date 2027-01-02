@@ -40,6 +40,7 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact
             "Functions/MF_Finish", "T_Grain", "T_Fieldwork", "T_Sunbreak", "T_Armory",
             "Impacts/NS_ForgeSparks", "Impacts/NS_ForgeMotes", "Impacts/NS_ForgeStars", "Impacts/NS_LanternStars",
             "Impacts/NS_TrialMotes", "Impacts/NS_VictoryStars", "Impacts/NS_ReceiptStars",
+            "Impacts/NS_FusionTrail", "Impacts/NS_FusionSpawn", "Impacts/NS_FusionMerge",
             "Impacts/NS_Impact", "Impacts/SM_Chip0", "Impacts/SM_Chip1", "Impacts/SM_Chip2",
             "Impacts/SM_Chip3", "Impacts/SM_Chip4", "Impacts/SM_Chip5",
             "Impacts/NS_Embers", "Impacts/SM_Ember0", "Impacts/SM_Ember1",
@@ -74,6 +75,7 @@ SURFACES = ("M_Meadow", "M_Verge", "M_Defeat", "M_Company", "M_Silk", "M_Contact
 PAINT = {"grain.cpp": "Grain.dds", "paint_tile.cpp": "Fieldwork.tga", "sunbreak.cpp": "Sunbreak.tga"}
 SHADERS = ("board_sine.ush", "forge_sparks.ush", "forge_motes.ush", "forge_stars.ush", "lantern_stars.ush",
            "trial_motes.ush", "victory_stars.ush", "receipt_stars.ush",
+           "fusion_trail.ush", "fusion_spawn.ush", "fusion_merge.ush",
            "impact.ush", "embers.ush", "cinder.ush", "plumes.ush", "prism.ush", "spray.ush", "earth.ush", "named.ush", "painted.ush",
            "wind.ush", "lightning.ush", "origin.ush", "strands.ush", "trail_axis.ush", "vault.ush", "breeze.ush", "light.ush",
            "vision.ush", "trail.ush", "stir.ush", "smoke.ush", "flame.ush",

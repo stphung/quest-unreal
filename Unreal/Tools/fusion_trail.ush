@@ -1,0 +1,9 @@
+// All moving shards share the same eased progress. Return both endpoints
+// in units of the source-to-destination vector, then width in cells and opacity.
+float t = User.BoardAge;
+float2 segment = float2(.76 * t, t);
+Candidates.SetArrayElem(false, 0, float4(segment, .74, .36));
+Tail = float3(segment, 0.);
+Stretch = float3(.74, .74, .74);
+Rotation = float4(0., 0., 0., 1.);
+Dye = 0;

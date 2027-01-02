@@ -1,0 +1,10 @@
+// Four diagonal glints, in cell units. Their radius follows the spawn ring.
+int slot = ExecIndex();
+float t = User.BoardAge;
+float2 at = float2(((slot + 1) & 2) != 0 ? -1. : 1., slot < 2 ? 1. : -1.) * (.47 * .70710678118);
+float radius = 8. * (1. - t * t * (3. - 2. * t));
+Candidates.SetArrayElem(false, slot, float4(at, radius, 1.));
+Tail = float3(at, 0.);
+Stretch = float3(radius, radius, radius);
+Rotation = float4(0., 0., 0., 1.);
+Dye = slot;
