@@ -378,6 +378,16 @@ def head_errors(head, body):
         return tuple(getattr(value, axis) for axis in axes)
 
     editor = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
+    # Headwear hides Locks and Pins. The brows, lashes and beard use
+    # the same hair material but must remain independently visible.
+    slots = {str(s.material_slot_name): s.material_interface for s in head.get_editor_property('materials')}
+    if not slots.get('Features') or slots['Features'] != slots.get('Locks'):
+        yield f'{body} facial hair must share the Locks material in a separate Features slot'
+    for lod in editor.list_lo_ds(head):
+        parts = {str(s.material_slot_name) for s in editor.list_sections(head, lod.index) if s.num_triangles}
+        missing = {'Portrait', 'Locks', 'Features', 'Iris'} - parts
+        if missing:
+            yield f'{body} LOD {lod.index} missing head sections {sorted(missing)}'
     leader, follower = mesh_bones(editor, suit), mesh_bones(editor, head)
     for mesh, bones, label in ((suit, leader, body), (head, follower, body + ' fitted head')):
         skeleton = mesh.get_editor_property('skeleton')

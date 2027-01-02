@@ -193,6 +193,7 @@ def install(hero, body, key, studio):
             "Iris": ((0.88, 0.88, 0.9), 0.21, 0.45, 0.0),
         }.items()
     }
+    mats["Features"] = mats["Locks"]
     if hero == "Aspen":
         mats["Pins"] = finish(dest, hero, studio, "Gold", (0.94, 0.86, 0.68), 0.29, 0.48, 0.9)
     m = bring(src / (key + ".fbx"), dest)

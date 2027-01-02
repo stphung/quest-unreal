@@ -222,7 +222,6 @@ struct Handwear::Sculpt
             case EKind::Bare:
             case EKind::Wrap:
                 Dye = Blend(Light, Deep, Smooth(-.04, .12, P.Y / L) * (.10 + .20 * Side + .30 * Knuckle * Side + .26 * Tip + .16 * (1. - Side) * Bell(P.Y / L, .22, .16) + .55 * Fold));
-                Dye.Kind = Grain::Skin;
                 // The forearm is painted from above, with the thumb up. The hand
                 // begins in that paint and leaves it over the wrist.
                 if (Kind == EKind::Bare)

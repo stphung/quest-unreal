@@ -209,7 +209,8 @@ def fake_unreal():
     unreal.EditorValidatorSubsystem, unreal.SkeletalMeshEditorSubsystem = object(), object()
     unreal.log = Mock()
     subsystem = Mock()
-    rigs = SimpleNamespace(list_bones=named("bones"), list_sockets=named("sockets"))
+    rigs = SimpleNamespace(list_bones=named("bones"), list_sockets=named("sockets"),
+                           list_lo_ds=named("lods"), list_sections=lambda mesh, i: mesh.lods[i].sections)
     unreal.get_editor_subsystem = lambda kind: subsystem if kind is unreal.EditorValidatorSubsystem else rigs
     return unreal, subsystem
 
@@ -690,7 +691,21 @@ class HeadTest(RuleTest):
 
         leader = mesh(suit)
         self.unreal.load_asset = {suit: leader}.get
-        return leader, mesh(path)
+        head = mesh(path)
+        head.materials = [SimpleNamespace(material_slot_name=name, material_interface=paint)
+                          for name, paint in [('Portrait', 'Face'), ('Iris', 'Eye'), ('Locks', 'Hair'), ('Features', 'Hair')]]
+        head.lods = [SimpleNamespace(index=i, sections=[
+            SimpleNamespace(material_slot_name=s.material_slot_name, num_triangles=12) for s in head.materials
+        ]) for i in range(3)]
+        return leader, head
+
+    def test_a_hat_cannot_hide_the_brows_or_change_their_material(self):
+        _, head = self.pair(next(iter(HEADS)))
+        head.lods[2].sections[-1].num_triangles = 0
+        self.check_asset(head, 'LOD 2', 'Features')
+        head.lods[2].sections[-1].num_triangles = 12
+        head.materials[-1].material_interface = 'Face'
+        self.check_asset(head, 'Features', 'Locks')
 
     def test_compare_component_space_centimeters_on_both_visible_bodies(self):
         for path, body in HEADS.items():

@@ -425,6 +425,18 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
                 Hand.Update(Live);
                 if (!TestTrue(TEXT("Gripping the shaft preserves the whole glove"), MatchesWholeHand(Hand, Live, Reference)))
                     return false;
+                if (!*Grade)
+                {
+                    int32 Plain = 0, Polished = 0;
+                    for (const auto &P : Reference->GetProcMeshSection(0)->ProcVertexBuffer)
+                    {
+                        Plain += P.Color.A != uint8(Grain::Skin) || P.UV1.Y != -Profile(Grain::Skin).RepeatCm ||
+                                 P.UV0.Y != 0.f;
+                        Polished += P.UV0.X < .5f;
+                    }
+                    TestEqual(TEXT("Fingertips keep the same skin grain"), Plain, 0);
+                    TestTrue(TEXT("Nails keep their own polish"), Polished > 0);
+                }
                 if (*Grade)
                 {
                     // Fifteen blued plates and the bright thumb plate use the
