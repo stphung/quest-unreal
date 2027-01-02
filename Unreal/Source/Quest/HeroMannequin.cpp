@@ -29,7 +29,6 @@ void AMeadowHUD::FitMannequin(const Meadow::Outfit &Gear)
         HeroHead->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         HeroHead->SetLightingChannels(true, true, false);
         HeroHead->SetCastShadow(true);
-        HeroHead->SetCastContactShadow(true);
         HeroHead->RegisterComponent();
         HeroRig->SetHiddenInGame(true);
     }
@@ -113,6 +112,9 @@ FTransform AMeadowHUD::VisibleSupportGrip() const
 
 void AMeadowHUD::FinishMannequin(const FHeroIK &Goals)
 {
+    // The locks already cast a direct shadow. Screen-space contacts stipple the face beneath them.
+    // A scene can borrow the same outfit without refitting the head.
+    HeroHead->SetCastContactShadow(Film.IsValid() || Staged.IsSet() || Appearance->Helmet.Worn());
     CastChecked<UHeroMotion>(Mannequin->GetAnimInstance())->Constrain(Goals);
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(QuestHero_Followers);
@@ -125,6 +127,10 @@ void AMeadowHUD::FinishMannequin(const FHeroIK &Goals)
         const bool Aspen = Appearance->Body == Meadow::Figure::Aspen;
         const FName Suit(Aspen ? TEXT("SKM_Quinn_Simple") : TEXT("SKM_Manny_Simple"));
         const FName Head(Aspen ? TEXT("SK_AspenMainHead") : TEXT("SK_RowanHead"));
+        const bool BareOnRoad = !Film && !Staged && !Appearance->Helmet.Worn();
+        if (!Mannequin->CastShadow || !Mannequin->bCastContactShadow || !HeroHead->CastShadow ||
+            HeroHead->bCastContactShadow == BareOnRoad)
+            UE_LOG(LogTemp, Error, TEXT("Unexpected body or head shadows for %s"), *Suit.ToString());
         if (Mannequin->GetSkinnedAsset()->GetFName() != Suit || HeroHead->GetSkinnedAsset()->GetFName() != Head ||
             HeroHead->LeaderPoseComponent.Get() != Mannequin.Get() || !HeroRig->bHiddenInGame ||
             !HeroHead->GetBoneLocation(TEXT("head")).Equals(Mannequin->GetBoneLocation(TEXT("head")), .01) ||
