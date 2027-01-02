@@ -78,8 +78,15 @@ class FQuestSceneCheck final : public IPerformanceDataConsumer
     double Warmup = 1., Elapsed = 0.;
     static constexpr double Duration = 10.;
     FIntPoint Size = FIntPoint::ZeroValue;
+    uint32 Output = 0;
+    int Goal = 0;
     TArray<float> FrameMS;
     bool Interrupted = false;
+
+    bool Matches(FIntPoint CurrentSize, uint32 CurrentOutput, int CurrentGoal) const
+    {
+        return !Interrupted && CurrentSize == Size && CurrentOutput == Output && CurrentGoal == Goal;
+    }
 
     void StartCharting() override { FrameMS.Reserve(1200); }
     void StopCharting() override {}
@@ -123,6 +130,8 @@ void FQuestMenu::StartSample()
 {
     Sample = MakeShared<FQuestSceneCheck>();
     Sample->Size = GEngine->GameViewport->Viewport->GetSizeXY();
+    Sample->Output = UQuestUserSettings::Get().DisplayRevision();
+    Sample->Goal = RenderTarget();
     GEngine->AddPerformanceDataConsumer(Sample);
 }
 
@@ -529,7 +538,7 @@ void FQuestMenu::CheckAfterDrawing()
         if (Sample)
         {
             const auto *View = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
-            if (Sample->Interrupted || !View || Sample->Size != View->GetSizeXY() ||
+            if (!View || !Sample->Matches(View->GetSizeXY(), UQuestUserSettings::Get().DisplayRevision(), RenderTarget()) ||
                 (!FApp::IsUnattended() && !FApp::HasFocus()))
             {
                 StopSample();
@@ -922,6 +931,13 @@ bool FQuestGraphicsSample::RunTest(const FString &Parameters)
 {
     FQuestSceneCheck Scene;
     Scene.StartCharting();
+    Scene.Size = {1600, 900};
+    Scene.Output = 3;
+    Scene.Goal = 60;
+    TestTrue(TEXT("Same measured display"), Scene.Matches({1600, 900}, 3, 60));
+    TestFalse(TEXT("Same-size monitor change"), Scene.Matches({1600, 900}, 4, 60));
+    TestFalse(TEXT("New budget during check"), Scene.Matches({1600, 900}, 3, 30));
+    TestFalse(TEXT("Resized window"), Scene.Matches({1280, 720}, 3, 60));
     IPerformanceDataConsumer::FFrameData Frame;
     Frame.TrueDeltaSeconds = 1.;
     Scene.ProcessFrame(Frame);
@@ -937,6 +953,7 @@ bool FQuestGraphicsSample::RunTest(const FString &Parameters)
     Frame.TrueDeltaSeconds = 3.;
     Scene.ProcessFrame(Frame);
     TestTrue(TEXT("Do not grade a suspended game"), Scene.Interrupted);
+    TestFalse(TEXT("Interrupted sample no longer matches"), Scene.Matches({1600, 900}, 3, 60));
     TestEqual(TEXT("No stale reading"), Scene.FPS(), 0.);
     Scene.Restart();
     Frame.TrueDeltaSeconds = 1.;

@@ -224,6 +224,20 @@ For a single editor test, run `python3 -B Unreal/Tools/verify.py --editor-test Q
 
 The Quit check uses the editor playtest tools and a disposable hero. Two boss awards arrive over the menu and its confirmation. The check cancels, simulates another writer, retries the save, reopens the same hero and quits by keyboard. Inspect the `Quit-*.png` screenshots for the selected row and the challenge and save warnings.
 
+On Windows, run the DX12 display checks separately with a disposable hero. Use the nearest whole refresh rate from Windows Advanced display for `--expect-hz` (120 below). Keep the game in front through the restart.
+
+```sh
+python3 -B Unreal/Tools/check_display.py
+python3 -B Unreal/Tools/check_display.py --window --expect-hz 120
+python3 -B Unreal/Tools/check_display.py --load
+```
+
+The first run checks the 60 fps fallback without a display. The second checks the active output. Both exercise caps, VSync, Detailed, dynamic scaling where available, and interrupted and declined recommendations. Inspect `Saved/Screenshots/Display`. The load run needs a 2560 × 1440 window and dynamic resolution. Compare the fixed Ultra image with a 120 fps target and the restored image. Check the actual scale range before reporting a reduction.
+
+Frame intervals include limiter waits. World scale is Unreal’s estimate. Only changing, positive input-to-flip values count. On NVIDIA, add `--reflex` to `--load` to enable the engine’s Reflex markers and verbose logging for that test process. The smoothed value runs from simulation start through GPU completion. Neither reading measures physical input through panel response.
+
+For a live handoff, choose **Match display** and a background limit of 30. Move the same window between different refresh rates. Check the reported rate and effective cap after each move. Start a field measurement, move the window again, then repeat by switching apps. Each interruption should discard the sample and keep Custom. Confirm the background limit lifts when you return.
+
 For MetalFX frame generation, run `python3 -B Unreal/Tools/check_frame_generation.py` separately on a supported Mac with an unlocked 60 Hz or faster display that fits both 1280 × 720 and 1440 × 810 windows. Keep Quest in front through the restart. The check uses a disposable hero and private settings. It exercises a letterboxed view, the 120 fps limit, borderless fullscreen, fixed world scales, VSync restoration, incompatibilities and restart. The offscreen test checks that generation is unavailable without display delivery.
 
 - Add `--require-hdr` to require active HDR, a successful screenshot and continued generation. The test also tries HDR whenever the display offers it. Inspect `Graphics.png`, `Combat.png`, `Fullscreen.png` and, with HDR, `FullscreenHDR.png` in `Unreal/Saved/Screenshots/MetalFX`. Unreal 5.9 cannot read back the Apple HDR format directly. Quest converts the viewport to linear float before saving. PNG previews have limited highlight range. Check peak brightness on the actual display.

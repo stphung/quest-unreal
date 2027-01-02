@@ -10,6 +10,8 @@
 #include <CoreGraphics/CGDirectDisplay.h>
 #include "Mac/CocoaThread.h"
 #elif PLATFORM_WINDOWS
+#include "GenericPlatform/GenericWindow.h"
+#include "Widgets/SWindow.h"
 #include "Windows/WindowsHWrapper.h"
 #endif
 #include "Misc/App.h"
@@ -266,15 +268,68 @@ void UQuestUserSettings::SaveSettings()
     Super::SaveSettings();
 }
 
-// Unreal maps the game window to the active monitor. Its mode list reports
-// possible rates, not the current one. A missing rate is common offscreen.
-static int CurrentHz()
+#if PLATFORM_WINDOWS
+// Windows can have an active desktop path without the EDID details Slate
+// needs to add a monitor to its cached list. Follow only our own window.
+static HMONITOR WindowMonitor()
 {
-    const auto *Screen = CurrentScreen();
-    if (!Screen || !Screen->NativeHandle)
+    if (!GEngine || !GEngine->GameViewport || !FApp::CanEverRender() || GUsingNullRHI ||
+        FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")))
+        return nullptr;
+    const auto Window = GEngine->GameViewport->GetWindow();
+    const auto Native = Window ? Window->GetNativeWindow() : nullptr;
+    const auto Handle = Native ? static_cast<HWND>(Native->GetOSWindowHandle()) : nullptr;
+    return Handle ? MonitorFromWindow(Handle, MONITOR_DEFAULTTONULL) : nullptr;
+}
+
+static int WholeHz(DISPLAYCONFIG_RATIONAL Rate)
+{
+    return Rate.Denominator && Rate.Numerator > Rate.Denominator ?
+        FMath::RoundToInt32(double(Rate.Numerator) / Rate.Denominator) : 0;
+}
+
+// The GDI mode truncates 119.999 Hz to 119. Match the source name on
+// the active path to get its fractional refresh, including on a move.
+static int PathHz(const TCHAR *Device)
+{
+    UINT32 Count = 0, Modes = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &Count, &Modes) != ERROR_SUCCESS || !Count || !Modes)
+        return 0;
+    TArray<DISPLAYCONFIG_PATH_INFO> Paths;
+    TArray<DISPLAYCONFIG_MODE_INFO> Details;
+    Paths.SetNumUninitialized(Count);
+    Details.SetNumUninitialized(Modes);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &Count, Paths.GetData(), &Modes, Details.GetData(), nullptr) != ERROR_SUCCESS)
+        return 0;
+    int Hz = 0;
+    for (UINT32 I = 0; I < Count; ++I)
+    {
+        const auto &Path = Paths[I];
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME Source{};
+        Source.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+        Source.header.size = sizeof(Source);
+        Source.header.adapterId = Path.sourceInfo.adapterId;
+        Source.header.id = Path.sourceInfo.id;
+        if (DisplayConfigGetDeviceInfo(&Source.header) != ERROR_SUCCESS ||
+            FCString::Stricmp(Source.viewGdiDeviceName, Device) != 0)
+            continue;
+        // A cloned desktop can feed more than one target. Defer to its
+        // common desktop mode if their refresh rates disagree.
+        const int Rate = WholeHz(Path.targetInfo.refreshRate);
+        if (!Rate || (Hz && Rate != Hz))
+            return 0;
+        Hz = Rate;
+    }
+    return Hz;
+}
+#endif
+
+static int CurrentHz(void *Handle)
+{
+    if (!Handle)
         return 0;
 #if PLATFORM_MAC
-    const auto ID = static_cast<CGDirectDisplayID>(reinterpret_cast<UPTRINT>(Screen->NativeHandle));
+    const auto ID = static_cast<CGDirectDisplayID>(reinterpret_cast<UPTRINT>(Handle));
     if (CGDisplayModeRef Mode = CGDisplayCopyDisplayMode(ID))
     {
         const int Hz = FMath::RoundToInt(CGDisplayModeGetRefreshRate(Mode));
@@ -293,10 +348,13 @@ static int CurrentHz()
 #elif PLATFORM_WINDOWS
     MONITORINFOEXW Monitor{};
     Monitor.cbSize = sizeof(Monitor);
+    if (!GetMonitorInfoW(static_cast<HMONITOR>(Handle), &Monitor))
+        return 0;
+    if (const int Hz = PathHz(Monitor.szDevice))
+        return Hz;
     DEVMODEW Mode{};
     Mode.dmSize = sizeof(Mode);
-    if (GetMonitorInfoW(static_cast<HMONITOR>(Screen->NativeHandle), &Monitor) &&
-        EnumDisplaySettingsW(Monitor.szDevice, ENUM_CURRENT_SETTINGS, &Mode) && Mode.dmDisplayFrequency > 1)
+    if (EnumDisplaySettingsW(Monitor.szDevice, ENUM_CURRENT_SETTINGS, &Mode) && Mode.dmDisplayFrequency > 1)
         return int(Mode.dmDisplayFrequency);
 #endif
     return 0;
@@ -305,12 +363,28 @@ static int CurrentHz()
 int UQuestUserSettings::RefreshRate()
 {
     const double Now = FPlatformTime::Seconds();
-    if (Now >= RefreshAfter)
+#if PLATFORM_WINDOWS
+    void *Monitor = WindowMonitor();
+#else
+    const auto *Screen = CurrentScreen();
+    void *Monitor = Screen ? Screen->NativeHandle : nullptr;
+#endif
+    if (Monitor != RateScreen || Now >= RefreshAfter)
     {
-        LastHz = CurrentHz();
+        const int Hz = CurrentHz(Monitor);
+        if (Monitor != RateScreen || Hz != LastHz)
+            ++RateRevision;
+        RateScreen = Monitor;
+        LastHz = Hz;
         RefreshAfter = Now + 2.;
     }
     return LastHz;
+}
+
+uint32 UQuestUserSettings::DisplayRevision()
+{
+    RefreshRate();
+    return RateRevision;
 }
 
 int UQuestUserSettings::ForegroundLimit()
@@ -337,8 +411,11 @@ void UQuestUserSettings::FollowFocus(float RenderLimit)
 {
     const bool Changed = InterpolationLimit != RenderLimit;
     InterpolationLimit = RenderLimit;
+    const bool FocusChanged = FApp::HasFocus() != Front;
+    if (FocusChanged)
+        RefreshAfter = 0.;
     const bool Moved = GetFrameRateLimit() == MatchDisplay && AppliedHz != RefreshRate();
-    if (Changed || Moved || (BackgroundFrameLimit > 0 && FApp::HasFocus() != Front))
+    if (Changed || Moved || FocusChanged)
         SetFrameRateLimitCVar(GetEffectiveFrameRateLimit());
 }
 
@@ -349,6 +426,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestGraphicsOutput, "Quest.Graphics.Output",
 
 bool FQuestGraphicsOutput::RunTest(const FString &Parameters)
 {
+#if PLATFORM_WINDOWS
+    TestEqual(TEXT("Fractional desktop refresh"), WholeHz({119999, 1000}), 120);
+    TestEqual(TEXT("NTSC mode"), WholeHz({60000, 1001}), 60);
+    TestEqual(TEXT("Unknown frequency"), WholeHz({0, 0}), 0);
+    TestEqual(TEXT("Unavailable denominator"), WholeHz({120, 0}), 0);
+    TestEqual(TEXT("Default driver rate"), WholeHz({1, 1}), 0);
+#endif
     using Format = EDisplayOutputFormat;
     const auto Extended = Format::HDR_ACES_1000nit_ScRGB;
     TestFalse(TEXT("Potential headroom alone"), HasHDROutput(false, true, true, Extended));
