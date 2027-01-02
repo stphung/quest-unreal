@@ -414,6 +414,7 @@ void AMeadowHUD::HavenScene()
     Mesh Fires(false);
     TArray<VentCue> Sources;
     const bool Calm = QuestPreferences::ReducedMotion();
+    const float PreviousWind = HomeWind.Previous(Clock, !AtHome);
     const FRotationMatrix Frame(HomeCamera->GetActorRotation());
     for (int I = 0; I < Count; ++I)
     {
@@ -424,7 +425,8 @@ void AMeadowHUD::HavenScene()
             Room->SetNumberField(TEXT("tier"), Tier = Caller().Tier);
 #endif
         auto *Part = HomeParts[I + 1].Get();
-        if (Tier != HomeTiers[I])
+        const bool Rebuilt = Tier != HomeTiers[I];
+        if (Rebuilt)
         {
             Mesh HallGeometry(false);
             HomeVents[I].Reset();
@@ -443,6 +445,7 @@ void AMeadowHUD::HavenScene()
         // The vents sit on the building even while a new tier springs up.
         const V RoomScale(Size, Size, Size * (.56 + .44 * T + .24 * sin(T * UE_DOUBLE_PI)));
         Part->SetWorldTransform(FTransform(FQuat::Identity, O, RoomScale));
+        HomeCoats[I]->SetScalarParameterValue(TEXT("PreviousBreezeSeconds"), Rebuilt ? Clock : PreviousWind);
         HomeCoats[I]->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock);
         if (Tier > 0 && Part->GetNumSections() > 1)
             if (auto *Pond = Cast<UMaterialInstanceDynamic>(Part->GetMaterial(1)))
@@ -597,6 +600,29 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
     const auto Roof = Inspect(TEXT("Bedroom thatch"), Thatch);
     TestTrue(TEXT("Thatch keeps its fibrous finish"), Roof.Contains(Grain::Bark) && !Roof.Contains(Grain::Stone));
 
+    // A joint in a turned fitting runs around the post at one height. A
+    // per-triangle majority gives the two halves of each quad different metals.
+    Mesh Cuff(false);
+    Cuff.FinishCuts = true;
+    Lathe(Cuff, V::ZeroVector, Z, {{3., 0., Hue::Oak}, {4., 2., Hue::Iron}, {4., 4., Hue::Iron}}, 12);
+    const auto CuffKinds = Inspect(TEXT("Turned iron cuff"), Cuff);
+    TestTrue(TEXT("Both sides of the joint"), CuffKinds.Contains(Grain::Wood) && CuffKinds.Contains(Grain::Iron));
+    for (const auto &P : Part->GetProcMeshSection(0)->ProcVertexBuffer)
+        if (!TestTrue(TEXT("A whole ring at the joint"), P.Color.A == uint8(Grain::Iron) ?
+                      P.Position.Z >= 1. : P.Position.Z <= 1.))
+            break;
+
+    Mesh Banner(false);
+    Banner.FinishCuts = true;
+    Drape(Banner, Side(V::ZeroVector), 12., 29., Hue::Azure, Crest::Crown);
+    const auto BannerKinds = Inspect(TEXT("Hanging standard"), Banner);
+    TestTrue(TEXT("Satin, bound edges and gold finials"), BannerKinds.Contains(Grain::Satin) &&
+             BannerKinds.Contains(Grain::Braid) && BannerKinds.Contains(Grain::Gold));
+    for (const auto &P : Part->GetProcMeshSection(0)->ProcVertexBuffer)
+        if (!TestTrue(TEXT("No gold plate on the hanging cloth"),
+                      P.Position.Z > -1. || P.Color.A != uint8(Grain::Gold)))
+            break;
+
     auto HasProfile = [](const FProcMeshVertex &P, Grain Kind) {
         const auto Expected = Meadow::Profile(Kind);
         return P.Color.A == uint8(Kind) && FMath::Abs(P.UV0.X - Expected.Roughness) < .001 &&
@@ -660,6 +686,11 @@ bool FQuestHavenSurfaces::RunTest(const FString &Parameters)
                 Sources += VentCue(From, FTransform::Identity, 0., 1.).Emits();
             TestEqual(Name + TEXT(" particle sources"), Sources, Tier == 0 ? 0 : Pair ? 2 : Single ? 1 : 0);
             const auto Found = Inspect(Name, Made);
+            if (RoomId == TEXT("WarRoom"))
+            {
+                TestTrue(Name + TEXT(" map candle wax"), Found.Contains(Grain::Bone));
+                TestEqual(Name + TEXT(" rawhide drum head"), Found.Contains(Grain::Rawhide), Tier >= 3);
+            }
             if (RoomId == TEXT("Garden"))
                 TestFalse(Name + TEXT(" timber gate and fence use no linen"), Found.Contains(Grain::Linen));
             TestTrue(Name + TEXT(" masonry"), Found.Contains(Grain::Stone));

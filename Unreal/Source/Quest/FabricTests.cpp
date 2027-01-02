@@ -1,6 +1,7 @@
 #include "MeadowMesh.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Cinema.h"
 #include "Cloak.h"
 #include "Gloves.h"
 #include "Harness.h"
@@ -409,6 +410,42 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
         Courses(Name, Jack, {Body, Grain::Gold, Grain::Iron, Grain::WornSteel});
     }
 
+    // The road crest shares a sculpt with the loose cinematic feather.
+    // Exercise both decoders without changing the approved film colour.
+    for (Figure Body : {Figure::Aspen, Figure::Rowan})
+        for (int Rank = 1; Rank <= 10; ++Rank)
+            for (bool Road : {false, true})
+            {
+                Outfit Gear;
+                Gear.Body = Body;
+                Gear.Ascension = Rank;
+                Mesh Crest(false);
+                Crest.FinishCuts = Road;
+                Cinema::AscensionCrest(Crest, Gear);
+                auto *Part = NewObject<UProceduralMeshComponent>();
+                Crest.Apply(Part, nullptr);
+                const auto *Section = Part->GetProcMeshSection(0);
+                if (!TestNotNull(TEXT("Ascension crest"), Section))
+                    return false;
+                int32 Vanes = 0, Quills = 0, Other = 0;
+                for (const auto &P : Section->ProcVertexBuffer)
+                {
+                    const Grain Kind = Grain(P.Color.A);
+                    if (Kind == Grain::Feather && P.UV0.Y == 0.)
+                        ++Vanes;
+                    else if (Kind == Grain::Gold && P.UV0.Y > .5)
+                        ++Quills;
+                    else if (Kind != Grain::Painted)
+                        ++Other;
+                }
+                TestEqual(TEXT("Crest finish outside the vane and spine"), Other, 0);
+                if (Road)
+                    TestTrue(TEXT("Feather vanes and gold quills cover the whole crest"),
+                             Vanes && Quills && Vanes + Quills == Section->ProcVertexBuffer.Num());
+                else
+                    TestEqual(TEXT("Film keeps its original paint"), Vanes + Quills, 0);
+            }
+
     auto *Live = NewObject<UProceduralMeshComponent>();
     auto *Reference = NewObject<UProceduralMeshComponent>();
     for (Figure Body : {Figure::Aspen, Figure::Rowan})
@@ -425,6 +462,18 @@ bool FQuestFabricTest::RunTest(const FString &Parameters)
                 Hand.Update(Live);
                 if (!TestTrue(TEXT("Gripping the shaft preserves the whole glove"), MatchesWholeHand(Hand, Live, Reference)))
                     return false;
+                if (!*Grade)
+                {
+                    int32 Plain = 0, Polished = 0;
+                    for (const auto &P : Reference->GetProcMeshSection(0)->ProcVertexBuffer)
+                    {
+                        Plain += P.Color.A != uint8(Grain::Skin) || P.UV1.Y != -Profile(Grain::Skin).RepeatCm ||
+                                 P.UV0.Y != 0.f;
+                        Polished += P.UV0.X < .5f;
+                    }
+                    TestEqual(TEXT("Fingertips keep the same skin grain"), Plain, 0);
+                    TestTrue(TEXT("Nails keep their own polish"), Polished > 0);
+                }
                 if (*Grade)
                 {
                     // Fifteen blued plates and the bright thumb plate use the

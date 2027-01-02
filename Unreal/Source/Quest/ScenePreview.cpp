@@ -46,6 +46,8 @@ class FPreview final : public FGCObject
     TObjectPtr<USkeletalMeshComponent> Hero;
     TObjectPtr<UPostProcessComponent> Look;
     TObjectPtr<UMaterialInstanceDynamic> Leaves;
+    Meadow::FBreezeClock Wind;
+    Meadow::FSceneWind FilmWind;
     Lights Rig;
     Angles Home;
     int Recapture = 0;
@@ -118,7 +120,13 @@ class FPreview final : public FGCObject
                 Marks = Fresh;
         }
         else if (T == Shown && !Recapture)
+        {
+            // Retire the last moving velocity even without another Dress.
+            Wind.Set(Leaves, T, true);
+            FilmWind.Update(true);
             return true;
+        }
+        const bool Cut = Changed || Now->GetPlaybackStatus() != EMovieScenePlayerStatus::Playing;
         Changed = false;
         Shown = T;
         auto Find = [&]<class TKind>(const FMovieSceneObjectBindingID &Id, TKind *) -> TKind * {
@@ -147,7 +155,8 @@ class FPreview final : public FGCObject
             Look->Settings.BloomIntensity = Out.Light.Bloom;
             Look->Settings.VignetteIntensity = Out.Light.Vignette;
         }
-        Leaves->SetScalarParameterValue(TEXT("BreezeSeconds"), T);
+        Wind.Set(Leaves, T, Cut);
+        FilmWind.Update(Cut);
         FHeroStep Step{FTransform(FRotator(0, Out.Hero.Facing().Rotator().Yaw, 0), Out.Hero.Feet, FVector(UHeroMotion::ScaleFor(false))), float(Out.Hero.Steps), float(Out.Hero.Walk),
                        float(Actor::StepLength), V::ZeroVector, {}};
         CastChecked<UHeroMotion>(Hero->GetAnimInstance())->Advance(Step, T, -1.f, {}, 0., 0.);
@@ -180,6 +189,8 @@ class FPreview final : public FGCObject
         if (!Made)
             return;
         Stage = Made;
+        Wind = {};
+        FilmWind.Samples.Reset();
         auto *Root = NewObject<USceneComponent>(Made);
         Root->SetMobility(EComponentMobility::Movable);
         Made->SetRootComponent(Root);
@@ -191,7 +202,7 @@ class FPreview final : public FGCObject
         Home = {Rig.Fill->GetComponentRotation(), Rig.Face->GetComponentRotation(), Rig.Rim->GetComponentRotation(), Rig.Bounce->GetComponentRotation()};
         Rig.Sky->SetWorldLocation(V(0., 0., 420.));
         Leaves = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/M_Verge.M_Verge")), Made);
-        auto Kit = Stock(*Made, V::ZeroVector, {Parts, Lamps, Coats, Leaves});
+        auto Kit = Stock(*Made, V::ZeroVector, {Parts, Lamps, Coats, Leaves, nullptr, &FilmWind});
         if (Scene->OnRoad())
         {
             // The game has a road already. Here it is part of the set, in its own light.

@@ -561,14 +561,14 @@ def wild(m, p, skin, cloth, rim, style):
                   p(-39.3,19.1*s,20),p(-39,18.6*s,27)]
         points = [root+(v-root)*length for v in points]
         tip = 2 if orc and s>0 else .2
-        fluted(m,jaw,points,[6.2,5.3,4.6,3.5,2.3,tip],0x98714d,IVORY,n=14,steps=2,rings=5)
+        fluted(m,jaw,points,[6.2,5.3,4.6,3.5,2.3,tip],Coat('Bone', 0x98714d),IVORY,n=14,steps=2,rings=5)
         lock(m,jaw,[p(-24,14*s,-2),p(-28,15*s,.2),p(-29,16*s,3),p(-31,16*s,4)],
              [6.5,6.4,6.,5.4],mix(skin,INK,.16),ACROSS,.85)
         if troll or orc:
             segment(m,jaw,points[1],points[2],
                     [(0,5.3,.58),(.19,5.6,1.06),(.8,5.15,1.),(1,5,.61)],rim,12)
             lock(m,jaw,[p(-20,17*s,-2),p(-25,19*s,3),p(-28,20*s,9),
-                        p(-28.7,20*s,14)], [3.75,3.1,2.05,.2],0xe7ba80,ACROSS,.96)
+                        p(-28.7,20*s,14)], [3.75,3.1,2.05,.2],Coat('Bone', 0xe7ba80),ACROSS,.96)
             # A broken war-paint stripe straddles the cheek and temple.
             for j in range(2):
                 path = [p(-17+4*j,17.5*s,17),p(-14+4*j,19*s,14),
@@ -624,7 +624,7 @@ def wild(m, p, skin, cloth, rim, style):
         for i in range(-3,4):
             a = p(-28+2.3*abs(i), i*5.7, 1+.5*abs(i))
             stroke(m,jaw,a+V((-3,0,1)),a+V((-15,i,-19)),a+V((2,2*i,-39+6*abs(i))),
-                   5,0x7e98b3,0xf9fff3,V((-1,.23*i,0)),bend=.7)
+                   5,Coat('Fur', 0x7e98b3),0xf9fff3,V((-1,.23*i,0)),bend=.7)
             lock(m,jaw,[a,a+V((-5,0,-8)),a+V((-6,i,-14)),
                         a+V((-5,i,-25+3*abs(i))),a+V((0,2*i,-36+6*abs(i)))],
                  [3.4,7.5,8,4.6,.27],hair if i%2 else mix(hair,0x579bbc,.14),ACROSS,.92)

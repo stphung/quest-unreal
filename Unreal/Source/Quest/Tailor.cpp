@@ -155,8 +155,10 @@ const Hand::Build &Palm(Figure Body)
 // The first two are the skin of rowan.py and aspen.py, so that hand and arm are one.
 const Complexion &Tone(Figure Body)
 {
-    static const Complexion Rowan{{0xcd865a, .62}, {0x96452f, .66}, {0xcf8b70, .36}, {0xe6bfa2, .36}},
-        Aspen{{0xf4b997, .58}, {0xd98a72, .62}, {0xe59e8e, .49}, {0xf1bbab, .47}};
+    static const Complexion Rowan{{Grain::Skin, 0xcd865a, .62}, {Grain::Skin, 0x96452f, .66},
+                                  {Grain::Skin, 0xcf8b70, .36, 0, .035}, {Grain::Skin, 0xe6bfa2, .36, 0, .035}},
+        Aspen{{Grain::Skin, 0xf4b997, .58}, {Grain::Skin, 0xd98a72, .62},
+              {Grain::Skin, 0xe59e8e, .49, 0, .035}, {Grain::Skin, 0xf1bbab, .47, 0, .035}};
     return Body == Figure::Aspen ? Aspen : Rowan;
 }
 

@@ -172,6 +172,8 @@ void AMeadowHUD::TickFilm(float Dt)
         OpenFilm(Order.Name, true);
     else if (!Order.Name.IsEmpty() && Order.Hold >= 0. && Screening != EScreening::Building && Screening != EScreening::Dimming)
     {
+        for (auto &Sample : FilmWind.Samples)
+            Sample.Clock = {};
         FilmAt = Order.Hold, Screening = EScreening::Rolling;
         RollFilm(); // A scene that plays stops there.
     }
@@ -479,7 +481,7 @@ bool AMeadowHUD::RaiseFilm()
         Lens->PostProcessSettings = RoadCamera->GetCameraComponent()->PostProcessSettings;
     }
     const FVector Middle = Film->OnRoad() ? FVector::ZeroVector : Cinema::District;
-    auto Stock = Cinema::Stock(*Stage, Middle, {FilmParts, FilmLamps, FilmCoats, LandscapeSurface, WorldFire});
+    auto Stock = Cinema::Stock(*Stage, Middle, {FilmParts, FilmLamps, FilmCoats, LandscapeSurface, WorldFire, &FilmWind});
     Film->Raise(Stock);
     // Light belongs to the place that the camera is in. Keep what was there.
     House = {KeyLight->GetComponentRotation(), FillLight->GetComponentRotation(), FaceLight->GetComponentRotation(),
@@ -560,6 +562,7 @@ void AMeadowHUD::ShootFilm()
     }
     else
         Film->Play(At, Shot);
+    FilmWind.Update(Shot.Cut != FilmCut);
     const bool Road = Film->OnRoad();
     const FVector Middle = Road ? FVector::ZeroVector : Cinema::District;
     if (!Road || !Film->Live(At))
@@ -662,6 +665,7 @@ void AMeadowHUD::StrikeFilm(bool Unseen)
         Lamp->DestroyComponent();
     FilmParts.Reset();
     FilmLamps.Reset();
+    FilmWind.Samples.Reset();
     FilmCoats.Reset();
     FilmReel.Reset();
     Film.Reset();

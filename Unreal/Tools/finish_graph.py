@@ -2,7 +2,7 @@
 
 MF_VertexRole and MF_PackedRole decode which finish a face carries.
 MF_Finish turns that role, a dye and the wear into the inputs of Unreal's
-Default Lit model. The seven parents add only what is their own: masking,
+Default Lit model. The ten parents handle masking,
 wind, defeat, personal dyes, sleep, growth and emission.
 
 Everything here is native expressions except two texture reads. Unreal 5.9's
@@ -57,6 +57,13 @@ class Graph:
         for key, value in settings.items():
             made.set_editor_property(key, value)
         return made
+
+    def wind_time(self, current):
+        # Only displacement needs both samples. Lighting and growth
+        # in M_Vision always follow the current presentation time.
+        previous = self.add("ScalarParameter", parameter_name="PreviousBreezeSeconds")
+        return self.add("PreviousFrameSwitch", {"Current Frame": Pin(self, current),
+                                                "Previous Frame": previous}).node
 
     def pin(self, value):
         if isinstance(value, Pin):

@@ -9,7 +9,7 @@ from math import sin, cos, pi, tau, sqrt
 
 from fabrics import Fabric
 
-from .skin import V, UP, ACROSS, FRONT, SIDES, INK, IVORY, GOLD, STEEL, SUN, ICE, FIRE, Textile, pigment
+from .skin import V, UP, ACROSS, FRONT, SIDES, INK, IVORY, GOLD, STEEL, SUN, ICE, FIRE, Coat, Textile, pigment
 from .elders import crystal
 from .silk import DYES
 from .rift import ivory_tine, scute
@@ -30,6 +30,9 @@ TURQUOISE = (0x317585, .66, .31, .04)
 ABYSS = (0x151327, .9, .01, .01)
 PALE = (0xa0dfeb, .61, .17, .38)
 SUNSET = (0xf5ae70, .64, .13, .48)
+# The Loom's shuttles inherit a cloth palette. Keep their hardware
+# independent of the dye used by carve() on existing woven panels.
+FITTING = Coat('Bronze', BRONZE)
 NEAR = -ACROSS
 
 
@@ -1354,7 +1357,7 @@ def threadbare(m):
             m.horn('Body', b, b+V((3, 0, -15)), b+V((13, 0, -24-6*(k%2))), 5, PALE, 9)
     seam(m, 'Body', [p, *anchors, t], 3, BONE)
     a = at(m, 'Head')+V((5, -29, 15))
-    fin(m, 'Head', a, a+V((-4, -6, 30)), a+V((12, -12, 60)), 10, 0x255074, PALE)
+    fin(m, 'Head', a, a+V((-4, -6, 30)), a+V((12, -12, 60)), 10, Coat('Crystal', 0x255074), PALE)
 
 
 def spindle(m):
@@ -1364,13 +1367,13 @@ def spindle(m):
     carve(m, ('Tail', 'Tassel'), (12, 0, 111), (.88, 1., .86), 0x663246)
     p = at(m, 'Spool')+NEAR*62
     m.sweep('Spool', [p+ACROSS*39, p, p+NEAR*6], [24, 26, 21], IRON, 21, 2, UP)
-    arc(m, 'Spool', p, FRONT*62, UP*62, 0., tau, 9, 9, BRONZE, 32)
+    arc(m, 'Spool', p, FRONT*62, UP*62, 0., tau, 9, 9, FITTING, 32)
     for i in range(9):
         angle = tau*i/9
         d = FRONT*cos(angle)+UP*sin(angle)
         t = FRONT*sin(angle)-UP*cos(angle)
         a = p+d*61
-        m.sweep('Spool', [p+d*19, p+d*42+t*9, a], [8, 6, 9], 0x573245, 11, 3)
+        m.sweep('Spool', [p+d*19, p+d*42+t*9, a], [8, 6, 9], Coat('Iron', 0x573245), 11, 3)
         shard(m, 'Spool', a-d*9, a+d*18+t*19, 9, IRON, GOLD)
     stud(m, 'Spool', p+NEAR*9, 18, GOLD, FIRE)
     for i in range(3):
@@ -1381,12 +1384,12 @@ def spindle(m):
         heel = at(m, 'Body')+UP*31
         socket = V((q.x, 0, q.z-33))
         m.sweep('Body', [heel, socket-UP*13, socket+UP*6], [15, 11, 9], IRON, 14, 3)
-        m.sweep('Body', [socket-UP*6, socket, socket+UP*4], [11, 14, 13], BRONZE, 15, 2)
+        m.sweep('Body', [socket-UP*6, socket, socket+UP*4], [11, 14, 13], FITTING, 15, 2)
         m.sweep('Body', [socket, q-UP*15, q], [8, 7, 6], GOLD, 14, 3)
         for j in range(3):
             d = FRONT*cos(j*tau/3)+ACROSS*sin(j*tau/3)
             a = q+d*17
-            m.horn(b, a-UP*16, a+d*8+UP*15, q+UP*(41+20*(i%2)), 7, BRONZE, 11)
+            m.horn(b, a-UP*16, a+d*8+UP*15, q+UP*(41+20*(i%2)), 7, FITTING, 11)
 
 
 def wildheart(m):
@@ -1458,7 +1461,7 @@ def endless(m):
         a = at(m, b)
         q = a+V((31, s*21, 49))
         t = q+V((63, s*9, 45))
-        fin(m, b, a, q, t, 22, 0x234676, PALE, s)
+        fin(m, b, a, q, t, 22, Coat('Crystal', 0x234676), PALE, s)
         b = 'Sail3'+side
         a = at(m, b)
         fin(m, b, a, a+V((32, s*11, -25)), a+V((79, s*23, -21)), 16, COBALT, TURQUOISE, s)
@@ -1479,7 +1482,7 @@ def frayed(m):
         b = f'Cord{j}'
         p = at(m, b)+V((0, -9, 4))
         fin(m, b, p, p+V((21, -13, 43)), p+V((63-j*12, -9, 81-j*7)),
-            13, 0x82253e, BRONZE)
+            13, Coat('Crystal', 0x82253e), FITTING)
     for i in range(3):
         chain = [f'Fray{i}Near{j}' for j in range(4)]
         path = [at(m, b) for b in chain]+[m.bones[chain[-1]][1]]
@@ -1490,12 +1493,12 @@ def frayed(m):
             m.sweep(chain+[chain[-1]], points, [(5, 6), (7, 19-j*3), (6, 14),
                     (4, 10-j), (.25, .7)], Textile(mantle, (0x8b254c, LAPIS, BLOOD)[j]), 13, 4)
             m.sweep(chain+[chain[-1]], [p+NEAR*6 for p in points],
-                    [1.8, 2.5, 2.1, 1.4, .2], (SUNSET, BRONZE, BONE)[j], 7, 3)
+                    [1.8, 2.5, 2.1, 1.4, .2], (SUNSET, FITTING, BONE)[j], 7, 3)
             a = points[-2]
             p = points[-1]
             for d in (-1, 1):
                 q = p+V((-5*j, 0, 11*d))
-                m.horn(chain[-1], a, q+V((-8, 0, -3)), q+V((4, 0, 6*d)), 3.6, BRONZE, 8)
+                m.horn(chain[-1], a, q+V((-8, 0, -3)), q+V((4, 0, 6*d)), 3.6, FITTING, 8)
     a = at(m, 'Needle')
     m.horn('Needle', a, a+V((-19, -17, -3)), a+V((-23, -15, 21)), 9, BONE, 13)
 
@@ -1614,7 +1617,7 @@ def passage(m):
     carve(m, 'Body', (0, 0, 91), (1., 1., 1.03), 0x362542)
     p = V((31, -58, 103))
     relief(m, 'Body', p, [(-78, 3), (-53, 24), (18, 32), (74, 19),
-           (45, -7), (-28, -26)], 11, LAPIS, BRONZE)
+           (45, -7), (-28, -26)], 11, LAPIS, FITTING)
     for i, (_, _, rim, light) in enumerate(DYES):
         q = p+V((-54+i*20, -10, 4+i*i*.25))
         stud(m, 'Body', q, 7, rim, light)
@@ -1624,16 +1627,16 @@ def passage(m):
         q = a+V((19, s*6, 82))
         t = q+V((49, s*5, 55))
         if s < 0:
-            m.sweep(b, [a, q, t], [16, 11, 5], BRONZE, 16, 6)
+            m.sweep(b, [a, q, t], [16, 11, 5], FITTING, 16, 6)
             arc(m, b, t+UP*7, FRONT*18, UP*23, 0., tau, 5, 5, GOLD, 20)
         else:
-            fin(m, b, a, q, t+V((35, 0, -5)), 16, LAPIS, BRONZE, s)
+            fin(m, b, a, q, t+V((35, 0, -5)), 16, LAPIS, FITTING, s)
         for i in range(3):
             bone = f'Sail{i+1}'+side
             base = at(m, bone)
             q = base+V((33, 23*s, 88-19*i))
             t = q+V((70-i*12, 9*s, 39-17*i))
-            fin(m, bone, base, q, t, 19-i, 0x6c3969 if i%2 else LAPIS, GOLD, s)
+            fin(m, bone, base, q, t, 19-i, Coat('Crystal', 0x6c3969) if i%2 else LAPIS, GOLD, s)
         if s < 0:
             needle = at(m, 'Sail0Near')+V((67, -11, 144))
             guide = p+V((47, -11, 11))

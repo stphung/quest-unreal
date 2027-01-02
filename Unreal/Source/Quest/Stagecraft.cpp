@@ -190,6 +190,8 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
             Own->SetVectorParameterValue(TEXT("Origin"), FLinearColor(Place.GetLocation()));
             Coat = Own;
             Kept.Coats.Add(Own);
+            if (Paint == Set::EPaint::Vision && Kept.Wind)
+                Kept.Wind->Samples.Add(Meadow::FSceneWind::FSample{Own, {}});
         }
         Shape.Apply(Piece, Coat, Kept.Fire);
         Piece->SetWorldTransform(Place);
@@ -250,3 +252,25 @@ Set Stock(AActor &Stage, const V &Middle, Props Kept)
     return Made;
 }
 } // namespace Cinema
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestWindTest, "Quest.Environment.WindHistory",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FQuestWindTest::RunTest(const FString &Parameters)
+{
+    Meadow::FBreezeClock Clock;
+    TestEqual(TEXT("First sample"), Clock.Previous(11.f, false, 1), 11.f);
+    TestEqual(TEXT("Moving"), Clock.Previous(11.1f, false, 2), 11.f);
+    TestEqual(TEXT("Same frame gust"), Clock.Previous(11.2f, false, 2), 11.f);
+    TestEqual(TEXT("Held"), Clock.Previous(11.2f, false, 3), 11.2f);
+    TestEqual(TEXT("Skipped frame"), Clock.Previous(11.3f, false, 5), 11.3f);
+    TestEqual(TEXT("Seek"), Clock.Previous(17.f, false, 6), 17.f);
+    TestEqual(TEXT("Rewind"), Clock.Previous(16.9f, false, 7), 16.9f);
+    TestEqual(TEXT("Cut"), Clock.Previous(17.f, true, 8), 17.f);
+    TestEqual(TEXT("Resume"), Clock.Previous(17.1f, false, 9), 17.f);
+    return true;
+}
+#endif

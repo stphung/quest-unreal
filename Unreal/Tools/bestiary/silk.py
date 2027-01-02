@@ -121,7 +121,7 @@ def shuttle(m,root,center,colors):
         path=[center+V((-95,0,-13)),a+V((-56,0,-14)),a+V((1,19*s,-8)),
               a+V((64,0,-3)),center+V((130,0,3))]
         craft.streamer(m,root,path,[2,10,17,12,.47],s,shell,rim,fire,twist=.12)
-        craft.bezel(m,root,a+out*22-UP*10,s,[(-22,3),(-2,-15),(24,6),(5,17)],hue,rim,12,3)
+        craft.bezel(m,root,a+out*22-UP*10,s,[(-22,3),(-2,-15),(24,6),(5,17)],craft.enamel(hue),rim,12,3)
         craft.stone(m,root,a+out*25-UP*8,s,7.2,11,fire,rim)
         for j in range(4):
             b=a+V((j*23,s*8,0))

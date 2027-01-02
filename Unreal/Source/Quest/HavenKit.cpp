@@ -82,7 +82,7 @@ void Lathe(Mesh &M, V Foot, V Axis, std::initializer_list<Ring> Rings, int Sides
     for (int S = 0; S + 1 < List.Num(); ++S)
     {
         const FVector2D Own = Lean(S);
-        M.Patch(Sides + 1, 2, [&](int I, int J) -> Mesh::PatchSample {
+        auto Sample = [&](int I, int J) -> Mesh::PatchSample {
             const Ring &At = List[S + J];
             FVector2D Slant = Own;
             const int Other = J ? S + 1 : S - 1;
@@ -97,7 +97,25 @@ void Lathe(Mesh &M, V Foot, V Axis, std::initializer_list<Ring> Rings, int Sides
             const V Face = (N * Slant.X + Axis * Slant.Y).GetSafeNormal();
             const double Tone = 1. + (Stripe > 0. ? Vary((I % Sides) * 3.3 + Foot.X, Stripe) : 0.) + .1 * Face.Z;
             return {Foot + N * At.R + Axis * At.H, Face, At.Dye.Shade(Tone)};
-        });
+        };
+        if (!M.FinishCuts || List[S].Dye.Kind == List[S + 1].Dye.Kind)
+        {
+            M.Patch(Sides + 1, 2, Sample);
+            continue;
+        }
+        // Split a change of material around the whole circumference. Keep
+        // the slope continuous, with separate dyes and glow on the two lips.
+        for (int Half : {0, 1})
+            M.Patch(Sides + 1, 2, [&](int I, int J) -> Mesh::PatchSample {
+                auto Edge = Sample(I, Half);
+                if (J != Half)
+                {
+                    const auto Other = Sample(I, 1 - Half);
+                    Edge.Position = (Edge.Position + Other.Position) * .5;
+                    Edge.Normal = (Edge.Normal + Other.Normal).GetSafeNormal();
+                }
+                return Edge;
+            });
     }
 }
 void Pole(Mesh &M, V From, V To, double Foot, double Head, Finish Dye, int Sides)
@@ -342,19 +360,45 @@ void Drape(Mesh &M, const Side &F, double Wide, double Tall, Finish Dye, Crest S
     auto Fold = [&](double U, double T) { return F(U * Wide * .5 * (1. - .06 * T), -T * Tall, .8 + 1.1 * sin(U * 4.2 + T * 2.) * T + .9 * T); };
     const Finish Trim = Hue::Gold;
     const int32 First = M.FirstVertex();
-    M.Patch(9, 9, [&](int I, int J) -> Mesh::PatchSample {
-        const double U = I / 4. - 1., T0 = J / 8.;
-        // Swallowtail at the foot.
-        const double T = T0 * (1. - .2 * (1. - FMath::Abs(U)) * (T0 > .8 ? (T0 - .8) * 5. : 0.));
-        const V DU = Fold(U + .05, T) - Fold(U - .05, T), DT = Fold(U, T - .02) - Fold(U, T + .02);
-        const bool Rim = I == 0 || I == 8 || J == 8;
-        const double Light = 1. + .22 * cos(U * 4.2 + T * 2.) - .16 * T;
-        return {Fold(U, T), (DT ^ DU).GetSafeNormal(), Rim ? Trim.Shade(Light) : Dye.Shade(Light)};
-    });
+    if (M.FinishCuts)
+    {
+        // Cut the border and lining from a single pattern. Separate seam
+        // vertices let the braid keep its own weave right around the fork.
+        const Finish Binding = Trim.Woven(Grain::Braid);
+        auto Panel = [&](int Left, int Right, int Top, int Bottom, Finish Fabric) {
+            M.Patch(Right - Left + 1, Bottom - Top + 1, [&](int I, int J) -> Mesh::PatchSample {
+                const double U = (Left + I) / 8. - 1., T = (Top + J) / 16.;
+                // Keep the final rows below one another at the notch.
+                const double Fork = .5 * (1. - FMath::Abs(U)) * FMath::Max(0., T - .6);
+                const double Light = 1. + .22 * cos(U * 4.2 + T * 2.) - .16 * T;
+                return {F(U * Wide * .5, -Tall * (T - Fork)), F.Out, Fabric.Shade(Light)};
+            });
+        };
+        Panel(0, 1, 0, 15, Binding);
+        Panel(1, 15, 0, 15, Dye);
+        Panel(15, 16, 0, 15, Binding);
+        Panel(0, 16, 15, 16, Binding);
+        if (Sign != Crest::None)
+            Emblem(M, F.At(0., -Tall * .43, 0.), Wide * .3, Sign, Binding);
+        M.Reshape([&](V P) {
+            const V Offset = P - F.O;
+            return Fold(2. * (Offset | F.Over) / Wide, -(Offset | F.Rise) / Tall) + F.Out * (Offset | F.Out);
+        }, First);
+    }
+    else
+        M.Patch(9, 9, [&](int I, int J) -> Mesh::PatchSample {
+            const double U = I / 4. - 1., T0 = J / 8.;
+            // Swallowtail at the foot.
+            const double T = T0 * (1. - .2 * (1. - FMath::Abs(U)) * (T0 > .8 ? (T0 - .8) * 5. : 0.));
+            const V DU = Fold(U + .05, T) - Fold(U - .05, T), DT = Fold(U, T - .02) - Fold(U, T + .02);
+            const bool Rim = I == 0 || I == 8 || J == 8;
+            const double Light = 1. + .22 * cos(U * 4.2 + T * 2.) - .16 * T;
+            return {Fold(U, T), (DT ^ DU).GetSafeNormal(), Rim ? Trim.Shade(Light) : Dye.Shade(Light)};
+        });
     Timber(M, F(-Wide * .62, .4, .8), F(Wide * .62, .4, .8), F.Out, .8, .8, Hue::Oak, 2.);
     for (int S : {-1, 1})
         M.Oval(F(S * Wide * .66, .4, .8), V(1.15), Trim, 7, true);
-    if (Sign != Crest::None)
+    if (!M.FinishCuts && Sign != Crest::None)
         Emblem(M, F.At(0., -Tall * .43, 1.9), Wide * .3, Sign, Trim);
     M.Stir(First, Mesh::EStir::Drape, [&](const V &P) { return 2.6 * FMath::Max(0., (F.O - P) | F.Rise) / Tall; });
 }

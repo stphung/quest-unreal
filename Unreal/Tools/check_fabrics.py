@@ -202,6 +202,26 @@ class FabricExport(unittest.TestCase):
         np.testing.assert_array_equal(samples[0][0], samples[1][0])
         self.assertFalse(np.allclose(samples[0][1][:4, :3], samples[1][1][:4, :3]))
 
+    def test_recruit_leaf_keeps_the_hero_gilt_only_inside_its_edge(self):
+        studio.clean()
+        person = Person('Hairpin')
+        # The pin survives the headdress crop. A partial face at the
+        # hairline must not inherit gold from two shared corners.
+        points = np.array([(x, 0., z) for x in range(4) for z in range(2)], np.float32)
+        person.gilt = np.array([False] * 4 + [True] * 4)
+        person.add(points, [(0, 2, 3, 1), (2, 4, 5, 3), (4, 6, 7, 5)],
+                   Stuff(0xe23b3f, rough=Finish('Gold').roughness), 'Root', name='person')
+        with TemporaryDirectory() as work:
+            mesh = person.mesh(fast=True)
+            person.export(Path(work), mesh, person.rig(mesh, bpy.context.scene.collection))
+            surface, light, _, local, color = read(Path(work) / 'Hairpin.fbx')
+        np.testing.assert_array_equal(1 - local[8:, 1], FINISH['Gold'][0])
+        np.testing.assert_allclose(light[8:, 1] - 1, FINISH['Gold'][1])
+        np.testing.assert_allclose(1 - surface[8:, 1], FINISH['Gold'][3])
+        np.testing.assert_allclose(1 - surface[:8, 1], 0.)
+        self.assertTrue((light[:8, 1] < 1).all())
+        np.testing.assert_allclose(color[:, 3], 1.)
+
     def test_scout_binding_is_metal_only_on_complete_rim_faces(self):
         from company.scout import Scout, GREEN
         from company.soldier import TRIMS
@@ -396,6 +416,51 @@ class FabricExport(unittest.TestCase):
         knots.unweave(scarf, kind='dune')
         self.assertTrue({'WashedLinen', 'Braid', 'Cord'}.issubset(scarf.roles))
         self.assertEqual(Scout.FABRICS['scarf'].name, 'WashedLinen')
+
+    def test_anatomy_borrows_dye_without_the_garment(self):
+        from bestiary import vanguard
+        from bestiary.skin import Skin
+
+        for kind, coat in [('harpy', 'Feather'), ('merfolk', 'Scales'), ('wendigo', 'Fur')]:
+            with self.subTest(kind=kind):
+                mesh = Skin(kind)
+                vanguard.fighter(mesh, kind)
+                self.assertIn(coat, set(mesh.roles))
+                self.assertIn('MilledWool', set(mesh.roles))
+                # The merfolk shield still carries the original wool field.
+                wool = sum(len(face) - 2 for face in mesh.faces if mesh.roles[face[0]] == 'Wool')
+                self.assertEqual(wool, 34 if kind == 'merfolk' else 0)
+                self.assertIn('Skin', set(mesh.roles))
+                if kind == 'harpy':
+                    self.assertIn('Horn', set(mesh.roles))
+
+        # The auxiliary wing's membrane stays skin even with a wool dye.
+        mesh = Skin('imp')
+        vanguard.fighter(mesh, 'imp')
+        wing = {i for (key, weight), indices in mesh.influences.items()
+                if key.startswith(('Flight', 'Wrist', 'Fan')) for i in indices}
+        self.assertTrue(wing)
+        self.assertNotIn('Wool', {mesh.roles[i] for i in wing})
+        self.assertIn('Skin', {mesh.roles[i] for i in wing})
+
+    def test_loom_fittings_do_not_inherit_the_thread(self):
+        from bestiary import finales, knots, silk
+        from bestiary.skin import Skin
+
+        for build, kind, dress in [(knots.unweave, 'bare', finales.threadbare),
+                                   (knots.unweave, 'frayed', finales.frayed),
+                                   (silk.spinner, 'eternal', finales.spindle),
+                                   (silk.spinner, 'master', finales.endless),
+                                   (silk.spinner, 'final', finales.passage)]:
+            with self.subTest(kind=kind):
+                mesh = Skin(kind)
+                finales.make(mesh, lambda m: build(m, kind), dress)
+                roles = set(mesh.roles)
+                self.assertFalse(roles & {'Linen', 'Wool'}, roles)
+                self.assertTrue({'Rune', 'Crystal', 'Gold'} <= roles, roles)
+                if kind in ('eternal', 'final', 'frayed'):
+                    self.assertIn('Bronze', roles)
+                self.assertTrue(roles & {'Braid', 'WashedLinen', 'MilledWool', 'Satin'}, roles)
 
     def test_crawler_palette_cannot_repaint_its_shell_as_bone(self):
         from bestiary import rift

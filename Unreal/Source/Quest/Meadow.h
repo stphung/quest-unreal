@@ -25,6 +25,7 @@
 #include "Waypoints.h"
 #include "GameplayScore.h"
 #include "GameplayAssets.h"
+#include "Breeze.h"
 #include "Meadow.generated.h"
 
 namespace Meadow { class Handwear; }
@@ -276,6 +277,8 @@ class AMeadowHUD : public AHUD
     UPROPERTY() TObjectPtr<class ACameraActor> FilmCamera;
     UPROPERTY() TArray<TObjectPtr<class UMeshComponent>> FilmParts;
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> FilmLamps;
+    Meadow::FBreezeClock RoadWind, HomeWind;
+    Meadow::FSceneWind FilmWind;
     // A film changes these while nothing on the set may be wearing them.
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> FilmCoats;
     UPROPERTY() TObjectPtr<class UAudioComponent> FilmSound;

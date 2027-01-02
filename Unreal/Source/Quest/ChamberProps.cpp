@@ -6,12 +6,15 @@ namespace Sanctuary
 namespace
 {
 using Meadow::Finish;
+using Meadow::Grain;
 const V Up(0, 0, 1), Right(0, 1, 0), Front(1, 0, 0);
-const Finish Coal(0x110f1b), Shade(0x202639), Wall(0x4e5368), Tile(0x6b6271), Copper(0x8c4924, .66, .24),
-    Brass(0xeb9839, .52, .41), Gold(0xffcf52, .47, .33), Iron(0x4b637f, .68, .31), Steel(0xaad3de, .57, .46),
-    Inlay(0x15526d, .74, .25), Ruby(0xb71025), Indigo(0x183c72), Turquoise(0x00d5b7, .76, .16, .63),
-    Spark(0xffb931, .7, 0, 2.45), Cold(0x41ffea, .78, 0, 1.5), Red(0xdd2226, .78, .08, .33),
-    Leather(0x543124);
+const Finish Coal(Grain::Iron, 0x110f1b), Shade(Grain::Stone, 0x202639), Wall(Grain::Stone, 0x4e5368),
+    Tile(Grain::Stone, 0x6b6271), Copper(Grain::Bronze, 0x8c4924), Brass(Grain::Bronze, 0xeb9839),
+    Gold(Grain::Gold, 0xffcf52), Iron(Grain::Iron, 0x4b637f), Steel(Grain::Steel, 0xaad3de),
+    Inlay(Grain::Crystal, 0x15526d), Ruby(Grain::Feather, 0xb71025), Indigo(Grain::WornSteel, 0x183c72),
+    Turquoise(Grain::Crystal, 0x00d5b7, -1, -1, .63), Spark(0xffb931, .7, 0, 2.45),
+    Cold(Grain::Rune, 0x41ffea, -1, -1, 1.5), Red(Grain::Crystal, 0xdd2226, -1, -1, .33),
+    Leather(Grain::Leather, 0x543124);
 
 // Chamfer each course rather than relying on a texture painted over a cube.
 void Ashlar(Mesh &M, V Q, double Radius, double HalfHeight, double Bevel, Finish Color)
@@ -51,9 +54,9 @@ void Chamber::Masonry(Mesh &M) const
 {
     // The vault is a freestanding diorama, one block per cell in Quest.
     using Meadow::Terra::Blend;
-    const Finish Lantern(0xde8f56, .88, .08, .31), Bronze(0xb37a47, .64, .36, .13);
+    const Finish Lantern(0xde8f56, .88, .08, .31), Bronze(Grain::Bronze, 0xb37a47, -1, -1, .13);
     const double DX = Height * 50., DY = Width * 50.;
-    M.Block({0, 0, -95}, {1120 / Scale, 1830 / Scale, 8}, 0x10121f);
+    M.Block({0, 0, -95}, {1120 / Scale, 1830 / Scale, 8}, Finish(Grain::Stone, 0x10121f));
     for (int I = 0; I < 4; ++I)
     {
         const double Rim = 28. - I * 6.;
@@ -105,7 +108,7 @@ void Chamber::Masonry(Mesh &M) const
             // Dark central relief and warm iron corner guards separate
             // impassable wall courses from the inset flagstone floor.
             Ashlar(M, Center + Up * 49, 38, 1.2, 3, Shade.Shade(1.16));
-            const Finish Inset = Blend(Iron.Shade(Wear * (Inner ? .33 : .59)), Lantern, .32 * Warmth);
+            const Finish Inset = Blend(Iron.Shade(Wear * (Inner ? .33 : .59)), Lantern, .32 * Warmth).As(Grain::Iron);
             Ashlar(M, Center + Up * 50, 33.6, 1.7, 4.1, Inset);
             // Chamfered copper spandrels draw a single line around each
             // continuous wall. Nothing projects past a playable edge.
@@ -164,8 +167,10 @@ void Crate(Mesh &M, int Trim)
     const Finish Edge = Trim == 1 ? Turquoise : Trim == 2 ? Red : Brass;
     const Finish Bead = Trim == 1 ? Cold : Trim == 2 ? Red : Gold;
     M.Block({0, 0, 25}, {36, 36, 22}, Leather);
+    const int32 Lid = M.FirstVertex();
     for (int J = -2; J <= 2; ++J)
-        M.Block({0, J * 13., 47.}, {32, 6.1, 1.3}, J % 2 ? 0xa34b22 : 0x773622);
+        M.Block({0, J * 13., 47.}, {32, 6.1, 1.3}, Finish(Grain::Wood, J % 2 ? 0xa34b22 : 0x773622));
+    M.AlongTimber(Lid, Front);
     for (int S : {-1, 1})
     {
         M.Block({S * 35., 0, 47}, {4, 39, 4}, Edge);
@@ -173,6 +178,11 @@ void Crate(Mesh &M, int Trim)
         M.Block({S * 35., 0, 7}, {3, 37, 5}, Copper);
         M.Block({0, S * 35., 7}, {37, 3, 5}, Copper);
         M.Block({0, 0, 50}, {42, 3.7, 2.4}, Edge, FRotator(0, 45 * S, 0));
+        // A thin amber inlay keeps the X visible when the brass reflects
+        // the dark room. Filled and stuck crates have their own signals.
+        if (!Trim)
+            M.Block({0, 0, 52.5}, {41, 2.2, .4}, Finish(Grain::Crystal, 0xffbc4a, -1, -1, .45),
+                    FRotator(0, 45 * S, 0));
         for (int J : {-1, 1})
         {
             const V At(S * 33., J * 33., 26);
@@ -202,7 +212,7 @@ void Crate(Mesh &M, int Trim)
     }
     else
     {
-        const Finish Alert(0xffdf9a, .78, 0, 1.34);
+        const Finish Alert(Grain::Rune, 0xffdf9a, -1, -1, 1.34);
         M.Stem({-4, 0, 59}, {14, 0, 59}, 3.8, 5.3, Alert, 10);
         M.Oval({-12, 0, 59}, {4.3, 4.3, 3.}, Alert, 10, true);
     }
@@ -241,7 +251,7 @@ void Warden(Mesh &M)
         M.Oval({0, S * 21., 45}, {10, 8, 9}, Inlay, 14, true);
         M.Oval({0, S * 21., 53}, {5, 5, 4}, Gold, 12, true);
     }
-    M.Stem({0, 0, 40}, {2, 0, 45}, 17, 19, Ruby, 16);
+    M.Stem({0, 0, 40}, {2, 0, 45}, 17, 19, Ruby.Woven(Grain::MilledWool, .4f), 16);
     M.Oval({4, 0, 55}, {17, 18, 18}, Steel, 18, true);
     M.Oval({9, 0, 53}, {15, 17, 11}, Coal, 17, true);
     M.Stem({3, 0, 58}, {2, 0, 61}, 19.7, 19.2, Brass, 22);
@@ -254,7 +264,7 @@ void Warden(Mesh &M)
     }
     M.HornCurve({17, 0, 63}, {9, 0, 79}, {-15, 0, 69}, 4.5, Brass);
     M.HornCurve({4, 0, 76}, {-14, 0, 92}, {-35, 0, 59}, 8.4, Ruby);
-    M.HornCurve({4, 0, 78}, {-15, 0, 94}, {-37, 0, 70}, 5.6, Finish(0xfa3e37, .78, 0, .26));
+    M.HornCurve({4, 0, 78}, {-15, 0, 94}, {-37, 0, 70}, 5.6, Finish(Grain::Feather, 0xfa3e37, -1, -1, .26));
 }
 void Gauntlet(Mesh &M, int Side)
 {

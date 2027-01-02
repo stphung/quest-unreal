@@ -200,6 +200,7 @@ def visor(m,key,head,s,colors):
     above the temple. Vary the height while holding the eye socket open."""
     dye,dark,rim,light=colors
     lower=enamel(shade(dark,dye,.59))
+    dark=enamel(dark)
     rail=[(-41,0,2),(-39,16,6),(-35,28,11.8),(-29,35.5,14.7),
           (-16,37,18.9),(-2,36,24),(9,33,33),(21,29,46)]
     guide=[head+V((x,s*y,z)) for x,y,z in rail]
@@ -229,6 +230,7 @@ def crown(m,key,head,colors):
     widths=[2.,8.,11.,12.,9.,5.,.22]
     low=enamel(dark)
 
+    dye=enamel(dye)
     rail=[(-1,0,rim,.68),(-.84,.2,edge(rim),1.26),(-.72,.22,low,.57),
           (-.39,.46,dye,.69),(-.19,.59,rim,1.17),(.0,.71,edge(rim),1.24),
           (.19,.59,rim,1.17),(.39,.46,dye,.69),(.72,.22,low,.57),

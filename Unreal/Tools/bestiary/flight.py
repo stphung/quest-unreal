@@ -33,7 +33,10 @@ def _pair(m,parent,h,web,coat,trim,edge,scale,kind):
             cover=membrane if web else plumes
             cover(m,v,(a,b,c,d),(arm,wrist,fan),s,kind,coat,trim,edge,scale)
             continue
-        m.sweep([arm,arm,wrist,wrist,fan],[a,a.lerp(b,.63),b,c,d],[15,12,13,9,3],coat,16,5)
+        # Auxiliary wings share a tunic colour on several bipeds. Follow
+        # the membrane or pinions onto the leading edge of the wing.
+        cover = 'Skin' if web else 'Feather'
+        m.sweep([arm,arm,wrist,wrist,fan],[a,a.lerp(b,.63),b,c,d],[15,12,13,9,3],Coat(cover, coat),16,5)
         m.sweep([arm,wrist,fan],[a,b,c],[6,8,5],trim,12,5)
         m.oval(wrist,b,(13,14,13),edge,n=17)
         if web:

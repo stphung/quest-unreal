@@ -64,7 +64,7 @@ class Person(Figure):
         # The zone of each part or of its points, and for a picture in Blender the colors of hair and cloth.
         self.zones, self.preview = {}, None
         self.garments = {}
-        self.trim = self.complexion = None
+        self.trim = self.complexion = self.gilt = None
 
     def mesh(self, fast=False, without=()):
         mesh = super().mesh(fast, without)
@@ -1236,6 +1236,7 @@ class Soldier:
                 at = own_[m['at']]
                 if name == 'person':
                     self.m.complexion = skinned[at] & ~hair[at]
+                    self.m.gilt = hero.gilt[ids[at]]
                 got, self.m.zones[name] = painted(at)
                 return got
             return paint

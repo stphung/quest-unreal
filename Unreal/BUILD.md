@@ -252,7 +252,7 @@ Unreal’s Data Validation checks the generated art in three places. The build v
 | Assets | An error means |
 | --- | --- |
 | Scenery in `/Game/Deep` | More or fewer than one material slot, fewer than the four UV channels Finish, Glow, Ember and Order, or no ray tracing. [Halls.cpp](Source/Quest/Halls.cpp) paints only slot 0. `DeepCard` can omit the UVs. |
-| [Seven physical material parents](MATERIALS.md#use-the-library-in-another-material) | Wrong shading model or normal space, disconnected or crossed PBR outputs, or the wrong role or UV inputs. Vision must apply growth to the finished color. Deep must feed the shared normal into its vault relief. |
+| [Ten physical material parents](MATERIALS.md#use-the-library-in-another-material) | Wrong shading model or normal space, disconnected or crossed PBR outputs, or the wrong role or UV inputs. Vision must apply growth to the finished color. Deep must feed the shared normal into its vault relief. |
 | Deep materials | A missing parameter that [Halls.cpp](Source/Quest/Halls.cpp) or [Descent.cpp](Source/Quest/Descent.cpp) sets by name |
 | Textures | Wrong sRGB, compression or mips. Only the Armory sheet stores color. |
 | `M_Meadow`, `M_Defeat`, `M_Company` | A missing usage flag. A cooked game would draw the default material. |

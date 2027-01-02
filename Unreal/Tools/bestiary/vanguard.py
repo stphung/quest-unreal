@@ -70,9 +70,14 @@ def skull(m,h,skin,cloth,metal,rim,glow,style,kind):
         return
     p=art.face(m,h,skin,glow,style)
     if style in ('veil','crest','fin'):
+        # Swept pinions and fins share the tunic dye.
+        if style != 'veil':
+            cloth = Coat('Feather' if style == 'crest' else 'Scales', cloth)
         art.plumage(m,p,skin,cloth,rim,glow,style)
     if style in ('rot','stag','boneking','skull'):
         hood = Textile('MilledWool',cloth) if style in ('boneking','skull') else cloth
+        if style == 'stag':
+            hood = Coat('Fur', cloth)
         art.shroud(m,p,skin,hood,rim,style)
     if style in ('boneking','devil','stag'):
         art.horns(m,p,style,rim)
@@ -565,7 +570,7 @@ def grip(m, bone, hand, s, f, palette):
                   plate if mailed else skin,rim if mailed else mix(skin,INK,.31),3,.08,.34)
         elif claws and style!='wraps':
             fluted(m,bone,[path[3],point(-21+j,3,z-1.7),point(-23+j,1,z-5),point(-21+j,0,z-9)],
-                   [r*.86,r*.81,r*.47,.2],0x804331,IVORY,n=8,steps=2,rings=2)
+                   [r*.86,r*.81,r*.47,.2],Coat('Horn', 0x804331),IVORY,n=8,steps=2,rings=2)
         elif j in (1,2):
             stroke(m,bone,path[1],point(2,13,z),point(12,8,z-2),1.7,
                    dye,mix(dye,IVORY,.14),ACROSS*s,bend=.56,n=5)
@@ -633,6 +638,10 @@ def bindings(m, bone, a, b, width, cloth, strips=4):
     segment(m,bone,a,b,courses,cloth,18,.85,edge)
 
 
+def plumage_dye(style, cloth):
+    return Coat('Feather' if style == 'crest' else 'Fur', cloth)
+
+
 def mantle(m, bone, shoulder, s, f, palette):
     skin,cloth,plate,rim,eye,style,weapon,build = palette
     light = style in ('kerchief','rot','crest','fin','veil')
@@ -645,7 +654,7 @@ def mantle(m, bone, shoulder, s, f, palette):
     color = mix(plate,HIDE,.43) if leather else plate
     edge = mix(rim,HIDE,.32) if leather else rim
     if style in ('fur','stag'):
-        cloth = cloth.dye if isinstance(cloth, Textile) else cloth
+        cloth = Coat('Fur', cloth)
         for j in range(6):
             x = -17+j*7
             q = p(x,s*9,17-abs(j-3)*2)
@@ -686,7 +695,7 @@ def mantle(m, bone, shoulder, s, f, palette):
                 base = q(9*j,9,0)
                 fluted(m,bone,[base,base+V((4*j,s*8,6)),base+V((10*j,s*11,16)),
                                base+V((14*j,s*12,24 if j>0 else 16))],
-                       [6.8,5.4,3.4,.25 if j>0 else 2.3],0x815338,IVORY,n=10,steps=2)
+                       [6.8,5.4,3.4,.25 if j>0 else 2.3],Coat('Horn', 0x815338),IVORY,n=10,steps=2)
         else:
             m.sweep(bone,[q(-6,5,3),q(-1,-3,4),q(6,5,3)],[1.5,2.5,1.4],LACE,n=8,steps=2)
     elif arcane or style in ('crest','fin'):
@@ -765,7 +774,7 @@ def arm(m,s,side,chest,palette,f,thin,low,kind):
                     a = elbow.lerp(hand,.81-i*.07)+V((0,r*s*.61,i*5-8))
                     b = a+V((17,r*s*.69,3))
                     c = elbow+V((7+i*2,r*s*.58,i*10-12))
-                    color = RANKS[kind][1] if style in ('fur','stag','crest') else plate
+                    color = plumage_dye(style, cloth) if style in ('fur','stag','crest') else plate
                     edge = mix(color,IVORY,.38) if style in ('fur','stag') else rim
                     stroke(m,fore,a,b,c,8.4,color,edge,ACROSS*s,bend=.94,leaf=style=='fin')
             else:
@@ -878,7 +887,7 @@ def leg(m,s,side,spine,f,thin,low,palette):
         bindings(m,name,a,knee,r,cloth)
         bindings(m,shin,knee,ankle,r*.97,cloth)
     elif style in ('fur','stag','crest'):
-        plumage = cloth.dye if isinstance(cloth, Textile) else cloth
+        plumage = plumage_dye(style, cloth)
         for j in range(4):
             start = knee+V((-12+j*8,s*11,9+3*sin(j)))
             middle = knee.lerp(ankle,.47)+V((-17+j*10,s*28,0))
@@ -1151,8 +1160,8 @@ def fighter(m,kind):
         wings(m,own,sternum,True,cloth,rim,plate,.61 if low else .75)
     waist=spine+UP*7
     chest=sternum+UP*(22 if big else 15)
-    # The same swatch colours crests, shield fields and wild hair. Leave
-    # those borrowers on their old finish. Carry the weave through mix().
+    # The same swatch colours crests, shield fields and wild hair.
+    # Only garment panels carry the weave through mix().
     if style != 'fur':
         garment = {'wraps':'WashedLinen', 'veil':'CutVelvet', 'crown':'CutVelvet'}
         cloth = Textile(garment.get(style, 'MilledWool'), cloth)

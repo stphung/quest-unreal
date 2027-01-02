@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Cinema.h"
+#include "Breeze.h"
 
 class UDirectionalLightComponent;
 class USkeletalMesh;
@@ -42,6 +43,7 @@ struct Props
     // Only the game has these two in play already.
     UMaterialInterface *Living = nullptr;
     UMaterialInstanceDynamic *Fire = nullptr;
+    Meadow::FSceneWind *Wind = nullptr;
 };
 // Everything stands around this place. Props must outlive the set.
 Set Stock(AActor &Stage, const V &Middle, Props Kept);

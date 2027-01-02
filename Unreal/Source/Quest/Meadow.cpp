@@ -458,7 +458,10 @@ void AMeadowHUD::Wear(const Meadow::Outfit &Gear)
         EdgeHistory.Reset();
     Meadow::Traveler ModelParts(Gear);
     if (Gear.Ascension > 0)
+    {
+        TGuardValue<bool> RoadCrest(ModelParts.Headgear.FinishCuts, true);
         Cinema::AscensionCrest(ModelParts.Headgear, Gear);
+    }
     ModelParts.LeadShin.Apply(LeadShin, Surface);
     ModelParts.RearShin.Apply(RearShin, Surface);
     ModelParts.LeadBoot.Apply(LeadBoot, Surface);

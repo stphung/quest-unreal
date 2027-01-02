@@ -305,6 +305,7 @@ void AMeadowHUD::TravelPose()
             if (FromScene.Z == 1 && LastScene.Z == 0)
                 Meadow::Country::TrailLanding(Ground, Mist, Departed);
             Ground.Apply(GroundPart, LandscapeSurface);
+            RoadWind = {};
             // Let screen-space reflections sample the rough water under the
             // boat. Keep the player's reflection method and scalability cap.
             auto &Look = RoadCamera->GetCameraComponent()->PostProcessSettings;
@@ -327,7 +328,7 @@ void AMeadowHUD::TravelPose()
     // Follow the visible backdrop through the cut, including returns from fishing.
     SampleWeather(Here, QuestPreferences::ReducedMotion(), Clock);
     if (LandscapeSurface)
-        LandscapeSurface->SetScalarParameterValue(TEXT("BreezeSeconds"), Clock + Gusts);
+        RoadWind.Set(LandscapeSurface, Clock + Gusts);
     const bool Sea = Here.Z == 0 && (Here.X == 8 || Here.X == 24);
     const float Current = Sea ? .085f * sin(Clock * 2.65f) + .036f * sin(Clock * 5.73f) : 0.f;
     if (Here.Z == 1)

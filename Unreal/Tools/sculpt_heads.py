@@ -25,6 +25,7 @@ def sculpt(hero):
         p=read(m.vertices, "co", 3),
         f=read(m.loop_triangles, "vertices", 3, np.int32),
         tag=read(m.attributes["part_index"].data, "value", 1, np.int32),
+        hair=read(m.attributes["hair_region"].data, "value", 1, np.int32),
         fin=read(m.attributes["finish_index"].data, "value", 1, np.int32),
         col=read(m.color_attributes.active_color.data, "color", 4),
     )
@@ -285,7 +286,9 @@ def aspen(ref):
     w[:, idx["spine_05"]] = long * 0.86 * S(162.0, 137.0, h) + bang * 0.80 * S(162.0, 148.0, h)
     w[:, idx["spine_04"]] = long * 0.12 * S(140.0, 122.0, h)
     w[:, idx["head"]] = 1.0 - w.sum(1)
-    fin = np.select([material == 9, (material == 10) | (material == 2), material == 8], [2, 1, 3], default=0)
+    # Only the long locks go under a cap. Aspen's lashes and brows
+    # are authored as HAIR, separate from the LOCK patches.
+    fin = np.select([material == 9, material == 10, material == 8, material == 2], [2, 1, 3, 4], default=0)
     v = fitmain(v, w, tag)
     return emit("Main", v, fs, w, ct, fin[fs[:, 0]])
 
@@ -369,7 +372,10 @@ def rowan(a):
     w[:, idx["neck_02"]] = n * S(165.0, 158.0, vr[:, 2]) * (1.0 - w.sum(1))
     w[:, idx["head"]] = 1.0 - w.sum(1)
     fin = a["fin"][keep]
-    mi = np.select([np.isin(fin, [10, 2]), fin == 8], [1, 3], default=0)
+    # Rowan's cropped hair and beard share dyes and patch IDs. Only
+    # region 2 is scalp hair. Leave the beard (1) and brows/lashes (0).
+    hair = np.isin(fin, [10, 2])
+    mi = np.select([hair & (a["hair"][keep] == 2), hair, fin == 8], [1, 4, 3], default=0)
     return emit("Rowan", vr, faces, w, a["col"][keep, :3], mi[faces[:, 0]])
 
 
@@ -522,15 +528,21 @@ def reduce(head, trim, tier):
         if tier == 1
         else {"Portrait": 4230, "Locks": 10900, "Iris": 2130, "Pins": 180, "Rim": 660, "Seal": 520}
     )
+    # Keep the existing combined hair budget at each distance.
+    def slot(ob):
+        return ob.data.materials[ob.data.polygons[0].material_index].name
+
+    hair = sum(len(ob.data.loop_triangles) for ob in bits if slot(ob) in ("Features", "Locks"))
     parts = bits + [trim]
     for ob in parts:
         focus(ob)
         mesh = ob.data
-        name = ob.name if ob == trim else mesh.materials[mesh.polygons[0].material_index].name
+        name = ob.name if ob == trim else slot(ob)
         n = len(mesh.loop_triangles)
         modifier = ob.modifiers.new("Preserve " + name, "DECIMATE")
         bpy.ops.object.modifier_move_to_index(modifier=modifier.name, index=0)
-        modifier.ratio = min(1.0, target[name] / n)
+        ratio = target["Locks"] / hair if name in ("Features", "Locks") else target[name] / n
+        modifier.ratio = min(1.0, ratio)
         modifier.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=modifier.name)
 
@@ -571,7 +583,7 @@ for hero, mannequin, key, trim_name in [
         sc.unit_settings.system = "METRIC"
         sc.unit_settings.scale_length = 0.01
         rig = bindpose(sc)
-        slots = [bpy.data.materials.new(name) for name in ("Portrait", "Locks", "Pins", "Iris")]
+        slots = [bpy.data.materials.new(name) for name in ("Portrait", "Locks", "Pins", "Iris", "Features")]
         head = mesh(hero, face, rig, sc, slots)
         trim = mesh(trim_name, ring, rig, sc, slots)
         if tier:
