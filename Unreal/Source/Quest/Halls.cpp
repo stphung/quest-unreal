@@ -1,5 +1,6 @@
 #include "Halls.h"
 #include "Taproot.h"
+#include "ComponentReregisterContext.h"
 #include "Components/LocalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -330,7 +331,7 @@ void FHallSet::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorCompon
     for (int I = 0; I < Whole; ++I)
     {
         auto *Piece = NewObject<UStaticMeshComponent>(Stage);
-        Piece->SetMobility(EComponentMobility::Movable);
+        Piece->SetMobility(EComponentMobility::Stationary);
         Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         // The far view would stand between the key light and the arches.
         Piece->SetCastShadow(I != Far);
@@ -359,7 +360,8 @@ void FHallSet::Make(FStock &Stock, AActor *Stage, TArray<TObjectPtr<UActorCompon
 
 bool FHallSet::Show(int Layer, FVector At, bool Vista, bool Lit)
 {
-    if (Shown != Layer)
+    const bool Changed = Shown != Layer;
+    if (Changed)
     {
         if (Store->Prepare(Layer) != QuestAssets::EState::Ready)
             return false;
@@ -385,14 +387,20 @@ bool FHallSet::Show(int Layer, FVector At, bool Vista, bool Lit)
         }
         Shown = Layer;
         Hang();
-        Place = At + FVector(1, 0, 0);
     }
-    if (Place != At)
+    if (Place != At || Changed)
     {
-        Place = At;
-        for (auto *Piece : Pieces)
-            Piece->SetWorldLocation(At);
-        Card->SetWorldLocation(At);
+        // The hall stays rigid while the hoist moves. Unregister it only
+        // to change floors so local lamps can reuse its shadow depths.
+        if (Place != At)
+        {
+            Place = At;
+            TArray<UActorComponent *> Moving(Pieces);
+            FMultiComponentReregisterContext Reposition(Moving);
+            for (auto *Piece : Pieces)
+                Piece->SetWorldLocation(At);
+            Card->SetWorldLocation(At);
+        }
         for (int I = 0; I < Lights.Num(); ++I)
             Lights[I]->SetWorldLocationAndRotation(At + Lamps[I].At, Lamps[I].Way.Rotation());
     }
@@ -547,6 +555,7 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
     Winch.Make(Stock, Stage, Parts, TEXT("DeepCampWinch"));
     Outpost.Make(Stock, Stage, Parts, TEXT("DeepOutpostShallows"), true);
     UStaticMeshComponent *Backdrop = nullptr, *LightCard = nullptr;
+    const FVector Second(120., -80., -1520.);
     for (int Layer : {2, 3, 2})
     {
         Stock.Prepare(Layer);
@@ -555,9 +564,11 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
             Pair.Value.FinishStartup();
         Stock.Apply();
         const FName Expected(*FString::Printf(TEXT("DeepFar%02d"), Layer));
-        if (!TestTrue(Expected.ToString(), Hall.Show(Layer, FVector::ZeroVector, true)))
+        const FVector At = Layer == 2 ? Second : FVector(120., -80., -2280.);
+        Hall.Hide();
+        if (!TestTrue(Expected.ToString(), Hall.Show(Layer, At, true)))
             return false;
-        int32 Views = 0;
+        int32 Views = 0, Fixed = 0;
         for (UActorComponent *Part : Parts)
         {
             auto *Piece = Cast<UStaticMeshComponent>(Part);
@@ -566,6 +577,13 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
             const UStaticMesh *Mesh = Piece->GetStaticMesh();
             if (!TestNotNull(Piece->GetName(), Mesh))
                 return false;
+            if (Piece != Winch.Body && Piece != Outpost.Body && Mesh->GetFName() != TEXT("DeepCard"))
+            {
+                ++Fixed;
+                TestTrue(Mesh->GetName() + TEXT(" can reuse fixed shadow depths"), Piece->Mobility == EComponentMobility::Stationary);
+                TestTrue(Mesh->GetName() + TEXT(" is visible and registered"), Piece->IsRegistered() && Piece->IsVisible());
+                TestEqual(Mesh->GetName() + TEXT(" follows its floor"), Piece->GetComponentLocation(), At);
+            }
             if (Mesh->GetFName() == Expected)
             {
                 ++Views;
@@ -583,6 +601,7 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
                       Mesh->GetFName() == TEXT("DeepFar02") ? 1.f : 0.f);
         }
         TestEqual(TEXT("One backdrop per hall"), Views, 1);
+        TestEqual(TEXT("Every part of the hall is present"), Fixed, Whole);
     }
     TestTrue(TEXT("Camp and uncarved layers do not request rooms"),
              Stock.Prepare(0) == QuestAssets::EState::Absent && Stock.Prepare(Taproot::Deepest + 1) == QuestAssets::EState::Absent);
@@ -593,6 +612,7 @@ bool FQuestStoneRelief::RunTest(const FString &Parameters)
     Broken.FinishStartup();
     TestFalse(TEXT("A partial room cannot replace the valid hall"), Hall.Show(3, FVector::ZeroVector));
     TestTrue(TEXT("The old backdrop remains"), Hall.Layer() == 2 && Backdrop && Backdrop->GetStaticMesh() && Backdrop->GetStaticMesh()->GetFName() == TEXT("DeepFar02"));
+    TestTrue(TEXT("A failed request does not move the current hall"), Backdrop && Backdrop->GetComponentLocation() == Second);
     Winch.Wear(TEXT("DeepRoot"));
     Winch.Wear(TEXT("DeepPosts"));
     for (auto &Pair : Stock.Props)

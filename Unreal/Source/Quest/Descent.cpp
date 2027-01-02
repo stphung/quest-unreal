@@ -727,7 +727,13 @@ void AMeadowHUD::DeepScene()
         S.Way.Make(S.Stock, Stage, DeepParts, nullptr, true);
         S.Way.Body->SetCastShadow(false);
         for (const TCHAR *Name : {TEXT("DeepCampFar"), TEXT("DeepCampTree"), TEXT("DeepCampGround"), TEXT("DeepCampWinch"), TEXT("DeepCampHearth"), TEXT("DeepCampBooth")})
-            S.Camp.AddDefaulted_GetRef().Make(S.Stock, Stage, DeepParts, Name);
+        {
+            auto &Fixture = S.Camp.AddDefaulted_GetRef();
+            Fixture.Make(S.Stock, Stage, DeepParts, Name);
+            Fixture.Body->SetWorldLocation(Shaft);
+            if (S.Camp.Num() > 1)
+                Fixture.Body->SetMobility(EComponentMobility::Stationary);
+        }
         // The sky has a light of its own, and never stands in the way of another.
         S.Camp[0].Body->SetLightingChannels(false, false, true);
         S.Camp[0].Body->SetCastShadow(false);
@@ -1673,11 +1679,7 @@ void AMeadowHUD::DeepScene()
     const bool Home = !S.Chimney && Level < 1.4;
     S.Pines->SetVisibility(Home);
     for (auto &Part : S.Camp)
-    {
         Part.Body->SetVisibility(Home);
-        if (Home)
-            Part.Body->SetWorldLocation(Shaft);
-    }
     TArray<TPair<FString, V>> Hanging;
     for (auto *Row2 : {&S.Gems, &S.Lamps, &S.Pale, &S.Wakes, &S.Vigils})
         for (auto &One : *Row2)
