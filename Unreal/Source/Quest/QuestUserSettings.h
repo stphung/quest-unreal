@@ -39,6 +39,8 @@ class UQuestUserSettings : public UGameUserSettings
     static constexpr int MatchDisplay = -1;
     void FollowFocus(float RenderLimit);
     int RefreshRate();
+    // Discard a performance sample if the game changes outputs mid-check.
+    uint32 DisplayRevision();
     int ForegroundLimit();
     UPROPERTY(config)
     int32 BackgroundFrameLimit = 0;
@@ -68,6 +70,8 @@ class UQuestUserSettings : public UGameUserSettings
     void *LastScreen = nullptr, *HDRScreen = nullptr;
     bool HasHeadroom = false, ActiveHeadroom = false, HDRTrial = false;
     int LastHz = 0, AppliedHz = 0;
+    void *RateScreen = nullptr;
+    uint32 RateRevision = 0;
     double RefreshAfter = 0.;
     float InterpolationLimit = 0.f;
     bool Front = true; // What the present frame rate was chosen for.

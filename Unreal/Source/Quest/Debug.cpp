@@ -18,6 +18,7 @@
 #include "HavenMap.h"
 #include "Meadow.h"
 #include "QuestUserSettings.h"
+#include "RHICommandList.h"
 #include "Reel.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonSerializer.h"
@@ -25,6 +26,7 @@
 #include "UnrealClient.h"
 
 extern ENGINE_API float GAverageFPS;
+extern ENGINE_API float GAverageMS;
 
 using namespace Trials;
 using QuestControls::FScreen;
@@ -532,6 +534,20 @@ FString FQuestDebug::Obey(const FString &Order, UQuestViewport &Keys, const AMea
     else if (Verb == TEXT("pace"))
     {
         UE_LOG(LogTemp, Display, TEXT("Quest pace %s: %.1f fps"), *Rest, GAverageFPS);
+    }
+    else if (Verb == TEXT("timing"))
+    {
+        // Read one game frame without a screenshot. Input cycles are the
+        // RHI's latest matched flip and can be absent or stale offscreen.
+        using namespace QuestPreferences;
+        auto &CVars = IConsoleManager::Get();
+        const auto *Sharpness = CVars.FindConsoleVariable(TEXT("r.Tonemapper.Sharpen"));
+        UE_LOG(LogTemp, Display,
+               TEXT("Quest timing %s %" UINT64_FMT " %.7f %.2f %.3f %.3f %d %.3f %d %d %d %.6f"),
+               *Rest, GFrameCounter, FPlatformTime::Seconds(), GAverageFPS, GAverageMS,
+               FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), LiveScale(), Sharpness ? Sharpness->GetFloat() : -1.f,
+               int(FApp::HasFocus()), RenderTarget(), Value(Option::Counter),
+               FPlatformTime::ToMilliseconds64(GInputLatencyTime.load()));
     }
     else if (Verb == TEXT("display"))
     {

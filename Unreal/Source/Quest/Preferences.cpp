@@ -688,12 +688,20 @@ int LiveScale()
     return Measure(Option::Resolution);
 }
 
+static int EffectiveTarget(int Goal, int Limit, int SyncHz)
+{
+    if (Limit > 0)
+        Goal = FMath::Min(Goal, Limit);
+    // A clean frame at a slower synchronized refresh is not a GPU stall.
+    return SyncHz > 0 ? FMath::Min(Goal, SyncHz) : Goal;
+}
+
 int RenderTarget()
 {
-    const int Limit = UQuestUserSettings::Get().ForegroundLimit();
+    auto &Settings = UQuestUserSettings::Get();
     const int SelectedTarget = Value(Option::Target);
-    const int Goal = SelectedTarget ? SelectedTarget : 60;
-    return Limit > 0 ? FMath::Min(Limit, Goal) : Goal;
+    return EffectiveTarget(SelectedTarget ? SelectedTarget : 60, Settings.ForegroundLimit(),
+                           Settings.IsVSyncEnabled() ? Settings.RefreshRate() : 0);
 }
 
 static int AdjustForPlay(int Suggested, int Current, int Goal, double FPS, double SlowMS)
@@ -1362,6 +1370,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FQuestGraphicsAdvice, "Quest.Graphics.Recommend
 bool FQuestGraphicsAdvice::RunTest(const FString &Parameters)
 {
     using namespace QuestPreferences;
+    TestEqual(TEXT("VSync bounds an unlimited sample"), EffectiveTarget(120, 0, 60), 60);
+    TestEqual(TEXT("Unknown refresh respects cap"), EffectiveTarget(120, 30, 0), 30);
+    TestEqual(TEXT("Do not raise the target"), EffectiveTarget(30, 120, 144), 30);
+    TestEqual(TEXT("VSync is not a slow frame"), AdjustForPlay(High, Custom, EffectiveTarget(120, 120, 60), 60., 16.7), High);
     TestTrue(TEXT("Native 16:9 window"), FitsGeneration({1440, 810}));
     TestTrue(TEXT("Letterboxed field"), FitsGeneration({1280, 800}));
     TestTrue(TEXT("Mac fullscreen"), FitsGeneration({1470, 923}));
