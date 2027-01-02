@@ -1,4 +1,5 @@
 #include "Menu.h"
+#include "QuestXeFG.h"
 #include "QuestUserSettings.h"
 #include "ChartCreation.h"
 #include "Engine/Engine.h"
@@ -203,6 +204,7 @@ TArray<const FOption *> FQuestMenu::Rows() const
     TArray<const FOption *> List;
     for (const FOption &O : Options())
         if (O.Page == Section && (O.Name != Option::Strength || Value(Option::Vision)) &&
+            (!PLATFORM_WINDOWS || O.Name != Option::Generation || FQuestXeFG::Find()) &&
             ((O.Name != Option::Peak && O.Name != Option::White && O.Name != Option::Brightness &&
               O.Name != Option::Resolution && O.Name != Option::XeSSMode) || Offered(O.Name)))
             List.Add(&O);

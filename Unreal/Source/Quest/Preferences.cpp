@@ -20,6 +20,7 @@
 #include "RHIStats.h"
 #include "QuestUserSettings.h"
 #include "QuestXeSS.h"
+#include "QuestXeFG.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "UnrealEngine.h"
 
@@ -566,6 +567,10 @@ const TArray<FOption> &Options()
         L.Add(Pick(Generation, Page, TEXT("Frame generation"), 0,
                    {{0, TEXT("Off")}, {1, TEXT("MetalFX 2×")}},
                    TEXT("Adds frames in the field. Uses MetalFX and VSync with Dynamic off. May add input delay or trails.")));
+#elif PLATFORM_WINDOWS
+        L.Add(Pick(Generation, Page, TEXT("Frame generation"), 0,
+                   {{0, TEXT("Off")}, {2, TEXT("XeSS 2×")}},
+                   TEXT("XeSS adds frames with Xe Low Latency in the field. Fast motion can leave trails.")));
 #endif
         L.Add(Slide(Sharpness, Page, TEXT("Sharpening"), 55, 0, 100,
                     TEXT("Bring out fine detail. Lower this if bright outlines appear around edges.")));
@@ -852,8 +857,89 @@ static bool FitsGeneration(FIntPoint Size)
     return Size.X > 0 && Size.Y > 0 && Size.X <= 3840 && Size.Y <= 2160;
 }
 
+#if PLATFORM_WINDOWS
+// Measure pairs that the proxy actually submitted. The interval is shared
+// by all three rates and ends whenever the window or field changes.
+struct FFieldFrames
+{
+    FQuestXeFG::FCounts Start;
+    double Since = 0.;
+    uint32 Output = 0;
+    FIntPoint Size{};
+    int Rendered = 0, Presented = 0, Generated = 0;
+    bool Playing = false, Failed = false, Retry = false;
+
+    void Stop(FQuestXeFG *Provider)
+    {
+        if (Playing || Retry)
+        {
+            Retry = Provider && !Provider->Enable(false);
+            Failed |= Retry;
+            Playing = false;
+        }
+        Rendered = Presented = Generated = 0;
+    }
+
+    bool Follow(FQuestXeFG &Provider, FIntPoint View, uint32 Revision)
+    {
+        const double Now = FPlatformTime::Seconds();
+        if (Playing && (Size != View || Revision != Output))
+        {
+            Stop(&Provider);
+            return false;
+        }
+        if (!Playing)
+        {
+            Size = View;
+            Output = Revision;
+            Start = Provider.Read();
+            Since = Now;
+            Playing = Provider.Enable(true);
+            Failed = Retry = !Playing;
+            return Playing;
+        }
+        const auto End = Provider.Read();
+        const double Seconds = Now - Since;
+        const bool Stalled = Seconds >= 2. && End.Generated == Start.Generated;
+        if (!Provider.Active() || End.Failed != Start.Failed || Stalled)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("XeFG lost latency or presentation feedback. Restoring normal rendering."));
+            Stop(&Provider);
+            Failed = true;
+            return false;
+        }
+        if (Seconds >= 1. && End.Generated > Start.Generated)
+        {
+            Rendered = FMath::RoundToInt((End.Submitted - Start.Submitted) / Seconds);
+            Presented = FMath::RoundToInt((End.Presented - Start.Presented) / Seconds);
+            Generated = FMath::RoundToInt((End.Generated - Start.Generated) / Seconds);
+            Since = Now;
+            Start = End;
+        }
+        return true;
+    }
+};
+static FFieldFrames Field;
+#endif
+
 static const TCHAR *GenerationBlock()
 {
+#if PLATFORM_WINDOWS
+    auto *Frames = FQuestXeFG::Find();
+    auto &Unreal = UQuestUserSettings::Get();
+    if (!Frames || !Frames->Ready() || Field.Failed)
+        return TEXT("Requires a working Intel XeSS frame generation window and Xe Low Latency. Restart to retry.");
+    if (Unreal.RefreshRate() < 120)
+        return TEXT("Use a display running at 120 Hz or higher.");
+    if (Unreal.ForegroundLimit() > 0 && Unreal.ForegroundLimit() < 120)
+        return TEXT("Set the frame rate limit to 120 fps or higher in Display.");
+    if (Unreal.IsHDREnabled() || Unreal.TestingHDR() || !FitsGeneration(ViewSize()))
+        return TEXT("Use SDR and a window no larger than 3840 × 2160.");
+    if (Unreal.GetFullscreenMode() == EWindowMode::Fullscreen)
+        return TEXT("Use a window or borderless fullscreen.");
+    if (Value(Option::Target) || Read(Cvar::Dynamic) == 2 || Scaling().Status == EDynamicResolutionStatus::DebugForceEnabled)
+        return TEXT("Turn off Dynamic target before enabling frame generation.");
+#else
     if (!Read(Cvar::FrameAvailable) || !Read(Cvar::MetalAvailable))
         return TEXT("Requires a supported Mac with macOS 26 or later and a live Metal window. If delivery failed, restart to retry.");
     auto &Unreal = UQuestUserSettings::Get();
@@ -866,13 +952,14 @@ static const TCHAR *GenerationBlock()
     const int Limit = Unreal.ForegroundLimit();
     if (Limit > 0 && Limit < 60)
         return TEXT("Choose a frame rate limit of 60 fps or higher in Display.");
+#endif
     return nullptr;
 }
 
 bool Supported(FName Name, int To)
 {
     if (Name == Option::Generation && To)
-        return !GenerationBlock();
+        return To == (PLATFORM_WINDOWS ? 2 : 1) && !GenerationBlock();
     if (Name == Option::Smoothing && To == MetalFX)
         return Read(Cvar::MetalAvailable) != 0.;
     if (Name == Option::Smoothing && To == MetalSpatial)
@@ -940,7 +1027,7 @@ int Value(FName Name)
     if (IsDetail(Name))
     {
         const int Current = Value(Option::Quality) == Custom ? S.Values[Name] : Measure(Name);
-        if (Name == Option::Generation && Current &&
+        if (Name == Option::Generation && Current == 1 &&
             (S.Values[Option::Smoothing] != MetalFX || S.Values[Option::Target]))
             return 0;
         if (Name == Option::XeSSMode)
@@ -997,7 +1084,10 @@ bool Offered(FName Name)
         return (Value(Option::Smoothing) == XeSS) == (Name == Option::XeSSMode);
     if (Name == Option::Brightness)
         return !Value(Option::HDR);
-    if (Name == Option::Hardware || Name == Option::Target || Name == Option::Generation)
+    if (Name == Option::Generation)
+        return (PLATFORM_WINDOWS && Store().Values.FindRef(Name) == 2 && Value(Option::Quality) == Custom) ||
+               Supported(Name, PLATFORM_WINDOWS ? 2 : 1);
+    if (Name == Option::Hardware || Name == Option::Target)
         return Supported(Name, 1);
     return Name != Option::Size || !Value(Option::Window);
 }
@@ -1014,12 +1104,14 @@ int Selected(const FOption &O)
 static void MatchGeneration(TMap<FName, int> &Values, FName Edit, int To)
 {
     using namespace Option;
+    if (Edit == Generation && To == 2)
+        return;
     if (Edit == Generation && To)
     {
         Values.Add(Smoothing, MetalFX);
         Values.Add(Target, 0);
     }
-    else if ((Edit == Smoothing && To != MetalFX) || (Edit == Target && To))
+    else if ((Edit == Smoothing && To != MetalFX && Values.FindRef(Generation) == 1) || (Edit == Target && To))
         if (int *Setting = Values.Find(Generation))
             *Setting = 0;
 }
@@ -1068,6 +1160,9 @@ FString Help(const FOption &O)
     {
         if (const auto *Reason = GenerationBlock())
             return Reason;
+#if PLATFORM_WINDOWS
+        return TEXT("XeSS 2× uses Xe Low Latency and half the display or frame limit for rendering. Menus use real frames. Fast motion can leave trails.");
+#else
         if (ViewSize().X > 2560 && Value(Option::Resolution) > 50)
             return TEXT("Try 50% world resolution at 4K. MetalFX adds frames with VSync in the field. Fast motion can leave trails.");
         if (Now)
@@ -1076,6 +1171,7 @@ FString Help(const FOption &O)
             const float Base = InterpolationLimit(Settings.RefreshRate(), Settings.ForegroundLimit());
             return FString::Printf(TEXT("In the field, render up to %g fps and target %g fps with generated frames. VSync applies during play."), Base, Base * 2.f);
         }
+#endif
     }
     if (Name == Option::HDR && !Offered(Name))
         return TEXT("HDR needs a compatible screen and output mode. Enable HDR in your display settings if available.");
@@ -1171,8 +1267,9 @@ void Change(FName Name, int To)
 {
     FStore &S = Store();
     const FOption &O = Find(Name);
-    const bool ReplaceFallback = Name == Option::Smoothing && Value(Option::Quality) == Custom &&
-                                 S.Values[Name] == XeSS && To == 4;
+    const bool ReplaceFallback = Value(Option::Quality) == Custom &&
+        ((Name == Option::Smoothing && S.Values[Name] == XeSS && To == 4) ||
+         (PLATFORM_WINDOWS && Name == Option::Generation && S.Values[Name] == 2 && !To));
     if (O.Kind == EKind::Action || !Allowed(O, To) || !Offered(Name) || !Supported(Name, To) ||
         (Selected(O) == To && !ReplaceFallback && !(Name == Option::Quality && S.ThisLaunch)))
         return;
@@ -1367,13 +1464,36 @@ void FollowPlay(bool InField)
     }
     if (Hz)
         Base = InterpolationLimit(Hz, Unreal.ForegroundLimit());
+#elif PLATFORM_WINDOWS
+    auto *Provider = FQuestXeFG::Find();
+    if (Provider && InField && !Unreal.IsPreviewing() && FApp::HasFocus() && Value(Option::Generation) == 2)
+    {
+        if (Field.Follow(*Provider, ViewSize(), Unreal.DisplayRevision()))
+            Base = InterpolationLimit(Unreal.RefreshRate(), Unreal.ForegroundLimit());
+    }
+    else
+        Field.Stop(Provider);
 #endif
     Unreal.FollowFocus(Base);
 }
 
+FString FrameCounts()
+{
+#if PLATFORM_WINDOWS
+    if (Field.Generated)
+        return FString::Printf(TEXT("%d rendered/s   ·   %d generated/s   ·   %d presented/s"),
+                               Field.Rendered, Field.Generated, Field.Presented);
+#endif
+    return {};
+}
+
 int GeneratedFPS()
 {
+#if PLATFORM_WINDOWS
+    return Field.Generated;
+#else
     return PLATFORM_MAC && Read(Cvar::Generate) > 0 ? FMath::RoundToInt(Read(Cvar::Generated)) : 0;
+#endif
 }
 
 float Volume(ESound Kind)

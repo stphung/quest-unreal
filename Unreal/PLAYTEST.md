@@ -252,6 +252,26 @@ For an offscreen DX12 run, add `--offscreen`. It requires an unknown refresh rat
 
 In **Settings → Graphics**, choosing **XeSS** under Anti-aliasing replaces World resolution with XeSS quality. Try both arrows and compare performance modes with Native AA. The manual scale and dynamic target should return when you choose TSR. Check the text, outlines, contact shadows and foliage in the saved shots and during movement. In the private `Saved/Playtests/XeSS-*` folders, compare the live GPU profile with SDK submission counts, input limits for this output and exact render rectangles. The missing case also runs on a stock build.
 
+### Intel frame generation on Windows
+
+For #526 use the [optional Windows build with `--frames`](BUILD.md#optional-intel-xess-on-windows). Use a high-refresh SDR desktop that already runs at 120 Hz or faster. Keep settings and profiles isolated. Run each case separately. The live test briefly minimizes the window and needs it in front at the beginning.
+
+```sh
+python3 -B Unreal/Tools/check_xefg.py --case native
+python3 -B Unreal/Tools/check_xefg.py --case no-latency
+python3 -B Unreal/Tools/check_xefg.py --case no-proxy
+python3 -B Unreal/Tools/check_xefg.py --case reflex
+python3 -B Unreal/Tools/check_xefg.py --case low-cap
+python3 -B Unreal/Tools/check_xefg.py --case saved
+python3 -B Unreal/Tools/check_xefg.py --case override
+python3 -B Unreal/Tools/check_xefg.py --case benchmark
+python3 -B Unreal/Tools/check_xefg.py --case live
+```
+
+The default choice is Off. A game launched with `-QuestXeFG` checks DX12, the SDK’s device and driver results, the game window’s actual swap chain, the supported interpolation count and Xe Low Latency. Only the 2× pair is used. Check **Settings → Graphics → Frame generation**. Keep Dynamic target off, use a frame cap of at least 120 or Match display, and verify that menus, a timed board and Haven revert to ordinary frames. Use the separate `background` case only when Quest starts and stays behind another window.
+
+The detailed counter uses the same sample interval for the base, extra and total frames submitted. Compare the SDK totals with the independent DXGI count in `Saved/Playtests/XeFG-*`. Missing or duplicate observations cannot count as extra frames. The benchmark uses Unreal’s fixed clock and assumed focus. It can verify submission but cannot establish normal pacing, focus, scanout or physical latency. In a live window inspect the cursor, moving combat numbers, text edges and cuts. The game’s screenshots only show rendered frames. Use independent display capture to inspect interpolated output.
+
 For #525, keep Windows and driver settings as you found them. On a Windows SDR desktop run the following checks one at a time after building. Each uses a disposable hero with 115% SDR brightness, 150 nit paper white, a 600 nit peak and a stale request for HDR.
 
 ```sh

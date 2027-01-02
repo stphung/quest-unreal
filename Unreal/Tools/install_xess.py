@@ -111,7 +111,7 @@ def adapt(plugin):
     ])
 
 
-def install(archive, root=ROOT):
+def install(archive, root=ROOT, frames=False):
     destination = root / "Plugins/XeSS"
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"Will not replace {destination}")
@@ -128,19 +128,22 @@ def install(archive, root=ROOT):
             descriptor = json.loads(package.read("XeSS.uplugin"))
             if descriptor["EngineVersion"] != "5.9.0" or descriptor["IsBetaVersion"]:
                 raise ValueError("Unsupported XeSS adapter")
-            # Only SR. Loading the frame generation and latency modules can
-            # replace the swap chain and the frame limiter even when off.
-            descriptor["Modules"] = [m for m in descriptor["Modules"] if m["Name"].startswith("XeSS")]
+            # A separate opt-in keeps the SR-only build independent.
+            wanted = ("XeSS", "XeFG", "XeLL") if frames else ("XeSS",)
+            descriptor["Modules"] = [m for m in descriptor["Modules"] if m["Name"].startswith(wanted)]
             descriptor.update(EnabledByDefault=True, Installed=False, SupportedTargetPlatforms=["Win64"])
             (root / "Saved").mkdir(exist_ok=True)
             with tempfile.TemporaryDirectory(prefix="XeSS-", dir=root / "Saved") as folder:
                 stage = Path(folder) / "XeSS"
                 for name in package.namelist():
-                    if name.startswith(("Binaries/ThirdParty/", "Source/XeSS", "Licenses/", "Content/",
+                    if name.startswith(("Binaries/ThirdParty/", *("Source/" + p for p in wanted), "Licenses/", "Content/",
                                         "Shaders/", "Resources/")):
                         package.extract(name, stage)
                 (stage / "XeSS.uplugin").write_text(json.dumps(descriptor, indent=4), encoding="utf-8")
                 adapt(stage)
+                if frames:
+                    from install_xefg import adapt_frames
+                    adapt_frames(stage)
                 destination.parent.mkdir(exist_ok=True)
                 stage.rename(destination)
     print("Installed", destination)
@@ -149,7 +152,8 @@ def install(archive, root=ROOT):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--frames", action="store_true", help="also build the optional XeFG and XeLL adapter")
     args = parser.parse_args()
     if not host.WINDOWS:
         parser.error("XeSS integration requires Win64")
-    install(args.archive)
+    install(args.archive, frames=args.frames)

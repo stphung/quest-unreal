@@ -115,7 +115,11 @@ python3 -B Unreal/Tools/install_xess.py Unreal/Saved/XeSS_UE5.9_Plugin_v3.2.2.zi
 ./Unreal/play.sh --build
 ```
 
-The installer checks SHA-256 `21dce073872a87569b375204a1ccf5670fff8ce78f717f072f138ea396e18968` and the production UE 5.9 descriptor. It installs only into this checkout’s ignored `Unreal/Plugins/XeSS`, refuses to overwrite an existing plugin and builds the MIT adapter from source. The adapter records the SDK’s actual queries and submissions. The SDK binaries stay unchanged. Keep all three notices with the plugin. Frame generation and latency modules stay off.
+The installer checks SHA-256 `21dce073872a87569b375204a1ccf5670fff8ce78f717f072f138ea396e18968` and the production UE 5.9 descriptor. It installs only into this checkout’s ignored `Unreal/Plugins/XeSS`, refuses to overwrite an existing plugin and builds the MIT adapter from source. The adapter records the SDK’s actual queries and submissions. The SDK binaries stay unchanged. Keep all three notices with the plugin.
+
+For #526, add `--frames` to the install command **before the first install** to build Intel’s XeFG and XeLL modules too. The default install remains XeSS upscaling only. The [Windows checks](PLAYTEST.md#intel-frame-generation-on-windows) pass `-QuestXeFG` to the game when they need Intel’s DXGI proxy. Without that launch flag, Unreal retains its own swap chain. Close and restart without the flag to remove the proxy completely. Selecting Off in play stops generation and releases XeLL’s pacing and markers for that session.
+
+The optional installer adapts the UE source in this specific archive. In particular, the game uses the SDK's presentation status, camera cuts and UI layer. [Intel’s guide](https://github.com/intel/xess/blob/main/doc/xess_fg_developer_guide_english.md) describes the proxy and latency requirements. Do not combine XeLL with another latency provider. No NVIDIA frame generation, ray reconstruction or higher multipliers are enabled by this adapter.
 
 To test without the provider for one run, pass `-XeSSDisabled` to the game. To restore the stock build, close Quest and the editor, move this checkout’s `XeSS` folder outside the project and rebuild. Keep this optional plugin out of Git.
 

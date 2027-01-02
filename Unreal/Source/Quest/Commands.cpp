@@ -393,9 +393,12 @@ void AMeadowHUD::DrawMenu()
     {
         const bool Detail = QuestPreferences::Value(QuestPreferences::Option::Counter) == 2;
         const int Generated = Detail ? QuestPreferences::GeneratedFPS() : 0;
-        const double Width = Generated ? 488 : Detail ? 324 : 64;
+        const FString Measured = Generated ? QuestPreferences::FrameCounts() : FString();
+        const double Width = !Measured.IsEmpty() ? 626 : Generated ? 488 : Detail ? 324 : 64;
         FString Stats = FString::Printf(TEXT("%d fps"), FMath::RoundToInt32(GAverageFPS));
-        if (Generated)
+        if (!Measured.IsEmpty())
+            Stats = Measured;
+        else if (Generated)
             Stats = FString::Printf(TEXT("%d rendered/s   ·   %d generated/s"), FMath::RoundToInt32(GAverageFPS), Generated);
         if (Detail)
             Stats += FString::Printf(TEXT("   ·   %.1f ms   ·   World %d%%"), GAverageMS, QuestPreferences::LiveScale());

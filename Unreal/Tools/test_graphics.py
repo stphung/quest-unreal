@@ -9,6 +9,7 @@ import unittest
 from check_display import measure, reflex_timing
 from check_hdr import evidence, sdr
 from check_paths import opaque, read_pool, verify
+from check_xefg import delivery, reading
 from check_xess import records, verify as verify_xess
 from install_xess import install
 
@@ -38,6 +39,28 @@ class FrameTiming(unittest.TestCase):
             reflex_timing("\n".join([key + "5", frame, key + "20", key + "20", last, key + "3"]), "A")
         self.assertIn("input-to-flip unavailable", log.getvalue())
         self.assertIn("Reflex timing unavailable", log.getvalue())
+
+
+class FrameGeneration(unittest.TestCase):
+    @staticmethod
+    def observation(name, rendered, generated, dxgi, missing=0):
+        total = rendered + generated
+        text = (f"Quest xefg {name} 1 1 1 1 2 {rendered} {total} {generated} 0 {missing} 0 0\n"
+                f"Quest output {name} dx12 1 enabled 0\n"
+                f"Quest swap {name} active 1 count {dxgi}\n")
+        return text
+
+    def test_generation_uses_two_independent_counters(self):
+        first = reading(self.observation("A", 135, 117, 450), "A")
+        last = self.observation("B", 203, 165, 566)
+        with redirect_stdout(io.StringIO()) as out:
+            delivery(first, reading(last, "B"))
+        self.assertIn("68 rendered, 48 generated, 116 SDK presents", out.getvalue())
+        for bad in (last + last, last.replace(" 368 ", " 406 "), last.replace(" 566", " 450"),
+                    last.replace(" 566", " 518"), last.replace(" 203 ", " 70 "), last.replace(" 1 1 1 1 ", " 1 1 0 1 "),
+                    self.observation("B", 203, 165, 566, missing=1)):
+            with self.assertRaises((AssertionError, ValueError)):
+                delivery(first, reading(bad, "B"))
 
 
 class DisplayOutput(unittest.TestCase):
