@@ -11,6 +11,7 @@ from check_controller import targets
 from check_display import GRAPHICS, sample
 from check_hdr import evidence
 from check_paths import lose_focus
+from check_scenes import said
 from check_window import EARLIER, close, display, open_display
 from playtest import Game, ROOT
 
@@ -135,10 +136,15 @@ def run(game, case):
     game.send(["wait 2"])
     delivery(before, read("Again"))
     game.send(["film Haven"], timeout=300)
-    game.send(["wait 1"])
+    said(game, "Quest scene Haven set up")
+    game.send(["wait 1", "key SpaceBar", "wait 0.2"])
+    said(game, "Quest scene Haven paused at", 5)
     cut, _ = read("Haven")
     game.shot("Scene")
-    assert not cut.active, cut
+    assert not cut.active and read("Paused")[0][5:] == cut[5:], cut
+    game.send(["key SpaceBar"])
+    said(game, "Quest scene Haven went on at", 5)
+    assert not read("Playing")[0].active
 
 
 if __name__ == "__main__":
