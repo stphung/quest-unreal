@@ -238,6 +238,18 @@ Frame intervals include limiter waits. World scale is Unreal’s estimate. Only 
 
 For a live handoff, choose **Match display** and a background limit of 30. Move the same window between different refresh rates. Check the reported rate and effective cap after each move. Start a field measurement, move the window again, then repeat by switching apps. Each interruption should discard the sample and keep Custom. Confirm the background limit lifts when you return.
 
+For #488, use a Windows DX12 desktop that fits a 1440 × 810 window. With a [local XeSS build](BUILD.md#optional-intel-xess-on-windows) and no other game or editor running, keep Quest in front. Each case creates a disposable hero. The installed case briefly minimizes the game and previews a smaller window. Both return to the original window.
+
+```sh
+python3 -B Unreal/Tools/check_xess.py --case installed
+python3 -B Unreal/Tools/check_xess.py --case disabled
+python3 -B Unreal/Tools/check_xess.py --case missing
+```
+
+For an offscreen DX12 run, add `--offscreen`. It requires an unknown refresh rate and tests the menu’s interruption event. Only the windowed check verifies that minimizing the game actually loses focus and that restoring it regains focus.
+
+In **Settings → Graphics**, choosing **XeSS** under Anti-aliasing replaces World resolution with XeSS quality. Try both arrows and compare performance modes with Native AA. The manual scale and dynamic target should return when you choose TSR. Check the text, outlines, contact shadows and foliage in the saved shots and during movement. In the private `Saved/Playtests/XeSS-*` folders, compare the live GPU profile with SDK submission counts, input limits for this output and exact render rectangles. The missing case also runs on a stock build.
+
 For #525, keep Windows and driver settings as you found them. On a Windows SDR desktop run the following checks one at a time after building. Each uses a disposable hero with 115% SDR brightness, 150 nit paper white, a 600 nit peak and a stale request for HDR.
 
 ```sh

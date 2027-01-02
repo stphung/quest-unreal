@@ -106,6 +106,19 @@ $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Env
 
 If only `python3` is still missing, run `python -B Unreal/Tools/verify.py setup`, which adds it.
 
+### Optional Intel XeSS on Windows
+
+The stock build uses Unreal’s scalers. To test XeSS on Win64 DX12, close Quest and the editor. Download `XeSS_UE5.9_Plugin_v3.2.2.zip` from [Intel’s 3.2.2 release](https://github.com/GameTechDev/XeSSUnrealPlugin/releases/tag/v3.2.2). Read the Intel SDK terms, third-party notices and adapter license under `Licenses`. Put the original archive in `Unreal/Saved` and run from the project root.
+
+```sh
+python3 -B Unreal/Tools/install_xess.py Unreal/Saved/XeSS_UE5.9_Plugin_v3.2.2.zip
+./Unreal/play.sh --build
+```
+
+The installer checks SHA-256 `21dce073872a87569b375204a1ccf5670fff8ce78f717f072f138ea396e18968` and the production UE 5.9 descriptor. It installs only into this checkout’s ignored `Unreal/Plugins/XeSS`, refuses to overwrite an existing plugin and builds the MIT adapter from source. The adapter records the SDK’s actual queries and submissions. The SDK binaries stay unchanged. Keep all three notices with the plugin. Frame generation and latency modules stay off.
+
+To test without the provider for one run, pass `-XeSSDisabled` to the game. To restore the stock build, close Quest and the editor, move this checkout’s `XeSS` folder outside the project and rebuild. Keep this optional plugin out of Git.
+
 ## Where the two computers differ
 
 Keep platform paths, programs and system calls in [host.py](Tools/host.py). The [portability checks](Tools/test_host.py) cover top-level Python tools, Departure 07 scripts and tracked Python files nested under `Unreal/Tools`, including `deepset`, `company` and `bestiary`. Stage new generator files before running the checks. For Cycles, [ask Blender which devices the driver supports](Tools/deepset/studio.py) before assigning a backend. The guard permits backend comparisons and flags literal assignments to `compute_device_type` in nested generators.

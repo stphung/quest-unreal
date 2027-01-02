@@ -549,7 +549,9 @@ void AMeadowHUD::ShootFilm()
         // The picture while nobody is there lies before the start.
         if (Alone)
             FilmReel->Hold(FMath::Min(FilmReel->Opening() - At, -.05));
-        else if (!FilmReel->Rolling())
+        // PauseFilm already sought this frame. Repeating the jump every
+        // tick signals a camera cut and discards temporal history.
+        else if (!FilmPaused && !FilmReel->Rolling())
             FilmReel->Hold(FilmAt);
         FilmReel->See(Shot);
         if (Film->Gentle)

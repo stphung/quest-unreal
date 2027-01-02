@@ -8,6 +8,9 @@ Saved/
 Bridge/target/
 __pycache__/
 
+# The optional Intel plugin is installed locally from the verified archive.
+/Plugins/XeSS/
+
 # Pin dependencies for the preview bridge.
 !Bridge/Cargo.lock
 
