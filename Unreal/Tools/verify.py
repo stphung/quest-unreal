@@ -26,7 +26,7 @@ import shutil
 import signal
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 import threading
 import time
 from typing import Callable, Optional
@@ -72,6 +72,7 @@ class Check:
     partner: str = ""      # Another game, the full viewport schedule or asset validation.
     start_after: tuple = ()  # For scheduling only. A failed test here does not block us.
     prepare_during_smoke: bool = False  # Reserve CPU time for the editor while learning frames.
+    automation: tuple = ()  # Exact controller paths for this invocation.
     shared_zen: bool = False  # The verifier is a confirmed sponsor of Unreal's local cache.
 
 
@@ -109,6 +110,51 @@ EDITOR_TESTS = (("Environment", "Fabrics"), ("Environment", "SharedSteel"), ("En
                 ("Audio", "FieldEvents"), ("Audio", "Interface"), ("Audio", "Score"), ("Audio", "Mix"),
                 ("Audio", "SliderCue"), ("Graphics", "Recommendation"), ("Graphics", "Sample"),
                 ("Graphics", "Output"), ("Assets", "Streaming"), ("Motion", "Clearance"))
+
+EDITOR_PATHS = tuple(f"Quest.{group}.{name}" for group, name in EDITOR_TESTS)
+
+
+def automation_command(paths):
+    # Keep discovery local and queue shutdown after the controller writes its report.
+    # -TestExit forces exit 1 on Unix. SoftQuit also runs normal Linux teardown.
+    quit_command = "SoftQuit" if host.LINUX else "Quit"
+    return (str(host.EDITOR), str(REPO / "Unreal/Quest.uproject"), "-unattended", "-nullrhi", "-nosplash",
+            "-nosound", "-nop4", "-nopause", "-stdout", "-FullStdOutLogOutput", "-NoAutoSave",
+            f"-ModelContextProtocolPort={host.free_port()}",
+            # Never restore a focused preferences search box without a native window.
+            f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}", "-NoLoadStartupPackages",
+            "-ExecCmds=Automation Now;RunTests " + "+".join(paths) + ";" + quit_command)
+
+
+def automation_errors(paths, text, report):
+    """The controller can collapse repeated executions into a single report row."""
+    expected = set(paths)
+    if len(expected) != len(paths) or not paths:
+        return ["empty or duplicate automation selection"]
+    events = {path: [] for path in paths}
+    for match in re.finditer(r"LogAutomationController: Display: Test (Started|Completed)\. "
+                             r"(?:Result=\{([^}]+)\} )?Name=\{([^}]+)\} Path=\{([^}]+)\}", text):
+        action, state, name, path = match.groups()
+        if path not in expected or name != path.split(".")[-1]:
+            return [f"unexpected automation event {name} at {path}"]
+        events[path].append((action, state))
+    errors = [f"{path} events {seen}" for path, seen in events.items()
+              if seen != [("Started", None), ("Completed", "Success")]]
+    try:
+        data = json.loads(report.read_text(encoding="utf-8-sig"))
+        rows = data["tests"]
+        if (sorted(row["fullTestPath"] for row in rows) != sorted(paths)
+                or data["succeeded"] + data["succeededWithWarnings"] != len(paths)
+                or any(data[key] != 0 for key in ("failed", "notRun", "inProcess"))):
+            errors.append(f"wrong automation selection or totals in {report}")
+        for row in rows:
+            if (row["state"] != "Success" or row["errors"] != 0
+                    or row["testDisplayName"] != row["fullTestPath"].split(".")[-1]):
+                errors.append(f"{row['fullTestPath']} did not pass in {report}")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        errors.append(f"invalid automation report {report}: {error}")
+    return errors
+
 
 # The only list of checks. To add one, add an entry here.
 CHECKS = (
@@ -244,18 +290,7 @@ CHECKS = (
           "Run python3 -B Unreal/Tools/check_travel.py --departures and inspect the route traces.",
           needs=("rust", "unreal", "questcore", "art"), after=("compile", "smoke"),
           expect=r"DungeonDeath +[1-9]\d* frames", heavy=True),
-    Check("fabric-pattern", "engine",
-          (str(host.EDITOR), str(REPO / "Unreal/Quest.uproject"), "-unattended", "-nullrhi", "-nosplash",
-           "-nosound", "-nop4", "-nopause", "-stdout", "-FullStdOutLogOutput", "-NoAutoSave",
-           f"-ModelContextProtocolPort={host.free_port()}",
-           # Restoring Editor Preferences focuses its search box without a native window under NullRHI.
-           # Slate also keys its shared JSON layout by the ini basename.
-           f"-EditorLayoutIni={LOGS / 'QuestFabricLayout.ini'}",
-           "-NoLoadStartupPackages",
-           # Automation's own Quit propagates the test status. An unqualified
-           # forced exit from -TestExit always returns 1 on Unix.
-           # Local discovery needs no five-second wait for remote workers.
-           "-ExecCmds=Automation Now;RunTests " + "+".join(f"Quest.{group}.{name}" for group, name in EDITOR_TESTS) + ";Quit"),
+    Check("fabric-pattern", "engine", automation_command(EDITOR_PATHS),
           "Cloth, wraps, borders and cape panels keep the correct material and rest pattern on the runtime mesh. "
           "The survey reads the finishes back. Soulforge, Loom, dungeons, tombs and Haven keep metal, masonry and textiles distinct. "
           "Deep relief stays on its wall when switching halls. Flurries preserve later scenery draws. "
@@ -264,10 +299,7 @@ CHECKS = (
           "Swept surface checks catch brief crossings and a damaged skin weight on each head.",
           "Read the test that failed in fabric-pattern.log.",
           needs=("unreal", "art"), after=("compile",),
-          expect=r"\A" + "".join(
-              rf"(?=(?s:.*?)Test Started\. Name=\{{{name}\}} Path=\{{Quest\.{group}\.{name}\}}(?s:.*?)"
-              rf"Test Completed\. Result=\{{Success\}} Name=\{{{name}\}} Path=\{{Quest\.{group}\.{name}\}})"
-              for group, name in EDITOR_TESTS),
+          automation=EDITOR_PATHS, expect=r"\*{4} TEST COMPLETE\. EXIT CODE: 0 \*{4}",
           editor=True, heavy=True),
     Check("deep-normals", "engine", tool("check_deep_normals.py"),
           "Deep stone corners retain their normals and material channels, and workers release temporary meshes.",
@@ -788,6 +820,10 @@ def execute_in(memory, check, log):
         editor_build = host.editor_build(REPO / "Unreal", env, enabled=check.name == "compile")
         with log.open("w") as stream, editor_build as (options, build_env):
             # Its own group, so that a timeout also ends what the command started.
+            if check.automation:
+                # Never resume or overwrite another invocation. Keep the native artifacts.
+                report = Path(mkdtemp(prefix="Automation-", dir=LOGS)) / "index.json"
+                options = [*options, f"-ReportExportPath={report.parent}"]
             process = subprocess.Popen([*check.command, *options], cwd=REPO, env=build_env, stdout=stream,
                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                        **host.APART)
@@ -824,6 +860,8 @@ def execute_in(memory, check, log):
     # After an ordinary failure this would only repeat it.
     if not found and not problems:
         problems.append(f"the output never matched “{check.expect}”")
+    if check.automation:
+        problems.extend(automation_errors(check.automation, text, report))
     faults = [line for line in lines if has_presentation_error(line)] if check.editor else []
     if faults:
         problems.append(f"{len(faults)} presentation errors")
@@ -1052,7 +1090,9 @@ def verify(label, checks, strict=False, as_json=False):
             for process in list(running):
                 stop(process)
             raise
-    record(results, inputs, quiet=as_json)
+    # A targeted retry must never certify the complete editor suite.
+    if not any(c.automation and c.automation != EDITOR_PATHS for c in checks):
+        record(results, inputs, quiet=as_json)
     failed = [r.name for r in results if r.status == FAIL]
     skipped = [r.name for r in results if r.status == SKIP]
     status = "FAILED" if failed or (strict and skipped) else "INCOMPLETE" if skipped else "PASSED"
@@ -1226,6 +1266,7 @@ def main(argv=None):
     parser.add_argument("--list", action="store_true", help="describe every check without running any")
     parser.add_argument("--only", action="append", metavar="NAME", choices=[c.name for c in CHECKS],
                         help="run this check and those it depends on. Repeat for more")
+    parser.add_argument("--editor-test", choices=EDITOR_PATHS, help="retry one editor test with its compile dependency")
     parser.add_argument("--strict", action="store_true", help="fail if any check is skipped")
     parser.add_argument("--json", action="store_true", help="print one machine-readable result")
     args = parser.parse_args(argv)
@@ -1239,6 +1280,13 @@ def main(argv=None):
             needs = f"\n{'':24}needs {', '.join(c.needs)}" if c.needs else ""
             print(f"{c.tier:<8}{c.name:<16}{c.proves}\n{'':24}{command}{needs}")
         return 0
+    if args.editor_test:
+        if args.only or args.action != "core":
+            parser.error("--editor-test runs alone")
+        paths = (args.editor_test,)
+        checks = [replace(c, command=automation_command(paths), automation=paths) if c.automation else c
+                  for c in only(["fabric-pattern"])]
+        return verify("selection", checks, True, args.json)
     if args.only:
         return verify("selection", only(args.only), args.strict, args.json)
     if args.action in ("fast", "core", "engine"):

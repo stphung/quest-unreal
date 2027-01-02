@@ -2886,10 +2886,11 @@ void AMeadowHUD::Tick(float Dt)
     const bool Smoke = FParse::Param(FCommandLine::Get(), TEXT("QuestCheck"));
     if (Smoke)
     {
+#if WITH_EDITOR
+        if (!AdvanceSmoke())
+            return;
+#endif
         ++ReviewFrame;
-        if (ReviewFrame == 45 || ReviewFrame == 97)
-            FScreenshotRequest::RequestScreenshot(
-                ReviewFrame == 45 ? TEXT("Live-Field.png") : TEXT("Live-Panel.png"), false, false);
         if (ReviewFrame == 115)
         {
             UE_LOG(LogTemp, Display, TEXT("Quest live session reached %s at level %d"),
